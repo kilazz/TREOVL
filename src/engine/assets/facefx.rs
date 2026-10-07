@@ -1,7 +1,5 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::Path;
 
 use super::parse_typed_container;
 use crate::engine::common::read_length_prefixed_string;
@@ -20,7 +18,14 @@ pub struct FaceFxEngineMetadataJson {
     pub resource_path: String,
 }
 
-pub fn export_facefx_to_json(chunk_data: &[u8], assets_dir: &Path, stem: &str) -> Result<String> {
+#[derive(Debug, Clone)]
+pub struct ExtractedFaceFx {
+    pub metadata: FaceFxJson,
+    pub fxe_filename: String,
+    pub fxe_payload: Vec<u8>,
+}
+
+pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
     if chunk_data.len() < 5 {
         bail!("Chunk data too short to be a FaceFX container");
     }
@@ -69,13 +74,6 @@ pub fn export_facefx_to_json(chunk_data: &[u8], assets_dir: &Path, stem: &str) -
         };
     }
 
-    if !fxe_payload.is_empty() {
-        let facefx_dir = assets_dir.join("facefx");
-        fs::create_dir_all(&facefx_dir)?;
-        let fxe_out_path = facefx_dir.join(&fxe_filename);
-        fs::write(&fxe_out_path, &fxe_payload)?;
-    }
-
     let metadata = FaceFxEngineMetadataJson {
         type_id_hex: format!("{:08X}", type_id),
         resource_path,
@@ -84,9 +82,18 @@ pub fn export_facefx_to_json(chunk_data: &[u8], assets_dir: &Path, stem: &str) -
     let fx_json = FaceFxJson {
         _engine_metadata: metadata,
         actor_name,
-        fxe_filename,
+        fxe_filename: fxe_filename.clone(),
         fxe_size: fxe_payload.len(),
     };
 
-    serde_json::to_string_pretty(&fx_json).map_err(|e| anyhow::anyhow!(e))
+    Ok(ExtractedFaceFx {
+        metadata: fx_json,
+        fxe_filename,
+        fxe_payload,
+    })
+}
+
+pub fn export_facefx_to_json(chunk_data: &[u8], stem: &str) -> Result<String> {
+    let extracted = export_facefx(chunk_data, stem)?;
+    serde_json::to_string_pretty(&extracted.metadata).map_err(|e| anyhow::anyhow!(e))
 }
