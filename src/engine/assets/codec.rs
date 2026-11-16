@@ -32,10 +32,11 @@ pub fn reencode_asset_to_chunk(
             crate::engine::assets::projectile::import_projectile_from_json(json, endian)
         }),
         AssetKind::Character => import_json(asset_bytes, "Character JSON", |json| {
-            crate::engine::assets::character::import_character_from_json_files(
+            crate::engine::assets::character::import::import_character_from_json_files_with_baseline(
                 json,
                 project_dir,
                 endian,
+                Some(baseline_chunk),
             )
         }),
         AssetKind::Attachment => import_json(asset_bytes, "Attachment JSON", |json| {
@@ -88,7 +89,11 @@ pub fn reencode_asset_to_chunk(
             crate::engine::assets::ui::import_ui_from_json(json)
         }),
         AssetKind::Object => import_json(asset_bytes, "Object JSON", |json| {
-            crate::engine::assets::object::import_object_from_json_with_endian(json, endian)
+            crate::engine::assets::object::import::import_object_from_json_with_baseline(
+                json,
+                endian,
+                Some(baseline_chunk),
+            )
         }),
         AssetKind::TerrainPalette => import_json(asset_bytes, "Terrain Palette JSON", |json| {
             crate::engine::assets::terrain_palette::import_terrain_palette_from_json_with_endian(
@@ -96,10 +101,17 @@ pub fn reencode_asset_to_chunk(
             )
         }),
         AssetKind::Vfx => import_json(asset_bytes, "VFX JSON", |json| {
-            crate::engine::assets::vfx::import_vfx_from_json_with_endian(json, endian)
+            crate::engine::assets::logic::vfx::import::import_vfx_from_json_with_baseline(
+                json,
+                endian,
+                Some(baseline_chunk),
+            )
         }),
         AssetKind::Event => import_json(asset_bytes, "Event JSON", |json| {
-            crate::engine::assets::event::import_event_from_json(json)
+            crate::engine::assets::event::import_event_from_json_with_baseline(
+                json,
+                Some(baseline_chunk),
+            )
         }),
         AssetKind::Collision => import_json(asset_bytes, "Collision JSON", |json| {
             crate::engine::assets::collision::import_collision_from_json(json, baseline_chunk)

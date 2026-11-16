@@ -157,7 +157,7 @@ pub fn import_font_from_json_with_endian(
 fn parse_glyph_metrics(data: &[u8]) -> Vec<GlyphMetricJson> {
     let mut out = Vec::new();
     let mut cur = Cursor::new(data);
-    while (cur.position() as usize) + 32 <= data.len() {
+    while (cur.position() as usize) + 28 <= data.len() {
         let char_code = cur.read_u32::<LittleEndian>().unwrap_or(0);
         let width = cur.read_f32::<LittleEndian>().unwrap_or(0.0);
         let height = cur.read_f32::<LittleEndian>().unwrap_or(0.0);

@@ -4,15 +4,24 @@ use serde::{Deserialize, Serialize};
 use crate::engine::assets::parse_typed_container;
 use crate::engine::format::read_length_prefixed_string;
 
+/// Marker of the object that lists the bones and the phonemes of the FaceFX rig.
+const LINK_FN_PARAMETERS: &[u8] = b"FxLinkFnParameters";
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct FaceFxJson {
     pub _engine_metadata: FaceFxEngineMetadataJson,
     pub actor_name: String,
     pub fxe_filename: String,
     pub fxe_size: usize,
+    /// The names the FaceFX rig is built from.
+    ///
+    /// The first entry is the actor, the following ones are the bones of the face rig
+    /// and the rest are the phonemes of the lip sync.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub face_rig_names: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct FaceFxEngineMetadataJson {
     pub type_id_hex: String,
     pub resource_path: String,
@@ -23,6 +32,56 @@ pub struct ExtractedFaceFx {
     pub metadata: FaceFxJson,
     pub fxe_filename: String,
     pub fxe_payload: Vec<u8>,
+}
+
+/// Reads the names the FaceFX rig is built from.
+///
+/// A `.fxe` file is a tagged object graph. The object `FxLinkFnParameters` carries
+/// the plain list of the rig: the actor name, the bones of the face rig and the
+/// phonemes of the lip sync. The bones are the entries that also appear in the bone
+/// palette of the mesh.
+pub fn parse_face_rig_names(data: &[u8]) -> Vec<String> {
+    let Some(marker) = find_subslice(data, LINK_FN_PARAMETERS) else {
+        return Vec::new();
+    };
+    let mut off = marker + LINK_FN_PARAMETERS.len();
+
+    // Two header fields (flags and the number of entries) sit between the class name
+    // and the list itself.
+    if off + 6 > data.len() {
+        return Vec::new();
+    }
+    let count = u32::from_le_bytes(data[off + 2..off + 6].try_into().unwrap()) as usize;
+    off += 6;
+
+    let mut names = Vec::with_capacity(count.min(512));
+    for _ in 0..count {
+        if off + 4 > data.len() {
+            break;
+        }
+        let len = u32::from_le_bytes(data[off..off + 4].try_into().unwrap()) as usize;
+        off += 4;
+        if len == 0 || len > 256 || off + len > data.len() {
+            break;
+        }
+        let name = String::from_utf8_lossy(&data[off..off + len]).to_string();
+        off += len;
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_graphic() || c == ' ') {
+            break;
+        }
+        names.push(name);
+    }
+    names
+}
+
+/// Finds the first occurrence of `needle` in `haystack`.
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return None;
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
@@ -59,7 +118,7 @@ pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
                 if let Some(pos) = chunk.windows(4).position(|w| w == b"FACE") {
                     fxe_payload = chunk[pos..].to_vec();
                 } else if chunk.len() > 100 {
-                    fxe_payload = chunk;
+                    fxe_payload = chunk.clone();
                 }
             }
             _ => {}
@@ -74,6 +133,8 @@ pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
         };
     }
 
+    let face_rig_names = parse_face_rig_names(&fxe_payload);
+
     let metadata = FaceFxEngineMetadataJson {
         type_id_hex: format!("{:08X}", type_id),
         resource_path,
@@ -84,6 +145,7 @@ pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
         actor_name,
         fxe_filename: fxe_filename.clone(),
         fxe_size: fxe_payload.len(),
+        face_rig_names,
     };
 
     Ok(ExtractedFaceFx {
@@ -96,4 +158,42 @@ pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
 pub fn export_facefx_to_json(chunk_data: &[u8], stem: &str) -> Result<String> {
     let extracted = export_facefx(chunk_data, stem)?;
     serde_json::to_string_pretty(&extracted.metadata).map_err(|e| anyhow::anyhow!(e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Builds a minimal `.fxe` that carries a rig list.
+    fn rig_file(names: &[&str]) -> Vec<u8> {
+        let mut data = Vec::new();
+        data.extend_from_slice(b"FACE");
+        data.extend_from_slice(&1700u32.to_le_bytes());
+        data.extend_from_slice(LINK_FN_PARAMETERS);
+        data.extend_from_slice(&1u16.to_le_bytes());
+        data.extend_from_slice(&(names.len() as u32).to_le_bytes());
+        for name in names {
+            data.extend_from_slice(&(name.len() as u32).to_le_bytes());
+            data.extend_from_slice(name.as_bytes());
+        }
+        data
+    }
+
+    #[test]
+    fn the_rig_names_are_read() {
+        let data = rig_file(&["NewActor", "Jaw", "Eye_L"]);
+        assert_eq!(
+            parse_face_rig_names(&data),
+            vec![
+                "NewActor".to_string(),
+                "Jaw".to_string(),
+                "Eye_L".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_without_a_rig_list_yields_nothing() {
+        assert!(parse_face_rig_names(b"FACE not a rig").is_empty());
+    }
 }

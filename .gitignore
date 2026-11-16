@@ -2,3 +2,8 @@
 /other
 Cargo.lock
 TREOVL.log
+
+# Third party FaceFX runtime binaries (see docs/facefx.md)
+bin/FaceFX_Runtime_Binaries_3.1.0/
+bin/FaceFX_Runtime_Binaries_1.0.0/
+bin/FaceFXDLL.dll

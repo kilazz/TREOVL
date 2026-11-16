@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod facefx;
+pub mod facefx_animation;
 pub mod material;
 pub mod texture;
 pub mod vpk;

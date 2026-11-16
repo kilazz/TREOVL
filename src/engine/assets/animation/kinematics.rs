@@ -99,7 +99,8 @@ pub fn compute_skinning_matrices(
         let track = tracks.find(&bone.name);
 
         // Translations only drive the root bone, which keeps the length of the child
-        // limb joints stable.
+        // limb joints stable. The clips that store offsets to the rest pose instead
+        // move every bone they carry a track for.
         let is_root = bone.parent_index < 0
             || bone.name.eq_ignore_ascii_case("root")
             || bone.name.eq_ignore_ascii_case("bip01");
@@ -108,6 +109,13 @@ pub fn compute_skinning_matrices(
             match track {
                 Some(t) if !t.translations.is_empty() => {
                     sample_translation(&t.translations, time_seconds)
+                }
+                _ => bone_translation(bone),
+            }
+        } else if clip.translations_are_deltas {
+            match track {
+                Some(t) if !t.translations.is_empty() => {
+                    bone_translation(bone) + sample_translation(&t.translations, time_seconds)
                 }
                 _ => bone_translation(bone),
             }
@@ -318,6 +326,7 @@ mod tests {
             frame_rate: 30.0,
             duration_seconds: 1.0,
             bone_tracks: Vec::new(),
+            translations_are_deltas: false,
         }
     }
 
@@ -392,6 +401,39 @@ mod tests {
         let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
 
         assert!((out.matrices[0].col(3).truncate().x - 3.0).abs() < 1.0e-4);
+    }
+
+    #[test]
+    fn a_delta_translation_moves_a_child_bone() {
+        let mut bones = vec![
+            bone("root", -1, [0.0, 0.0, 0.0]),
+            bone("child", 0, [0.0, 1.0, 0.0]),
+        ];
+        bones[0].bone_id = 0;
+        bones[1].bone_id = 1;
+
+        let mut clip = empty_clip();
+        clip.translations_are_deltas = true;
+        clip.bone_tracks.push(BoneTrack {
+            bone_name: "child".into(),
+            translations: vec![KeyframeTranslation {
+                time_seconds: 0.0,
+                position: Vector3 {
+                    x: 0.5,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            }],
+            rotations: Vec::new(),
+        });
+
+        let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
+
+        // The skinning matrix is the offset to the bind pose: the child sits one unit
+        // above the root and moves half a unit to the right.
+        let child = out.matrices[1].col(3).truncate();
+        assert!((child.x - 0.5).abs() < 1.0e-4, "got {child:?}");
+        assert!(child.y.abs() < 1.0e-4, "got {child:?}");
     }
 
     #[test]

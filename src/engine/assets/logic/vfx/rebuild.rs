@@ -129,6 +129,14 @@ pub(super) fn rebuild_emitter_hierarchy(
             em_elements.push((50, sub_table));
         }
 
+        // The emitter's name lives in element 20/21 of its container; preserve it.
+        if !em.name.is_empty()
+            && em.name != "Unnamed_Emitter"
+            && !em_elements.iter().any(|(id, _)| *id == 2)
+        {
+            em_elements.push((2, endian.write_length_prefixed_string(&em.name)));
+        }
+
         em_elements.sort_by_key(|&(id, _)| id);
         let emitter_blob = build_typed_container_with_endian(type_id, &em_elements, endian);
         rebuilt_layers.push((idx as u32, emitter_blob));

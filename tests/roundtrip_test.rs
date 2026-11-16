@@ -179,8 +179,9 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
     let json_str = serde_json::to_string_pretty(&character).unwrap();
 
     // 1. Test Little Endian (PC)
-    let bin_le = import_character_from_json_with_externals(&json_str, None, None, Endian::Little)
-        .expect("LE Import must succeed");
+    let bin_le =
+        import_character_from_json_with_externals(&json_str, None, None, Endian::Little, None)
+            .expect("LE Import must succeed");
 
     let extracted_le = export_character(&bin_le, "test_le").expect("LE Export must succeed");
     assert_eq!(
@@ -237,8 +238,9 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
     );
 
     // 2. Test Big Endian (Xbox 360 / PS3)
-    let bin_be = import_character_from_json_with_externals(&json_str, None, None, Endian::Big)
-        .expect("BE Import must succeed");
+    let bin_be =
+        import_character_from_json_with_externals(&json_str, None, None, Endian::Big, None)
+            .expect("BE Import must succeed");
     assert!(!bin_be.is_empty());
 
     // 3. Test default function

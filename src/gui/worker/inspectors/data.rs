@@ -63,6 +63,25 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
                 .unwrap_or_else(|e| format!("Error decoding Voice Package: {}", e));
             show_json(ctx, kind, json);
         }
+        AssetKind::FaceFx => {
+            let stem = ctx.path.file_stem().unwrap_or_default().to_string_lossy();
+            let json = crate::engine::assets::facefx::export_facefx_to_json(ctx.bytes, &stem)
+                .unwrap_or_else(|e| format!("Error decoding FaceFX rig: {}", e));
+
+            // The rig list starts with the actor, then the bones of the face rig and
+            // finally the phonemes of the lip sync.
+            let names = crate::engine::assets::facefx::parse_face_rig_names(ctx.bytes);
+            if !names.is_empty() {
+                let bones = names.len().saturating_sub(1);
+                ctx.logger.log(&format!(
+                    "[*] FaceFX rig '{}': {} bones, {} phonemes",
+                    names.first().map(String::as_str).unwrap_or("?"),
+                    bones,
+                    names.len().saturating_sub(bones + 1)
+                ));
+            }
+            show_json(ctx, kind, json);
+        }
         _ => show_plain(ctx, AssetKind::Generic),
     }
 }

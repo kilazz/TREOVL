@@ -105,6 +105,13 @@ pub fn export_event_to_json(chunk_data: &[u8]) -> Result<String> {
 }
 
 pub fn import_event_from_json(json_str: &str) -> Result<Vec<u8>> {
+    import_event_from_json_with_baseline(json_str, None)
+}
+
+pub fn import_event_from_json_with_baseline(
+    json_str: &str,
+    baseline: Option<&[u8]>,
+) -> Result<Vec<u8>> {
     let parsed: SoundEventJson = serde_json::from_str(json_str)?;
     let type_id = u32::from_str_radix(&parsed._engine_metadata.type_id_hex, 16)
         .context("Invalid TypeID hex in Event JSON metadata")?;
@@ -131,6 +138,25 @@ pub fn import_event_from_json(json_str: &str) -> Result<Vec<u8>> {
             && let Ok(b) = hex::decode(&p.hex)
         {
             elements.push((p.id, b));
+        }
+    }
+
+    // Preserve the elements we do not model, so that nothing is dropped.
+    if let Some(baseline) = baseline {
+        let owned: std::collections::HashSet<u32> = elements.iter().map(|(id, _)| *id).collect();
+        if let Ok((_, baseline_elements)) = parse_typed_container(baseline) {
+            for (id, bytes) in &baseline_elements {
+                if !owned.contains(id) {
+                    elements.push((*id, bytes.clone()));
+                }
+            }
+            for (id, baseline_bytes) in &baseline_elements {
+                if let Some((_, modelled_bytes)) = elements.iter_mut().find(|(i, _)| *i == *id)
+                    && modelled_bytes.len() < baseline_bytes.len()
+                {
+                    *modelled_bytes = baseline_bytes.clone();
+                }
+            }
         }
     }
 

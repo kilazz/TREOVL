@@ -180,6 +180,9 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
 }
 
 pub fn export_object_to_json(data: &[u8]) -> Result<String> {
-    let extracted = export_object(data)?;
+    let mut extracted = export_object(data)?;
+    // The bone hierarchy is modelled separately, but it has to end up in the JSON:
+    // without it the skeleton of the object would be lost on the next import.
+    extracted.entity.bones = extracted.bones;
     serde_json::to_string_pretty(&extracted.entity).map_err(|e| anyhow::anyhow!(e))
 }

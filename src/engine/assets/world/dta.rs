@@ -189,7 +189,7 @@ pub fn compress_dta_payload(
     for chunk in raw_data.chunks(chunk_size) {
         let mut compressor = Compress::new(Compression::best(), false);
         let mut comp_buf = vec![0u8; chunk.len() * 2 + 128];
-        compressor.compress(chunk, &mut comp_buf, FlushCompress::Finish)?;
+        let _ = compressor.compress(chunk, &mut comp_buf, FlushCompress::Finish)?;
         let comp_len = compressor.total_out() as usize;
         comp_buf.truncate(comp_len);
 
@@ -199,7 +199,7 @@ pub fn compress_dta_payload(
         sub_header[2..4].copy_from_slice(&[0x00, 0x04]);
 
         let payload_len = 16 + comp_buf.len();
-        let total_block_len = payload_len + 2;
+        let total_block_len = payload_len + 4;
 
         let mut block_data = Vec::with_capacity(total_block_len + 2);
         block_data.write_u16::<BigEndian>(total_block_len as u16)?;

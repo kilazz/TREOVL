@@ -11,6 +11,14 @@ use crate::engine::assets::object::physics::*;
 use crate::engine::assets::object::placement::*;
 use crate::engine::format::Endian;
 pub fn import_object_from_json_with_endian(json_str: &str, endian: Endian) -> Result<Vec<u8>> {
+    import_object_from_json_with_baseline(json_str, endian, None)
+}
+
+pub fn import_object_from_json_with_baseline(
+    json_str: &str,
+    endian: Endian,
+    baseline: Option<&[u8]>,
+) -> Result<Vec<u8>> {
     let parsed: ObjectEntityJson = serde_json::from_str(json_str)?;
     let raw_type_id = u32::from_str_radix(&parsed._engine_metadata.type_id_hex, 16)
         .context("Invalid TypeID hex in Object JSON metadata")?;
@@ -437,6 +445,26 @@ pub fn import_object_from_json_with_endian(json_str: &str, endian: Endian) -> Re
     for fb in &parsed._engine_metadata.raw_fallbacks {
         if let Ok(raw) = hex::decode(&fb.hex) {
             elements.push((fb.id, raw));
+        }
+    }
+
+    // Preserve the elements we do not model, and prefer the baseline bytes for the
+    // elements whose rebuild shrank them, so that nothing is lost on a round trip.
+    if let Some(baseline) = baseline {
+        let owned: std::collections::HashSet<u32> = elements.iter().map(|(id, _)| *id).collect();
+        if let Ok((_, baseline_elements)) = crate::engine::assets::parse_typed_container(baseline) {
+            for (id, bytes) in &baseline_elements {
+                if !owned.contains(id) {
+                    elements.push((*id, bytes.clone()));
+                }
+            }
+            for (id, baseline_bytes) in &baseline_elements {
+                if let Some((_, modelled_bytes)) = elements.iter_mut().find(|(i, _)| *i == *id)
+                    && modelled_bytes.len() < baseline_bytes.len()
+                {
+                    *modelled_bytes = baseline_bytes.clone();
+                }
+            }
         }
     }
 

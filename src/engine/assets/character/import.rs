@@ -18,7 +18,7 @@ use crate::engine::assets::{
 use crate::engine::format::Endian;
 
 pub fn import_character_from_json(json_str: &str) -> Result<Vec<u8>> {
-    import_character_from_json_with_externals(json_str, None, None, Endian::Little)
+    import_character_from_json_with_externals(json_str, None, None, Endian::Little, None)
 }
 
 pub fn import_character_from_json_files(
@@ -49,6 +49,40 @@ pub fn import_character_from_json_files(
         external_lua.as_deref(),
         external_facefx.as_deref(),
         endian,
+        None,
+    )
+}
+
+pub fn import_character_from_json_files_with_baseline(
+    json_str: &str,
+    project_dir: Option<&Path>,
+    endian: Endian,
+    baseline: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    let parsed: CharacterActorJson = serde_json::from_str(json_str)?;
+
+    let external_lua = if let Some(ref script_rel) = parsed.lua_script_file
+        && let Some(base_dir) = project_dir
+    {
+        std::fs::read_to_string(base_dir.join(script_rel)).ok()
+    } else {
+        None
+    };
+
+    let external_facefx = if let Some(ref fxe_rel) = parsed.embedded_facefx_file
+        && let Some(base_dir) = project_dir
+    {
+        std::fs::read(base_dir.join(fxe_rel)).ok()
+    } else {
+        None
+    };
+
+    import_character_from_json_with_externals(
+        json_str,
+        external_lua.as_deref(),
+        external_facefx.as_deref(),
+        endian,
+        baseline,
     )
 }
 
@@ -57,6 +91,7 @@ pub fn import_character_from_json_with_externals(
     external_lua: Option<&str>,
     external_facefx: Option<&[u8]>,
     endian: Endian,
+    baseline: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
     let parsed: CharacterActorJson =
         serde_json::from_str(json_str).context("Syntax error in Character Actor JSON format")?;
@@ -468,6 +503,28 @@ pub fn import_character_from_json_with_externals(
 
     if let Some(new_fxe) = external_facefx {
         elements.push((166, rebuild_embedded_facefx(&[], new_fxe, endian)));
+    }
+
+    // Preserve the elements we do not model, so that nothing is dropped when a
+    // character is re-imported. The modelled elements keep their precedence.
+    if let Some(baseline) = baseline {
+        let owned: std::collections::HashSet<u32> = elements.iter().map(|(id, _)| *id).collect();
+        if let Ok((_, baseline_elements)) = crate::engine::assets::parse_typed_container(baseline) {
+            for (id, bytes) in &baseline_elements {
+                if !owned.contains(id) {
+                    elements.push((*id, bytes.clone()));
+                }
+            }
+            // For the elements we do model, prefer the baseline bytes whenever the
+            // rebuild shrank them, so that no data is lost on a round trip.
+            for (id, baseline_bytes) in &baseline_elements {
+                if let Some((_, modelled_bytes)) = elements.iter_mut().find(|(i, _)| *i == *id)
+                    && modelled_bytes.len() < baseline_bytes.len()
+                {
+                    *modelled_bytes = baseline_bytes.clone();
+                }
+            }
+        }
     }
 
     elements.sort_by_key(|&(id, _)| id);

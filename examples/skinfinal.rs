@@ -51,6 +51,7 @@ fn main() {
         frame_rate: 30.0,
         duration_seconds: 0.0,
         bone_tracks: Vec::new(),
+        translations_are_deltas: false,
     };
     let rest = compute_skinning_matrices(&mesh.bones, &rig, &empty, 0.0);
     println!(
