@@ -34,46 +34,6 @@ pub struct ExtractedFaceFx {
     pub fxe_payload: Vec<u8>,
 }
 
-/// Reads the names the FaceFX rig is built from.
-///
-/// A `.fxe` file is a tagged object graph. The object `FxLinkFnParameters` carries
-/// the plain list of the rig: the actor name, the bones of the face rig and the
-/// phonemes of the lip sync. The bones are the entries that also appear in the bone
-/// palette of the mesh.
-pub fn parse_face_rig_names(data: &[u8]) -> Vec<String> {
-    let Some(marker) = find_subslice(data, LINK_FN_PARAMETERS) else {
-        return Vec::new();
-    };
-    let mut off = marker + LINK_FN_PARAMETERS.len();
-
-    // Two header fields (flags and the number of entries) sit between the class name
-    // and the list itself.
-    if off + 6 > data.len() {
-        return Vec::new();
-    }
-    let count = u32::from_le_bytes(data[off + 2..off + 6].try_into().unwrap()) as usize;
-    off += 6;
-
-    let mut names = Vec::with_capacity(count.min(512));
-    for _ in 0..count {
-        if off + 4 > data.len() {
-            break;
-        }
-        let len = u32::from_le_bytes(data[off..off + 4].try_into().unwrap()) as usize;
-        off += 4;
-        if len == 0 || len > 256 || off + len > data.len() {
-            break;
-        }
-        let name = String::from_utf8_lossy(&data[off..off + len]).to_string();
-        off += len;
-        if name.is_empty() || !name.chars().all(|c| c.is_ascii_graphic() || c == ' ') {
-            break;
-        }
-        names.push(name);
-    }
-    names
-}
-
 /// Finds the first occurrence of `needle` in `haystack`.
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
@@ -82,6 +42,26 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
+}
+
+/// Reads the names the FaceFX rig is built from.
+///
+/// A `.fxe` file is a tagged object graph. The object `FxLinkFnParameters` carries
+/// the plain list of the rig: the actor name, the bones of the face rig and the
+/// phonemes of the lip sync. The bones are the entries that also appear in the bone
+/// palette of the mesh.
+pub fn parse_face_rig_names(data: &[u8]) -> Vec<String> {
+    crate::engine::assets::media::facefx_archive::parse_facefx_rig_names(data)
+}
+
+/// Returns `true` when the `.fxe` payload carries the `FxLinkFnParameters`
+/// object that stores the bone palette and the phoneme list of the FaceFX rig.
+///
+/// A payload without the marker still parses, but the resulting rig list will
+/// be empty, so a caller that needs a skinnable rig can check first instead of
+/// discovering the empty list later.
+pub fn has_rig_list(fxe_payload: &[u8]) -> bool {
+    find_subslice(fxe_payload, LINK_FN_PARAMETERS).is_some()
 }
 
 pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
@@ -115,7 +95,9 @@ pub fn export_facefx(chunk_data: &[u8], stem: &str) -> Result<ExtractedFaceFx> {
                 }
             }
             41 | 30 | 22 => {
-                if let Some(pos) = chunk.windows(4).position(|w| w == b"FACE") {
+                // The payload starts at the "FACE" magic. Everything before it is
+                // container bookkeeping and is not part of the .fxe archive.
+                if let Some(pos) = find_subslice(&chunk, b"FACE") {
                     fxe_payload = chunk[pos..].to_vec();
                 } else if chunk.len() > 100 {
                     fxe_payload = chunk.clone();
@@ -195,5 +177,11 @@ mod tests {
     #[test]
     fn a_file_without_a_rig_list_yields_nothing() {
         assert!(parse_face_rig_names(b"FACE not a rig").is_empty());
+    }
+
+    #[test]
+    fn has_rig_list_detects_the_marker() {
+        assert!(has_rig_list(&rig_file(&["NewActor", "Jaw"])));
+        assert!(!has_rig_list(b"FACE not a rig"));
     }
 }

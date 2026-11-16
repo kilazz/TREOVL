@@ -54,8 +54,18 @@ public class FXDump extends GhidraScript {
         "FUN_10002210",
         "FUN_10004070",
         "FUN_1000b500",
+        "FUN_10007710",
+        "FUN_10007b60",
         "FUN_10001000",
         "FUN_10003c60",
+    };
+
+    private static final String[] CALLERS_OF = {
+        "FUN_10006260",
+        "FUN_10008020",
+        "FUN_10007f40",
+        "FUN_10018060",
+        "FUN_10018080",
     };
 
     @Override
@@ -91,6 +101,29 @@ public class FXDump extends GhidraScript {
             } catch (Exception e) {
                 lines.add("ERROR: " + e);
             }
+        }
+
+        // Which functions call the stream readers of the archive.
+        for (String name : CALLERS_OF) {
+            Function target = null;
+            for (Function f : fm.getFunctions(true)) {
+                if (f.getName().equals(name)) {
+                    target = f;
+                    break;
+                }
+            }
+            if (target == null) {
+                continue;
+            }
+            lines.add("");
+            lines.add("=== CALLERS OF " + name + " ===");
+            java.util.Set<Function> callers = target.getCallingFunctions(monitor);
+            List<String> names = new ArrayList<>();
+            for (Function c : callers) {
+                names.add(c.getName() + "@0x" + c.getEntryPoint().toString());
+            }
+            java.util.Collections.sort(names);
+            lines.add(String.join("\n", names));
         }
 
         try (PrintWriter pw = new PrintWriter(outPath, "UTF-8")) {

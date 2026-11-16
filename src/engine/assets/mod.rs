@@ -38,7 +38,7 @@ pub mod xml;
 // the group it lives in.
 pub use handle::*;
 pub use logic::{event, lua, m8ld, parameter, vfx};
-pub use media::{audio, facefx, facefx_animation, material, texture, vpk};
+pub use media::{audio, facefx, facefx_animation, facefx_archive, material, texture, vpk};
 pub use socket::*;
 pub use ui::{cptx, font, ui_sprite};
 pub use world::{dta, environment, map, terrain, terrain_palette};

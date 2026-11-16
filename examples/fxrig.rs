@@ -8,18 +8,47 @@
 //! curves can be applied to the mesh bones directly.
 
 use TREOVL::engine::assets::animation::kinematics::compute_skinning_matrices;
-use TREOVL::engine::assets::media::facefx::parse_face_rig_names;
 use TREOVL::engine::assets::media::facefx_animation::parse_facefx_animation_set;
+use TREOVL::engine::assets::media::facefx_archive::{
+    parse_facefx_animation_set_names, parse_facefx_header, parse_facefx_rig_names,
+};
 use TREOVL::engine::assets::mesh::extract_mesh_geometry;
 use TREOVL::engine::project::discover_companion_animations;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let data = std::fs::read(&args[1]).expect("fxe");
-    let names = parse_face_rig_names(&data);
+
+    // The header of the archive.
+    match parse_facefx_header(&data) {
+        Ok(header) => println!(
+            "FaceFX archive: version {}, app '{}', project '{}'",
+            header.version, header.app, header.project
+        ),
+        Err(e) => println!("FaceFX archive: {e}"),
+    }
+
+    let names = parse_facefx_rig_names(&data);
     println!("FaceFX rig entries: {}", names.len());
     for (i, n) in names.iter().enumerate() {
         println!("  [{:>3}] {}", i, n);
+    }
+
+    // The clips of an animation set.
+    if let Ok(set) = parse_facefx_animation_set_names(&data) {
+        println!(
+            "\nAnimation set '{}' of '{}': {} clips, {} curves",
+            set.group_name,
+            set.actor_name,
+            set.clip_names.len(),
+            set.curve_names.len()
+        );
+        for name in set.clip_names.iter().take(6) {
+            println!("  clip  {name}");
+        }
+        for name in set.curve_names.iter().take(6) {
+            println!("  curve {name}");
+        }
     }
 
     let Some(mesh_path) = args.get(2) else {

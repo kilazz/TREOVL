@@ -68,9 +68,21 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
             let json = crate::engine::assets::facefx::export_facefx_to_json(ctx.bytes, &stem)
                 .unwrap_or_else(|e| format!("Error decoding FaceFX rig: {}", e));
 
+            // The archive carries the version, the name of the tool that wrote it and
+            // the name of the project.
+            if let Ok(header) =
+                crate::engine::assets::media::facefx_archive::parse_facefx_header(ctx.bytes)
+            {
+                ctx.logger.log(&format!(
+                    "[*] FaceFX archive: version {}, '{}', project '{}'",
+                    header.version, header.app, header.project
+                ));
+            }
+
             // The rig list starts with the actor, then the bones of the face rig and
             // finally the phonemes of the lip sync.
-            let names = crate::engine::assets::facefx::parse_face_rig_names(ctx.bytes);
+            let names =
+                crate::engine::assets::media::facefx_archive::parse_facefx_rig_names(ctx.bytes);
             if !names.is_empty() {
                 let bones = names.len().saturating_sub(1);
                 ctx.logger.log(&format!(
@@ -80,6 +92,23 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
                     names.len().saturating_sub(bones + 1)
                 ));
             }
+
+            // An animation set holds the clips of the lip sync and the curves they
+            // drive.
+            if let Ok(set) =
+                crate::engine::assets::media::facefx_archive::parse_facefx_animation_set_names(
+                    ctx.bytes,
+                )
+            {
+                ctx.logger.log(&format!(
+                    "[*] FaceFX animation set '{}' of '{}': {} clips, {} curves",
+                    set.group_name,
+                    set.actor_name,
+                    set.clip_names.len(),
+                    set.curve_names.len()
+                ));
+            }
+
             show_json(ctx, kind, json);
         }
         _ => show_plain(ctx, AssetKind::Generic),
