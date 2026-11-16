@@ -93,7 +93,7 @@ fn the_translations_become_offsets_to_the_rest_pose() {
     let clips = facefx_animation_set_to_clips(&set);
     let track = &clips[0].bone_tracks[0];
 
-    assert!(clips[0].translations_are_deltas);
+    assert!(clips[0].offsets_to_rest_pose);
     assert!((track.translations[0].position.y - (-0.1)).abs() < 1.0e-6);
 }
 

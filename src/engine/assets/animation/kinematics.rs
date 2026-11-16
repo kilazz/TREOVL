@@ -99,40 +99,40 @@ pub fn compute_skinning_matrices(
         let track = tracks.find(&bone.name);
 
         // Translations only drive the root bone, which keeps the length of the child
-        // limb joints stable. The clips that store offsets to the rest pose instead
-        // move every bone they carry a track for.
+        // limb joints stable. The clips that carry offsets to the rest pose instead
+        // move every bone they have a track for.
         let is_root = bone.parent_index < 0
             || bone.name.eq_ignore_ascii_case("root")
             || bone.name.eq_ignore_ascii_case("bip01");
 
-        let translation = if is_root {
-            match track {
-                Some(t) if !t.translations.is_empty() => {
-                    sample_translation(&t.translations, time_seconds)
-                }
-                _ => bone_translation(bone),
-            }
-        } else if clip.translations_are_deltas {
-            match track {
-                Some(t) if !t.translations.is_empty() => {
-                    bone_translation(bone) + sample_translation(&t.translations, time_seconds)
-                }
-                _ => bone_translation(bone),
-            }
-        } else {
-            bone_translation(bone)
-        };
-
         let rest_q = bone_quaternion(bone);
-        let rotation = match track {
-            Some(t) if !t.rotations.is_empty() => {
-                let mut q = sample_rotation(&t.rotations, time_seconds);
-                if rest_q.dot(q) < 0.0 {
-                    q = -q;
+        let rest_translation = bone_translation(bone);
+
+        let (rotation, translation) = match track {
+            Some(track) => {
+                let mut q = if track.rotations.is_empty() {
+                    rest_q
+                } else {
+                    let q = sample_rotation(&track.rotations, time_seconds);
+                    if rest_q.dot(q) < 0.0 { -q } else { q }
+                };
+                let offset = if track.translations.is_empty() {
+                    Vec3::ZERO
+                } else {
+                    sample_translation(&track.translations, time_seconds)
+                };
+
+                if clip.offsets_to_rest_pose {
+                    // The curve describes the bone relative to its rest pose, so it is
+                    // applied on top of the rest transform of the rig.
+                    q = rest_q * q;
+                    (q, rest_translation + offset)
+                } else {
+                    let translation = if is_root { offset } else { rest_translation };
+                    (q, translation)
                 }
-                q
             }
-            _ => rest_q,
+            None => (rest_q, rest_translation),
         };
 
         let mut local = Mat4::from_rotation_translation(rotation, translation);
@@ -326,7 +326,7 @@ mod tests {
             frame_rate: 30.0,
             duration_seconds: 1.0,
             bone_tracks: Vec::new(),
-            translations_are_deltas: false,
+            offsets_to_rest_pose: false,
         }
     }
 
@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn a_delta_translation_moves_a_child_bone() {
+    fn an_offset_moves_a_child_bone() {
         let mut bones = vec![
             bone("root", -1, [0.0, 0.0, 0.0]),
             bone("child", 0, [0.0, 1.0, 0.0]),
@@ -413,7 +413,7 @@ mod tests {
         bones[1].bone_id = 1;
 
         let mut clip = empty_clip();
-        clip.translations_are_deltas = true;
+        clip.offsets_to_rest_pose = true;
         clip.bone_tracks.push(BoneTrack {
             bone_name: "child".into(),
             translations: vec![KeyframeTranslation {
@@ -434,6 +434,47 @@ mod tests {
         let child = out.matrices[1].col(3).truncate();
         assert!((child.x - 0.5).abs() < 1.0e-4, "got {child:?}");
         assert!(child.y.abs() < 1.0e-4, "got {child:?}");
+    }
+
+    #[test]
+    fn an_offset_rotation_is_applied_on_top_of_the_rest_pose() {
+        let mut bones = vec![bone("root", -1, [0.0, 0.0, 0.0])];
+        // The bone of the rig is turned by a quarter turn around the z axis.
+        bones[0].rotation = Vector4 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.382_683_4,
+            w: 0.923_879_5,
+        };
+
+        let mut clip = empty_clip();
+        clip.offsets_to_rest_pose = true;
+        clip.bone_tracks.push(BoneTrack {
+            bone_name: "root".into(),
+            translations: Vec::new(),
+            rotations: vec![KeyframeRotation {
+                time_seconds: 0.0,
+                rotation_euler: crate::engine::math::BoneRotation::default(),
+                // A quarter turn around the z axis.
+                rotation_quat: Vector4 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.707_106_8,
+                    w: 0.707_106_8,
+                },
+            }],
+        });
+
+        let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
+
+        // The skinning matrix is the offset to the bind pose, so it holds the quarter
+        // turn of the curve and not the turn of the rig and the curve together.
+        let rotation = glam::Quat::from_mat4(&out.matrices[0]);
+        let angle = rotation.to_scaled_axis().length();
+        assert!(
+            (angle - std::f32::consts::FRAC_PI_2).abs() < 1.0e-3,
+            "got {rotation:?}"
+        );
     }
 
     #[test]

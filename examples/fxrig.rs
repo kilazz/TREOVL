@@ -7,6 +7,7 @@
 //! the FaceFX rig is compared with the rest pose of the mesh, which shows whether the
 //! curves can be applied to the mesh bones directly.
 
+use TREOVL::engine::assets::animation::kinematics::compute_skinning_matrices;
 use TREOVL::engine::assets::media::facefx::parse_face_rig_names;
 use TREOVL::engine::assets::media::facefx_animation::parse_facefx_animation_set;
 use TREOVL::engine::assets::mesh::extract_mesh_geometry;
@@ -92,5 +93,28 @@ fn main() {
             clip.duration_seconds,
             clip.bone_tracks.len()
         );
+    }
+
+    // Show what a FaceFX clip does to the mesh: the bones that move the most.
+    let Some(clip) = clips.iter().find(|clip| clip.target_rig == "minionmaster") else {
+        return;
+    };
+    let first = compute_skinning_matrices(&mesh.bones, &mesh.bones, clip, 0.0);
+    let later =
+        compute_skinning_matrices(&mesh.bones, &mesh.bones, clip, clip.duration_seconds * 0.25);
+    let mut moves: Vec<(f32, &str)> = mesh
+        .bones
+        .iter()
+        .enumerate()
+        .map(|(index, bone)| {
+            let delta = (first.matrices[index].col(3) - later.matrices[index].col(3)).length();
+            (delta, bone.name.as_str())
+        })
+        .filter(|(delta, _)| *delta > 1.0e-4)
+        .collect();
+    moves.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    println!("\nmovement of '{}':", clip.name);
+    for (delta, name) in moves.iter().take(12) {
+        println!("  {:<22} {:.4}", name, delta);
     }
 }

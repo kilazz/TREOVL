@@ -144,7 +144,7 @@ pub fn evaluate_and_render_animated_frame(
         frame_rate: 30.0,
         duration_seconds: 0.0,
         bone_tracks: Vec::new(),
-        translations_are_deltas: false,
+        offsets_to_rest_pose: false,
     };
 
     // The first submesh defines the bone index space of the skinning palette.

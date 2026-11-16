@@ -127,7 +127,7 @@ pub fn facefx_animation_set_to_clips(set: &FaceFxAnimationSet) -> Vec<AnimationC
                     }
                 })
                 .collect(),
-            translations_are_deltas: true,
+            offsets_to_rest_pose: true,
         })
         .collect()
 }

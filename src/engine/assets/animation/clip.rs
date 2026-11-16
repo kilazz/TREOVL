@@ -41,14 +41,15 @@ pub struct AnimationClip {
     pub frame_rate: f32,
     pub duration_seconds: f32,
     pub bone_tracks: Vec<BoneTrack>,
-    /// Whether the translations of the tracks are offsets to the rest pose.
+    /// Whether the curves of the tracks are offsets to the rest pose.
     ///
-    /// The animations of the game store the translations of the root bone only, the
-    /// children keep the length of their limbs. The FaceFX curves on the other hand
-    /// move the bones of the face relative to their rest position, so their
-    /// translations are offsets that have to be added to the rest pose.
+    /// The animations of the game store the translation of the root bone only, the
+    /// children keep the length of their limbs, and the rotation of a bone replaces
+    /// the one of the rest pose. The FaceFX curves on the other hand describe the
+    /// face rig of the runtime, which has a rest pose of its own, so they are
+    /// offsets that have to be applied to the rest pose of the mesh.
     #[serde(default)]
-    pub translations_are_deltas: bool,
+    pub offsets_to_rest_pose: bool,
 }
 
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -128,7 +129,7 @@ pub fn parse_animation_clip(chunk_data: &[u8]) -> Result<AnimationClip> {
         frame_rate,
         duration_seconds,
         bone_tracks,
-        translations_are_deltas: false,
+        offsets_to_rest_pose: false,
     })
 }
 
