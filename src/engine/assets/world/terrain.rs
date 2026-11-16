@@ -1,5 +1,5 @@
-use super::{build_chunk_from_elements, parse_chunk_elements};
-use crate::engine::common::{Endian, chunk_id};
+use crate::engine::assets::{build_chunk_from_elements, parse_chunk_elements};
+use crate::engine::format::{Endian, chunk_id};
 use crate::utils::gltf_builder::GltfBuilder;
 use anyhow::{Context, Result, bail};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};

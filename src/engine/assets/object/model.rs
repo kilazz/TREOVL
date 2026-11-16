@@ -6,10 +6,11 @@ use std::io::Cursor;
 use super::physics::{BoneGroupJson, BoundingBoxJson, EntityPhysicsStateJson, FullObjectBoneJson};
 use super::placement::{ObjectModelBindingJson, PlacementConfigJson};
 use crate::engine::assets::attachment::ItemTriggerActionJson;
+use crate::engine::assets::handle::EntityHandleJson;
 use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian, parse_chunk_elements,
 };
-use crate::engine::common::{Endian, EntityHandleJson, read_length_prefixed_string};
+use crate::engine::format::{Endian, read_length_prefixed_string};
 
 pub trait ComponentParser {
     fn parse_chunk(&mut self, id: u32, chunk: &[u8]) -> Result<()>;

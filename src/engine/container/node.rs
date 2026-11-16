@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-use crate::engine::common::{extract_slices_from_table, magic, parse_raw_container_table};
+use crate::engine::format::{extract_slices_from_table, magic, parse_raw_container_table};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PrpNode {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
 use crate::engine::assets::parse_chunk_elements;
-use crate::engine::common::{magic, read_length_prefixed_string};
+use crate::engine::format::{magic, read_length_prefixed_string};
 use crate::engine::math::{BoneRotation, Vector3, Vector4};
 
 #[inline]
@@ -283,12 +283,7 @@ fn parse_rotation_stream(
             rotations.push(KeyframeRotation {
                 time_seconds,
                 rotation_euler: BoneRotation::default(),
-                rotation_quat: Vector4 {
-                    x: q.x,
-                    y: q.y,
-                    z: q.z,
-                    w: q.w,
-                },
+                rotation_quat: q.into(),
             });
         }
     }

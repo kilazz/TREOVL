@@ -11,7 +11,7 @@ use super::header::{HEADER_SIZE, PrpHeader};
 use super::node::{PrpNode, parse_node};
 use super::sync::{export_smart_assets_with_progress, sync_assets_to_chunks_with_progress};
 use crate::engine::assets::map::OmpHeaderJson;
-use crate::engine::common::Endian;
+use crate::engine::format::Endian;
 
 pub type ProgressCallback<'a> = &'a (dyn Fn(f32, &str) + Send + Sync);
 

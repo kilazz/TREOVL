@@ -7,54 +7,20 @@ pub mod worker;
 use parking_lot::Mutex;
 use slint::ComponentHandle;
 use std::collections::VecDeque;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
 use crate::engine::analysis::graph::DependencyGraph;
-use crate::engine::assets::animation::{AnimationClip, ObjectBone};
-use crate::engine::assets::sniffer::{AssetKind, sniff_asset};
-use crate::engine::container::sync::{AssetSyncCache, calculate_crc32};
-use crate::engine::math::{Vector2, Vector3, Vector4};
+use crate::engine::assets::animation::AnimationClip;
+use crate::engine::project::scan::scan_project_assets;
+use crate::engine::project::types::{AvailableRig, CachedAsset, RenderSubmesh};
+use crate::render::ViewportCamera;
 use crate::utils::logger::UiLogger;
-use crate::utils::renderer::ViewportCamera;
 use crate::{AppWindow, AssetItem};
 use commands::{SystemCmd, WorkerCommand};
 use worker::BackgroundWorker;
-
-#[derive(Clone, Debug)]
-pub struct AvailableRig {
-    pub name: String,
-    pub bone_count: usize,
-    pub bones: Vec<ObjectBone>,
-    pub source_file: String,
-}
-
-#[derive(Clone)]
-pub struct CachedAsset {
-    pub path: PathBuf,
-    pub kind: AssetKind,
-}
-
-#[derive(Clone)]
-pub struct RenderSubmesh {
-    pub name: String,
-    pub positions: Vec<Vector3>,
-    pub normals: Vec<Vector3>,
-    pub tangents: Vec<Vector4>,
-    pub rest_positions: Vec<Vector3>,
-    pub rest_normals: Vec<Vector3>,
-    pub rest_tangents: Vec<Vector4>,
-    pub joints: Vec<[u16; 4]>,
-    pub weights: Vec<Vector4>,
-    pub bones: Vec<ObjectBone>,
-    pub indices: Vec<u32>,
-    pub uvs: Vec<Vector2>,
-    pub texture: Option<Arc<(u32, u32, Vec<u8>)>>,
-    pub normal_texture: Option<Arc<(u32, u32, Vec<u8>)>>,
-}
 
 #[derive(Clone)]
 pub struct ActiveMeshPreview {
@@ -71,17 +37,19 @@ pub struct ActiveMeshPreview {
 }
 
 #[derive(Default)]
-pub struct AppState {
+pub struct ProjectState {
     pub all_ui_items: Vec<AssetItem>,
     pub all_cached_assets: Vec<CachedAsset>,
     pub all_search_haystack: Vec<String>,
     pub visible_indices: Vec<usize>,
     pub current_proj_dir: Option<PathBuf>,
     pub dependency_graph: Option<DependencyGraph>,
-    pub camera: ViewportCamera,
-    pub active_mesh: Option<ActiveMeshPreview>,
     pub filter_generation: u64,
-    pub is_interacting: bool,
+}
+
+#[derive(Default)]
+pub struct ViewportState {
+    pub camera: ViewportCamera,
     pub is_skinning_enabled: bool,
     pub is_root_motion_enabled: bool,
     pub show_mesh: bool,
@@ -90,20 +58,36 @@ pub struct AppState {
     pub show_bone_names: bool,
     pub show_wireframe: bool,
     pub show_grid: bool,
+    pub is_interacting: bool,
+}
+
+#[derive(Default)]
+pub struct SelectionState {
+    pub active_mesh: Option<ActiveMeshPreview>,
+}
+
+#[derive(Default)]
+pub struct AppState {
+    pub project: ProjectState,
+    pub viewport: ViewportState,
+    pub selection: SelectionState,
 }
 
 impl AppState {
     pub fn new() -> Self {
         Self {
-            is_skinning_enabled: true,
-            is_root_motion_enabled: false,
-            show_mesh: true,
-            show_skeleton: true,
-            show_xray: true,
-            show_bone_names: false,
-            show_wireframe: false,
-            show_grid: true,
-            is_interacting: false,
+            viewport: ViewportState {
+                is_skinning_enabled: true,
+                is_root_motion_enabled: false,
+                show_mesh: true,
+                show_skeleton: true,
+                show_xray: true,
+                show_bone_names: false,
+                show_wireframe: false,
+                show_grid: true,
+                is_interacting: false,
+                ..Default::default()
+            },
             ..Default::default()
         }
     }
@@ -119,89 +103,34 @@ pub fn resolve_project_dir(path: &Path) -> PathBuf {
     }
 }
 
+/// Turns the scanned project chunks into the rows of the asset list.
 pub fn scan_project_folder(project_dir: &Path) -> (Vec<AssetItem>, Vec<CachedAsset>, Vec<String>) {
-    let chunks_dir = if project_dir.join("chunks").exists() {
-        project_dir.join("chunks")
-    } else {
-        project_dir.join("chunks_vanilla")
-    };
-
     let mut ui_items = Vec::new();
     let mut cached = Vec::new();
     let mut haystacks = Vec::new();
 
-    let cache_map: std::collections::HashMap<String, bool> = {
-        let cache_file = project_dir.join(".asset_cache.json");
-        if let Ok(content) = fs::read_to_string(cache_file)
-            && let Ok(cache) = serde_json::from_str::<AssetSyncCache>(&content)
-        {
-            cache
-                .entries
-                .values()
-                .map(|e| (e.chunk_rel_path.clone(), e.is_modified))
-                .collect()
-        } else {
-            Default::default()
-        }
-    };
+    for asset in scan_project_assets(project_dir) {
+        let path_str = asset.path.to_string_lossy().to_string();
+        let size_str = format!("{:.1} KB", asset.size_bytes as f64 / 1024.0);
 
-    let vanilla_dir = project_dir.join("chunks_vanilla");
+        ui_items.push(AssetItem {
+            display_name: asset.display_name.into(),
+            kind_name: asset.kind_name.into(),
+            icon: asset.icon.into(),
+            file_path: path_str.into(),
+            size_str: size_str.into(),
+            kind_id: i32::from(asset.kind),
+            is_modified: asset.is_modified,
+        });
 
-    if let Ok(entries) = fs::read_dir(chunks_dir) {
-        let mut sorted_entries: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-        sorted_entries.sort_by_key(|e| e.file_name());
+        cached.push(CachedAsset {
+            path: asset.path,
+            kind: asset.kind,
+        });
 
-        for entry in sorted_entries {
-            let path = entry.path();
-            if path.is_file() && path.extension().is_some_and(|e| e == "bin") {
-                let filename = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-                let bytes = fs::read(&path).unwrap_or_default();
-                let size_str = format!("{:.1} KB", bytes.len() as f64 / 1024.0);
-                let sniffed = sniff_asset(&bytes, &filename);
-                let kind_id = i32::from(sniffed.kind);
-
-                let rel_key = format!("chunks/{}", filename);
-                let is_modified = cache_map.get(&rel_key).copied().unwrap_or_else(|| {
-                    let vanilla_file = vanilla_dir.join(&filename);
-                    if vanilla_file.exists()
-                        && let Ok(v_bytes) = fs::read(vanilla_file)
-                    {
-                        calculate_crc32(&v_bytes) != calculate_crc32(&bytes)
-                    } else {
-                        false
-                    }
-                });
-
-                let path_str = path.to_string_lossy().to_string();
-                let search_token = format!(
-                    "{} {} {}",
-                    sniffed.display_name, sniffed.kind_name, path_str
-                )
-                .to_lowercase();
-
-                ui_items.push(AssetItem {
-                    display_name: sniffed.display_name.into(),
-                    kind_name: sniffed.kind_name.into(),
-                    icon: sniffed.icon.into(),
-                    file_path: path_str.into(),
-                    size_str: size_str.into(),
-                    kind_id,
-                    is_modified,
-                });
-
-                cached.push(CachedAsset {
-                    path,
-                    kind: sniffed.kind,
-                });
-
-                haystacks.push(search_token);
-            }
-        }
+        haystacks.push(asset.search_token);
     }
+
     (ui_items, cached, haystacks)
 }
 

@@ -1,263 +1,187 @@
+use std::collections::HashMap;
+
 use glam::{Mat4, Quat, Vec3};
 
 use super::bone::ObjectBone;
-use super::clip::{AnimationClip, KeyframeRotation, KeyframeTranslation};
-use crate::engine::math::GridVertex;
+use super::clip::{AnimationClip, BoneTrack, KeyframeRotation, KeyframeTranslation};
+use super::rig::{
+    BindPose, bone_quaternion, bone_translation, build_bind_pose, build_hierarchy_globals,
+    map_rigs_by_name, normalize_bone_name,
+};
 
-#[allow(dead_code)]
-fn get_dx9_bone_transform(
-    _rot_quat: [f32; 4],
-    _trans_vec: [f32; 3],
-    raw_matrix: &[f32; 16],
-) -> Mat4 {
-    let m = raw_matrix;
-    let is_valid_matrix = m[15] == 1.0 && m[0].is_finite() && m[5].is_finite() && m[10].is_finite();
+/// Index of the animation tracks of a clip, resolved by bone name.
+///
+/// A linear scan over all tracks for every bone (and every frame) used to be the
+/// bottleneck here and, worse, an exact string match meant that a single renamed or
+/// padded bone silently stayed in its rest pose.
+struct TrackIndex<'a> {
+    exact: HashMap<&'a str, &'a BoneTrack>,
+    normalized: HashMap<String, &'a BoneTrack>,
+}
 
-    if is_valid_matrix {
-        Mat4::from_cols_array(&[
-            m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13],
-            m[14], m[15],
-        ])
-    } else {
-        let rot =
-            Quat::from_xyzw(_rot_quat[0], _rot_quat[1], _rot_quat[2], _rot_quat[3]).normalize();
-        let trans = Vec3::new(_trans_vec[0], _trans_vec[1], _trans_vec[2]);
-        Mat4::from_rotation_translation(rot, trans)
+impl<'a> TrackIndex<'a> {
+    fn build(clip: &'a AnimationClip) -> Self {
+        let mut exact = HashMap::with_capacity(clip.bone_tracks.len());
+        let mut normalized = HashMap::with_capacity(clip.bone_tracks.len());
+
+        for track in &clip.bone_tracks {
+            exact.entry(track.bone_name.as_str()).or_insert(track);
+            normalized
+                .entry(normalize_bone_name(&track.bone_name))
+                .or_insert(track);
+        }
+
+        Self { exact, normalized }
+    }
+
+    fn find(&self, bone_name: &str) -> Option<&'a BoneTrack> {
+        self.exact.get(bone_name).copied().or_else(|| {
+            self.normalized
+                .get(&normalize_bone_name(bone_name))
+                .copied()
+        })
     }
 }
 
+/// The result of a skinning evaluation.
+#[derive(Debug, Clone, Default)]
+pub struct SkinningOutput {
+    /// Skinning matrices, indexed by the **mesh** bone index space.
+    ///
+    /// The mesh's joint indices address this array directly, so the order of these
+    /// matrices must always follow the bone order the mesh was authored against.
+    pub matrices: Vec<Mat4>,
+    /// Animated joint positions, in the **animated rig** bone order.
+    pub bone_positions: Vec<Vec3>,
+    /// For every mesh bone, the index of the matching animated rig bone
+    /// (`usize::MAX` when the bone could not be matched).
+    pub bone_mapping: Vec<usize>,
+    /// `true` when every mesh bone found a match in the animated rig.
+    pub rig_fully_matched: bool,
+    /// The bind pose the matrices were built from.
+    pub bind_pose: BindPose,
+}
+
+/// Computes the skinning matrices for a mesh at a point in time.
+///
+/// `mesh_bones` defines the **index space** of the mesh: the joint indices stored in
+/// the vertex buffer address this array directly, so it must be the bone set the mesh
+/// was authored against. `anim_bones` is the rig that is actually animated; it may be a
+/// different rig (for example a master skeleton picked by the user), in which case the
+/// two are matched up by bone name.
 pub fn compute_skinning_matrices(
-    bones: &[ObjectBone],
+    mesh_bones: &[ObjectBone],
+    anim_bones: &[ObjectBone],
     clip: &AnimationClip,
     time_seconds: f32,
-) -> (Vec<Mat4>, Vec<GridVertex>, Vec<Vec3>) {
-    let num_bones = bones.len();
-    if num_bones == 0 {
-        return (Vec::new(), Vec::new(), Vec::new());
+) -> SkinningOutput {
+    if mesh_bones.is_empty() || anim_bones.is_empty() {
+        return SkinningOutput::default();
     }
 
-    // 1. Compute Bind Global Matrices in Native Model Space
-    let mut bind_global = Vec::with_capacity(num_bones);
-    let mut bind_inv_matrices = Vec::with_capacity(num_bones);
+    let bind_pose = build_bind_pose(mesh_bones);
+    let same_rig = mesh_bones.len() == anim_bones.len()
+        && mesh_bones
+            .iter()
+            .zip(anim_bones.iter())
+            .all(|(a, b)| std::ptr::eq(a, b));
+    let anim_bind_pose = if same_rig {
+        bind_pose.clone()
+    } else {
+        build_bind_pose(anim_bones)
+    };
 
-    fn get_bind_local(bone: &ObjectBone) -> Mat4 {
-        let rot = Quat::from_xyzw(
-            bone.rotation.x,
-            bone.rotation.y,
-            bone.rotation.z,
-            bone.rotation.w,
-        )
-        .normalize();
-        let trans = Vec3::new(bone.translation.x, bone.translation.y, bone.translation.z);
-        Mat4::from_rotation_translation(rot, trans)
-    }
+    let tracks = TrackIndex::build(clip);
 
-    fn calc_bind_global(
-        idx: usize,
-        bones: &[ObjectBone],
-        cache: &mut [Option<Mat4>],
-        visited: &mut [bool],
-    ) -> Mat4 {
-        if let Some(m) = cache[idx] {
-            return m;
-        }
-        if visited[idx] {
-            return Mat4::IDENTITY;
-        }
-        visited[idx] = true;
+    // 1. Animated local transforms, evaluated in the animated rig's space.
+    let mut anim_locals = Vec::with_capacity(anim_bones.len());
+    for (index, bone) in anim_bones.iter().enumerate() {
+        let track = tracks.find(&bone.name);
 
-        let local_m = get_bind_local(&bones[idx]);
-        let p_idx = bones[idx].parent_index;
-
-        let global_m = if p_idx >= 0 && (p_idx as usize) < bones.len() && (p_idx as usize) != idx {
-            let parent_m = calc_bind_global(p_idx as usize, bones, cache, visited);
-            parent_m * local_m
-        } else {
-            local_m
-        };
-
-        cache[idx] = Some(global_m);
-        global_m
-    }
-
-    let mut rest_cache = vec![None; num_bones];
-    for i in 0..num_bones {
-        let mut visited = vec![false; num_bones];
-        let bg = calc_bind_global(i, bones, &mut rest_cache, &mut visited);
-        bind_global.push(bg);
-        bind_inv_matrices.push(bg.inverse());
-    }
-
-    // 2. Compute Animated Local Matrices
-    let mut local_animated = Vec::with_capacity(num_bones);
-
-    for bone in bones {
-        let track_opt = clip.bone_tracks.iter().find(|t| t.bone_name == bone.name);
-
+        // Translations only drive the root bone, which keeps the length of the child
+        // limb joints stable.
         let is_root = bone.parent_index < 0
             || bone.name.eq_ignore_ascii_case("root")
             || bone.name.eq_ignore_ascii_case("bip01");
 
-        // Translations only apply to the root bone to keep child limb lengths/joints stable
-        let translation = if is_root
-            && let Some(track) = track_opt
-            && !track.translations.is_empty()
-        {
-            sample_translation(&track.translations, time_seconds)
-        } else {
-            Vec3::new(bone.translation.x, bone.translation.y, bone.translation.z)
-        };
-
-        let rest_q = Quat::from_xyzw(
-            bone.rotation.x,
-            bone.rotation.y,
-            bone.rotation.z,
-            bone.rotation.w,
-        )
-        .normalize();
-
-        let rotation = if let Some(track) = track_opt
-            && !track.rotations.is_empty()
-        {
-            let mut anim_q = sample_rotation(&track.rotations, time_seconds);
-            if rest_q.dot(anim_q) < 0.0 {
-                anim_q = -anim_q;
+        let translation = if is_root {
+            match track {
+                Some(t) if !t.translations.is_empty() => {
+                    sample_translation(&t.translations, time_seconds)
+                }
+                _ => bone_translation(bone),
             }
-            anim_q
         } else {
-            rest_q
+            bone_translation(bone)
         };
 
-        let local_m = Mat4::from_rotation_translation(rotation, translation);
-        local_animated.push(local_m);
-    }
-
-    // 3. Compute Animated Global Matrices in Native Model Space
-    let mut global_animated = vec![None; num_bones];
-
-    fn calc_anim_global(
-        idx: usize,
-        bones: &[ObjectBone],
-        local: &[Mat4],
-        global: &mut [Option<Mat4>],
-        visited: &mut [bool],
-    ) -> Mat4 {
-        if let Some(cached) = global[idx] {
-            return cached;
-        }
-        if visited[idx] {
-            return local[idx];
-        }
-        visited[idx] = true;
-
-        let p_idx = bones[idx].parent_index;
-        let m = if p_idx >= 0 && (p_idx as usize) < bones.len() && (p_idx as usize) != idx {
-            let parent_m = calc_anim_global(p_idx as usize, bones, local, global, visited);
-            parent_m * local[idx]
-        } else {
-            local[idx]
+        let rest_q = bone_quaternion(bone);
+        let rotation = match track {
+            Some(t) if !t.rotations.is_empty() => {
+                let mut q = sample_rotation(&t.rotations, time_seconds);
+                if rest_q.dot(q) < 0.0 {
+                    q = -q;
+                }
+                q
+            }
+            _ => rest_q,
         };
 
-        global[idx] = Some(m);
-        m
+        let mut local = Mat4::from_rotation_translation(rotation, translation);
+
+        // Carry over any scale the bind pose recovered from the stored matrix, so the
+        // animated pose stays consistent with the inverse bind transform.
+        let scale = anim_bind_pose
+            .scale
+            .get(index)
+            .copied()
+            .unwrap_or(Vec3::ONE);
+        if (scale - Vec3::ONE).abs().max_element() > 1.0e-6 {
+            local *= Mat4::from_scale(scale);
+        }
+
+        anim_locals.push(local);
     }
 
-    for i in 0..num_bones {
-        let mut visited = vec![false; num_bones];
-        calc_anim_global(
-            i,
-            bones,
-            &local_animated,
-            &mut global_animated,
-            &mut visited,
-        );
-    }
-
-    // 4. Extract True Fully-Animated 3D Bone Joint Positions
-    let bone_positions: Vec<Vec3> = global_animated
+    // 2. Animated global transforms in the animated rig's model space.
+    let anim_global = build_hierarchy_globals(anim_bones, &anim_locals);
+    let bone_positions: Vec<Vec3> = anim_global
         .iter()
-        .map(|g_opt| g_opt.unwrap_or(Mat4::IDENTITY).transform_point3(Vec3::ZERO))
+        .map(|m| m.transform_point3(Vec3::ZERO))
         .collect();
 
-    // 5. Build line segments connecting animated bones
-    let mut debug_lines = Vec::new();
-    let magenta = [1.0, 0.0, 1.0, 1.0];
-    let cyan = [0.0, 1.0, 1.0, 1.0];
+    // 3. Match the mesh bone space onto the animated rig by bone name.
+    let mapping = map_rigs_by_name(anim_bones, mesh_bones);
+    let bone_mapping = mapping.target_to_source.clone();
+    let rig_fully_matched = mapping.is_complete();
 
-    for i in 0..num_bones {
-        let p_idx = bones[i].parent_index;
-        if p_idx >= 0 && (p_idx as usize) < num_bones {
-            let parent_pos = bone_positions[p_idx as usize];
-            let child_pos = bone_positions[i];
-
-            debug_lines.push(GridVertex {
-                position: [parent_pos.x, parent_pos.y, parent_pos.z],
-                color: magenta,
-            });
-            debug_lines.push(GridVertex {
-                position: [child_pos.x, child_pos.y, child_pos.z],
-                color: cyan,
-            });
+    // 4. Skinning matrix = animated global transform * inverse bind transform.
+    let mut matrices = vec![Mat4::IDENTITY; mesh_bones.len()];
+    for (mesh_index, anim_index) in bone_mapping.iter().enumerate() {
+        if *anim_index == usize::MAX {
+            continue;
         }
+        let animated = anim_global[*anim_index];
+        matrices[mesh_index] = animated * bind_pose.inverse[mesh_index];
     }
 
-    // 6. Compute Final Skinning Matrices: (Global_Anim * Bind_Inv)
-    // Pure calculation in native engine space without coordinate interference
-    let mut skin_matrices = vec![Mat4::IDENTITY; 128];
-    let mut slot_assigned = [false; 128];
-
-    let has_unique_bone_ids = {
-        let mut ids = std::collections::HashSet::new();
-        let mut valid = true;
-        for b in bones {
-            if b.bone_id < 0 || b.bone_id >= 128 || !ids.insert(b.bone_id) {
-                valid = false;
-                break;
-            }
-        }
-        valid && !bones.is_empty()
-    };
-
-    if has_unique_bone_ids {
-        // Models indexing directly by distinct bone_id
-        for (i, bone) in bones.iter().enumerate() {
-            let g = global_animated[i].unwrap_or(Mat4::IDENTITY);
-            let mat_skin = g * bind_inv_matrices[i];
-            let b_idx = bone.bone_id as usize;
-            skin_matrices[b_idx] = mat_skin;
-            slot_assigned[b_idx] = true;
-        }
-
-        // Fill empty sequential slots for meshes referencing 0..num_bones array index
-        for i in 0..num_bones.min(128) {
-            if !slot_assigned[i] {
-                let g = global_animated[i].unwrap_or(Mat4::IDENTITY);
-                skin_matrices[i] = g * bind_inv_matrices[i];
-            }
-        }
-    } else {
-        // Models indexing sequentially by array position i
-        for i in 0..num_bones.min(128) {
-            let g = global_animated[i].unwrap_or(Mat4::IDENTITY);
-            skin_matrices[i] = g * bind_inv_matrices[i];
-            slot_assigned[i] = true;
-        }
-
-        // Map bone_ids without clobbering existing sequential assignments
-        for (i, bone) in bones.iter().enumerate() {
-            let b_id = bone.bone_id;
-            if b_id >= 0 && (b_id as usize) < skin_matrices.len() {
-                let b_idx = b_id as usize;
-                if !slot_assigned[b_idx] {
-                    let g = global_animated[i].unwrap_or(Mat4::IDENTITY);
-                    skin_matrices[b_idx] = g * bind_inv_matrices[i];
-                    slot_assigned[b_idx] = true;
-                }
-            }
-        }
+    SkinningOutput {
+        matrices,
+        bone_positions,
+        bone_mapping,
+        rig_fully_matched,
+        bind_pose,
     }
+}
 
-    (skin_matrices, debug_lines, bone_positions)
+/// Convenience wrapper for the common case where the mesh and the animation share the
+/// exact same bone set.
+pub fn compute_skinning_matrices_for_rig(
+    bones: &[ObjectBone],
+    clip: &AnimationClip,
+    time_seconds: f32,
+) -> SkinningOutput {
+    compute_skinning_matrices(bones, bones, clip, time_seconds)
 }
 
 pub fn sample_translation(keys: &[KeyframeTranslation], time: f32) -> Vec3 {
@@ -269,7 +193,7 @@ pub fn sample_translation(keys: &[KeyframeTranslation], time: f32) -> Vec3 {
     }
     let last = keys.last().unwrap();
     if time >= last.time_seconds {
-        return Vec3::new(last.position.x, last.position.y, last.position.z);
+        return Vec3::from(last.position);
     }
 
     for i in 0..keys.len() - 1 {
@@ -282,13 +206,13 @@ pub fn sample_translation(keys: &[KeyframeTranslation], time: f32) -> Vec3 {
             } else {
                 0.0
             };
-            let p0 = Vec3::new(k0.position.x, k0.position.y, k0.position.z);
-            let p1 = Vec3::new(k1.position.x, k1.position.y, k1.position.z);
+            let p0 = Vec3::from(k0.position);
+            let p1 = Vec3::from(k1.position);
             return p0.lerp(p1, factor);
         }
     }
 
-    Vec3::new(keys[0].position.x, keys[0].position.y, keys[0].position.z)
+    Vec3::from(keys[0].position)
 }
 
 pub fn sample_rotation(keys: &[KeyframeRotation], time: f32) -> Quat {
@@ -340,4 +264,161 @@ pub fn sample_rotation(keys: &[KeyframeRotation], time: f32) -> Quat {
 
     let q = &keys[0].rotation_quat;
     Quat::from_xyzw(q.x, q.y, q.z, q.w).normalize()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::math::{Vector3, Vector4};
+
+    fn bone(name: &str, parent: i32, translation: [f32; 3]) -> ObjectBone {
+        ObjectBone {
+            name: name.to_string(),
+            matrix: [
+                1.0,
+                0.0,
+                0.0,
+                0.0, //
+                0.0,
+                1.0,
+                0.0,
+                0.0, //
+                0.0,
+                0.0,
+                1.0,
+                0.0, //
+                translation[0],
+                translation[1],
+                translation[2],
+                1.0,
+            ],
+            rotation: Vector4 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            },
+            translation: Vector3 {
+                x: translation[0],
+                y: translation[1],
+                z: translation[2],
+            },
+            bone_id: 0,
+            parent_index: parent,
+            next_sibling_index: -1,
+            first_child_index: -1,
+            aux_id: 0,
+        }
+    }
+
+    fn empty_clip() -> AnimationClip {
+        AnimationClip {
+            name: "test".into(),
+            target_rig: String::new(),
+            frame_rate: 30.0,
+            duration_seconds: 1.0,
+            bone_tracks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rest_pose_produces_identity_matrices() {
+        let bones = vec![
+            bone("root", -1, [0.0, 0.0, 0.0]),
+            bone("child", 0, [0.0, 1.0, 0.0]),
+        ];
+
+        let out = compute_skinning_matrices_for_rig(&bones, &empty_clip(), 0.0);
+
+        assert_eq!(out.matrices.len(), 2);
+        for m in &out.matrices {
+            // Identity up to float precision.
+            assert!((m.w_axis.truncate().length()) < 1.0e-5);
+        }
+        assert!(out.rig_fully_matched);
+    }
+
+    #[test]
+    fn animated_root_moves_the_children() {
+        let mut bones = vec![
+            bone("root", -1, [0.0, 0.0, 0.0]),
+            bone("child", 0, [0.0, 1.0, 0.0]),
+        ];
+        bones[0].bone_id = 0;
+        bones[1].bone_id = 1;
+
+        let mut clip = empty_clip();
+        clip.bone_tracks.push(BoneTrack {
+            bone_name: "root".into(),
+            translations: vec![KeyframeTranslation {
+                time_seconds: 0.0,
+                position: Vector3 {
+                    x: 5.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            }],
+            rotations: Vec::new(),
+        });
+
+        let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
+
+        // The root moved by 5 units along X, so the child has to follow.
+        let child_offset = out.matrices[1].col(3).truncate();
+        assert!(
+            (child_offset.x - 5.0).abs() < 1.0e-4,
+            "got {child_offset:?}"
+        );
+    }
+
+    #[test]
+    fn renamed_bones_still_receive_their_track() {
+        let bones = vec![bone("root", -1, [0.0, 0.0, 0.0])];
+
+        let mut clip = empty_clip();
+        clip.bone_tracks.push(BoneTrack {
+            bone_name: "ROOT".into(),
+            translations: vec![KeyframeTranslation {
+                time_seconds: 0.0,
+                position: Vector3 {
+                    x: 3.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            }],
+            rotations: Vec::new(),
+        });
+
+        let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
+
+        assert!((out.matrices[0].col(3).truncate().x - 3.0).abs() < 1.0e-4);
+    }
+
+    #[test]
+    fn a_different_rig_is_matched_by_name() {
+        let mesh_bones = vec![bone("root", -1, [0.0, 0.0, 0.0])];
+        // Same rig, but the bone list lives in a different allocation and carries a
+        // different display name.
+        let anim_bones = vec![bone("ROOT", -1, [0.0, 0.0, 0.0])];
+
+        let mut clip = empty_clip();
+        clip.bone_tracks.push(BoneTrack {
+            bone_name: "ROOT".into(),
+            translations: vec![KeyframeTranslation {
+                time_seconds: 0.0,
+                position: Vector3 {
+                    x: 2.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            }],
+            rotations: Vec::new(),
+        });
+
+        let out = compute_skinning_matrices(&mesh_bones, &anim_bones, &clip, 0.0);
+
+        assert!(out.rig_fully_matched);
+        assert_eq!(out.bone_mapping[0], 0);
+        assert!((out.matrices[0].col(3).truncate().x - 2.0).abs() < 1.0e-4);
+    }
 }

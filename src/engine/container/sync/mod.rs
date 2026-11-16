@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::engine::assets::codec::reencode_asset_to_chunk;
 use crate::engine::assets::sniffer::sniff_asset;
-use crate::engine::common::Endian;
+use crate::engine::format::Endian;
 use processors::{RawProcessor, get_standard_processors};
 
 pub type ProgressCallback<'a> = &'a (dyn Fn(f32, &str) + Send + Sync);

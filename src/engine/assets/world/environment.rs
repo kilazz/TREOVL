@@ -3,10 +3,11 @@ use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use super::{
+use crate::engine::assets::handle::parse_entity_handle;
+use crate::engine::assets::{
     build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container,
 };
-use crate::engine::common::{Endian, parse_entity_handle, read_length_prefixed_string};
+use crate::engine::format::{Endian, read_length_prefixed_string};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct EnvironmentMetadataJson {

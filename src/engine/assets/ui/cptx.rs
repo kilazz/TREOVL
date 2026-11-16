@@ -3,7 +3,7 @@ use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use crate::engine::common::Endian;
+use crate::engine::format::Endian;
 
 pub const CPTX_MAGIC: &[u8; 4] = b"CPTX";
 

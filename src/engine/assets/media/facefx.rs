@@ -1,8 +1,8 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::parse_typed_container;
-use crate::engine::common::read_length_prefixed_string;
+use crate::engine::assets::parse_typed_container;
+use crate::engine::format::read_length_prefixed_string;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct FaceFxJson {

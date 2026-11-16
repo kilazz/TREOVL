@@ -5,7 +5,7 @@ use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian, parse_chunk_elements,
     parse_typed_container,
 };
-use crate::engine::common::{Endian, read_length_prefixed_string, write_length_prefixed_string};
+use crate::engine::format::{Endian, read_length_prefixed_string, write_length_prefixed_string};
 
 pub fn export_parameter_to_json(data: &[u8], stem: &str) -> Result<String> {
     // 1. Parse File Lists / Collision Reference Tables (.clb)

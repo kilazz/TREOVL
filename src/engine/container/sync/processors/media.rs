@@ -8,7 +8,7 @@ use crate::engine::assets::animation::{
     parse_object_bone_container,
 };
 use crate::engine::assets::sniffer::{AssetKind, SniffedAsset};
-use crate::engine::common::magic;
+use crate::engine::format::magic;
 
 pub struct TextureProcessor;
 impl AssetProcessor for TextureProcessor {

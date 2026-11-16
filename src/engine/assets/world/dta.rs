@@ -4,7 +4,7 @@ use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use super::{parse_chunk_elements, parse_typed_container};
+use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
 use crate::engine::container::footer::{
     FOOTER_SIZE, MAGIC_FOOTER_1, MAGIC_FOOTER_2, calculate_triumph_crc32, check_footer,
 };

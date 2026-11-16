@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::engine::common::Endian;
+use crate::engine::format::Endian;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct BreakablePropsConfigJson {

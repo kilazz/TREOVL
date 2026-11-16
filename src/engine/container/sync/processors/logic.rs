@@ -4,7 +4,7 @@ use std::fs;
 use super::super::cache::{AssetSyncEntry, build_asset_filename, calculate_crc32};
 use super::{AssetProcessor, ProjectWorkspace};
 use crate::engine::assets::sniffer::{AssetKind, SniffedAsset};
-use crate::engine::common::magic;
+use crate::engine::format::magic;
 
 pub struct VfxProcessor;
 impl AssetProcessor for VfxProcessor {

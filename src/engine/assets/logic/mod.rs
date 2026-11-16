@@ -1,0 +1,7 @@
+//! Logic and scripting assets: event graphs, Lua scripts, 8LD bytecode, parameters and VFX.
+
+pub mod event;
+pub mod lua;
+pub mod m8ld;
+pub mod parameter;
+pub mod vfx;

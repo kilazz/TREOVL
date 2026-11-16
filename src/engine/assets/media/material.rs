@@ -3,8 +3,8 @@ use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use super::{build_typed_container_with_endian, parse_typed_container};
-use crate::engine::common::{Endian, read_length_prefixed_string};
+use crate::engine::assets::{build_typed_container_with_endian, parse_typed_container};
+use crate::engine::format::{Endian, read_length_prefixed_string};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct MaterialJson {

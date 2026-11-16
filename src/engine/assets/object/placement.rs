@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use super::model::DoorStateJson;
 use crate::engine::assets::attachment::{ItemTriggerActionJson, parse_item_trigger_actions};
+use crate::engine::assets::handle::EntityHandleJson;
 use crate::engine::assets::{build_chunk_from_elements_with_endian, parse_chunk_elements};
-use crate::engine::common::{Endian, EntityHandleJson, read_length_prefixed_string};
+use crate::engine::format::{Endian, read_length_prefixed_string};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ObjectModelBindingJson {

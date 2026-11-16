@@ -2,10 +2,10 @@ use anyhow::{Result, bail};
 use byteorder::{LittleEndian, ReadBytesExt};
 use std::io::{Cursor, Read};
 
-use super::{
+use crate::engine::assets::{
     build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container,
 };
-use crate::engine::common::magic;
+use crate::engine::format::magic;
 use crate::utils::dds_decoder::TextureFormat;
 use crate::utils::dds_encoder::generate_dds_header;
 

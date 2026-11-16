@@ -1,5 +1,5 @@
 use crate::engine::assets::sniffer::AssetKind;
-pub use crate::engine::common::calculate_crc32;
+pub use crate::engine::format::calculate_crc32;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

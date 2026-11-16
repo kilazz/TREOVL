@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::engine::common::{calculate_crc32, calculate_triumph_crc32};
+use crate::engine::format::{calculate_crc32, calculate_triumph_crc32};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 

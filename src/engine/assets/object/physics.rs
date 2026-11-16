@@ -8,7 +8,7 @@ use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian, parse_chunk_elements,
     parse_typed_container,
 };
-use crate::engine::common::Endian;
+use crate::engine::format::Endian;
 use crate::engine::math::{Vector3, Vector4};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

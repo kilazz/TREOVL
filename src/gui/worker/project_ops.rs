@@ -51,10 +51,10 @@ pub fn refresh_project_state(
     let (items, cached, haystacks) = scan_project_folder(project_dir);
     {
         let mut st = state.lock();
-        st.visible_indices = (0..items.len()).collect();
-        st.all_cached_assets = cached;
-        st.all_ui_items = items.clone();
-        st.all_search_haystack = haystacks;
+        st.project.visible_indices = (0..items.len()).collect();
+        st.project.all_cached_assets = cached;
+        st.project.all_ui_items = items.clone();
+        st.project.all_search_haystack = haystacks;
     }
     let ui_h = ui_handle.clone();
     let _ = slint::invoke_from_event_loop(move || {
@@ -93,11 +93,11 @@ pub fn handle_unpack_archive(
             let (items, cached, haystacks) = scan_project_folder(&dst);
             {
                 let mut st = state.lock();
-                st.visible_indices = (0..items.len()).collect();
-                st.all_cached_assets = cached;
-                st.all_ui_items = items.clone();
-                st.all_search_haystack = haystacks;
-                st.current_proj_dir = Some(dst.clone());
+                st.project.visible_indices = (0..items.len()).collect();
+                st.project.all_cached_assets = cached;
+                st.project.all_ui_items = items.clone();
+                st.project.all_search_haystack = haystacks;
+                st.project.current_proj_dir = Some(dst.clone());
             }
 
             let ui_h = ui_handle.clone();
@@ -149,11 +149,11 @@ pub fn handle_load_project(
     let total = items.len();
     {
         let mut st = state.lock();
-        st.visible_indices = (0..items.len()).collect();
-        st.all_cached_assets = cached;
-        st.all_ui_items = items.clone();
-        st.all_search_haystack = haystacks;
-        st.current_proj_dir = Some(actual_dir.clone());
+        st.project.visible_indices = (0..items.len()).collect();
+        st.project.all_cached_assets = cached;
+        st.project.all_ui_items = items.clone();
+        st.project.all_search_haystack = haystacks;
+        st.project.current_proj_dir = Some(actual_dir.clone());
     }
 
     logger.log(&format!("[+] Project loaded: {} items found.", total));

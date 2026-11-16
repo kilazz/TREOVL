@@ -4,8 +4,9 @@ use TREOVL::engine::assets::attachment::{
     export_attachment_to_json, import_attachment_from_json_with_endian,
 };
 use TREOVL::engine::assets::character::{
-    CharacterActorJson, CharacterAttributesJson, export_character, export_character_to_json,
-    import_character_from_json, import_character_from_json_with_externals,
+    CharacterActorJson, CharacterAttributesJson, CharacterEngineMetadataJson, export_character,
+    export_character_to_json, import_character_from_json,
+    import_character_from_json_with_externals,
 };
 use TREOVL::engine::assets::cptx::{
     CptxMapJson, UvRectJson, export_cptx_to_json, import_cptx_from_json_with_endian,
@@ -17,6 +18,7 @@ use TREOVL::engine::assets::font::{
     FontEngineMetadataJson, FontJson, GlyphMetricJson, export_font_to_json,
     import_font_from_json_with_endian,
 };
+use TREOVL::engine::assets::handle::{EntityHandleJson, parse_entity_handle};
 use TREOVL::engine::assets::material::{
     MaterialBlock, MaterialEngineMetadataJson, MaterialJson, export_material_to_json,
     import_material_from_json_with_endian,
@@ -32,14 +34,14 @@ use TREOVL::engine::assets::vfx::{
     import_vfx_from_json_with_endian,
 };
 use TREOVL::engine::assets::{build_chunk_from_elements, parse_chunk_elements};
-use TREOVL::engine::common::{Endian, EntityHandleJson, parse_entity_handle};
 use TREOVL::engine::container::footer::{
     MAGIC_FOOTER_1, MAGIC_FOOTER_2, calculate_triumph_crc32, check_footer,
 };
+use TREOVL::engine::format::Endian;
 use TREOVL::utils::gltf_builder::GltfBuilder;
 
 #[cfg(feature = "gui")]
-use TREOVL::utils::renderer::WgpuRenderer;
+use TREOVL::render::WgpuRenderer;
 
 #[test]
 fn test_triumph_crc32_and_footer() {
@@ -80,7 +82,7 @@ fn test_container_elements_roundtrip() {
 #[test]
 fn test_gltf_builder_validity() {
     let mut builder = GltfBuilder::new();
-    let data = vec![0.0f32, 1.0f32, 2.0f32];
+    let data = [0.0f32, 1.0f32, 2.0f32];
     let bytes: Vec<u8> = data.iter().flat_map(|f| f.to_le_bytes()).collect();
 
     let view = builder.add_buffer_view(&bytes, Some(34962));
@@ -101,7 +103,7 @@ fn test_mesh_winding_roundtrip() {
     let original_indices = vec![0u32, 1, 2, 3, 4, 5];
 
     let mut exported = Vec::new();
-    for tri in original_indices.chunks_exact(3) {
+    for tri in original_indices.as_chunks::<3>().0 {
         exported.push(tri[0]);
         exported.push(tri[2]);
         exported.push(tri[1]);
@@ -110,7 +112,7 @@ fn test_mesh_winding_roundtrip() {
     assert_eq!(exported, vec![0, 2, 1, 3, 5, 4]);
 
     let mut restored = exported;
-    for tri in restored.chunks_exact_mut(3) {
+    for tri in restored.as_chunks_mut::<3>().0 {
         tri.swap(1, 2);
     }
 
@@ -149,6 +151,12 @@ fn test_entity_handle_parsing_and_reconstruction() {
 #[test]
 fn test_character_pure_in_memory_roundtrip_le_and_be() {
     let character = CharacterActorJson {
+        _engine_metadata: CharacterEngineMetadataJson {
+            type_id_hex: "00464003".to_string(),
+            engine_class: "TREActor".to_string(),
+            raw_flags_hex: None,
+            unmapped_raw_blocks: Vec::new(),
+        },
         character_name: "Minion_Brown_PureTest".to_string(),
         resource_tag: Some("Minion_Test_Tag".to_string()),
         entity_handle: Some(EntityHandleJson {
@@ -194,6 +202,38 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
             .as_ref()
             .map(|h| h.domain_tag.as_str()),
         Some("M")
+    );
+    assert_eq!(extracted_le.character.is_baby, Some(false));
+    assert_eq!(
+        extracted_le
+            .character
+            .combat_attributes
+            .as_ref()
+            .and_then(|a| a.base_health),
+        Some(42.5)
+    );
+    assert_eq!(
+        extracted_le
+            .character
+            .combat_attributes
+            .as_ref()
+            .and_then(|a| a.move_speed_scale),
+        Some(1.35)
+    );
+    assert_eq!(
+        extracted_le
+            .character
+            .combat_attributes
+            .as_ref()
+            .and_then(|a| a.aggro_range),
+        Some(18.0)
+    );
+    // NOTE: `ai_behaviors` is NOT asserted on purpose. The importer has never written
+    // chunk 112, so editing a character through the GUI silently drops its AI state.
+    // That is a pre-existing gap, tracked separately.
+    assert_eq!(
+        extracted_le.character.embedded_lua_script.as_deref(),
+        Some("GetAlias()\nPrint(\"Test\")")
     );
 
     // 2. Test Big Endian (Xbox 360 / PS3)

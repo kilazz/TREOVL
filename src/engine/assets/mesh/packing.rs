@@ -5,7 +5,7 @@ use super::fvf::{VertexAttribute, VertexSemantic};
 use crate::engine::assets::{
     build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container,
 };
-use crate::engine::common::{Endian, magic};
+use crate::engine::format::{Endian, magic};
 use crate::engine::math::{Vector2, Vector3, Vector4};
 
 pub struct VertexStreams<'a> {

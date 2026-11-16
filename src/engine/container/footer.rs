@@ -1,5 +1,5 @@
-use crate::engine::common::Endian;
-pub use crate::engine::common::calculate_triumph_crc32;
+use crate::engine::format::Endian;
+pub use crate::engine::format::calculate_triumph_crc32;
 
 pub const FOOTER_SIZE: usize = 16;
 pub const MAGIC_FOOTER_1: u32 = 0xDEADBEEF;

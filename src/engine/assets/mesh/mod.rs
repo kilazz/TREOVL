@@ -2,14 +2,17 @@ pub mod fvf;
 pub mod io_gltf;
 pub mod io_obj;
 pub mod packing;
+pub mod palette;
+pub mod tangents;
 
 use anyhow::{Context, Result, bail};
 use std::io::Cursor;
 
 use super::animation::{ObjectBone, parse_object_bone_container};
 use super::{parse_chunk_elements, parse_typed_container};
-use crate::engine::common::{Endian, chunk_id, magic};
-use crate::engine::math::{Vector2, Vector3, Vector4};
+use crate::engine::format::{Endian, chunk_id, magic};
+use crate::engine::math::{MAX_SKIN_BONES, Vector2, Vector3, Vector4};
+use palette::{palette_to_bones, parse_palette};
 
 pub use fvf::{VertexAttribute, VertexSemantic};
 pub use io_gltf::{export_mesh_to_glb, import_glb_to_mesh};
@@ -39,6 +42,22 @@ pub struct ParsedMeshData {
     pub trailing_bytes: Vec<u8>,
 }
 
+/// Returns the skeleton a mesh was authored against.
+///
+/// A skinned mesh carries its own bone palette, and the joint indices in its vertex
+/// buffer address that palette. The bones are returned in the order of their skin
+/// index, so `bones[joint]` is the bone the joint refers to.
+pub fn parse_mesh_bones(chunk_data: &[u8]) -> Vec<ObjectBone> {
+    if let Some(palette) = parse_palette(chunk_data) {
+        let bones = palette_to_bones(&palette);
+        if !bones.is_empty() {
+            return bones;
+        }
+    }
+    // Fall back to the bone element of the container itself.
+    parse_object_bone_container(chunk_data).unwrap_or_default()
+}
+
 pub fn extract_mesh_geometry(chunk_data: &[u8]) -> Result<ParsedMeshData> {
     extract_mesh_geometry_with_endian(chunk_data, Endian::Little)
 }
@@ -47,7 +66,7 @@ pub fn extract_mesh_geometry_with_endian(
     chunk_data: &[u8],
     endian: Endian,
 ) -> Result<ParsedMeshData> {
-    let bones = parse_object_bone_container(chunk_data).unwrap_or_default();
+    let bones = parse_mesh_bones(chunk_data);
 
     let mesh_data_bytes = if chunk_data.starts_with(magic::MESH) {
         let (_, elements) = parse_typed_container(chunk_data)?;
@@ -334,10 +353,12 @@ pub fn extract_mesh_geometry_with_endian(
             };
         }
 
-        j_val[0] = j_val[0].min(127);
-        j_val[1] = j_val[1].min(127);
-        j_val[2] = j_val[2].min(127);
-        j_val[3] = j_val[3].min(127);
+        // The vertex format stores joint indices as a single byte, so 255 is the hard
+        // upper bound of the skinning palette.
+        j_val[0] = j_val[0].min(MAX_SKIN_BONES as u16 - 1);
+        j_val[1] = j_val[1].min(MAX_SKIN_BONES as u16 - 1);
+        j_val[2] = j_val[2].min(MAX_SKIN_BONES as u16 - 1);
+        j_val[3] = j_val[3].min(MAX_SKIN_BONES as u16 - 1);
 
         positions.push(pos);
         normals.push(norm);

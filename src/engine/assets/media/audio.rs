@@ -1,5 +1,5 @@
 use crate::engine::assets::{build_typed_container, parse_typed_container};
-use crate::engine::common::magic;
+use crate::engine::format::magic;
 use anyhow::{Result, bail};
 use byteorder::{LittleEndian, ReadBytesExt};
 use std::io::Cursor;

@@ -1,0 +1,131 @@
+//! Type and chunk identifiers of the object placement assets.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ObjectTypeId {
+    ModelResource = 0x0041004B,
+    PlacementObject = 0x00464621,
+    SoundMarker = 0x00464661,
+    PushableWheel1 = 0x00464665,
+    PushableWheel2 = 0x00464669,
+    LogicMarker = 0x00462103,
+    PointLight = 0x00462107,
+    MinionGate = 0x00464181,
+    UpgradePortal = 0x00464681,
+    DoorController,
+    LightMarker,
+    Mechanism,
+    Unknown(u32),
+}
+
+impl From<u32> for ObjectTypeId {
+    fn from(val: u32) -> Self {
+        match val {
+            0x0041004B => Self::ModelResource,
+            0x00464621 => Self::PlacementObject,
+            0x00464661 => Self::SoundMarker,
+            0x00464665 => Self::PushableWheel1,
+            0x00464669 => Self::PushableWheel2,
+            0x00462103 => Self::LogicMarker,
+            0x00462107 => Self::PointLight,
+            0x00464181 => Self::MinionGate,
+            0x00464681 => Self::UpgradePortal,
+            _ if (val >> 8) == 0x004650 => Self::DoorController,
+            _ if (val >> 8) == 0x004621 => Self::LightMarker,
+            _ if (val >> 8) == 0x004646 => Self::Mechanism,
+            _ => Self::Unknown(val),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ObjectChunkId {
+    GroupTag = 20,
+    EntityName = 21,
+    Flags = 22,
+    Enabled = 23,
+    DisplayName = 25,
+    GroupCount26 = 26,
+    StanceId = 28,
+    CanBeCarried = 29,
+    MeshBindings = 30,
+    StandModel = 31,
+    Scale = 32,
+    Bones = 33,
+    BoundingBox = 34,
+    RagdollBones = 35,
+    DefaultAnimation = 36,
+    PhysicsState = 37,
+    InteractionActions41 = 41,
+    PlacedObject = 42,
+    TriggerActive = 43,
+    Unknown44 = 44,
+    SecondaryFlags = 45,
+    MaterialId = 46,
+    LogicEventLink = 50,
+    DoorStateCount = 55,
+    Attachments60 = 60,
+    PointLightParams = 70,
+    DoorDefaultState = 71,
+    InteractionActions72 = 72,
+    InteractionActions73 = 73,
+    InteractionActions74 = 74,
+    InteractionActions75 = 75,
+    Attachments86 = 86,
+    OpenCollision = 100,
+    ClosedCollision = 101,
+    Attachments128 = 128,
+    PlacementOffset = 300,
+    Padding301 = 301,
+    Terminator = 19,
+    AttachmentSlots = 1,
+    Unknown(u32),
+}
+
+impl From<u32> for ObjectChunkId {
+    fn from(val: u32) -> Self {
+        match val {
+            20 => Self::GroupTag,
+            21 => Self::EntityName,
+            22 => Self::Flags,
+            23 => Self::Enabled,
+            25 => Self::DisplayName,
+            26 => Self::GroupCount26,
+            28 => Self::StanceId,
+            29 => Self::CanBeCarried,
+            30 => Self::MeshBindings,
+            31 => Self::StandModel,
+            32 => Self::Scale,
+            33 => Self::Bones,
+            34 => Self::BoundingBox,
+            35 => Self::RagdollBones,
+            36 => Self::DefaultAnimation,
+            37 => Self::PhysicsState,
+            41 => Self::InteractionActions41,
+            42 => Self::PlacedObject,
+            43 => Self::TriggerActive,
+            44 => Self::Unknown44,
+            45 => Self::SecondaryFlags,
+            46 => Self::MaterialId,
+            50 => Self::LogicEventLink,
+            55 => Self::DoorStateCount,
+            60 => Self::Attachments60,
+            70 => Self::PointLightParams,
+            71 => Self::DoorDefaultState,
+            72 => Self::InteractionActions72,
+            73 => Self::InteractionActions73,
+            74 => Self::InteractionActions74,
+            75 => Self::InteractionActions75,
+            86 => Self::Attachments86,
+            100 => Self::OpenCollision,
+            101 => Self::ClosedCollision,
+            128 => Self::Attachments128,
+            300 => Self::PlacementOffset,
+            301 => Self::Padding301,
+            19 => Self::Terminator,
+            1 => Self::AttachmentSlots,
+            _ => Self::Unknown(val),
+        }
+    }
+}

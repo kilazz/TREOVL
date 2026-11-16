@@ -36,7 +36,7 @@ walkdir = "2.5.0"
 anyhow = "1.0.104"
 clap = { version = "4.6.7", features = ["derive"] }
 base64 = "0.23.1"
-bytemuck = { version = "1.25.2", features = ["derive"] }
+bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 wgpu = { version = "30.0.1", optional = true }
 pollster = { version = "1.0.1", optional = true }
 glam = "0.34.0"

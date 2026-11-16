@@ -3,11 +3,11 @@ use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use super::{
+use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian, parse_chunk_elements,
     parse_typed_container,
 };
-use crate::engine::common::{Endian, read_length_prefixed_string};
+use crate::engine::format::{Endian, read_length_prefixed_string};
 
 pub const CRL_MAGIC: &[u8; 4] = b"CRL\0";
 pub const CRL_HEADER_SIZE: usize = 24;

@@ -1,0 +1,210 @@
+//! Resolution of the diffuse and normal map that belong to a mesh.
+
+use std::fs;
+use std::path::Path;
+
+use crate::utils::dds_decoder;
+
+use super::normalize_asset_tag;
+use super::types::ResolvedTexture;
+
+/// Discovers both diffuse texture and normal map (_n, _norm, or through material descriptors).
+pub fn resolve_smart_textures_for_mesh(
+    project_dir: Option<&Path>,
+    mesh_stem: &str,
+    mesh_bytes: Option<&[u8]>,
+) -> (Option<ResolvedTexture>, Option<ResolvedTexture>) {
+    let base_dir = match project_dir {
+        Some(d) => d,
+        None => return (None, None),
+    };
+
+    let assets_dir = base_dir.join("assets");
+    let textures_dir = assets_dir.join("textures");
+    let objects_dir = assets_dir.join("objects");
+    let materials_dir = assets_dir.join("materials");
+
+    let mut candidate_tags: Vec<String> = Vec::new();
+    candidate_tags.push(normalize_asset_tag(mesh_stem));
+
+    if let Some(bytes) = mesh_bytes {
+        let sniffed = crate::engine::assets::sniffer::sniff_asset(bytes, mesh_stem);
+        candidate_tags.push(normalize_asset_tag(&sniffed.display_name));
+    }
+
+    if let Ok(cache_content) = fs::read_to_string(base_dir.join(".asset_cache.json"))
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&cache_content)
+        && let Some(entries) = v["entries"].as_object()
+    {
+        for (glb_path, entry_val) in entries {
+            let rel = entry_val["chunk_rel_path"].as_str().unwrap_or_default();
+            if rel.contains(mesh_stem) || mesh_stem.contains(rel) {
+                candidate_tags.push(normalize_asset_tag(glb_path));
+            }
+        }
+    }
+
+    let mut bound_material_name: Option<String> = None;
+    if objects_dir.exists()
+        && let Ok(entries) = fs::read_dir(&objects_dir)
+    {
+        for e in entries.flatten() {
+            if e.path().extension().is_some_and(|ext| ext == "json")
+                && let Ok(content) = fs::read_to_string(e.path())
+                && let Ok(v) = serde_json::from_str::<serde_json::Value>(&content)
+                && let Some(bindings) = v["mesh_bindings"].as_array()
+            {
+                for b in bindings {
+                    let m_path = b["mesh_path"].as_str().unwrap_or_default();
+                    let norm_path = normalize_asset_tag(m_path);
+
+                    if candidate_tags
+                        .iter()
+                        .any(|tag| tag.contains(&norm_path) || norm_path.contains(tag))
+                        && let Some(mat_path) = b["material_path"].as_str()
+                    {
+                        bound_material_name = Some(mat_path.to_string());
+                        break;
+                    }
+                }
+            }
+            if bound_material_name.is_some() {
+                break;
+            }
+        }
+    }
+
+    let mut diffuse_filename: Option<String> = None;
+    let mut normal_filename: Option<String> = None;
+
+    if let Some(ref mat_target) = bound_material_name
+        && materials_dir.exists()
+        && let Ok(entries) = fs::read_dir(&materials_dir)
+    {
+        let target_norm = normalize_asset_tag(mat_target);
+
+        for e in entries.flatten() {
+            if e.path().extension().is_some_and(|ext| ext == "json")
+                && let Ok(content) = fs::read_to_string(e.path())
+                && let Ok(v) = serde_json::from_str::<serde_json::Value>(&content)
+            {
+                let mat_val = v["blocks"]
+                    .as_array()
+                    .and_then(|blocks| {
+                        blocks
+                            .iter()
+                            .find(|b| b["id"] == 20)
+                            .and_then(|b| b["value"].as_str())
+                    })
+                    .unwrap_or_default();
+
+                if normalize_asset_tag(mat_val) == target_norm
+                    && let Some(blocks) = v["blocks"].as_array()
+                {
+                    for b in blocks {
+                        let role = b["role"].as_str().unwrap_or_default();
+                        let b_id = b["id"].as_u64().unwrap_or(0);
+
+                        if let Some(tex_name) = b["name"].as_str() {
+                            if (role.contains("Diffuse")
+                                || role.contains("Base Color")
+                                || b_id == 30)
+                                && diffuse_filename.is_none()
+                            {
+                                diffuse_filename = Some(tex_name.to_string());
+                            } else if (role.contains("Normal") || b_id == 42 || b_id == 50)
+                                && normal_filename.is_none()
+                            {
+                                normal_filename = Some(tex_name.to_string());
+                            }
+                        }
+                    }
+
+                    if diffuse_filename.is_none() {
+                        let stem = e
+                            .path()
+                            .file_stem()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .to_string();
+                        if let Some(pos) = stem.find(".dds") {
+                            diffuse_filename = Some(stem[..pos + 4].to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let load_texture_by_target = |name_opt: Option<&str>| -> Option<ResolvedTexture> {
+        let name = name_opt?;
+        let norm_name = normalize_asset_tag(name);
+
+        if textures_dir.exists()
+            && let Ok(entries) = fs::read_dir(&textures_dir)
+        {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_file() && p.extension().is_some_and(|ext| ext == "dds") {
+                    let fname = p.file_name().unwrap_or_default().to_string_lossy();
+                    let norm_fname = normalize_asset_tag(&fname);
+
+                    if (norm_fname.contains(&norm_name) || norm_name.contains(&norm_fname))
+                        && let Ok(bytes) = fs::read(&p)
+                        && let Ok(parsed) =
+                            crate::engine::assets::texture::parse_texture_chunk(&bytes)
+                    {
+                        let rgba = dds_decoder::decode_to_rgba(
+                            parsed.width,
+                            parsed.height,
+                            parsed.format,
+                            &parsed.pixel_data,
+                        );
+                        return Some(ResolvedTexture {
+                            filename: fname.to_string(),
+                            width: parsed.width,
+                            height: parsed.height,
+                            rgba,
+                        });
+                    }
+                }
+            }
+        }
+        None
+    };
+
+    let resolved_diffuse = load_texture_by_target(diffuse_filename.as_deref());
+
+    let resolved_normal = if let Some(ref n) = normal_filename {
+        load_texture_by_target(Some(n))
+    } else if let Some(ref diff) = diffuse_filename {
+        let base_stem = diff
+            .trim_end_matches(".dds")
+            .trim_end_matches(".tga")
+            .trim_end_matches("_d")
+            .trim_end_matches("_diffuse");
+
+        let n_candidates = [
+            format!("{}_n.dds", base_stem),
+            format!("{}_norm.dds", base_stem),
+            format!("{}_normal.dds", base_stem),
+        ];
+
+        n_candidates
+            .iter()
+            .find_map(|c| load_texture_by_target(Some(c)))
+    } else {
+        None
+    };
+
+    (resolved_diffuse, resolved_normal)
+}
+
+pub fn resolve_smart_texture_for_mesh(
+    project_dir: Option<&Path>,
+    mesh_stem: &str,
+    mesh_bytes: Option<&[u8]>,
+) -> Option<ResolvedTexture> {
+    let (diffuse, _) = resolve_smart_textures_for_mesh(project_dir, mesh_stem, mesh_bytes);
+    diffuse
+}

@@ -6,10 +6,10 @@ use std::io::{Cursor, Read};
 use super::fvf::VertexAttribute;
 use super::packing::{VertexStreams, pack_vertex_buffer_preserving_fvf, rebuild_mesh_container};
 use super::{MeshStats, extract_mesh_geometry};
-use crate::engine::common::Endian;
+use crate::engine::assets::mesh::tangents::generate_tangents;
+use crate::engine::format::Endian;
 use crate::engine::math::{Vector2, Vector3, Vector4};
 use crate::utils::gltf_builder::GltfBuilder;
-use crate::utils::tangents::generate_tangents;
 
 pub fn export_mesh_to_glb(chunk_data: &[u8]) -> Result<(Vec<u8>, MeshStats)> {
     let parsed = extract_mesh_geometry(chunk_data)?;
@@ -391,9 +391,9 @@ pub fn import_glb_to_mesh(original_chunk: &[u8], glb_bytes: &[u8]) -> Result<Vec
         let mut j_cur = Cursor::new(j_slice);
 
         let max_bone_idx = if num_bones > 0 {
-            (num_bones - 1).min(127) as u8
+            (num_bones - 1).min(u8::MAX as usize) as u8
         } else {
-            127
+            u8::MAX
         };
 
         for j in raw_joints.iter_mut().take(pos_count) {

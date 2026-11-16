@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use super::fvf::VertexAttribute;
 use super::packing::{VertexStreams, pack_vertex_buffer_preserving_fvf, rebuild_mesh_container};
 use super::{MeshStats, extract_mesh_geometry};
-use crate::engine::common::Endian;
+use crate::engine::assets::mesh::tangents::generate_tangents;
+use crate::engine::format::Endian;
 use crate::engine::math::{Vector2, Vector3, Vector4};
-use crate::utils::tangents::generate_tangents;
 
 pub fn export_mesh_to_obj(chunk_data: &[u8]) -> Result<(String, MeshStats)> {
     let parsed = extract_mesh_geometry(chunk_data)?;

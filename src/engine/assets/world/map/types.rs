@@ -1,0 +1,113 @@
+use serde::{Deserialize, Serialize};
+
+use crate::engine::math::Vector3;
+pub const OMP_MAGIC: &[u8; 4] = b"OMP\0";
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct OmpHeaderJson {
+    pub magic: String,
+    pub header_size: u32,
+    pub map_width: u32,
+    pub map_height: u32,
+    pub root_chunk_id: u32,
+    pub type_id_hex: String,
+    pub raw_header_hex: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct OmpDependency {
+    pub index: u32,
+    pub display_name: String,
+    pub rpk_filename: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct OmpSpawner {
+    pub id: u32,
+    pub name: String,
+    pub category: String,
+    pub position: [f32; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotation_raw: Option<[f32; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct MapWaypoint {
+    pub name: String,
+    pub position: Vector3,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct MapEntity {
+    pub name: String,
+    pub index: u32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct MapInfo {
+    pub map_name: String,
+    pub entity_count: usize,
+    pub player_spawn: Option<Vector3>,
+    pub entities: Vec<MapEntity>,
+    pub waypoints: Vec<MapWaypoint>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CutsceneTrackJson {
+    pub track_type: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CutsceneEventJson {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub tracks: Vec<CutsceneTrackJson>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CutsceneSequenceJson {
+    pub id: String,
+    pub events: Vec<CutsceneEventJson>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct QuestConditionJson {
+    pub context: String,
+    pub lua_condition: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_tag: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct OmpLevelManifest {
+    pub map_name: String,
+    pub player_spawn: Option<[f32; 3]>,
+    pub spawner_count: usize,
+    pub waypoint_count: usize,
+    pub dependency_count: usize,
+    pub cutscene_count: usize,
+    pub extracted_script_count: usize,
+}
+
+pub struct ParsedOmpPackage {
+    pub header: OmpHeaderJson,
+    pub manifest: OmpLevelManifest,
+    pub dependencies: Vec<OmpDependency>,
+    pub spawners: Vec<OmpSpawner>,
+    pub waypoints: Vec<MapWaypoint>,
+    pub cutscenes: Vec<CutsceneSequenceJson>,
+    pub quests: Vec<QuestConditionJson>,
+    pub raw_payload: Vec<u8>,
+}

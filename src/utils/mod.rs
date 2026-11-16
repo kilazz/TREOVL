@@ -1,10 +1,9 @@
+//! Low level helpers that do not depend on any other layer of the crate.
+
 pub mod dds_decoder;
 pub mod dds_encoder;
 pub mod diff;
 pub mod gltf_builder;
 pub mod logger;
 pub mod png;
-#[cfg(feature = "gui")]
-pub mod renderer;
-pub mod tangents;
 pub mod zlib;

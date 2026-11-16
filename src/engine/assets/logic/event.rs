@@ -1,10 +1,10 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::{
+use crate::engine::assets::{
     build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container,
 };
-use crate::engine::common::{read_length_prefixed_string, write_length_prefixed_string};
+use crate::engine::format::{read_length_prefixed_string, write_length_prefixed_string};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SoundCueVariation {

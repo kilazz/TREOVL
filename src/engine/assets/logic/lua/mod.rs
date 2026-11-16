@@ -1,0 +1,15 @@
+//! Lua bytecode assets.
+
+pub mod chunk;
+pub mod decompiler;
+pub mod disassembler;
+pub mod helpers;
+pub mod types;
+
+pub use chunk::{extract_lua_bytecode, replace_lua_bytecode};
+pub use decompiler::decompile_lua_bytecode;
+pub use disassembler::{disassemble_lua_bytecode, inspect_lua_bytecode};
+pub use helpers::{
+    compile_lua_script, find_luac_executable, find_luadec_executable, validate_lua_50_header,
+};
+pub use types::{LuaConstant, LuaInfo};

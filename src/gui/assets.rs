@@ -22,8 +22,8 @@ pub fn register(
         }
 
         let st = state_sel.lock();
-        if let Some(&real_index) = st.visible_indices.get(filtered_index as usize)
-            && let Some(target) = st.all_cached_assets.get(real_index)
+        if let Some(&real_index) = st.project.visible_indices.get(filtered_index as usize)
+            && let Some(target) = st.project.all_cached_assets.get(real_index)
         {
             let path = target.path.clone();
             let kind = target.kind;
@@ -44,15 +44,22 @@ pub fn register(
         }
 
         let st = state_nav.lock();
-        let found = st.all_ui_items.iter().enumerate().find(|(_, item)| {
-            let name = item.display_name.to_lowercase();
-            let path = item.file_path.to_lowercase();
-            name.contains(&target_str) || path.contains(&target_str) || target_str.contains(&name)
-        });
+        let found = st
+            .project
+            .all_ui_items
+            .iter()
+            .enumerate()
+            .find(|(_, item)| {
+                let name = item.display_name.to_lowercase();
+                let path = item.file_path.to_lowercase();
+                name.contains(&target_str)
+                    || path.contains(&target_str)
+                    || target_str.contains(&name)
+            });
 
         if let Some((idx, _)) = found {
-            let path = st.all_cached_assets[idx].path.clone();
-            let kind = st.all_cached_assets[idx].kind;
+            let path = st.project.all_cached_assets[idx].path.clone();
+            let kind = st.project.all_cached_assets[idx].kind;
             let _ = tx_nav.send(WorkerCommand::Asset(AssetCmd::SelectAsset {
                 filtered_index: idx as i32,
                 path,
@@ -196,7 +203,7 @@ pub fn register(
     let state_revert = state;
     ui.on_revert_asset(move |chunk_str| {
         let st = state_revert.lock();
-        let resolved_proj_dir = st.current_proj_dir.clone().or_else(|| {
+        let resolved_proj_dir = st.project.current_proj_dir.clone().or_else(|| {
             let p = Path::new(chunk_str.as_str());
             Some(resolve_project_dir(p))
         });

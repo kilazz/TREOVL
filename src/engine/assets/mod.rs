@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use crate::engine::common::{
+use crate::engine::format::{
     Endian, extract_elements_from_table, magic, parse_raw_container_table,
     serialize_container_payload_with_endian,
 };
@@ -10,62 +10,56 @@ pub mod animation;
 pub mod attachment;
 pub mod character;
 pub mod collision;
+pub mod handle;
 pub mod mesh;
 pub mod object;
 pub mod projectile;
 pub mod shader;
+pub mod socket;
 
 // 2. Logic & Scripting
-#[path = "logic/event.rs"]
-pub mod event;
-#[path = "logic/lua.rs"]
-pub mod lua;
-#[path = "logic/m8ld.rs"]
-pub mod m8ld;
-#[path = "logic/parameter.rs"]
-pub mod parameter;
-#[path = "logic/vfx.rs"]
-pub mod vfx;
+pub mod logic;
 
 // 3. Media & Resources
-#[path = "media/audio.rs"]
-pub mod audio;
-#[path = "media/facefx.rs"]
-pub mod facefx;
-#[path = "media/material.rs"]
-pub mod material;
-#[path = "media/texture.rs"]
-pub mod texture;
-#[path = "media/vpk.rs"]
-pub mod vpk;
+pub mod media;
 
 // 4. UI Layouts & Graphics
-#[path = "ui/cptx.rs"]
-pub mod cptx;
-#[path = "ui/font.rs"]
-pub mod font;
-#[path = "ui/ui.rs"]
 pub mod ui;
-#[path = "ui/ui_sprite.rs"]
-pub mod ui_sprite;
 
 // 5. World & Environment
-#[path = "world/dta.rs"]
-pub mod dta;
-#[path = "world/environment.rs"]
-pub mod environment;
-#[path = "world/map.rs"]
-pub mod map;
-#[path = "world/terrain.rs"]
-pub mod terrain;
-#[path = "world/terrain_palette.rs"]
-pub mod terrain_palette;
+pub mod world;
 
 // 6. System & Handlers
 pub mod codec;
-pub mod handler;
 pub mod sniffer;
 pub mod xml;
+
+// Flat re-exports: every parser stays reachable as `assets::<name>` regardless of
+// the group it lives in.
+pub use handle::*;
+pub use logic::{event, lua, m8ld, parameter, vfx};
+pub use media::{audio, facefx, material, texture, vpk};
+pub use socket::*;
+pub use ui::{cptx, font, ui_sprite};
+pub use world::{dta, environment, map, terrain, terrain_palette};
+
+// ---------------------------------------------------------------------------
+// Adding a new asset format
+// ---------------------------------------------------------------------------
+//
+// There is no plugin registry - the dispatch is explicit, which keeps the data flow
+// visible and the compiler in charge of exhaustiveness. A new format touches these
+// places:
+//
+// 1. `sniffer.rs`   - add the variant to `asset_kinds!` and a probe heuristic in
+//                      `sniff_asset`.
+// 2. `codec.rs`     - add the import arm to `reencode_asset_to_chunk`.
+// 3. `service.rs`   - add the export/import wrappers used by the GUI.
+// 4. `processors/`  - add the processor that writes the asset into `assets/`.
+// 5. `gui/worker/inspectors.rs` - add the inspector that shows the edited JSON.
+//
+// The numeric kind id is what the Slint UI uses to pick an inspector, so it has to
+// stay stable once shipped.
 
 pub type ChunkElement = (u32, Vec<u8>);
 

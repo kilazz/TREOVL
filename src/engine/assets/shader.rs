@@ -1,5 +1,5 @@
 use super::parse_typed_container;
-use crate::engine::common::read_length_prefixed_string;
+use crate::engine::format::read_length_prefixed_string;
 use anyhow::{Result, bail};
 
 #[derive(Debug, PartialEq)]

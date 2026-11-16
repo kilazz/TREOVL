@@ -1,0 +1,269 @@
+use anyhow::{Context, Result, bail};
+use byteorder::{LittleEndian, ReadBytesExt};
+use std::io::Cursor;
+
+use super::cutscenes::*;
+use super::entities::*;
+use super::quests::*;
+use super::types::*;
+use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
+use crate::engine::format::{parse_raw_container_table, read_length_prefixed_string};
+use crate::engine::math::Vector3;
+
+/// Dynamically locates the true Master Map Container Table offset, supporting both
+/// outdoor terrain grids and interior map packages (such as The Tower).
+pub fn find_omp_master_table_offset(data: &[u8]) -> usize {
+    if data.len() >= 8 {
+        let hdr_size = u32::from_le_bytes(data[4..8].try_into().unwrap_or([36, 0, 0, 0])) as usize;
+        if (24..=128).contains(&hdr_size)
+            && data.len() > hdr_size
+            && let Ok(table) = parse_raw_container_table(data, hdr_size, true)
+            && (table.entries.iter().any(|e| e.is_large)
+                || table.entries.iter().any(|e| e.id == 20 || e.id == 21))
+        {
+            return hdr_size;
+        }
+    }
+
+    if data.len() > 56
+        && let Ok(table) = parse_raw_container_table(data, 56, true)
+        && table.entries.iter().any(|e| e.is_large)
+        && table.entries.iter().any(|e| e.id == 20)
+    {
+        return 56;
+    }
+
+    for offset in 36..data.len().min(512) {
+        if let Ok(table) = parse_raw_container_table(data, offset, true) {
+            let has_large = table.entries.iter().any(|e| e.is_large);
+            let has_nodes = table.entries.iter().any(|e| e.id == 20 || e.id == 21);
+            if has_large && has_nodes {
+                return offset;
+            }
+        }
+    }
+    36
+}
+
+pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
+    if data.len() < 36 || !data.starts_with(OMP_MAGIC) {
+        bail!("Data is not a valid Overlord Map Package (.omp)");
+    }
+
+    let master_offset = find_omp_master_table_offset(data);
+
+    let mut cur = Cursor::new(&data[..master_offset]);
+    cur.set_position(4);
+    let header_size = cur
+        .read_u32::<LittleEndian>()
+        .unwrap_or(master_offset as u32);
+    let _ = cur.read_u32::<LittleEndian>().unwrap_or(0);
+    let root_chunk_id = cur.read_u32::<LittleEndian>().unwrap_or(20);
+    let type_id = cur.read_u32::<LittleEndian>().unwrap_or(0x00460003);
+
+    let (map_width, map_height) = if header_size >= 56 && master_offset >= 56 {
+        (
+            u32::from_le_bytes(data[48..52].try_into().unwrap_or_default()),
+            u32::from_le_bytes(data[52..56].try_into().unwrap_or_default()),
+        )
+    } else {
+        (0, 0)
+    };
+
+    let header = OmpHeaderJson {
+        magic: "OMP".into(),
+        header_size,
+        map_width,
+        map_height,
+        root_chunk_id,
+        type_id_hex: format!("{:08X}", type_id),
+        raw_header_hex: hex::encode_upper(&data[..master_offset]),
+    };
+
+    let payload = &data[master_offset..];
+    let dependencies = parse_omp_dependencies(payload);
+    let (_, elements) = parse_chunk_elements(payload)
+        .context("Failed to parse master container table in OMP payload")?;
+
+    let mut map_name = String::new();
+    let mut player_spawn = None;
+    let mut spawners = Vec::new();
+    let mut waypoints = Vec::new();
+
+    if let Some(pos) = payload.windows(4).position(|w| w == b"The ")
+        && let Some(title) = read_length_prefixed_string(&payload[pos - 4..])
+    {
+        map_name = title;
+    }
+
+    for (id, chunk) in &elements {
+        match *id {
+            21 => {
+                spawners = parse_omp_spawners(chunk);
+            }
+            22 if chunk.len() >= 12 => {
+                let mut p_cur = Cursor::new(&chunk[0..12]);
+                if let (Ok(x), Ok(y), Ok(z)) = (
+                    p_cur.read_f32::<LittleEndian>(),
+                    p_cur.read_f32::<LittleEndian>(),
+                    p_cur.read_f32::<LittleEndian>(),
+                ) {
+                    player_spawn = Some([x, y, z]);
+                }
+            }
+            24 => {
+                if let Ok((_, wp_table)) = parse_chunk_elements(chunk) {
+                    for (wid, wchunk) in wp_table {
+                        if wchunk.len() >= 12 {
+                            let mut w_cur = Cursor::new(&wchunk[0..12]);
+                            if let (Ok(x), Ok(y), Ok(z)) = (
+                                w_cur.read_f32::<LittleEndian>(),
+                                w_cur.read_f32::<LittleEndian>(),
+                                w_cur.read_f32::<LittleEndian>(),
+                            ) && x.is_finite()
+                                && y.is_finite()
+                                && z.is_finite()
+                            {
+                                waypoints.push(MapWaypoint {
+                                    name: format!("Waypoint_{}", wid),
+                                    position: Vector3 { x, y, z },
+                                });
+                            }
+                        }
+                    }
+                } else if chunk.len() >= 12 {
+                    let mut w_cur = Cursor::new(chunk);
+                    let count = chunk.len() / 12;
+                    for wid in 0..count {
+                        if let (Ok(x), Ok(y), Ok(z)) = (
+                            w_cur.read_f32::<LittleEndian>(),
+                            w_cur.read_f32::<LittleEndian>(),
+                            w_cur.read_f32::<LittleEndian>(),
+                        ) && x.is_finite()
+                            && y.is_finite()
+                            && z.is_finite()
+                        {
+                            waypoints.push(MapWaypoint {
+                                name: format!("Waypoint_{}", wid),
+                                position: Vector3 { x, y, z },
+                            });
+                        }
+                    }
+                }
+            }
+            34 if map_name.is_empty() => {
+                if let Some(s) = read_length_prefixed_string(chunk) {
+                    map_name = s;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if map_name.is_empty() {
+        map_name = String::from("The Tower");
+    }
+
+    if player_spawn.is_none()
+        && let Some(p1) = spawners.iter().find(|s| s.name.contains("Player"))
+    {
+        player_spawn = Some(p1.position);
+    }
+
+    let cutscenes = extract_all_cutscenes(payload);
+    let quests = extract_quest_logic(payload);
+
+    let manifest = OmpLevelManifest {
+        map_name,
+        player_spawn,
+        spawner_count: spawners.len(),
+        waypoint_count: waypoints.len(),
+        dependency_count: dependencies.len(),
+        cutscene_count: cutscenes.len(),
+        extracted_script_count: quests.len(),
+    };
+
+    Ok(ParsedOmpPackage {
+        header,
+        manifest,
+        dependencies,
+        spawners,
+        waypoints,
+        cutscenes,
+        quests,
+        raw_payload: payload.to_vec(),
+    })
+}
+
+pub fn parse_omp_map(chunk_data: &[u8]) -> Result<MapInfo> {
+    let pkg = parse_omp_package(chunk_data)?;
+    let player_spawn = pkg
+        .manifest
+        .player_spawn
+        .map(|[x, y, z]| Vector3 { x, y, z });
+    let entities = pkg
+        .spawners
+        .iter()
+        .map(|s| MapEntity {
+            name: s.name.clone(),
+            index: s.id,
+        })
+        .collect();
+
+    Ok(MapInfo {
+        map_name: pkg.manifest.map_name,
+        entity_count: pkg.manifest.spawner_count,
+        player_spawn,
+        entities,
+        waypoints: pkg.waypoints,
+    })
+}
+
+pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
+    let mut deps = Vec::new();
+    let marker = b"\x1E\x00\x00\x04";
+    let mut pos = 0;
+
+    while let Some(rel) = data[pos..].windows(4).position(|w| w == marker) {
+        let start = pos + rel;
+        if let Ok((type_id, fields)) = parse_typed_container(&data[start..])
+            && type_id == 0x0400001E
+        {
+            let mut index = 0;
+            let mut display_name = String::new();
+            let mut rpk_filename = String::new();
+
+            for (fid, fdata) in fields {
+                match fid {
+                    30 if fdata.len() >= 4 => {
+                        index = u32::from_le_bytes(fdata[0..4].try_into().unwrap_or_default());
+                    }
+                    31 => {
+                        if let Some(s) = read_length_prefixed_string(&fdata) {
+                            display_name = s;
+                        }
+                    }
+                    32 => {
+                        if let Some(s) = read_length_prefixed_string(&fdata) {
+                            rpk_filename = s;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+
+            if !rpk_filename.is_empty() {
+                deps.push(OmpDependency {
+                    index,
+                    display_name,
+                    rpk_filename,
+                });
+            }
+        }
+        pos = start + 4;
+    }
+
+    deps.sort_by_key(|d| d.index);
+    deps.dedup_by(|a, b| a.rpk_filename == b.rpk_filename);
+    deps
+}

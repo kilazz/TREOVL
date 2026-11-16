@@ -2,7 +2,7 @@ use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use std::io::{Cursor, Read, Write};
 
-use crate::engine::common::{Endian, detect_endianness};
+use crate::engine::format::{Endian, detect_endianness};
 
 pub const HEADER_SIZE: usize = 176;
 

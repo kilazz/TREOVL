@@ -3,12 +3,12 @@ use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use super::{build_chunk_from_elements, parse_chunk_elements};
-use crate::engine::common::{read_length_prefixed_string, write_length_prefixed_string};
+use crate::engine::assets::{build_chunk_from_elements, parse_chunk_elements};
 use crate::engine::container::footer::{
     FOOTER_SIZE, MAGIC_FOOTER_1, MAGIC_FOOTER_2, calculate_triumph_crc32, check_footer,
 };
 use crate::engine::container::header::{HEADER_SIZE, PrpHeader};
+use crate::engine::format::{read_length_prefixed_string, write_length_prefixed_string};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct VoicePackageJson {

@@ -3,54 +3,122 @@ use glam::{Mat4, Quat, Vec3};
 use super::bone::ObjectBone;
 use super::clip::AnimationClip;
 use super::kinematics::compute_skinning_matrices;
-use crate::engine::math::{Vector3, Vector4};
+use super::rig::{BindPoseSource, build_bind_pose, map_rigs_by_name};
+use crate::engine::math::{MAX_SKIN_BONES, Vector3, Vector4};
 
-pub fn run_deep_skeleton_diagnostics(
-    bones: &[ObjectBone],
-    clip: Option<&AnimationClip>,
-    mesh_positions: &[Vector3],
-    joints: &[[u16; 4]],
-    weights: &[Vector4],
-) -> Vec<String> {
+/// Everything the skeleton audit needs to know about a mesh and its rig.
+pub struct SkeletonDiagnostics<'a> {
+    /// The bone set the mesh's joint indices address.
+    pub mesh_bones: &'a [ObjectBone],
+    /// The rig that gets animated. May be a different rig than `mesh_bones`.
+    pub anim_bones: &'a [ObjectBone],
+    /// The clip being evaluated, if any.
+    pub clip: Option<&'a AnimationClip>,
+    /// Mesh vertex positions in bind space.
+    pub mesh_positions: &'a [Vector3],
+    /// Mesh joint indices.
+    pub joints: &'a [[u16; 4]],
+    /// Mesh skin weights.
+    pub weights: &'a [Vector4],
+    /// Vertex stride of the mesh.
+    pub mesh_stride: usize,
+    /// Human readable list of the mesh vertex attributes.
+    pub mesh_attributes: &'a [String],
+    /// Whether the mesh was detected as skinned.
+    pub mesh_is_skinned: bool,
+}
+
+fn format_vec3(v: Vec3) -> String {
+    format!("[{:.3}, {:.3}, {:.3}]", v.x, v.y, v.z)
+}
+
+pub fn run_deep_skeleton_diagnostics(diag: &SkeletonDiagnostics<'_>) -> Vec<String> {
     let mut log_lines = Vec::new();
+    let bones = diag.mesh_bones;
     let num_bones = bones.len();
 
     log_lines.push(
         "================================================================================".into(),
     );
-    log_lines.push("🔬 TREOVL MAXIMUM SKELETON & SKINNING DIAGNOSTICS AUDIT".into());
+    log_lines.push("TREOVL MAXIMUM SKELETON & SKINNING DIAGNOSTICS AUDIT".into());
     log_lines.push(
         "================================================================================".into(),
     );
 
+    // --- Mesh -----------------------------------------------------------------
     let mut mesh_center = Vec3::ZERO;
-    if !mesh_positions.is_empty() {
-        for p in mesh_positions {
-            mesh_center += Vec3::new(p.x, p.y, p.z);
+    if !diag.mesh_positions.is_empty() {
+        for p in diag.mesh_positions {
+            mesh_center += Vec3::from(p);
         }
-        mesh_center /= mesh_positions.len() as f32;
+        mesh_center /= diag.mesh_positions.len() as f32;
     }
 
     let mut max_joint = 0u16;
-    for j in joints {
+    for j in diag.joints {
         max_joint = max_joint.max(j[0]).max(j[1]).max(j[2]).max(j[3]);
     }
 
+    let weights_present = !diag.weights.is_empty();
+    let joints_present = !diag.joints.is_empty();
+    let skin_data_usable = weights_present && joints_present;
+
     log_lines.push(format!(
-        "• Mesh Vertices: {} | Mesh Centroid: [{:.3}, {:.3}, {:.3}]",
-        mesh_positions.len(),
-        mesh_center.x,
-        mesh_center.y,
-        mesh_center.z
+        ">> Mesh Vertices: {} | Mesh Centroid: {}",
+        diag.mesh_positions.len(),
+        format_vec3(mesh_center)
     ));
     log_lines.push(format!(
-        "• Bones in Rig: {} | Max Joint Index in Mesh: {}",
-        num_bones, max_joint
+        ">> Vertex Stride: {} | Detected Skinned: {} | Attributes: [{}]",
+        diag.mesh_stride,
+        diag.mesh_is_skinned,
+        diag.mesh_attributes.join(", ")
+    ));
+    log_lines.push(format!(
+        ">> Joint Data: {} | Weight Data: {} | Max Joint Index: {}",
+        if joints_present { "present" } else { "MISSING" },
+        if weights_present {
+            "present"
+        } else {
+            "MISSING"
+        },
+        max_joint
     ));
 
-    if let Some(c) = clip {
+    if !skin_data_usable {
+        log_lines.push(
+            ">> [!] WARNING: mesh has no usable skin data. The renderer MUST keep the mesh\n\
+             >>     in its bind pose instead of binding it to a single bone."
+                .into(),
+        );
+    }
+    if max_joint as usize >= MAX_SKIN_BONES {
         log_lines.push(format!(
-            "• Active Clip: '{}' | Duration: {:.3}s @ {:.1} FPS | Tracks: {}/{}",
+            ">> [!] WARNING: max joint index {} exceeds the palette size ({}). \
+             The affected vertices are clamped and will follow the wrong bone.",
+            max_joint, MAX_SKIN_BONES
+        ));
+    }
+
+    // --- Rigs -----------------------------------------------------------------
+    let mapping = map_rigs_by_name(diag.anim_bones, bones);
+    log_lines.push(format!(
+        ">> Mesh Bone Space: {} bones | Animated Rig: {} bones | Matched by Name: {}",
+        num_bones,
+        diag.anim_bones.len(),
+        mapping.matched
+    ));
+    if !mapping.is_complete() && !bones.is_empty() {
+        log_lines.push(
+            ">> [!] WARNING: the animated rig does not cover every mesh bone. \
+             Unmatched bones stay in their bind pose."
+                .into(),
+        );
+    }
+
+    if let Some(c) = diag.clip {
+        log_lines.push(format!(
+            ">> Active Clip: '{}' | Duration: {:.3}s @ {:.1} FPS | Tracks: {}/{}",
             c.name,
             c.duration_seconds,
             c.frame_rate,
@@ -58,67 +126,57 @@ pub fn run_deep_skeleton_diagnostics(
             num_bones
         ));
     } else {
-        log_lines.push("• Active Pose: [REST POSE / BIND POSE]".into());
+        log_lines.push(">> Active Pose: [REST POSE / BIND POSE]".into());
     }
 
-    fn get_bind_local(bone: &ObjectBone) -> Mat4 {
-        let rot = Quat::from_xyzw(
-            bone.rotation.x,
-            bone.rotation.y,
-            bone.rotation.z,
-            bone.rotation.w,
-        )
-        .normalize();
-        let trans = Vec3::new(bone.translation.x, bone.translation.y, bone.translation.z);
-        Mat4::from_rotation_translation(rot, trans)
+    // --- Bind pose ------------------------------------------------------------
+    let bind_pose = build_bind_pose(bones);
+    log_lines.push(format!(
+        ">> Bind Pose Source: {} bone(s) from the stored matrix, {} bone(s) rebuilt from \
+         quaternion + translation | Matrix Layout: {} | Max Scale Deviation: {:.4}",
+        bind_pose.matrix_agreements,
+        bind_pose.matrix_rejections,
+        if bind_pose.row_major {
+            "row-major"
+        } else {
+            "column-major"
+        },
+        bind_pose.max_scale_deviation
+    ));
+    if bind_pose.matrix_rejections > 0 && bind_pose.matrix_agreements == 0 {
+        log_lines.push(
+            ">> [!] WARNING: no stored bone matrix agrees with its quaternion. The bind \
+             pose is rebuilt from the quaternion, which discards any scale the engine used."
+                .into(),
+        );
     }
 
-    let root_bg = if !bones.is_empty() {
-        let mut vis = vec![false; num_bones];
-        let mut cache = vec![None; num_bones];
-        fn calc_r(idx: usize, b: &[ObjectBone], c: &mut [Option<Mat4>], v: &mut [bool]) -> Mat4 {
-            if let Some(m) = c[idx] {
-                return m;
-            }
-            if v[idx] {
-                return Mat4::IDENTITY;
-            }
-            v[idx] = true;
-            let lm = get_bind_local(&b[idx]);
-            let p = b[idx].parent_index;
-            let gm = if p >= 0 && (p as usize) < b.len() && (p as usize) != idx {
-                calc_r(p as usize, b, c, v) * lm
-            } else {
-                lm
-            };
-            c[idx] = Some(gm);
-            gm
-        }
-        calc_r(0, bones, &mut cache, &mut vis)
-    } else {
-        Mat4::IDENTITY
-    };
-
-    let skeleton_root_pos = root_bg.transform_point3(Vec3::ZERO);
+    let skeleton_root_pos = bind_pose
+        .global
+        .first()
+        .map(|m| m.transform_point3(Vec3::ZERO))
+        .unwrap_or(Vec3::ZERO);
     let spatial_offset = skeleton_root_pos - mesh_center;
     log_lines.push(format!(
-        "• Skeleton Root Pos: [{:.3}, {:.3}, {:.3}] | Offset (Skeleton - Mesh): [{:.3}, {:.3}, {:.3}]",
-        skeleton_root_pos.x, skeleton_root_pos.y, skeleton_root_pos.z,
-        spatial_offset.x, spatial_offset.y, spatial_offset.z
+        ">> Skeleton Root Pos: {} | Offset (Skeleton - Mesh): {}",
+        format_vec3(skeleton_root_pos),
+        format_vec3(spatial_offset)
     ));
 
     log_lines.push("\n--- [1] COMPLETE BONE HIERARCHY & REST POSE TRANSFORM AUDIT ---".into());
     log_lines.push(format!(
-        "{:<4} | {:<18} | {:<7} | {:<7} | {:<22} | {:<24} | {:<16}",
+        "{:<4} | {:<18} | {:<7} | {:<7} | {:<22} | {:<24} | {:<16} | {:<10} | {:<9}",
         "Idx",
         "Bone Name",
         "Parent",
         "Bone ID",
         "Rest Translation",
         "Rest Quaternion (XYZW)",
-        "Matrix Trans (File)"
+        "Matrix Trans (File)",
+        "Source",
+        "Scale"
     ));
-    log_lines.push("-".repeat(110));
+    log_lines.push("-".repeat(140));
 
     for (i, b) in bones.iter().enumerate() {
         let parent_str = if b.parent_index < 0 {
@@ -127,10 +185,6 @@ pub fn run_deep_skeleton_diagnostics(
             format!("{:02}", b.parent_index)
         };
 
-        let trans_str = format!(
-            "[{:.3}, {:.3}, {:.3}]",
-            b.translation.x, b.translation.y, b.translation.z
-        );
         let quat_str = format!(
             "[{:.3}, {:.3}, {:.3}, {:.3}]",
             b.rotation.x, b.rotation.y, b.rotation.z, b.rotation.w
@@ -139,14 +193,35 @@ pub fn run_deep_skeleton_diagnostics(
             "[{:.2}, {:.2}, {:.2}]",
             b.matrix[12], b.matrix[13], b.matrix[14]
         );
+        let source = match bind_pose
+            .source
+            .get(i)
+            .copied()
+            .unwrap_or(BindPoseSource::QuaternionTranslation)
+        {
+            BindPoseSource::FileMatrix => "file-matrix",
+            BindPoseSource::QuaternionTranslation => "quat+trans",
+        };
+        let scale = bind_pose.scale.get(i).copied().unwrap_or(Vec3::ONE);
 
         log_lines.push(format!(
-            "{:02}   | {:<18} | {:<7} | {:<7} | {:<22} | {:<24} | {:<16}",
-            i, b.name, parent_str, b.bone_id, trans_str, quat_str, raw_mat_trans
+            "{:02}   | {:<18} | {:<7} | {:<7} | {:<22} | {:<24} | {:<16} | {:<10} | [{:.3}, {:.3}, {:.3}]",
+            i,
+            b.name,
+            parent_str,
+            b.bone_id,
+            format!("[{:.3}, {:.3}, {:.3}]", b.translation.x, b.translation.y, b.translation.z),
+            quat_str,
+            raw_mat_trans,
+            source,
+            scale.x,
+            scale.y,
+            scale.z
         ));
     }
 
-    if let Some(c) = clip {
+    // --- Animation tracks -----------------------------------------------------
+    if let Some(c) = diag.clip {
         log_lines
             .push("\n--- [2] ANIMATION TRACKS DELTA AT T=0 (Rest Pose vs Keyframe 0) ---".into());
         log_lines.push(format!(
@@ -207,10 +282,10 @@ pub fn run_deep_skeleton_diagnostics(
                             r0.rotation_quat.z,
                             r0.rotation_quat.w
                         ),
-                        format!("{:.1}°", angle_deg),
+                        format!("{:.1} deg", angle_deg),
                     )
                 } else {
-                    ("N/A (Uses Rest)".into(), "0.0°".into())
+                    ("N/A (Uses Rest)".into(), "0.0 deg".into())
                 };
 
                 log_lines.push(format!(
@@ -225,44 +300,46 @@ pub fn run_deep_skeleton_diagnostics(
                 ));
             } else {
                 log_lines.push(format!(
-                    "{:02}   | {:<18} | [NO TRACK] | {:<22} | {:<11} | {:<24} | {:<14}",
-                    i, b.name, "---", "0.0000m", "---", "0.0°"
+                    "{:02}   | {:<18} | {:<10} | {:<22} | {:<11} | {:<24} | {:<14}",
+                    i, b.name, "[NO TRACK]", "---", "0.0000m", "---", "0.0 deg"
                 ));
             }
         }
     }
 
-    if let Some(c) = clip {
-        let (diag_matrices, _, _) = compute_skinning_matrices(bones, c, 0.0);
+    // --- Displacement ---------------------------------------------------------
+    if let Some(c) = diag.clip {
+        let skinning = compute_skinning_matrices(bones, diag.anim_bones, c, 0.0);
+        let diag_matrices = &skinning.matrices;
 
         let mut displaced_verts = Vec::new();
 
-        for (v_i, &p_rest) in mesh_positions.iter().enumerate() {
-            let j = joints.get(v_i).copied().unwrap_or([0; 4]);
-            let w = weights.get(v_i).copied().unwrap_or(Vector4::default());
+        for (v_i, &p_rest) in diag.mesh_positions.iter().enumerate() {
+            let j = diag.joints.get(v_i).copied().unwrap_or([0; 4]);
+            let w = diag.weights.get(v_i).copied().unwrap_or(Vector4::default());
             let w_sum = w.x + w.y + w.z + w.w;
 
             if w_sum > 0.001 {
                 let m0 = diag_matrices
-                    .get((j[0] as usize).min(127))
+                    .get((j[0] as usize).min(MAX_SKIN_BONES - 1))
                     .copied()
                     .unwrap_or(Mat4::IDENTITY);
                 let m1 = diag_matrices
-                    .get((j[1] as usize).min(127))
+                    .get((j[1] as usize).min(MAX_SKIN_BONES - 1))
                     .copied()
                     .unwrap_or(Mat4::IDENTITY);
                 let m2 = diag_matrices
-                    .get((j[2] as usize).min(127))
+                    .get((j[2] as usize).min(MAX_SKIN_BONES - 1))
                     .copied()
                     .unwrap_or(Mat4::IDENTITY);
                 let m3 = diag_matrices
-                    .get((j[3] as usize).min(127))
+                    .get((j[3] as usize).min(MAX_SKIN_BONES - 1))
                     .copied()
                     .unwrap_or(Mat4::IDENTITY);
 
                 let blended = m0 * w.x + m1 * w.y + m2 * w.z + m3 * w.w;
-                let p_anim = blended.transform_point3(Vec3::new(p_rest.x, p_rest.y, p_rest.z));
-                let dist = (p_anim - Vec3::new(p_rest.x, p_rest.y, p_rest.z)).length();
+                let p_anim = blended.transform_point3(p_rest.into());
+                let dist = (p_anim - Vec3::from(p_rest)).length();
 
                 displaced_verts.push((v_i, p_rest, p_anim, dist, j, w));
             }

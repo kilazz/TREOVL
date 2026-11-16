@@ -3,7 +3,21 @@ use std::fs;
 use std::path::Path;
 
 use crate::engine::assets::sniffer::AssetKind;
-use crate::engine::common::Endian;
+use crate::engine::format::Endian;
+
+/// Decodes a UTF-8 text payload.
+fn decode_text<'a>(bytes: &'a [u8], label: &str) -> Result<&'a str> {
+    std::str::from_utf8(bytes).with_context(|| format!("{} is not valid UTF-8", label))
+}
+
+/// Imports a JSON payload back into a chunk.
+fn import_json(
+    asset_bytes: &[u8],
+    label: &str,
+    import: impl FnOnce(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    import(decode_text(asset_bytes, label)?)
+}
 
 pub fn reencode_asset_to_chunk(
     kind: AssetKind,
@@ -14,44 +28,33 @@ pub fn reencode_asset_to_chunk(
     rel_asset_path: Option<&str>,
 ) -> Result<Vec<u8>> {
     match kind {
-        AssetKind::Projectile => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Projectile JSON is not valid UTF-8")?;
-            crate::engine::assets::projectile::import_projectile_from_json(json_str, endian)
-        }
-        AssetKind::Character => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Character JSON is not valid UTF-8")?;
+        AssetKind::Projectile => import_json(asset_bytes, "Projectile JSON", |json| {
+            crate::engine::assets::projectile::import_projectile_from_json(json, endian)
+        }),
+        AssetKind::Character => import_json(asset_bytes, "Character JSON", |json| {
             crate::engine::assets::character::import_character_from_json_files(
-                json_str,
+                json,
                 project_dir,
                 endian,
             )
-        }
-        AssetKind::Attachment => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Attachment JSON is not valid UTF-8")?;
-            crate::engine::assets::attachment::import_attachment_from_json_with_endian(
-                json_str, endian,
-            )
-        }
+        }),
+        AssetKind::Attachment => import_json(asset_bytes, "Attachment JSON", |json| {
+            crate::engine::assets::attachment::import_attachment_from_json_with_endian(json, endian)
+        }),
         AssetKind::Texture => {
             crate::engine::assets::texture::replace_texture_in_chunk(baseline_chunk, asset_bytes)
         }
         AssetKind::Audio => crate::engine::assets::audio::replace_wav(baseline_chunk, asset_bytes),
-        AssetKind::Material => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Material JSON is not valid UTF-8")?;
-            crate::engine::assets::material::import_material_from_json_with_endian(json_str, endian)
-        }
+        AssetKind::Material => import_json(asset_bytes, "Material JSON", |json| {
+            crate::engine::assets::material::import_material_from_json_with_endian(json, endian)
+        }),
         AssetKind::Mesh => {
             let is_glb = rel_asset_path.is_some_and(|p| p.ends_with(".glb"))
                 || asset_bytes.starts_with(b"glTF");
             if is_glb {
                 crate::engine::assets::mesh::import_glb_to_mesh(baseline_chunk, asset_bytes)
             } else {
-                let obj_str =
-                    std::str::from_utf8(asset_bytes).context("OBJ file is not valid UTF-8")?;
+                let obj_str = decode_text(asset_bytes, "OBJ file")?;
                 crate::engine::assets::mesh::import_obj_to_mesh(baseline_chunk, obj_str)
             }
         }
@@ -81,47 +84,33 @@ pub fn reencode_asset_to_chunk(
             };
             crate::engine::assets::lua::replace_lua_bytecode(baseline_chunk, &bytecode)
         }
-        AssetKind::UI => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("UI JSON is not valid UTF-8")?;
-            crate::engine::assets::ui::import_ui_from_json(json_str)
-        }
-        AssetKind::Object => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Object JSON is not valid UTF-8")?;
-            crate::engine::assets::object::import_object_from_json_with_endian(json_str, endian)
-        }
-        AssetKind::TerrainPalette => {
-            let json_str = std::str::from_utf8(asset_bytes)
-                .context("Terrain Palette JSON is not valid UTF-8")?;
+        AssetKind::UI => import_json(asset_bytes, "UI JSON", |json| {
+            crate::engine::assets::ui::import_ui_from_json(json)
+        }),
+        AssetKind::Object => import_json(asset_bytes, "Object JSON", |json| {
+            crate::engine::assets::object::import_object_from_json_with_endian(json, endian)
+        }),
+        AssetKind::TerrainPalette => import_json(asset_bytes, "Terrain Palette JSON", |json| {
             crate::engine::assets::terrain_palette::import_terrain_palette_from_json_with_endian(
-                json_str, endian,
+                json, endian,
             )
-        }
-        AssetKind::Vfx => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("VFX JSON is not valid UTF-8")?;
-            crate::engine::assets::vfx::import_vfx_from_json_with_endian(json_str, endian)
-        }
-        AssetKind::Event => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Event JSON is not valid UTF-8")?;
-            crate::engine::assets::event::import_event_from_json(json_str)
-        }
-        AssetKind::Collision => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Collision JSON is not valid UTF-8")?;
-            crate::engine::assets::collision::import_collision_from_json(json_str, baseline_chunk)
-        }
-        AssetKind::Font => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Font JSON is not valid UTF-8")?;
+        }),
+        AssetKind::Vfx => import_json(asset_bytes, "VFX JSON", |json| {
+            crate::engine::assets::vfx::import_vfx_from_json_with_endian(json, endian)
+        }),
+        AssetKind::Event => import_json(asset_bytes, "Event JSON", |json| {
+            crate::engine::assets::event::import_event_from_json(json)
+        }),
+        AssetKind::Collision => import_json(asset_bytes, "Collision JSON", |json| {
+            crate::engine::assets::collision::import_collision_from_json(json, baseline_chunk)
+        }),
+        AssetKind::Font => import_json(asset_bytes, "Font JSON", |json| {
             crate::engine::assets::font::import_font_from_json_with_endian(
-                json_str,
+                json,
                 baseline_chunk,
                 endian,
             )
-        }
+        }),
         AssetKind::FaceFx => {
             if let Some(proj) = project_dir
                 && let Some(rel) = rel_asset_path
@@ -139,19 +128,14 @@ pub fn reencode_asset_to_chunk(
             Ok(baseline_chunk.to_vec())
         }
         AssetKind::Animation => Ok(baseline_chunk.to_vec()),
-        AssetKind::Dta => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("DTA JSON is not valid UTF-8")?;
-            crate::engine::assets::dta::import_dta_from_json(json_str, baseline_chunk)
-        }
-        AssetKind::VoicePackage => {
-            let json_str = std::str::from_utf8(asset_bytes)
-                .context("Voice Package JSON is not valid UTF-8")?;
-            crate::engine::assets::vpk::import_vpk_from_json(json_str, baseline_chunk)
-        }
+        AssetKind::Dta => import_json(asset_bytes, "DTA JSON", |json| {
+            crate::engine::assets::dta::import_dta_from_json(json, baseline_chunk)
+        }),
+        AssetKind::VoicePackage => import_json(asset_bytes, "Voice Package JSON", |json| {
+            crate::engine::assets::vpk::import_vpk_from_json(json, baseline_chunk)
+        }),
         AssetKind::M8ldMap => {
-            let xml_str =
-                std::str::from_utf8(asset_bytes).context("M8LD XML file is not valid UTF-8")?;
+            let xml_str = decode_text(asset_bytes, "M8LD XML file")?;
             let crc = if baseline_chunk.len() >= 8 && baseline_chunk.starts_with(b"M8LD") {
                 u32::from_le_bytes(baseline_chunk[4..8].try_into().unwrap_or_default())
             } else {
@@ -161,29 +145,22 @@ pub fn reencode_asset_to_chunk(
                 xml_str, crc,
             ))
         }
-        AssetKind::UiSprite => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("UiSprite JSON is not valid UTF-8")?;
+        AssetKind::UiSprite => import_json(asset_bytes, "UiSprite JSON", |json| {
             if baseline_chunk.starts_with(b"CPTX") {
                 crate::engine::assets::cptx::import_cptx_from_json_with_endian(
-                    json_str,
+                    json,
                     baseline_chunk,
                     endian,
                 )
             } else {
                 crate::engine::assets::ui_sprite::import_ui_sprite_collection_with_endian(
-                    json_str, endian,
+                    json, endian,
                 )
             }
-        }
-        AssetKind::Environment => {
-            let json_str =
-                std::str::from_utf8(asset_bytes).context("Environment JSON is not valid UTF-8")?;
-            crate::engine::assets::environment::import_environment_from_json(
-                json_str,
-                baseline_chunk,
-            )
-        }
+        }),
+        AssetKind::Environment => import_json(asset_bytes, "Environment JSON", |json| {
+            crate::engine::assets::environment::import_environment_from_json(json, baseline_chunk)
+        }),
         AssetKind::Parameter => crate::engine::assets::parameter::import_parameter_from_json(
             asset_bytes,
             baseline_chunk,
