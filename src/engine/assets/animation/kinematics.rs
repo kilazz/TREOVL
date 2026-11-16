@@ -459,8 +459,8 @@ mod tests {
                 rotation_quat: Vector4 {
                     x: 0.0,
                     y: 0.0,
-                    z: 0.707_106_8,
-                    w: 0.707_106_8,
+                    z: std::f32::consts::FRAC_1_SQRT_2,
+                    w: std::f32::consts::FRAC_1_SQRT_2,
                 },
             }],
         });
