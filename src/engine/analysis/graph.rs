@@ -81,7 +81,13 @@ impl DependencyGraph {
         let matches = |a: &str, b: &str| -> bool {
             let la = a.to_lowercase();
             let lb = b.to_lowercase();
-            la == lb || la.contains(&lb) || lb.contains(&la)
+            la == lb
+                || la.starts_with(&format!("{}_", lb))
+                || la.ends_with(&format!("_{}", lb))
+                || lb.starts_with(&format!("{}_", la))
+                || lb.ends_with(&format!("_{}", la))
+                || la.contains(&format!("_{}_", lb))
+                || lb.contains(&format!("_{}_", la))
         };
 
         // 1. Materials <-> Textures
