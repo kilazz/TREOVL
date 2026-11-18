@@ -31,6 +31,5 @@ The rig name is matched against the first name in the `.fxe` name table
 
 - `facefx_mapping_probe.py` — universal probe for one rig.
 - `gen_facefx_mapping_all.py` — generates `facefx_mapping.rs` from probe JSON files.
-- `probe_facefx_minionmaster.py`, `probe_facefx_scarecrow.py`,
-  `gen_facefx_mapping_minionmaster.py`, `gen_facefx_mapping.py` — earlier
-  one-off scripts kept for reference.
+Obsolete one-off probe/generator scripts were removed; only the two universal
+scripts above are needed.

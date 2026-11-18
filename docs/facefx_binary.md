@@ -100,6 +100,28 @@ Object type list includes `FxAnimCurve`; the data after the name table is:
   - translation delta (3 floats) at `+0x1C` (28)
   - orientation/conjugate fields follow
   - bone id at `+0x44` (68)
+- The compiled-face data between `0xF45` and ~`0x1300` is a sequence of
+  **24-byte records**, not one 72-byte record. Observed shapes:
+  - `[u32 type][u32 bone_name_index][f32 x][f32 y][f32 z][f32 w]` — contribution
+    (e.g. `type=99`, name `2`, delta `(0, -0.0222, 0, -1)` at `0xF45`).
+  - `[0x80000000][0][0][0][0][0]` — separator/sentinel.
+  - `[u32 bone_id][f32 pos.x][f32 pos.y][f32 pos.z][f32 q][f32 0]` — bone rest
+    pose (e.g. bone id `3`, `(0.1084, 0.026, 0.2773, -1)` at `0xF75`).
+  - `[0][0][1][1][1][-1]` — scale/flags record.
+  Three consecutive 24-byte records were previously mistaken for one 72-byte
+  record; this explains the `0x48` size in `FUN_1000D740` (it allocates arrays
+  of three sub-records).
+- The `type` field values found so far: `6, 7, 14, 15, 24, 27, 31, 40, 79,
+  94, 95, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108`.
+- The `type` value is constant for all contributions of one curve, so it acts as
+  a per-rig source-node id. Examples:
+  - minionmaster: `99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
+    `94 → Eyebrow_Raise_Right`, `79 → AU10-Upper Lip Raiser`,
+    `31 → AU30-Jaw Sideways`, `15 → Wink_Right`.
+  - scarecrow: `6 → Size`, `7 → Church`, `14 → Cage`, `40 → OpenWide`.
+  The ids are **not** universal across rigs. No direct `type ↔ name_index`
+  table was found in the file (searched ±64 bytes), so the association is
+  probably stored through an intermediate node table that is not decoded yet.
 - A recurring 20-byte (`0x14`) sub-record shape was found around `0x6801`:
   `[link_fn_name_index, 1, 2, 1.0, 0]`. This matches the `0x14`-byte array
   reader `FUN_1000D5E0`. Examples: name indices `130`, `131`, `132`, `144`,
@@ -126,6 +148,43 @@ These probes produced `python/out/*.json` and generated
   `facefx_dump.exe` + `FaceFXDLL.dll` **once**).
 - `python/gen_facefx_mapping_all.py` — generates the Rust mapping table.
 - `python/FACEFX_MAPPING.md` — workflow.
+
+The 24-byte records are parsed by `parse_facefx_graph_records(data, start,
+name_count)` into `FaceFxGraphRecord` values classified as `Contribution`,
+`Sentinel`, `BoneRest`, `ScaleFlags` or `Unknown`.
+
+The contribution `type` indexes a 36-byte link-node table starting at
+`0x4E1D` for minionmaster (verified for ids `31, 43, 79, 94, 95, 99, 100,
+111`). The table entries have `[u32 id][u32...8]`, e.g. id `99` is
+`[99, 0, 1, 1, 1, 0, 0, 0, 4]`. `parse_facefx_link_nodes()` finds the longest
+run of such records. The table does not contain curve names directly.
+
+Ghidra confirmed that `type` is the **curve index** in the frame state:
+`FFXActorInstanceRetrieveBoneTransform` reads
+`curves[0x20 + type * 0x48]` and multiplies the bone delta by that value.
+
+Correlation attempts with the name table:
+- minionmaster types: `99 → AU4-Brow Lowerer Right`,
+  `95 → AU4-Brow Lowerer Left`, `94 → Eyebrow_Raise_Right`,
+  `79 → AU10-Upper Lip Raiser`, `31 → AU30-Jaw Sideways`,
+  `15 → Wink_Right`, `28 → jaw_open`.
+- The link-function table records `[len][name][u0][u1][u2]` have `u0` values
+  like `100, 99, 95, 28, 43, 111` for the same names, but `u0` is not a stable
+  offset from `type` (some curves differ by 1, others by 68 or more).
+- Sorting the link-function entries by `u0` or by file order also does not
+  reproduce the `type` values, so an intermediate mapping table is still
+  missing.
+- For scarecrow some names have `u0 == type` (`Size 6`, `Church 7`, `Cage 14`),
+  but e.g. `OpenWide` has `u0=87` and `type=40`, so this is not a general rule.
+
+A second table was found around `0x7000..0x8000`: printable length-prefixed
+names followed by three `u32` values, e.g.
+`"Eyebrow_Raise_Right", [95, 796, 1]`,
+`"AU4-Brow Lowerer Left", [99, 805, 1]`,
+`"Wink_Right", [111, 1342, 2]`. It is parsed by
+`parse_facefx_link_functions()`. The first value is per-rig and close to, but
+not identical with, the contribution `type`; its exact relation is still being
+investigated.
 
 ## Unknown / not implemented
 

@@ -600,6 +600,165 @@ pub fn parse_facefx_named_curves(
     named
 }
 
+/// Kind of a 24-byte record in the compiled face graph data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaceFxGraphRecordKind {
+    /// A link-function contribution: `[node, bone_name_index, x, y, z, w]`.
+    Contribution,
+    /// `[0x80000000, 0, 0, 0, 0, 0]` separator.
+    Sentinel,
+    /// `[bone_id, pos.x, pos.y, pos.z, q, 0]` rest pose.
+    BoneRest,
+    /// `[0, 0, 1, 1, 1, -1]` scale/flags record.
+    ScaleFlags,
+    Unknown,
+}
+
+/// A 24-byte record from the compiled face graph.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceFxGraphRecord {
+    pub offset: usize,
+    pub kind: FaceFxGraphRecordKind,
+    pub first: u32,
+    pub second: u32,
+    pub values: [f32; 4],
+}
+
+/// Scans for 24-byte records in a compiled FaceFX face.
+///
+/// `name_count` is used to recognize the integer name index in contribution
+/// records. The result includes low-confidence `Unknown` records so callers
+/// can inspect the raw stream while the format is still being researched.
+pub fn parse_facefx_graph_records(
+    data: &[u8],
+    start: usize,
+    name_count: usize,
+) -> Vec<FaceFxGraphRecord> {
+    let mut out = Vec::new();
+    let mut o = start;
+    while o + 24 <= data.len() {
+        let first = u32_le(data, o);
+        let second = u32_le(data, o + 4);
+        let values = [
+            f32_le(data, o + 8),
+            f32_le(data, o + 12),
+            f32_le(data, o + 16),
+            f32_le(data, o + 20),
+        ];
+        let finite = values.iter().all(|v| v.is_finite() && v.abs() < 1.0e6);
+
+        let kind = if first == 0x8000_0000 && second == 0 && values.iter().all(|v| *v == 0.0) {
+            FaceFxGraphRecordKind::Sentinel
+        } else if first == 0 && second == 0 && values == [1.0, 1.0, 1.0, -1.0] {
+            FaceFxGraphRecordKind::ScaleFlags
+        } else if first != 0
+            && first != 0x8000_0000
+            && second as usize >= 1
+            && second as usize <= name_count
+            && finite
+        {
+            FaceFxGraphRecordKind::Contribution
+        } else if first <= 500 && finite && (values[2].abs() - 1.0).abs() < 0.05 {
+            FaceFxGraphRecordKind::BoneRest
+        } else {
+            FaceFxGraphRecordKind::Unknown
+        };
+
+        out.push(FaceFxGraphRecord {
+            offset: o,
+            kind,
+            first,
+            second,
+            values,
+        });
+        o += 24;
+    }
+    out
+}
+
+/// A link-function entry from the compiled face graph string table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceFxLinkFunctionEntry {
+    pub offset: usize,
+    pub name: String,
+    pub values: [u32; 3],
+}
+
+/// Scans for `[u32 len][name][u32 u0][u32 u1][u32 u2]` link-function entries.
+pub fn parse_facefx_link_functions(data: &[u8]) -> Vec<FaceFxLinkFunctionEntry> {
+    let mut out = Vec::new();
+    let mut o = 0usize;
+    while o + 4 <= data.len() {
+        let len = u32_le(data, o) as usize;
+        if !(3..=64).contains(&len) || o + 4 + len + 12 > data.len() {
+            o += 1;
+            continue;
+        }
+        let bytes = &data[o + 4..o + 4 + len];
+        if !bytes.iter().all(|b| (0x20..0x7f).contains(b)) {
+            o += 1;
+            continue;
+        }
+        let name = String::from_utf8_lossy(bytes).into_owned();
+        let base = o + 4 + len;
+        out.push(FaceFxLinkFunctionEntry {
+            offset: o,
+            name,
+            values: [
+                u32_le(data, base),
+                u32_le(data, base + 4),
+                u32_le(data, base + 8),
+            ],
+        });
+        o = base + 12;
+    }
+    out
+}
+
+/// A 36-byte link-node record indexed by its own `u32` id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceFxLinkNode {
+    pub index: usize,
+    pub offset: usize,
+    pub values: [u32; 8],
+}
+
+/// Finds the longest run of 36-byte records whose first field equals the
+/// record index. This is the `type` table used by contribution records.
+pub fn parse_facefx_link_nodes(data: &[u8]) -> Vec<FaceFxLinkNode> {
+    let mut best: Vec<FaceFxLinkNode> = Vec::new();
+    for start in 0..data.len().saturating_sub(36) {
+        let first = u32_le(data, start) as usize;
+        if first > 4096 || start + 36 > data.len() {
+            continue;
+        }
+        let mut run = Vec::new();
+        let mut o = start;
+        let mut index = first;
+        while o + 36 <= data.len() {
+            let id = u32_le(data, o) as usize;
+            if id != index || index > 4096 {
+                break;
+            }
+            let mut values = [0u32; 8];
+            for (slot, value) in values.iter_mut().enumerate() {
+                *value = u32_le(data, o + 4 + slot * 4);
+            }
+            run.push(FaceFxLinkNode {
+                index,
+                offset: o,
+                values,
+            });
+            index += 1;
+            o += 36;
+        }
+        if run.len() > best.len() {
+            best = run;
+        }
+    }
+    best
+}
+
 /// Decodes the bind pose of a compiled FaceFX face.
 ///
 /// Returns `None` when no plausible bone section is found.
