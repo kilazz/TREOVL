@@ -72,9 +72,13 @@ pub struct CharacterActorJson {
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct CharacterEngineMetadataJson {
     pub type_id_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub type_id: Option<u32>,
     pub engine_class: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_flags_hex: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub raw_flags: Option<crate::engine::assets::raw_decode::DecodedHexValue>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub unmapped_raw_blocks: Vec<RawCharacterBlock>,
 }

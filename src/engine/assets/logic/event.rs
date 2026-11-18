@@ -29,6 +29,8 @@ pub struct SoundEventJson {
     pub event_name: String,
     pub group_path: String,
     pub flags_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub flags: Option<crate::engine::assets::raw_decode::DecodedHexValue>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub variations: Vec<SoundCueVariation>,
 }
@@ -97,6 +99,7 @@ pub fn export_event_to_json(chunk_data: &[u8]) -> Result<String> {
         _engine_metadata: metadata,
         event_name,
         group_path,
+        flags: crate::engine::assets::raw_decode::decode_hex_flags_bytes(&flags_hex),
         flags_hex,
         variations,
     };

@@ -40,11 +40,13 @@ impl AssetProcessor for TypedContainerProcessor {
                     None
                 },
                 "hex_prefix": hex::encode(&bytes[..bytes.len().min(32)]),
+                "decoded": crate::engine::assets::raw_decode::decode_raw_bytes(bytes),
             }));
         }
 
         let doc = json!({
-            "type_id": format!("0x{:08X}", type_id),
+            "type_id": type_id,
+            "type_id_hex": format!("0x{:08X}", type_id),
             "element_count": elements.len(),
             "elements": entries,
         });

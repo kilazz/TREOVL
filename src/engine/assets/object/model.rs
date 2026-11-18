@@ -109,6 +109,8 @@ pub struct ObjectEntityJson {
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct ObjectEngineMetadataJson {
     pub type_id_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub type_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub class_name: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]

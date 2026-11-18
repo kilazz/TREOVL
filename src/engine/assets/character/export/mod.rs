@@ -205,8 +205,13 @@ pub fn export_character(data: &[u8], _stem: &str) -> Result<ExtractedCharacter> 
 
     let metadata = CharacterEngineMetadataJson {
         type_id_hex: format!("{:08X}", ctx.type_id),
+        type_id: Some(ctx.type_id),
         engine_class,
-        raw_flags_hex: out.raw_flags_hex_val,
+        raw_flags_hex: out.raw_flags_hex_val.clone(),
+        raw_flags: out
+            .raw_flags_hex_val
+            .as_deref()
+            .and_then(crate::engine::assets::raw_decode::decode_hex_flags),
         unmapped_raw_blocks: out.unmapped_raw_blocks,
     };
 

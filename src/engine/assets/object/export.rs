@@ -123,6 +123,7 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
         entity: ObjectEntityJson {
             _engine_metadata: ObjectEngineMetadataJson {
                 type_id_hex: format!("{:08X}", raw_type_id),
+                type_id: Some(raw_type_id),
                 class_name: Some(format!("{:?}", type_id)),
                 raw_fallbacks: Vec::new(),
             },

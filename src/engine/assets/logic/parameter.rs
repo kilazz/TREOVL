@@ -63,10 +63,12 @@ pub fn export_parameter_to_json(data: &[u8], stem: &str) -> Result<String> {
         }
 
         if let Some(tag) = slot_tag {
+            let flags = flags_hex.unwrap_or_else(|| "01010000".into());
             let mut out = json!({
                 "type": "asset_slot_descriptor",
                 "slot_tag": tag,
-                "flags_hex": flags_hex.unwrap_or_else(|| "01010000".into()),
+                "flags": crate::engine::assets::raw_decode::decode_hex_flags_bytes(&flags),
+                "flags_hex": flags,
             });
             if let Some(sb) = sound_bank {
                 out["sound_bank"] = json!(sb);

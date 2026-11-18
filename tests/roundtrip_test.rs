@@ -153,8 +153,10 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
     let character = CharacterActorJson {
         _engine_metadata: CharacterEngineMetadataJson {
             type_id_hex: "00464003".to_string(),
+            type_id: Some(0x00464003),
             engine_class: "TREActor".to_string(),
             raw_flags_hex: None,
+            raw_flags: None,
             unmapped_raw_blocks: Vec::new(),
         },
         character_name: "Minion_Brown_PureTest".to_string(),
@@ -255,6 +257,7 @@ fn test_object_pure_in_memory_roundtrip() {
     let object = ObjectEntityJson {
         _engine_metadata: ObjectEngineMetadataJson {
             type_id_hex: "00464621".to_string(),
+            type_id: Some(0x00464621),
             class_name: Some("TREPlacementObject".to_string()),
             raw_fallbacks: Vec::new(),
         },
@@ -297,6 +300,7 @@ fn test_material_pure_in_memory_roundtrip() {
     let mat = MaterialJson {
         _engine_metadata: MaterialEngineMetadataJson {
             type_id_hex: "0041060A".to_string(),
+            type_id: Some(0x0041060A),
             engine_generation: "Overlord 1".to_string(),
         },
         material_name: "Standard Material".to_string(),
@@ -352,6 +356,7 @@ fn test_attachment_pure_in_memory_roundtrip() {
             cast_shadows: true,
             drop_physics: false,
             raw_mask_hex: "0x21400000".to_string(),
+            raw_mask: None,
         },
         socket: ItemSocketConfigJson {
             mount_point: "Right_Hand_Carry".to_string(),

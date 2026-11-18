@@ -16,6 +16,8 @@ pub struct MaterialJson {
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct MaterialEngineMetadataJson {
     pub type_id_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub type_id: Option<u32>,
     pub engine_generation: String,
 }
 
@@ -243,6 +245,7 @@ pub fn export_material_to_json(chunk_data: &[u8]) -> Result<String> {
 
     let metadata = MaterialEngineMetadataJson {
         type_id_hex: format!("{:08X}", type_id),
+        type_id: Some(type_id),
         engine_generation: engine_gen.to_string(),
     };
 

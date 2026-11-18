@@ -22,10 +22,73 @@ pub struct DecodedRawElement {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct DecodedRaw {
+    pub byte_len: usize,
     pub u32s: Vec<u32>,
     pub f32s: Vec<f32>,
     pub strings: Vec<String>,
+    pub ascii_strings: Vec<DecodedAsciiString>,
+    pub words: Vec<DecodedWord>,
     pub nested: Vec<DecodedRawElement>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct DecodedHexValue {
+    pub value: u32,
+    pub set_bits: Vec<u32>,
+    /// How the hex string was interpreted.
+    pub byte_order: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct DecodedAsciiString {
+    pub offset: usize,
+    pub hex: String,
+    pub text: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct DecodedWord {
+    pub offset: usize,
+    pub hex: String,
+    pub u32: u32,
+    pub f32: f32,
+}
+
+/// Parses a hex string as a numeric value, with or without a `0x` prefix.
+pub fn decode_hex_u32(text: &str) -> Option<u32> {
+    let clean = text
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    u32::from_str_radix(clean, 16).ok()
+}
+
+fn flags_from_value(value: u32, byte_order: &str) -> DecodedHexValue {
+    let set_bits = (0..32)
+        .filter(|bit| value & (1u32 << bit) != 0)
+        .map(|bit| bit as u32)
+        .collect();
+    DecodedHexValue {
+        value,
+        set_bits,
+        byte_order: byte_order.to_string(),
+    }
+}
+
+/// Decodes a numeric hex mask such as `0x77000006` directly.
+pub fn decode_hex_flags(text: &str) -> Option<DecodedHexValue> {
+    let value = decode_hex_u32(text)?;
+    Some(flags_from_value(value, "direct"))
+}
+
+/// Decodes a raw byte sequence such as `0F00401F` into little-endian `0x1F40000F`.
+pub fn decode_hex_flags_bytes(text: &str) -> Option<DecodedHexValue> {
+    let bytes = hex::decode(text.trim()).ok()?;
+    if bytes.len() != 4 {
+        return None;
+    }
+    let value = u32::from_le_bytes(bytes.try_into().ok()?);
+    Some(flags_from_value(value, "little-endian bytes"))
 }
 
 fn values(bytes: &[u8]) -> (Vec<u32>, Vec<f32>) {
@@ -55,6 +118,52 @@ fn strings(bytes: &[u8]) -> Vec<String> {
     }
     if current.len() >= 3 {
         out.push(String::from_utf8_lossy(&current).into_owned());
+    }
+    out
+}
+
+fn ascii_strings(bytes: &[u8]) -> Vec<DecodedAsciiString> {
+    let mut out = Vec::new();
+    let mut start = None;
+    for (i, &b) in bytes.iter().enumerate() {
+        let ok = b.is_ascii_alphanumeric()
+            || matches!(b, b' ' | b'_' | b'\\' | b'[' | b']' | b'.' | b'-' | b'+');
+        if ok {
+            start.get_or_insert(i);
+        } else if let Some(s) = start.take()
+            && i - s >= 3
+        {
+            let slice = &bytes[s..i];
+            out.push(DecodedAsciiString {
+                offset: s,
+                hex: hex::encode_upper(slice),
+                text: String::from_utf8_lossy(slice).into_owned(),
+            });
+        }
+    }
+    if let Some(s) = start
+        && bytes.len() - s >= 3
+    {
+        let slice = &bytes[s..];
+        out.push(DecodedAsciiString {
+            offset: s,
+            hex: hex::encode_upper(slice),
+            text: String::from_utf8_lossy(slice).into_owned(),
+        });
+    }
+    out
+}
+
+fn words(bytes: &[u8]) -> Vec<DecodedWord> {
+    let mut out = Vec::new();
+    let width = 4;
+    for (index, chunk) in bytes.chunks_exact(width).take(MAX_VALUES).enumerate() {
+        out.push(DecodedWord {
+            offset: index * width,
+            hex: hex::encode_upper(chunk),
+            u32: u32::from_le_bytes(chunk.try_into().unwrap_or_default()),
+            f32: f32::from_le_bytes(chunk.try_into().unwrap_or_default()),
+        });
     }
     out
 }
@@ -104,9 +213,12 @@ pub fn decode_raw_bytes(bytes: &[u8]) -> DecodedRaw {
         }
     }
     DecodedRaw {
+        byte_len: bytes.len(),
         u32s,
         f32s,
         strings,
+        ascii_strings: ascii_strings(bytes),
+        words: words(bytes),
         nested,
     }
 }
@@ -124,5 +236,22 @@ mod tests {
         let decoded = decode_raw_bytes(&data);
         assert_eq!(decoded.u32s.first(), Some(&42));
         assert!(decoded.strings.iter().any(|s| s == "Hello"));
+        assert!(
+            decoded
+                .ascii_strings
+                .iter()
+                .any(|s| s.text == "Hello" && s.hex == "48656C6C6F")
+        );
+        assert_eq!(decoded.words.first().map(|w| w.offset), Some(0));
+    }
+
+    #[test]
+    fn decodes_flags_byte_order() {
+        let flags = decode_hex_flags_bytes("0F00401F").expect("flags");
+        assert_eq!(flags.value, 0x1F40_000F);
+        assert_eq!(flags.byte_order, "little-endian bytes");
+        let direct = decode_hex_flags("0x77000006").expect("flags");
+        assert_eq!(direct.value, 0x7700_0006);
+        assert_eq!(direct.byte_order, "direct");
     }
 }

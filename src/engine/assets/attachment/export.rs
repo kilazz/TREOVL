@@ -49,6 +49,7 @@ impl AttachmentExport {
                 cast_shadows: true,
                 drop_physics: true,
                 raw_mask_hex: "0x21400000".into(),
+                raw_mask: crate::engine::assets::raw_decode::decode_hex_flags("0x21400000"),
             },
             socket: ItemSocketConfigJson {
                 mount_point: "Right_Hand_Carry".into(),
@@ -98,6 +99,10 @@ impl AttachmentExport {
                     cast_shadows: (mask & 0x08) != 0,
                     drop_physics: (mask & 0x0040_0000) != 0,
                     raw_mask_hex: format!("0x{:08X}", mask & !(0x01 | 0x08 | 0x0040_0000)),
+                    raw_mask: crate::engine::assets::raw_decode::decode_hex_flags(&format!(
+                        "0x{:08X}",
+                        mask & !(0x01 | 0x08 | 0x0040_0000)
+                    )),
                 };
             }
 
@@ -192,6 +197,8 @@ impl AttachmentExport {
 
             50 if self.item_type_id == 0x0046203F => {
                 self.breakable.debris_config_hex = Some(hex::encode_upper(chunk));
+                self.breakable.debris_config =
+                    Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk));
                 self.has_breakable_data = true;
             }
 
@@ -385,6 +392,7 @@ pub fn export_attachment_to_json(data: &[u8]) -> Result<String> {
     let metadata = AttachmentEngineMetadataJson {
         resource_tag: out.resource_tag,
         type_id_hex: format!("{:08X}", out.item_type_id),
+        type_id: Some(out.item_type_id),
         is_direct_container: out.is_direct_container,
         unmapped_properties: out.unmapped_properties,
     };

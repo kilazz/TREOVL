@@ -227,8 +227,12 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
 
     let metadata = ProjectileMetadataJson {
         type_id_hex: format!("{:08X}", type_id),
+        type_id: Some(type_id),
         engine_class,
-        raw_flags_hex,
+        raw_flags_hex: raw_flags_hex.clone(),
+        raw_flags: raw_flags_hex
+            .as_deref()
+            .and_then(crate::engine::assets::raw_decode::decode_hex_flags),
         unmapped_raw_blocks,
     };
 

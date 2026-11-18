@@ -31,6 +31,8 @@ pub struct ItemAttachmentJson {
 pub struct AttachmentEngineMetadataJson {
     pub resource_tag: String,
     pub type_id_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub type_id: Option<u32>,
     #[serde(default)]
     pub is_direct_container: bool,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -44,6 +46,8 @@ pub struct ItemFlagsJson {
     pub drop_physics: bool,
     #[serde(default = "default_unmapped_flags")]
     pub raw_mask_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub raw_mask: Option<crate::engine::assets::raw_decode::DecodedHexValue>,
 }
 
 fn default_unmapped_flags() -> String {
@@ -102,6 +106,8 @@ pub struct ItemBreakableConfigJson {
     pub impact_sound_alt: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debris_config_hex: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub debris_config: Option<crate::engine::assets::raw_decode::DecodedRaw>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub fuse_actions: Vec<ItemTriggerActionJson>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
