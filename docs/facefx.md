@@ -164,8 +164,8 @@ reads the palette between the name table and the curve data,
 tangent_out]` key stream (splitting curves at time resets), and
 `parse_facefx_named_curves()` binds the segments to the palette names.
 
-For the minionmaster rig, `facefx_mapping.rs` contains a generated linear
-mapping from link functions to bone transforms. It was derived once from
-differential runtime probes and lets the editor produce bone tracks entirely
-in Rust, without loading FaceFXDLL. Other characters need their own generated
-mapping.
+`facefx_mapping.rs` contains generated linear mappings from link functions to
+bone transforms for the minionmaster and scarecrow rigs. They were derived once
+from differential runtime probes and let the editor produce bone tracks
+entirely in Rust, without loading FaceFXDLL. Other characters need their own
+generated mapping.

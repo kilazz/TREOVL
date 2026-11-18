@@ -1,6 +1,67 @@
-## TREOVL
-**Overlord RH(2007)/Overlord 2(2009)** modding, written in Rust and powered by the Slint GUI framework.
+# TREOVL
 
-TREOVL is an experimental reverse-engineering toolkit for the Triumph Engine.
-Asset extraction and container tools are fully functional.
-3D viewport skinning and shader rigging are currently under unfinished, etc. ~
+Rust/Slint toolkit for Overlord I/II (Triumph Engine).
+
+## Status
+
+| Feature | State |
+|---|---|
+| PRP/RPK unpack/pack, sync, patch | works |
+| Asset export/import to JSON | works |
+| 3D viewport: meshes, skinning, textures, skeleton | works |
+| Composite Full (body + cloth + face + attachments) | works, skinning uses selected rig as common palette |
+| Body animations | works |
+| FaceFX: rig/clip/curve names, curve keys | native |
+| FaceFX: bone tracks | native for rigs with generated mapping (`minionmaster`, `scarecrow`); other rigs need one runtime probe |
+| Dependency graph | shown in GUI |
+| Mod manager: apply/revert/package/install zstd | works |
+| Mass unpack of `.prp` folder | works |
+| Fully static universal `FxCompiledFaceGraph` parser | **not implemented** |
+
+## Build / run
+
+```bat
+cargo build --release
+cargo run --release
+cargo test --lib
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+GUI needs Slint/WGPU; CLI is available without GUI via `cargo run -- <command>`.
+
+## FaceFX
+
+Native parser lives in `src/engine/assets/media/facefx_archive.rs`:
+
+- `parse_facefx_name_table()`
+- `parse_facefx_curve_palette()`
+- `parse_facefx_curve_stream()` — `[time, value, tangent_in, tangent_out]`
+- `parse_facefx_named_curves()`
+
+Bone tracks are produced from generated link-function → bone mappings in
+`src/engine/assets/media/facefx_mapping.rs`. To add a rig:
+
+```bat
+python python\facefx_mapping_probe.py --actor <face.fxe> --set <anim.fxe> --rig <name> --out python\out\<name>.json
+python python\gen_facefx_mapping_all.py python\out\*.json --out src\engine\assets\media\facefx_mapping.rs
+cargo build
+```
+
+The probe uses `facefx_dump.exe` + `FaceFXDLL.dll` once; after that the editor
+does not load the DLL. See `python/FACEFX_MAPPING.md`.
+
+Binary format research: `docs/facefx_binary.md`.
+
+## GUI
+
+- Body Animations and FaceFX Animations are separate lists.
+- FaceFX list has `Together: ON/OFF` to play FaceFX with the body clip.
+- `Gen FaceFX dumps` generates a runtime dump for a rig when needed.
+- `Mass Unpack (folder)` unpacks all `.prp` files from a folder.
+
+## Docs
+
+- `docs/facefx.md`
+- `docs/facefx_binary.md`
+- `python/FACEFX_MAPPING.md`
+- `docs/mods.md`

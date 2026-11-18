@@ -163,7 +163,17 @@ impl ModManager {
 
         for rel in &manifest.touched_files {
             let target = project_dir.join(rel);
-            if target.exists() {
+            // Restore the vanilla file when available, otherwise remove the
+            // file the overlay created.
+            let vanilla = project_dir
+                .join("chunks_vanilla")
+                .join(rel.strip_prefix("chunks/").unwrap_or(rel.as_str()));
+            if vanilla.exists()
+                && let Some(parent) = target.parent()
+            {
+                let _ = fs::create_dir_all(parent);
+                let _ = fs::copy(&vanilla, &target);
+            } else if target.exists() {
                 let _ = fs::remove_file(&target);
             }
         }

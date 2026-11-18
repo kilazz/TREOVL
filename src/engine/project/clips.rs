@@ -11,7 +11,7 @@ use crate::engine::assets::media::facefx_animation::{
 use crate::engine::assets::media::facefx_archive::{
     parse_facefx_curve_palette, parse_facefx_name_table, parse_facefx_named_curves,
 };
-use crate::engine::assets::media::facefx_mapping::{FACEFX_MAPPINGS, FACEFX_REST_BONES};
+use crate::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
 use crate::engine::math::BoneRotation;
 
 use super::normalize_asset_tag;
@@ -128,6 +128,13 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
             .to_string_lossy()
             .to_string()
     });
+    let rig_lower = group_name.to_lowercase();
+    let Some(rig_mapping) = FACEFX_RIG_MAPPINGS
+        .iter()
+        .find(|m| rig_lower.contains(m.rig))
+    else {
+        return Vec::new();
+    };
     let mut duration = 0.0f32;
     for n in &named {
         for key in &n.block.keys {
@@ -137,7 +144,8 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
         }
     }
 
-    let bone_tracks: Vec<BoneTrack> = FACEFX_REST_BONES
+    let bone_tracks: Vec<BoneTrack> = rig_mapping
+        .rest_bones
         .iter()
         .map(|rest| {
             let mut translations = Vec::new();
@@ -152,7 +160,8 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
                 let mut pos = rest.translation;
                 let mut rot = rest.rotation;
                 for n in &named {
-                    let Some(mapping) = FACEFX_MAPPINGS.iter().find(|m| m.curve == n.name) else {
+                    let Some(mapping) = rig_mapping.mappings.iter().find(|m| m.curve == n.name)
+                    else {
                         continue;
                     };
                     for contribution in mapping.bones {
