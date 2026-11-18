@@ -1,12 +1,10 @@
 #![allow(non_snake_case)]
 
-pub mod cli;
-pub mod engine;
-#[cfg(feature = "gui")]
-pub mod gui;
-#[cfg(feature = "gui")]
-pub mod render;
-pub mod utils;
+pub use treovl_core::engine;
+pub use treovl_core::utils;
 
+pub use treovl_cli as cli;
 #[cfg(feature = "gui")]
-slint::include_modules!();
+pub use treovl_gui::gui;
+#[cfg(feature = "gui")]
+pub use treovl_render as render;

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use TREOVL::engine::assets::codec::reencode_asset_to_chunk;
+use TREOVL::engine::assets::codec::{AssetCodec, reencode_asset_to_chunk};
 use TREOVL::engine::assets::sniffer::sniff_asset;
 use TREOVL::engine::format::Endian;
 
@@ -51,47 +51,8 @@ fn export_asset(
             }
             serde_json::to_string_pretty(&extracted.character).ok()?
         }
-        AssetKind::Projectile => {
-            TREOVL::engine::assets::projectile::export_projectile_to_json(data, stem).ok()?
-        }
-        AssetKind::Attachment => {
-            TREOVL::engine::assets::attachment::export_attachment_to_json(data).ok()?
-        }
-        AssetKind::Material => {
-            TREOVL::engine::assets::material::export_material_to_json(data).ok()?
-        }
-        AssetKind::Object => TREOVL::engine::assets::object::export_object_to_json(data).ok()?,
-        AssetKind::TerrainPalette => {
-            TREOVL::engine::assets::terrain_palette::export_terrain_palette_to_json(data).ok()?
-        }
-        AssetKind::Vfx => TREOVL::engine::assets::vfx::export_vfx_to_json(data).ok()?,
-        AssetKind::Event => {
-            TREOVL::engine::assets::logic::event::export_event_to_json(data).ok()?
-        }
-        AssetKind::Collision => {
-            TREOVL::engine::assets::collision::export_collision_to_json(data, stem).ok()?
-        }
-        AssetKind::Font => TREOVL::engine::assets::font::export_font_to_json(data).ok()?,
-        AssetKind::FaceFx => {
-            TREOVL::engine::assets::media::facefx::export_facefx_to_json(data, stem).ok()?
-        }
-        AssetKind::Dta => TREOVL::engine::assets::dta::export_dta_to_json(data, stem).ok()?,
-        AssetKind::VoicePackage => {
-            TREOVL::engine::assets::media::vpk::export_vpk_to_json(data).ok()?
-        }
-        AssetKind::M8ldMap => {
-            TREOVL::engine::assets::logic::m8ld::export_m8ld_to_json(data).ok()?
-        }
-        AssetKind::UiSprite => TREOVL::engine::assets::ui::cptx::export_cptx_to_json(data).ok()?,
-        AssetKind::Environment => {
-            TREOVL::engine::assets::environment::export_environment_to_json(data).ok()?
-        }
-        AssetKind::Parameter => {
-            TREOVL::engine::assets::logic::parameter::export_parameter_to_json(data, stem).ok()?
-        }
         AssetKind::Xml => return None,
-        AssetKind::UI => TREOVL::engine::assets::ui::nodes::export_ui_to_json(data).ok()?,
-        _ => return None,
+        _ => kind.export_json(data, stem).ok().flatten()?,
     };
     Some(json.into_bytes())
 }

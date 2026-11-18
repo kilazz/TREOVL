@@ -25,9 +25,12 @@ evil will always find a way
 ```bat
 cargo build --release
 cargo run --release
-cargo test --lib
+cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+The workspace now contains `crates/treovl-core` (`engine` + `utils`) and the root
+crate (`cli`, `gui`, `render`).
 
 GUI needs Slint/WGPU; CLI is available without GUI via `cargo run -- <command>`.
 
