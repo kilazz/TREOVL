@@ -84,6 +84,7 @@ pub enum ViewportCmd {
     SelectAnimation { clip_index: i32 },
     SelectFaceFxAnimation { clip_index: i32 },
     ToggleFaceFxWithBody,
+    GenerateFaceFxDumps,
     SetAnimationTime { time_seconds: f32 },
     TickAnimationPlayback { delta_seconds: f32 },
 }

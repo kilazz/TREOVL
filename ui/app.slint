@@ -191,6 +191,7 @@ export component AppWindow inherits Window {
     callback select_active_animation(int);
     callback select_active_facefx_animation(int);
     callback toggle_facefx_with_body();
+    callback generate_facefx_dumps_active();
     callback scrub_animation_timeline(float);
     callback tick_animation_frame(float);
 
@@ -1283,6 +1284,14 @@ export component AppWindow inherits Window {
                                     primary-color: root.is_composite_active ? #23a55a : #3e6a90;
                                     min-w: 140px;
                                     clicked => { root.toggle_composite_view(); }
+                                }
+
+                                if root.has_facefx_animations: CustomButton {
+                                    text: "Gen FaceFX dumps";
+                                    primary-color: #8b5a2b;
+                                    min-w: 140px;
+                                    enabled: !root.is_busy;
+                                    clicked => { root.generate_facefx_dumps_active(); }
                                 }
                             }
 

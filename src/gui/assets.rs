@@ -200,6 +200,11 @@ pub fn register(
             tx_facefx_with_body.send(WorkerCommand::Viewport(ViewportCmd::ToggleFaceFxWithBody));
     });
 
+    let tx_gen_dumps = tx.clone();
+    ui.on_generate_facefx_dumps_active(move || {
+        let _ = tx_gen_dumps.send(WorkerCommand::Viewport(ViewportCmd::GenerateFaceFxDumps));
+    });
+
     let tx_anim_scrub = tx.clone();
     ui.on_scrub_animation_timeline(move |time_sec| {
         let _ = tx_anim_scrub.send(WorkerCommand::Viewport(ViewportCmd::SetAnimationTime {

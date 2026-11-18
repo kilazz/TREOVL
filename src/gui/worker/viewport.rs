@@ -5,6 +5,7 @@ use slint::{ModelRc, VecModel};
 use crate::engine::project;
 use crate::gui::commands::ViewportCmd;
 use crate::gui::worker::BackgroundWorker;
+use crate::gui::worker::project_ops;
 use crate::gui::worker::render;
 use crate::gui::worker::stats;
 // ============================================================================
@@ -39,6 +40,16 @@ impl ViewportCmd {
                 worker.select_facefx_animation(clip_index)
             }
             ViewportCmd::ToggleFaceFxWithBody => worker.toggle_facefx_with_body(),
+            ViewportCmd::GenerateFaceFxDumps => {
+                let proj_dir = worker.state.lock().project.current_proj_dir.clone();
+                if let Some(proj_dir) = proj_dir {
+                    project_ops::handle_generate_facefx_dumps(
+                        &worker.ui_handle,
+                        &worker.logger,
+                        &proj_dir,
+                    );
+                }
+            }
             ViewportCmd::SetAnimationTime { time_seconds } => {
                 worker.set_animation_time(time_seconds)
             }
