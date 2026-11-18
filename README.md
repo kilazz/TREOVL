@@ -66,3 +66,4 @@ Binary format research: `docs/facefx_binary.md`.
 - `docs/facefx_binary.md`
 - `python/FACEFX_MAPPING.md`
 - `docs/mods.md`
+- `docs/raw_hex.md`
