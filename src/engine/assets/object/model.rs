@@ -153,6 +153,14 @@ pub struct AttachmentSlotJson {
 // -----------------------------------------------------------------------------
 
 pub fn read_scale_vector(data: &[u8]) -> Result<[f32; 3]> {
+    // Some Overlord II object chunks store a single uniform scale value.
+    if data.len() == 4 {
+        let v = f32::from_le_bytes(data[0..4].try_into().unwrap_or_default());
+        if v.is_finite() {
+            return Ok([v, v, v]);
+        }
+        bail!("Scale value contains invalid (NaN/Infinite) floating point data");
+    }
     if data.len() < 12 {
         bail!("Chunk too small to contain a scale vector (requires 12 bytes)");
     }

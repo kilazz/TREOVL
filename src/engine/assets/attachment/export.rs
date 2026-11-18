@@ -264,6 +264,7 @@ impl AttachmentExport {
                     self.unmapped_properties.push(RawAttachmentProp {
                         id,
                         hex: hex::encode_upper(chunk),
+                        decoded: Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk)),
                     });
                 }
             }

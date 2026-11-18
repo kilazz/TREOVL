@@ -94,17 +94,39 @@ pub fn extract_mesh_geometry_with_endian(
         .context("Missing ID 11 (VertexBuffer)")?;
 
     let (_, indice_elements) = parse_chunk_elements(indice_chunk)?;
+    // Overlord II stores the index buffer directly in a mesh-level sub-element
+    // instead of wrapping it in the usual IndiceData/DATA_BLOB pair.
+    let fallback_indices = if indice_chunk.len() <= 8 {
+        sub_elements
+            .iter()
+            .find(|(id, _)| *id == 21)
+            .and_then(|(_, data)| {
+                let (_, nested) = parse_chunk_elements(data).ok()?;
+                nested
+                    .iter()
+                    .find(|(id, _)| *id == chunk_id::DATA_BLOB)
+                    .map(|(_, blob)| blob.clone())
+                    .or_else(|| Some(data.clone()))
+            })
+    } else {
+        None
+    };
     let raw_indices = indice_elements
         .iter()
         .find(|(id, _)| *id == chunk_id::DATA_BLOB)
-        .map(|(_, data)| data)
+        .map(|(_, data)| data.clone())
+        .or_else(|| fallback_indices.clone())
         .context("Missing index buffer blob ID 22")?;
 
-    let flag_val = indice_elements
-        .iter()
-        .find(|(id, _)| *id == chunk_id::TAG_STRING)
-        .and_then(|(_, d)| d.first().copied())
-        .unwrap_or(0);
+    let flag_val = if fallback_indices.is_some() {
+        0
+    } else {
+        indice_elements
+            .iter()
+            .find(|(id, _)| *id == chunk_id::TAG_STRING)
+            .and_then(|(_, d)| d.first().copied())
+            .unwrap_or(0)
+    };
 
     let declared_count = indice_elements
         .iter()
@@ -137,6 +159,45 @@ pub fn extract_mesh_geometry_with_endian(
         }
         ind
     };
+
+    // Several Overlord II meshes store triangle strips rather than a triangle
+    // list. A strip shows up as many degenerate triples under the naive
+    // list interpretation; convert it with alternating winding in that case.
+    let mut indices = indices;
+    if indices.len() >= 6 {
+        let mut degenerate = 0usize;
+        let triples = indices.len() / 3;
+        for t in 0..triples {
+            let a = indices[t * 3];
+            let b = indices[t * 3 + 1];
+            let c = indices[t * 3 + 2];
+            if a == b || b == c || a == c {
+                degenerate += 1;
+            }
+        }
+        if degenerate * 4 > triples {
+            let strip = std::mem::take(&mut indices);
+            let mut converted = Vec::with_capacity(strip.len().saturating_mul(3) / 2);
+            for i in 0..strip.len().saturating_sub(2) {
+                if strip[i] == strip[i + 1]
+                    || strip[i + 1] == strip[i + 2]
+                    || strip[i] == strip[i + 2]
+                {
+                    continue;
+                }
+                if i % 2 == 0 {
+                    converted.push(strip[i]);
+                    converted.push(strip[i + 1]);
+                    converted.push(strip[i + 2]);
+                } else {
+                    converted.push(strip[i]);
+                    converted.push(strip[i + 2]);
+                    converted.push(strip[i + 1]);
+                }
+            }
+            indices = converted;
+        }
+    }
 
     let (_, vbuf_elements) = parse_chunk_elements(vertex_chunk)?;
     let info_chunk = vbuf_elements

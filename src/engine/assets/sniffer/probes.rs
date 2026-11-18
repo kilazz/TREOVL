@@ -5,6 +5,7 @@
 //! priority order: the first match wins.
 
 use super::{AssetKind, SniffedAsset, create_sniffed, is_audio_container, is_string_list_data};
+use crate::engine::assets::parse_typed_container;
 use crate::engine::format::magic;
 
 /// Recognises a chunk. `None` means "not my format".
@@ -631,6 +632,21 @@ pub(super) fn probe_parameter(data: &[u8], filename_hint: &str) -> Option<Sniffe
         AssetKind::Parameter,
         "Engine Parameter",
         "⚙️",
+        data,
+        filename_hint,
+    ))
+}
+
+/// Catch-all for typed containers that have no dedicated processor yet.
+pub(super) fn probe_typed_container(data: &[u8], filename_hint: &str) -> Option<SniffedAsset> {
+    let (type_id, _) = parse_typed_container(data).ok()?;
+    if type_id == 0 {
+        return None;
+    }
+    Some(create_sniffed(
+        AssetKind::TypedContainer,
+        "Typed Container",
+        "📦",
         data,
         filename_hint,
     ))

@@ -27,6 +27,7 @@ pub fn discover_body_animations(
         None => return Vec::new(),
     };
     let mut clips = Vec::new();
+    let mut all_clips = Vec::new();
     let chunks_dir = base_dir.join("chunks");
     if chunks_dir.exists()
         && let Ok(entries) = fs::read_dir(&chunks_dir)
@@ -37,11 +38,16 @@ pub fn discover_body_animations(
                 && path.extension().is_some_and(|ext| ext == "bin")
                 && let Ok(bytes) = fs::read(&path)
                 && let Ok(clip) = parse_animation_clip(&bytes)
-                && clip_matches(display_name, mesh_stem, &clip)
             {
-                clips.push(clip);
+                if clip_matches(display_name, mesh_stem, &clip) {
+                    clips.push(clip.clone());
+                }
+                all_clips.push(clip);
             }
         }
+    }
+    if clips.is_empty() {
+        clips = all_clips;
     }
     clips.sort_by(|a, b| a.name.cmp(&b.name));
     clips.dedup_by(|a, b| a.name == b.name);

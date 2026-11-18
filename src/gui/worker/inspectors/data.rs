@@ -63,6 +63,10 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
                 .unwrap_or_else(|e| format!("Error decoding Voice Package: {}", e));
             show_json(ctx, kind, json);
         }
+        AssetKind::TypedContainer => {
+            let json = String::from_utf8_lossy(ctx.bytes).into_owned();
+            show_json(ctx, kind, json);
+        }
         AssetKind::FaceFx => {
             let stem = ctx.path.file_stem().unwrap_or_default().to_string_lossy();
             let json = crate::engine::assets::facefx::export_facefx_to_json(ctx.bytes, &stem)

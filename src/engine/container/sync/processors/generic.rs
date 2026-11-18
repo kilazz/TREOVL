@@ -1,0 +1,66 @@
+//! Export of typed containers that have no dedicated smart processor.
+
+use anyhow::Result;
+use serde_json::json;
+use std::fs;
+
+use super::super::cache::{AssetSyncEntry, calculate_crc32};
+use super::{AssetProcessor, ProjectWorkspace};
+use crate::engine::assets::parse_typed_container;
+use crate::engine::assets::sniffer::{AssetKind, SniffedAsset};
+
+pub struct TypedContainerProcessor;
+
+impl AssetProcessor for TypedContainerProcessor {
+    fn process(
+        &self,
+        data: &[u8],
+        stem: &str,
+        sniffed: &SniffedAsset,
+        workspace: &ProjectWorkspace,
+    ) -> Result<Option<(String, AssetSyncEntry)>> {
+        if sniffed.kind != AssetKind::TypedContainer {
+            return Ok(None);
+        }
+        let (type_id, elements) = parse_typed_container(data)?;
+        let out_dir = workspace.assets_dir.join("typed_containers");
+        fs::create_dir_all(&out_dir)?;
+
+        let mut entries = Vec::new();
+        for (id, bytes) in &elements {
+            let text = String::from_utf8_lossy(bytes);
+            let is_text =
+                !bytes.is_empty() && bytes.iter().all(|b| *b == 0 || (0x20..0x7f).contains(b));
+            entries.push(json!({
+                "id": id,
+                "size": bytes.len(),
+                "text": if is_text {
+                    Some(text.trim_matches('\0').to_string())
+                } else {
+                    None
+                },
+                "hex_prefix": hex::encode(&bytes[..bytes.len().min(32)]),
+            }));
+        }
+
+        let doc = json!({
+            "type_id": format!("0x{:08X}", type_id),
+            "element_count": elements.len(),
+            "elements": entries,
+        });
+        let json_str = serde_json::to_string_pretty(&doc)?;
+        let out_name = format!("{}.json", stem);
+        let rel = format!("assets/typed_containers/{}", out_name);
+        fs::write(out_dir.join(&out_name), json_str.as_bytes())?;
+
+        Ok(Some((
+            rel,
+            AssetSyncEntry {
+                chunk_rel_path: format!("chunks/{}.bin", stem),
+                asset_kind: AssetKind::TypedContainer,
+                vanilla_crc32: calculate_crc32(data),
+                is_modified: false,
+            },
+        )))
+    }
+}

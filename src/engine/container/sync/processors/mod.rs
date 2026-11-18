@@ -1,5 +1,6 @@
 pub mod entities;
 pub mod environment;
+pub mod generic;
 pub mod logic;
 pub mod media;
 
@@ -63,6 +64,7 @@ pub fn get_standard_processors() -> Vec<Box<dyn AssetProcessor>> {
         Box::new(logic::XmlProcessor),
         Box::new(logic::M8ldProcessor),
         Box::new(logic::ParameterProcessor),
+        Box::new(generic::TypedContainerProcessor),
         Box::new(logic::UiProcessor),
     ]
 }

@@ -14,6 +14,7 @@ pub mod handle;
 pub mod mesh;
 pub mod object;
 pub mod projectile;
+pub mod raw_decode;
 pub mod shader;
 pub mod socket;
 

@@ -2136,6 +2136,14 @@ export component AppWindow inherits Window {
                             save_form_clicked => { root.save_character_form(); }
                             save_json_clicked => { root.save_character(root.active_file_path, root.mat_json_text); }
                         }
+
+                        // Context 26: generic typed container
+                        if root.active_kind_id == 26: JsonEditorView {
+                            title_text: "TYPED CONTAINER";
+                            title_color: #949ba4;
+                            read_only: true;
+                            content <=> root.mat_json_text;
+                        }
                     }
                 }
             }

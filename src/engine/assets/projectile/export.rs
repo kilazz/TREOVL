@@ -212,6 +212,7 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
                 unmapped_raw_blocks.push(RawProjectileBlock {
                     id: *id,
                     hex: hex::encode_upper(chunk),
+                    decoded: Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk)),
                 });
             }
         }

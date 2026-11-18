@@ -181,5 +181,6 @@ pub fn reencode_asset_to_chunk(
             crate::engine::assets::xml::import_xml_payload(baseline_chunk, asset_bytes)
         }
         AssetKind::Generic | AssetKind::Behavior => Ok(asset_bytes.to_vec()),
+        AssetKind::TypedContainer => Ok(baseline_chunk.to_vec()),
     }
 }

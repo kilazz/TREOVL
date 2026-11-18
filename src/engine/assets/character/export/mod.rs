@@ -188,6 +188,7 @@ pub fn export_character(data: &[u8], _stem: &str) -> Result<ExtractedCharacter> 
                 out.unmapped_raw_blocks.push(RawCharacterBlock {
                     id,
                     hex: hex::encode_upper(chunk),
+                    decoded: Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk)),
                 });
             }
         }

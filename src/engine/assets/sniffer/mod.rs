@@ -64,6 +64,7 @@ asset_kinds! {
     Font = 23,
     Behavior = 24,
     Projectile = 25,
+    TypedContainer = 26,
 }
 
 impl AssetKind {
@@ -149,6 +150,7 @@ fn probes() -> &'static [Probe] {
         probes::probe_scene_node,
         probes::probe_xml,
         probes::probe_parameter,
+        probes::probe_typed_container,
     ]
 }
 
@@ -294,18 +296,18 @@ mod tests {
     #[test]
     fn all_kinds_are_listed() {
         // The list is the single source of truth, so a new variant has to appear here.
-        assert_eq!(ALL_ASSET_KINDS.len(), 26);
+        assert_eq!(ALL_ASSET_KINDS.len(), 27);
         assert_eq!(ALL_ASSET_KINDS[0], AssetKind::Texture);
         assert_eq!(
             ALL_ASSET_KINDS[ALL_ASSET_KINDS.len() - 1],
-            AssetKind::Projectile
+            AssetKind::TypedContainer
         );
     }
 
     #[test]
     fn unknown_ids_are_rejected() {
         assert!(AssetKind::try_from(-1).is_err());
-        assert!(AssetKind::try_from(26).is_err());
+        assert!(AssetKind::try_from(27).is_err());
         assert!(AssetKind::try_from(9999).is_err());
     }
 }

@@ -16,6 +16,7 @@ Rust/Slint toolkit for Overlord I/II (Triumph Engine).
 | Dependency graph | shown in GUI |
 | Mod manager: apply/revert/package/install zstd | works |
 | Mass unpack of `.prp` folder | works |
+| Raw hex blocks in JSON | decoded to `u32`/`f32`/strings/nested view, original hex preserved |
 | Fully static universal `FxCompiledFaceGraph` parser | **not implemented** |
 
 ## Build / run

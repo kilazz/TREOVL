@@ -127,6 +127,8 @@ pub struct ItemTriggerActionJson {
 pub struct RawAttachmentProp {
     pub id: u32,
     pub hex: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub decoded: Option<crate::engine::assets::raw_decode::DecodedRaw>,
 }
 
 pub(super) fn parse_embedded_string(chunk: &[u8]) -> Option<String> {
