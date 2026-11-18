@@ -1,6 +1,7 @@
 # TREOVL
 
 Rust/Slint toolkit for Overlord I/II (Triumph Engine).
+evil will always find a way
 
 ## Status
 
