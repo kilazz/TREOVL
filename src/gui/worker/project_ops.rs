@@ -67,6 +67,162 @@ pub fn refresh_project_state(
     });
 }
 
+pub fn handle_unpack_all_archives(
+    ui_handle: &slint::Weak<AppWindow>,
+    logger: &UiLogger,
+    state: &Arc<Mutex<AppState>>,
+    src_dir: PathBuf,
+    dst_dir: PathBuf,
+) {
+    set_ui_busy(ui_handle, true, 0.0, "Scanning archives...");
+    let mut archives: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&src_dir) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_file() {
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                if ext == "prp" || ext == "zip" {
+                    archives.push(p);
+                }
+            } else if p.is_dir() {
+                // recurse one level
+                if let Ok(sub) = std::fs::read_dir(&p) {
+                    for se in sub.flatten() {
+                        let sp = se.path();
+                        if sp.is_file() {
+                            let ext = sp
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or("")
+                                .to_lowercase();
+                            if ext == "prp" || ext == "zip" {
+                                archives.push(sp);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    archives.sort();
+    logger.log(&format!("[*] Found {} archives to unpack.", archives.len()));
+    let total = archives.len().max(1) as f32;
+    for (i, src) in archives.iter().enumerate() {
+        let name = src.file_stem().unwrap_or_default().to_string_lossy();
+        let dst = dst_dir.join(&*name);
+        let _ = std::fs::create_dir_all(&dst);
+        set_ui_busy(
+            ui_handle,
+            true,
+            i as f32 / total,
+            &format!("Unpacking {}...", name),
+        );
+        match crate::engine::container::project::unpack_archive_with_progress(src, &dst, None) {
+            Ok((count, info)) => {
+                logger.log(&info);
+                logger.log(&format!("[+] {} : {} chunks", name, count));
+            }
+            Err(e) => {
+                logger.log(&format!("[!] {} : {}", name, e));
+            }
+        }
+    }
+    set_ui_busy(ui_handle, false, 1.0, "Done");
+    let _ = state;
+}
+
+pub fn handle_generate_facefx_dumps(
+    ui_handle: &slint::Weak<AppWindow>,
+    logger: &UiLogger,
+    project_dir: &Path,
+) {
+    set_ui_busy(ui_handle, true, 0.0, "Generating FaceFX dumps...");
+    let dll_candidates = [
+        project_dir.join("bin/FaceFXDLL.dll"),
+        PathBuf::from("F:/Dev/Edit/TREOVL/bin/FaceFXDLL.dll"),
+    ];
+    let dll = dll_candidates.iter().find(|p| p.exists());
+    let helper_candidates = [
+        PathBuf::from(
+            "F:/Dev/Edit/TREOVL/target/i686-pc-windows-msvc/release/examples/facefx_dump.exe",
+        ),
+        PathBuf::from(
+            "F:/Dev/Edit/TREOVL/target/i686-pc-windows-msvc/debug/examples/facefx_dump.exe",
+        ),
+        PathBuf::from("F:/Dev/Edit/TREOVL/target/debug/examples/facefx_dump.exe"),
+    ];
+    let helper = helper_candidates.iter().find(|p| p.exists());
+
+    let Some(dll) = dll else {
+        logger.log("[!] FaceFXDLL.dll not found.");
+        set_ui_error(ui_handle, "FaceFXDLL.dll not found".into());
+        return;
+    };
+    let Some(helper) = helper else {
+        logger.log("[!] facefx_dump.exe not found (build for i686 target).");
+        set_ui_error(ui_handle, "facefx_dump.exe not found".into());
+        return;
+    };
+
+    let face_dir = project_dir.join("assets/facefx");
+    let _ = std::fs::create_dir_all(&face_dir);
+
+    // Pair face graphs with animation sets in the same folder.
+    let mut face_graphs: Vec<PathBuf> = Vec::new();
+    let mut sets: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&face_dir) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|e| e.to_str()) == Some("fxe") {
+                let name = p.file_name().unwrap_or_default().to_string_lossy();
+                if name.contains("_face") || name.contains("face") {
+                    face_graphs.push(p);
+                } else {
+                    sets.push(p);
+                }
+            }
+        }
+    }
+
+    let total = sets.len().max(1) as f32;
+    for (i, set) in sets.iter().enumerate() {
+        let actor = face_graphs.first().cloned().unwrap_or_else(|| set.clone());
+        let out_name = format!(
+            "{}.facefx.json",
+            set.file_stem().unwrap_or_default().to_string_lossy()
+        );
+        let out_path = face_dir.join(out_name);
+        set_ui_busy(
+            ui_handle,
+            true,
+            i as f32 / total,
+            &format!("Dumping {}...", set.display()),
+        );
+        let status = std::process::Command::new(helper)
+            .arg(dll)
+            .arg(&actor)
+            .arg(set)
+            .arg(&out_path)
+            .arg("30")
+            .status();
+        match status {
+            Ok(s) if s.success() => logger.log(&format!("[+] dumped {}", out_path.display())),
+            Ok(s) => logger.log(&format!(
+                "[!] dump failed (code {}) for {}",
+                s.code().unwrap_or(-1),
+                set.display()
+            )),
+            Err(e) => logger.log(&format!("[!] failed to run helper: {}", e)),
+        }
+    }
+    set_ui_busy(ui_handle, false, 1.0, "Done");
+    logger.log("[*] FaceFX dump generation finished.");
+}
+
 pub fn handle_unpack_archive(
     ui_handle: &slint::Weak<AppWindow>,
     logger: &UiLogger,

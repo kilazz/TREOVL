@@ -35,6 +35,10 @@ impl ViewportCmd {
             ViewportCmd::ToggleGrid => worker.toggle_grid(),
             ViewportCmd::SelectRig { rig_index } => worker.select_rig(rig_index),
             ViewportCmd::SelectAnimation { clip_index } => worker.select_animation(clip_index),
+            ViewportCmd::SelectFaceFxAnimation { clip_index } => {
+                worker.select_facefx_animation(clip_index)
+            }
+            ViewportCmd::ToggleFaceFxWithBody => worker.toggle_facefx_with_body(),
             ViewportCmd::SetAnimationTime { time_seconds } => {
                 worker.set_animation_time(time_seconds)
             }
@@ -170,6 +174,24 @@ impl BackgroundWorker {
         self.render_active_preview();
     }
 
+    fn toggle_facefx_with_body(&mut self) {
+        let enabled = {
+            let mut st = self.state.lock();
+            if let Some(ref mut preview) = st.selection.active_mesh {
+                preview.play_facefx_with_body = !preview.play_facefx_with_body;
+                preview.play_facefx_with_body
+            } else {
+                false
+            }
+        };
+        let ui_h = self.ui_handle.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_h.upgrade() {
+                ui.set_play_facefx_with_body(enabled);
+            }
+        });
+    }
+
     fn toggle_root_motion(&mut self) {
         let is_enabled = {
             let mut st = self.state.lock();
@@ -281,7 +303,7 @@ impl BackgroundWorker {
         // space the mesh's joint indices address; the selected rig is applied as the
         // animation rig and matched by bone name.
 
-        let clips = project::discover_companion_animations(
+        let clips = project::discover_body_animations(
             &selected_rig.name,
             &selected_rig.source_file,
             proj_dir.as_deref(),
@@ -332,6 +354,7 @@ impl BackgroundWorker {
             if let Some(ref mut preview) = st.selection.active_mesh {
                 if clip_index == 0 {
                     preview.current_clip_index = None;
+                    preview.current_facefx_clip_index = None;
                     preview.current_time_seconds = 0.0;
                     changed = true;
 
@@ -348,6 +371,7 @@ impl BackgroundWorker {
                 {
                     let actual_clip_idx = (clip_index - 1) as usize;
                     preview.current_clip_index = Some(actual_clip_idx);
+                    preview.current_facefx_clip_index = None;
                     preview.current_time_seconds = 0.0;
                     let duration = preview.available_clips[actual_clip_idx].duration_seconds;
                     changed = true;
@@ -363,6 +387,47 @@ impl BackgroundWorker {
             }
         }
 
+        if changed {
+            self.render_active_preview();
+        }
+    }
+
+    fn select_facefx_animation(&mut self, clip_index: i32) {
+        let mut changed = false;
+        {
+            let mut st = self.state.lock();
+            if let Some(ref mut preview) = st.selection.active_mesh {
+                if clip_index == 0 {
+                    preview.current_facefx_clip_index = None;
+                    preview.current_time_seconds = 0.0;
+                    changed = true;
+                    let ui_h = self.ui_handle.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui_h.upgrade() {
+                            ui.set_anim_duration(0.0);
+                            ui.set_anim_current_time(0.0);
+                            ui.set_is_anim_playing(false);
+                        }
+                    });
+                } else if clip_index > 0
+                    && ((clip_index - 1) as usize) < preview.available_facefx_clips.len()
+                {
+                    let actual_clip_idx = (clip_index - 1) as usize;
+                    preview.current_facefx_clip_index = Some(actual_clip_idx);
+                    preview.current_clip_index = None;
+                    preview.current_time_seconds = 0.0;
+                    let duration = preview.available_facefx_clips[actual_clip_idx].duration_seconds;
+                    changed = true;
+                    let ui_h = self.ui_handle.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui_h.upgrade() {
+                            ui.set_anim_duration(duration);
+                            ui.set_anim_current_time(0.0);
+                        }
+                    });
+                }
+            }
+        }
         if changed {
             self.render_active_preview();
         }
@@ -384,15 +449,31 @@ impl BackgroundWorker {
 
         {
             let mut st = self.state.lock();
-            if let Some(ref mut preview) = st.selection.active_mesh
-                && let Some(c_idx) = preview.current_clip_index
-            {
-                let duration = preview.available_clips[c_idx].duration_seconds.max(0.01);
-                preview.current_time_seconds = (preview.current_time_seconds
-                    + delta_seconds * preview.playback_speed)
-                    % duration;
-                time_ui = preview.current_time_seconds;
-                has_preview = true;
+            if let Some(ref mut preview) = st.selection.active_mesh {
+                let duration = if let Some(c_idx) = preview.current_facefx_clip_index {
+                    let face_dur = preview.available_facefx_clips[c_idx].duration_seconds;
+                    let body_dur = if preview.play_facefx_with_body {
+                        preview
+                            .current_clip_index
+                            .and_then(|i| preview.available_clips.get(i))
+                            .map(|c| c.duration_seconds)
+                            .unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    face_dur.max(body_dur).max(0.01)
+                } else if let Some(c_idx) = preview.current_clip_index {
+                    preview.available_clips[c_idx].duration_seconds.max(0.01)
+                } else {
+                    0.0
+                };
+                if duration > 0.0 {
+                    preview.current_time_seconds = (preview.current_time_seconds
+                        + delta_seconds * preview.playback_speed)
+                        % duration;
+                    time_ui = preview.current_time_seconds;
+                    has_preview = true;
+                }
             }
         }
 

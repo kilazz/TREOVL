@@ -84,12 +84,10 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
             let names =
                 crate::engine::assets::media::facefx_archive::parse_facefx_rig_names(ctx.bytes);
             if !names.is_empty() {
-                let bones = names.len().saturating_sub(1);
                 ctx.logger.log(&format!(
-                    "[*] FaceFX rig '{}': {} bones, {} phonemes",
+                    "[*] FaceFX rig '{}': {} entries",
                     names.first().map(String::as_str).unwrap_or("?"),
-                    bones,
-                    names.len().saturating_sub(bones + 1)
+                    names.len().saturating_sub(1)
                 ));
             }
 

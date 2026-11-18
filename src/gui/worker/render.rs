@@ -76,6 +76,19 @@ pub fn center_camera_for_preview(
     st.viewport.camera
 }
 
+/// Merges a body clip and a FaceFX clip into one clip so both play at once.
+fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationClip {
+    let Some(face) = face else {
+        return body.clone();
+    };
+    let mut merged = body.clone();
+    merged.name = format!("{} + {}", body.name, face.name);
+    merged.duration_seconds = body.duration_seconds.max(face.duration_seconds);
+    merged.frame_rate = body.frame_rate.max(face.frame_rate);
+    merged.bone_tracks.extend(face.bone_tracks.iter().cloned());
+    merged
+}
+
 pub fn evaluate_and_render_animated_frame(
     ui_handle: &slint::Weak<AppWindow>,
     state: &Arc<Mutex<AppState>>,
@@ -134,9 +147,21 @@ pub fn evaluate_and_render_animated_frame(
         .and_then(|i| preview.available_rigs.get(i))
         .map(|r| r.bones.clone());
 
-    let active_clip: Option<&AnimationClip> = preview
-        .current_clip_index
-        .and_then(|i| preview.available_clips.get(i));
+    let active_clip: Option<AnimationClip> = if let Some(i) = preview.current_facefx_clip_index {
+        let face = preview.available_facefx_clips.get(i).cloned();
+        if preview.play_facefx_with_body
+            && let Some(bi) = preview.current_clip_index
+            && let Some(body) = preview.available_clips.get(bi).cloned()
+        {
+            Some(merge_clips(&body, face.as_ref()))
+        } else {
+            face
+        }
+    } else {
+        preview
+            .current_clip_index
+            .and_then(|i| preview.available_clips.get(i).cloned())
+    };
 
     let empty_clip = AnimationClip {
         name: "RestPose".into(),
@@ -148,28 +173,35 @@ pub fn evaluate_and_render_animated_frame(
     };
 
     // The first submesh defines the bone index space of the skinning palette.
-    let palette_bones: Vec<ObjectBone> = preview
-        .submeshes
-        .first()
-        .map(|sm| {
-            if !sm.bones.is_empty() {
-                sm.bones.clone()
-            } else {
-                selected_rig_bones.clone().unwrap_or_default()
-            }
-        })
-        .unwrap_or_default();
+    let palette_bones: Vec<ObjectBone> = if preview.is_composite {
+        // A composite assembly contains several meshes with different bone sets.
+        // Use the selected animation rig as the common palette so every submesh
+        // can be remapped by bone name into the same skin matrices.
+        selected_rig_bones
+            .clone()
+            .or_else(|| preview.submeshes.first().map(|sm| sm.bones.clone()))
+            .unwrap_or_default()
+    } else {
+        preview
+            .submeshes
+            .first()
+            .map(|sm| {
+                if !sm.bones.is_empty() {
+                    sm.bones.clone()
+                } else {
+                    selected_rig_bones.clone().unwrap_or_default()
+                }
+            })
+            .unwrap_or_default()
+    };
 
     // The rig that actually gets animated.
-    let anim_bones: Vec<ObjectBone> = selected_rig_bones
-        .clone()
-        .or_else(|| preview.submeshes.first().map(|sm| sm.bones.clone()))
-        .unwrap_or_default();
+    let anim_bones: Vec<ObjectBone> = palette_bones.clone();
 
     let skinning: SkinningOutput = if palette_bones.is_empty() || anim_bones.is_empty() {
         SkinningOutput::default()
     } else {
-        let clip = active_clip.unwrap_or(&empty_clip);
+        let clip = active_clip.as_ref().unwrap_or(&empty_clip);
         let time = if active_clip.is_some() {
             preview.current_time_seconds
         } else {

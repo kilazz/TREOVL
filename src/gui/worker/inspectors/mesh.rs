@@ -96,22 +96,34 @@ pub(super) fn inspect_mesh(ctx: &mut InspectorContext) {
             submesh.indices.len() / 3
         );
 
-        let clips =
-            project::discover_companion_animations(&display_name, &stem, proj_dir.as_deref());
-        let has_clips = !clips.is_empty();
+        let body_clips =
+            project::discover_body_animations(&display_name, &stem, proj_dir.as_deref());
+        let facefx_clips =
+            project::discover_facefx_animations(&display_name, &stem, proj_dir.as_deref());
+        let has_clips = !body_clips.is_empty();
+        let has_facefx = !facefx_clips.is_empty();
 
         let mut clip_names: Vec<slint::SharedString> = Vec::new();
         clip_names.push("0: [REST POSE / BIND POSE]".into());
-        for (i, c) in clips.iter().enumerate() {
+        for (i, c) in body_clips.iter().enumerate() {
             clip_names.push(format!("{}: {} ({:.2}s)", i + 1, c.name, c.duration_seconds).into());
+        }
+
+        let mut facefx_names: Vec<slint::SharedString> = Vec::new();
+        facefx_names.push("0: [REST POSE / BIND POSE]".into());
+        for (i, c) in facefx_clips.iter().enumerate() {
+            facefx_names.push(format!("{}: {} ({:.2}s)", i + 1, c.name, c.duration_seconds).into());
         }
 
         let mut preview = ActiveMeshPreview {
             submeshes: vec![submesh],
             is_composite: false,
             composite_name: stem.to_string(),
-            available_clips: clips,
+            available_clips: body_clips,
+            available_facefx_clips: facefx_clips,
             current_clip_index: None,
+            current_facefx_clip_index: None,
+            play_facefx_with_body: false,
             available_rigs: discovered_rigs,
             current_rig_index: if has_rigs { Some(0) } else { None },
             current_time_seconds: 0.0,
@@ -167,11 +179,17 @@ pub(super) fn inspect_mesh(ctx: &mut InspectorContext) {
                 ui.set_available_rigs(ModelRc::from(std::rc::Rc::new(VecModel::from(rig_names))));
                 ui.set_selected_rig_idx(0);
                 ui.set_has_animations(has_clips);
+                ui.set_has_facefx_animations(has_facefx);
                 ui.set_is_anim_playing(false);
                 ui.set_available_animations(ModelRc::from(std::rc::Rc::new(VecModel::from(
                     clip_names,
                 ))));
+                ui.set_available_facefx_animations(ModelRc::from(std::rc::Rc::new(
+                    VecModel::from(facefx_names),
+                )));
                 ui.set_selected_anim_idx(0);
+                ui.set_selected_facefx_anim_idx(0);
+                ui.set_play_facefx_with_body(false);
                 ui.set_anim_duration(0.0);
                 ui.set_anim_current_time(0.0);
                 ui.set_mesh_stats_lines(ModelRc::from(std::rc::Rc::new(VecModel::from(

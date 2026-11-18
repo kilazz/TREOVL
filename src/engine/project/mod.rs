@@ -12,13 +12,15 @@ pub mod scan;
 pub mod textures;
 pub mod types;
 
-pub use clips::discover_companion_animations;
+pub use clips::{
+    discover_body_animations, discover_companion_animations, discover_facefx_animations,
+};
 pub use mesh::{build_composite_mesh_assembly, load_mesh_with_smart_texture, mesh_bounds};
 pub use rigs::{
     RigFit, describe_rig_fit, discover_all_project_rigs, find_master_skeleton,
     find_master_skeleton_for_mesh, rig_bind_bounds, rig_deviation, rig_fit,
 };
-pub use scan::{ScannedAsset, scan_project_assets};
+pub use scan::{ScannedAsset, scan_project_assets, scan_workspace};
 pub use textures::{resolve_smart_texture_for_mesh, resolve_smart_textures_for_mesh};
 pub use types::{AvailableRig, CachedAsset, RenderSubmesh, ResolvedTexture};
 

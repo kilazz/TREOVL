@@ -6,6 +6,10 @@ pub enum ArchiveCmd {
         src: PathBuf,
         dst: PathBuf,
     },
+    UnpackAll {
+        src_dir: PathBuf,
+        dst_dir: PathBuf,
+    },
     Pack {
         proj_dir: PathBuf,
     },
@@ -28,6 +32,35 @@ pub enum ArchiveCmd {
         target_dir: PathBuf,
         patch_file: PathBuf,
     },
+    GenerateFaceFxDumps {
+        project_dir: PathBuf,
+    },
+}
+
+pub enum ModCmd {
+    ApplyMod {
+        mods_dir: PathBuf,
+        project_dir: PathBuf,
+        mod_id: String,
+    },
+    RevertMod {
+        mods_dir: PathBuf,
+        project_dir: PathBuf,
+        mod_id: String,
+    },
+    PackageMod {
+        mod_dir: PathBuf,
+        out_file: PathBuf,
+    },
+    InstallModPackage {
+        project_dir: PathBuf,
+        archive: PathBuf,
+    },
+    ApplyModProfile {
+        mods_dir: PathBuf,
+        project_dir: PathBuf,
+        profile_file: PathBuf,
+    },
 }
 
 pub enum ViewportCmd {
@@ -49,6 +82,8 @@ pub enum ViewportCmd {
     ToggleGrid,
     SelectRig { rig_index: i32 },
     SelectAnimation { clip_index: i32 },
+    SelectFaceFxAnimation { clip_index: i32 },
+    ToggleFaceFxWithBody,
     SetAnimationTime { time_seconds: f32 },
     TickAnimationPlayback { delta_seconds: f32 },
 }
@@ -266,6 +301,7 @@ pub enum SystemCmd {
 
 pub enum WorkerCommand {
     Archive(ArchiveCmd),
+    Mod(ModCmd),
     Viewport(ViewportCmd),
     Asset(AssetCmd),
     DirectTool(DirectToolCmd),

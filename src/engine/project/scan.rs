@@ -118,3 +118,46 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
 
     assets
 }
+
+/// Scans a workspace that may contain several unpacked packages.
+///
+/// Returns one entry per package directory that looks like a project (has
+/// `chunks/` or `project.json`), together with its assets.
+pub fn scan_workspace(workspace_dir: &Path) -> Vec<(String, Vec<ScannedAsset>)> {
+    let mut out = Vec::new();
+    if !workspace_dir.exists() {
+        return out;
+    }
+
+    // A workspace may either be a single project or a folder of projects.
+    if workspace_dir.join("chunks").exists() || workspace_dir.join("project.json").exists() {
+        let name = workspace_dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        out.push((name, scan_project_assets(workspace_dir)));
+        return out;
+    }
+
+    if let Ok(entries) = fs::read_dir(workspace_dir) {
+        let mut dirs: Vec<_> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        for dir in dirs {
+            if dir.join("chunks").exists() || dir.join("project.json").exists() {
+                let name = dir
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                out.push((name, scan_project_assets(&dir)));
+            }
+        }
+    }
+
+    out
+}

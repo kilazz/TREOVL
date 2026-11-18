@@ -16,6 +16,15 @@ impl ArchiveCmd {
                     dst,
                 );
             }
+            ArchiveCmd::UnpackAll { src_dir, dst_dir } => {
+                project_ops::handle_unpack_all_archives(
+                    &worker.ui_handle,
+                    &worker.logger,
+                    &worker.state,
+                    src_dir,
+                    dst_dir,
+                );
+            }
             ArchiveCmd::Pack { proj_dir } => {
                 project_ops::handle_pack_archive(&worker.ui_handle, &worker.logger, proj_dir);
             }
@@ -59,6 +68,13 @@ impl ArchiveCmd {
                 patch_file,
             } => {
                 project_ops::handle_apply_patch(&worker.logger, target_dir, patch_file);
+            }
+            ArchiveCmd::GenerateFaceFxDumps { project_dir } => {
+                project_ops::handle_generate_facefx_dumps(
+                    &worker.ui_handle,
+                    &worker.logger,
+                    &project_dir,
+                );
             }
         }
     }

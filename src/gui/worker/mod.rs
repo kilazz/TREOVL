@@ -3,6 +3,7 @@ pub mod asset;
 pub mod direct;
 pub mod direct_tools;
 pub mod inspectors;
+pub mod mods;
 pub mod project_ops;
 pub mod render;
 pub mod stats;
@@ -69,6 +70,7 @@ impl BackgroundWorker {
         match cmd {
             WorkerCommand::System(c) => c.execute(self),
             WorkerCommand::Archive(c) => c.execute(self),
+            WorkerCommand::Mod(c) => c.execute(self),
             WorkerCommand::Viewport(c) => c.execute(self),
             WorkerCommand::Asset(c) => c.execute(self),
             WorkerCommand::DirectTool(c) => c.execute(self),

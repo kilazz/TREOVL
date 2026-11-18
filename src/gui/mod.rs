@@ -28,7 +28,11 @@ pub struct ActiveMeshPreview {
     pub is_composite: bool,
     pub composite_name: String,
     pub available_clips: Vec<AnimationClip>,
+    pub available_facefx_clips: Vec<AnimationClip>,
+    pub current_facefx_clip_index: Option<usize>,
     pub current_clip_index: Option<usize>,
+    /// Play the selected FaceFX clip together with the selected body clip.
+    pub play_facefx_with_body: bool,
     pub available_rigs: Vec<AvailableRig>,
     pub current_rig_index: Option<usize>,
     pub current_time_seconds: f32,

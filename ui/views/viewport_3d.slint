@@ -20,16 +20,25 @@ export component Viewport3DView inherits Rectangle {
     in property <[string]> available_animations: [];
     in property <int> selected_anim_idx: 0;
 
+    // FaceFX Animations Integration in Left Overlay
+    in property <bool> has_facefx_animations: false;
+    in property <[string]> available_facefx_animations: [];
+    in property <int> selected_facefx_anim_idx: 0;
+    in property <bool> play_facefx_with_body: false;
+
     callback rotate_viewport(float, float);
     callback zoom_viewport(float);
     callback select_rig(int);
     callback select_animation(int);
+    callback select_facefx_animation(int);
+    callback toggle_facefx_with_body();
     callback set_interacting(bool);
 
     // Collapsible Panel States
     property <bool> show_stats_panel: true;
     property <bool> show_rigs_panel: true;
     property <bool> show_anims_panel: true;
+    property <bool> show_facefx_panel: true;
 
     // Viewport drag coordinates
     property <length> drag_last_x: 0px;
@@ -298,7 +307,7 @@ export component Viewport3DView inherits Rectangle {
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
-                                text: "🎬 Animations (" + root.available_animations.length + ")";
+                                text: "🎬 Body Animations (" + root.available_animations.length + ")";
                                 font-size: 12px;
                                 font-weight: 700;
                                 color: #f0b132;
@@ -370,6 +379,131 @@ export component Viewport3DView inherits Rectangle {
                                     anim_ta := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => { root.select_animation(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. DYNAMIC FACEFX ANIMATION CLIPS LIST
+            if root.has_facefx_animations: Rectangle {
+                background: #0f1115f0;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: #2c323b;
+                vertical-stretch: 1;
+                clip: true;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+
+                    Rectangle {
+                        height: 24px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: space-between;
+
+                            Rectangle {
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "FaceFX Animations (" + root.available_facefx_animations.length + ")";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: #58a6ff;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        text: root.show_facefx_panel ? "v" : ">";
+                                        font-size: 10px;
+                                        color: #949ba4;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                collapse_ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.show_facefx_panel = !root.show_facefx_panel; }
+                                }
+                            }
+
+                            Rectangle {
+                                background: root.play_facefx_with_body ? #3e6a90 : #2a313d;
+                                border-radius: 3px;
+                                height: 20px;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: root.play_facefx_with_body ? "Together: ON" : "Together: OFF";
+                                        font-size: 9.5px;
+                                        color: #ffffff;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                together_ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle_facefx_with_body(); }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.show_facefx_panel: VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 4px;
+
+                        Rectangle {
+                            height: 1px;
+                            background: #2c323b;
+                        }
+
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-height: root.available_facefx_animations.length * 30px;
+
+                            VerticalLayout {
+                                spacing: 3px;
+                                alignment: start;
+
+                                for anim[idx] in root.available_facefx_animations: Rectangle {
+                                    height: 27px;
+                                    background: root.selected_facefx_anim_idx == idx ? #3e6a90 : (facefx_ta.has-hover ? #242c38 : #15181f);
+                                    border-radius: 4px;
+                                    border-width: root.selected_facefx_anim_idx == idx ? 1px : 0px;
+                                    border-color: #58a6ff;
+
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 6px;
+
+                                        Text {
+                                            text: root.selected_facefx_anim_idx == idx ? ">" : "o";
+                                            font-size: 11px;
+                                            color: root.selected_facefx_anim_idx == idx ? #f0b132 : #606877;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Text {
+                                            text: anim;
+                                            font-family: "Consolas";
+                                            font-size: 11px;
+                                            font-weight: root.selected_facefx_anim_idx == idx ? 700 : 500;
+                                            color: root.selected_facefx_anim_idx == idx ? #ffffff : #c5cad3;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    facefx_ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.select_facefx_animation(idx); }
                                     }
                                 }
                             }

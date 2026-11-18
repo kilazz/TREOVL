@@ -122,11 +122,15 @@ export component AppWindow inherits Window {
 
     // Real-Time Viewport Animation Playback States
     in-out property <bool> has_animations: false;
+    in-out property <bool> has_facefx_animations: false;
     in-out property <bool> is_anim_playing: false;
     in-out property <bool> is_anim_looping: true;
     in-out property <float> playback_speed: 1.0;
     in-out property <[string]> available_animations: [];
+    in-out property <[string]> available_facefx_animations: [];
     in-out property <int> selected_anim_idx: 0;
+    in-out property <int> selected_facefx_anim_idx: 0;
+    in-out property <bool> play_facefx_with_body: false;
     in-out property <float> anim_current_time: 0.0;
     in-out property <float> anim_duration: 1.0;
     in-out property <float> anim_fps: 30.0;
@@ -148,6 +152,7 @@ export component AppWindow inherits Window {
 
     // Core Project Callbacks
     callback unpack_prp(string, string);
+    callback unpack_all_prp(string, string);
     callback pack_prp(string);
     callback load_project(string);
     callback clean_rebuild(string);
@@ -155,6 +160,12 @@ export component AppWindow inherits Window {
     callback open_assets_folder(string);
     callback create_patch(string, string, string);
     callback apply_patch(string, string);
+    callback generate_facefx_dumps(string);
+    callback apply_mod(string, string, string);
+    callback revert_mod(string, string, string);
+    callback package_mod(string, string);
+    callback apply_mod_profile(string, string, string);
+    callback install_mod_package(string, string);
     callback select_asset(int);
     callback filter_changed(string);
 
@@ -178,6 +189,8 @@ export component AppWindow inherits Window {
 
     // Real-Time Viewport Animation Playback Callbacks
     callback select_active_animation(int);
+    callback select_active_facefx_animation(int);
+    callback toggle_facefx_with_body();
     callback scrub_animation_timeline(float);
     callback tick_animation_frame(float);
 
@@ -327,6 +340,20 @@ export component AppWindow inherits Window {
                         }
 
                         CustomButton {
+                            text: "Mass Unpack (folder)...";
+                            primary-color: #3e6a90;
+                            min-w: 180px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let src = root.browse_folder();
+                                if (src != "") {
+                                    let dst = root.browse_folder();
+                                    if (dst != "") { root.unpack_all_prp(src, dst); }
+                                }
+                            }
+                        }
+
+                        CustomButton {
                             icon: "📂";
                             text: "Open Project...";
                             primary-color: #4e5058;
@@ -412,6 +439,96 @@ export component AppWindow inherits Window {
                                 if (patch != "") {
                                     let target = root.browse_folder();
                                     if (target != "") { root.apply_patch(target, patch); }
+                                }
+                            }
+                        }
+
+                        CustomButton {
+                            text: "Generate FaceFX dumps...";
+                            primary-color: #3e6a90;
+                            min-w: 180px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let proj = root.browse_folder();
+                                if (proj != "") { root.generate_facefx_dumps(proj); }
+                            }
+                        }
+
+                        CustomButton {
+                            text: "Apply Mod...";
+                            primary-color: #3e6a90;
+                            min-w: 110px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let mods = root.browse_folder();
+                                if (mods != "") {
+                                    let proj = root.browse_folder();
+                                    if (proj != "") {
+                                        let id = root.browse_folder();
+                                        if (id != "") { root.apply_mod(mods, proj, id); }
+                                    }
+                                }
+                            }
+                        }
+
+                        CustomButton {
+                            text: "Apply Mod Profile...";
+                            primary-color: #3e6a90;
+                            min-w: 170px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let mods = root.browse_folder();
+                                if (mods != "") {
+                                    let proj = root.browse_folder();
+                                    if (proj != "") {
+                                        let prof = root.browse_file();
+                                        if (prof != "") { root.apply_mod_profile(mods, proj, prof); }
+                                    }
+                                }
+                            }
+                        }
+
+                        CustomButton {
+                            text: "Revert Mod...";
+                            primary-color: #8b3a3a;
+                            min-w: 110px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let mods = root.browse_folder();
+                                if (mods != "") {
+                                    let proj = root.browse_folder();
+                                    if (proj != "") {
+                                        let id = root.browse_folder();
+                                        if (id != "") { root.revert_mod(mods, proj, id); }
+                                    }
+                                }
+                            }
+                        }
+
+                        CustomButton {
+                            text: "Package Mod...";
+                            primary-color: #3e6a90;
+                            min-w: 120px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let mod_dir = root.browse_folder();
+                                if (mod_dir != "") {
+                                    let out = root.save_file();
+                                    if (out != "") { root.package_mod(mod_dir, out); }
+                                }
+                            }
+                        }
+
+                        CustomButton {
+                            text: "Install Mod Package...";
+                            primary-color: #3e6a90;
+                            min-w: 170px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let proj = root.browse_folder();
+                                if (proj != "") {
+                                    let archive = root.browse_file();
+                                    if (archive != "") { root.install_mod_package(proj, archive); }
                                 }
                             }
                         }
@@ -1502,8 +1619,12 @@ export component AppWindow inherits Window {
                                     available_rigs: root.available_rigs;
                                     selected_rig_idx: root.selected_rig_idx;
                                     has_animations: root.has_animations;
+                                    has_facefx_animations: root.has_facefx_animations;
                                     available_animations: root.available_animations;
+                                    available_facefx_animations: root.available_facefx_animations;
                                     selected_anim_idx: root.selected_anim_idx;
+                                    selected_facefx_anim_idx: root.selected_facefx_anim_idx;
+                                    play_facefx_with_body: root.play_facefx_with_body;
                                     rotate_viewport(dyaw, dpitch) => { root.rotate_mesh_viewport(dyaw, dpitch); }
                                     zoom_viewport(delta) => { root.zoom_mesh_viewport(delta); }
                                     set_interacting(is_active) => { root.set_viewport_interacting(is_active); }
@@ -1515,6 +1636,11 @@ export component AppWindow inherits Window {
                                         root.selected_anim_idx = idx;
                                         root.select_active_animation(idx);
                                     }
+                                    select_facefx_animation(idx) => {
+                                        root.selected_facefx_anim_idx = idx;
+                                        root.select_active_facefx_animation(idx);
+                                    }
+                                    toggle_facefx_with_body() => { root.toggle_facefx_with_body(); }
                                 }
                             }
 
@@ -1970,6 +2096,14 @@ export component AppWindow inherits Window {
                             item_drop_physics <=> root.form_item_physics;
                             save_form_clicked => { root.save_attachment_form(); }
                             save_json_clicked => { root.save_attachment(root.active_file_path, root.mat_json_text); }
+                        }
+
+                        // Context 17: FaceFX rig / animation set (read only JSON)
+                        if root.active_kind_id == 17: JsonEditorView {
+                            title_text: "FACEFX RIG / ANIMATION SET";
+                            title_color: #58a6ff;
+                            read_only: true;
+                            content <=> root.mat_json_text;
                         }
 
                         // Context 18: Character Actor (Dedicated Visual Property Grid)

@@ -48,7 +48,7 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
         String::new()
     };
 
-    let clips = project::discover_companion_animations(&display_name, &stem, proj_dir.as_deref());
+    let clips = project::discover_body_animations(&display_name, &stem, proj_dir.as_deref());
     let has_clips = !clips.is_empty();
 
     let mut clip_names: Vec<slint::SharedString> = Vec::new();
@@ -79,7 +79,10 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
             is_composite: true,
             composite_name: stem.to_string(),
             available_clips: clips,
+            available_facefx_clips: Vec::new(),
             current_clip_index: None,
+            current_facefx_clip_index: None,
+            play_facefx_with_body: false,
             available_rigs: discovered_rigs,
             current_rig_index: if has_rigs { Some(0) } else { None },
             current_time_seconds: 0.0,

@@ -151,8 +151,17 @@ mod tests {
         let mut data = Vec::new();
         data.extend_from_slice(b"FACE");
         data.extend_from_slice(&1700u32.to_le_bytes());
-        data.extend_from_slice(LINK_FN_PARAMETERS);
+        data.extend_from_slice(&9u32.to_le_bytes());
+        data.extend_from_slice(b"FaceFX\0\0\0\0");
+        data.extend_from_slice(&1000u32.to_le_bytes());
         data.extend_from_slice(&1u16.to_le_bytes());
+        data.extend_from_slice(&1u32.to_le_bytes());
+        data.extend_from_slice(&26u32.to_le_bytes());
+        data.extend_from_slice(&1u32.to_le_bytes());
+
+        data.extend_from_slice(&(LINK_FN_PARAMETERS.len() as u32).to_le_bytes());
+        data.extend_from_slice(LINK_FN_PARAMETERS);
+        data.extend_from_slice(&0u16.to_le_bytes());
         data.extend_from_slice(&(names.len() as u32).to_le_bytes());
         for name in names {
             data.extend_from_slice(&(name.len() as u32).to_le_bytes());

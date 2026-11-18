@@ -95,24 +95,22 @@ pub fn parse_facefx_animation_set_names(data: &[u8]) -> Result<FaceFxAnimationSe
     let actor_name = names.get(1).cloned().unwrap_or_default();
 
     // The properties of the group are the name of the group, the name of the actor,
-    // the name of the first clip, the names of the curves and the names of the
-    // remaining clips.
+    // the name of the first clip, then a mixture of the curve names (the bones and
+    // the phonemes of the rig) and the remaining clips. The clips of the game are
+    // named `<voice line>@<start>@<length>`; everything else (apart from the group,
+    // the actor and the first clip) is a curve.
     let mut clip_names = Vec::new();
     let mut curve_names = Vec::new();
-    let mut rest = names.iter().skip(2);
 
-    if let Some(first_clip) = rest.next() {
+    if let Some(first_clip) = names.get(2) {
         clip_names.push(first_clip.clone());
     }
-    for name in rest.by_ref() {
+    for name in names.iter().skip(3) {
         if is_clip_name(name) {
             clip_names.push(name.clone());
-            break;
+        } else {
+            curve_names.push(name.clone());
         }
-        curve_names.push(name.clone());
-    }
-    for name in rest {
-        clip_names.push(name.clone());
     }
 
     Ok(FaceFxAnimationSet {
@@ -228,6 +226,459 @@ fn read_u32(data: &[u8], off: &mut usize) -> u32 {
     value
 }
 
+/// A decoded curve block from a FaceFX archive.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceFxCurveBlock {
+    /// Byte offset of the block in the file.
+    pub offset: usize,
+    /// Number of floats in the block.
+    pub float_count: usize,
+    /// Number of floats per key.
+    pub stride: usize,
+    /// Number of keys (`float_count / stride`).
+    pub key_count: usize,
+    /// Index of the component that holds the time.
+    pub time_slot: usize,
+    /// The keys, each with `stride` floats.
+    pub keys: Vec<Vec<f32>>,
+}
+
+/// The curve palette: the metadata between the name table and the curve data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceFxCurvePalette {
+    pub clip_count: u32,
+    pub curve_count: u32,
+    pub first_name_index: u32,
+}
+
+/// A curve block with the name of the curve it belongs to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceFxNamedCurve {
+    pub name: String,
+    pub block: FaceFxCurveBlock,
+}
+
+/// A bone of the bind pose of a compiled FaceFX face.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceFxBonePose {
+    pub position: [f32; 3],
+    pub orientation: [f32; 4],
+    pub scale: [f32; 3],
+    pub orientation_conjugate: [f32; 4],
+    pub axis: [f32; 3],
+    pub id: u32,
+}
+
+/// Scans a FaceFX archive for curve blocks.
+///
+/// A curve block is a `u32` count followed by that many little-endian `f32`
+/// values, where the count is a multiple of three and the first component of
+/// every triple is a non-decreasing time. This matches the `FxAnimCurve` data
+/// of an animation set.
+/// Tries to decode a curve block at `o`. Returns the block and the end offset.
+fn try_curve_block(data: &[u8], o: usize) -> Option<(FaceFxCurveBlock, usize)> {
+    let n = u32_le(data, o) as usize;
+    if !(6..=1_000_000).contains(&n) {
+        return None;
+    }
+    let end = o + 4 + 4 * n;
+    if end > data.len() {
+        return None;
+    }
+    let mut values = Vec::with_capacity(n);
+    for i in 0..n {
+        let v = f32_le(data, o + 4 + 4 * i);
+        if !v.is_finite() || v.abs() >= 1.0e6 {
+            return None;
+        }
+        if v != 0.0 && v.abs() < 1.0e-30 {
+            return None;
+        }
+        values.push(v);
+    }
+    if values.iter().all(|v| v.abs() < 1.0e-9) {
+        return None;
+    }
+
+    let (stride, time_slot) = detect_stride(&values)?;
+
+    let key_count = n / stride;
+    let mut keys = Vec::with_capacity(key_count);
+    for k in 0..key_count {
+        keys.push(values[k * stride..(k + 1) * stride].to_vec());
+    }
+    Some((
+        FaceFxCurveBlock {
+            offset: o,
+            float_count: n,
+            stride,
+            key_count,
+            time_slot,
+            keys,
+        },
+        end,
+    ))
+}
+
+pub fn parse_facefx_curve_blocks(data: &[u8]) -> Vec<FaceFxCurveBlock> {
+    parse_facefx_curve_blocks_from(data, 0)
+}
+
+pub fn parse_facefx_curve_blocks_from(data: &[u8], mut o: usize) -> Vec<FaceFxCurveBlock> {
+    let mut blocks = Vec::new();
+    while o + 4 <= data.len() {
+        match try_curve_block(data, o) {
+            Some((block, end)) => {
+                blocks.push(block);
+                o = end;
+            }
+            None => o += 1,
+        }
+    }
+    blocks
+}
+
+/// Parses the name table of an animation set.
+///
+/// Returns the list of names and the offset immediately after them.
+pub fn parse_facefx_name_table(data: &[u8]) -> Option<(Vec<String>, usize)> {
+    // Find FxAnimGroup marker.
+    let marker = find_subslice(data, ANIM_GROUP)?;
+    let name_start = marker.checked_sub(4)?;
+    if name_start + 4 > data.len() {
+        return None;
+    }
+    let name_len = u32_le(data, name_start) as usize;
+    if name_len != ANIM_GROUP.len() {
+        return None;
+    }
+    let mut off = marker + ANIM_GROUP.len();
+    if off + 10 > data.len() {
+        return None;
+    }
+    // flags u16, then count u32 (number of names), then first_len u32.
+    let _flags = u16_le(data, off);
+    let count = u32_le(data, off + 2) as usize;
+    let first_len = u32_le(data, off + 6) as usize;
+    off += 10;
+    if count == 0 || first_len == 0 || off + first_len > data.len() {
+        return None;
+    }
+    let mut names = Vec::with_capacity(count);
+    // First name is not length-prefixed (its length is first_len).
+    let first_bytes = &data[off..off + first_len];
+    names.push(
+        String::from_utf8_lossy(first_bytes)
+            .trim_end_matches('\0')
+            .to_string(),
+    );
+    off += first_len;
+    while names.len() < count && off + 4 <= data.len() {
+        let n = u32_le(data, off) as usize;
+        if n == 0 || n > 4096 || off + 4 + n > data.len() {
+            break;
+        }
+        let s = String::from_utf8_lossy(&data[off + 4..off + 4 + n])
+            .trim_end_matches('\0')
+            .to_string();
+        names.push(s);
+        off += 4 + n;
+    }
+    if names.is_empty() {
+        return None;
+    }
+    Some((names, off))
+}
+
+fn u16_le(data: &[u8], off: usize) -> u16 {
+    u16::from_le_bytes(data[off..off + 2].try_into().unwrap_or_default())
+}
+
+/// Parses the curve palette that sits between the name table and the curve data.
+pub fn parse_facefx_curve_palette(
+    data: &[u8],
+    offset: usize,
+) -> Option<(FaceFxCurvePalette, usize)> {
+    if offset + 32 > data.len() {
+        return None;
+    }
+    let pad1 = u32_le(data, offset);
+    let pad2 = u32_le(data, offset + 4);
+    let version = u32_le(data, offset + 8);
+    let pad3 = u32_le(data, offset + 12);
+    if pad1 != 0 || pad2 != 0 || version != 1 || pad3 != 0 {
+        return None;
+    }
+    let clip_count = u32_le(data, offset + 16);
+    let flags = u32_le(data, offset + 20);
+    let curve_count = u32_le(data, offset + 24);
+    let first_name_index = u32_le(data, offset + 28);
+    if flags != 2 || curve_count == 0 || curve_count > 100_000 {
+        return None;
+    }
+    // Count the actual pairs: there are curve_count - 1 of them, each
+    // (0, first_name_index + 1 + i).
+    let mut pair_count = 0usize;
+    let mut expected = first_name_index + 1;
+    while pair_count < curve_count as usize && offset + 32 + pair_count * 8 + 8 <= data.len() {
+        let p0 = u32_le(data, offset + 32 + pair_count * 8);
+        let p1 = u32_le(data, offset + 32 + pair_count * 8 + 4);
+        if p0 != 0 || p1 != expected {
+            break;
+        }
+        pair_count += 1;
+        expected += 1;
+    }
+    // There is a single u32 (0) between the pairs and the first curve count.
+    let pairs_end = offset + 32 + pair_count * 8 + 4;
+    Some((
+        FaceFxCurvePalette {
+            clip_count,
+            curve_count,
+            first_name_index,
+        },
+        pairs_end,
+    ))
+}
+
+/// Detects the stride and time slot for a curve block's float values.
+fn detect_stride(values: &[f32]) -> Option<(usize, usize)> {
+    // A block may carry one trailing float (or other padding), so `len % stride`
+    // is not required to be zero. We pick the best (stride, time_slot) globally.
+    let mut best: Option<(f32, usize, usize)> = None; // score, stride, time_slot
+    for stride in 1usize..=4 {
+        let key_count = values.len() / stride;
+        if key_count < 2 {
+            continue;
+        }
+        for time_slot in 0..stride {
+            let mut mono = 0usize;
+            for k in 0..key_count - 1 {
+                let t0 = values[k * stride + time_slot];
+                let t1 = values[(k + 1) * stride + time_slot];
+                if t0 <= t1 + 1.0e-5 {
+                    mono += 1;
+                }
+            }
+            let score = mono as f32 / (key_count - 1) as f32;
+            if score >= 0.7 && best.is_none_or(|b| score > b.0 || (score == b.0 && stride > b.1)) {
+                best = Some((score, stride, time_slot));
+            }
+        }
+    }
+    best.map(|(_, stride, time_slot)| (stride, time_slot))
+}
+
+/// Parses `curve_count` curve blocks sequentially starting at `curves_offset`.
+pub fn parse_facefx_curves_sequential(
+    data: &[u8],
+    curves_offset: usize,
+    curve_count: usize,
+) -> Vec<FaceFxCurveBlock> {
+    let mut blocks = Vec::with_capacity(curve_count);
+    let mut o = curves_offset;
+    for _ in 0..curve_count {
+        if o + 4 > data.len() {
+            break;
+        }
+        let n = u32_le(data, o) as usize;
+        if n > 1_000_000 || o + 4 + 4 * n > data.len() {
+            break;
+        }
+        let mut values = Vec::with_capacity(n);
+        let mut valid = true;
+        for i in 0..n {
+            let v = f32_le(data, o + 4 + 4 * i);
+            if !v.is_finite() || v.abs() >= 1.0e6 {
+                valid = false;
+            }
+            if v != 0.0 && v.abs() < 1.0e-30 {
+                valid = false;
+            }
+            values.push(v);
+        }
+        let (stride, time_slot, keys) = if valid && n > 0 {
+            match detect_stride(&values) {
+                Some((s, ts)) => {
+                    let kc = n / s;
+                    let ks = (0..kc)
+                        .map(|k| values[k * s..(k + 1) * s].to_vec())
+                        .collect();
+                    (s, ts, ks)
+                }
+                None => (0usize, 0usize, Vec::new()),
+            }
+        } else {
+            (0usize, 0usize, Vec::new())
+        };
+        let key_count = n.checked_div(stride).unwrap_or(0);
+        blocks.push(FaceFxCurveBlock {
+            offset: o,
+            float_count: n,
+            stride,
+            key_count,
+            time_slot,
+            keys,
+        });
+        o += 4 + 4 * n;
+    }
+    blocks
+}
+
+/// Parses the continuous 4-float key stream that follows the curve palette.
+///
+/// Each key is `[time, value, tangent_in, tangent_out]`. Curves are separated
+/// whenever the time decreases. The stream ends at the first implausible time.
+pub fn parse_facefx_curve_stream(data: &[u8], offset: usize) -> Vec<Vec<[f32; 4]>> {
+    let mut segments: Vec<Vec<[f32; 4]>> = Vec::new();
+    let mut current: Vec<[f32; 4]> = Vec::new();
+    let mut prev_time = f32::NEG_INFINITY;
+    let mut o = offset;
+
+    while o + 16 <= data.len() {
+        let mut key = [0.0f32; 4];
+        let mut ok = true;
+        for (slot, value) in key.iter_mut().enumerate() {
+            let v = f32_le(data, o + slot * 4);
+            if !v.is_finite() || v.abs() >= 1.0e6 {
+                ok = false;
+                break;
+            }
+            *value = v;
+        }
+        if !ok || !(-1.0..40.0).contains(&key[0]) {
+            break;
+        }
+        if key[0] < prev_time - 1.0e-5 && !current.is_empty() {
+            segments.push(std::mem::take(&mut current));
+        }
+        current.push(key);
+        prev_time = key[0];
+        o += 16;
+    }
+    if !current.is_empty() {
+        segments.push(current);
+    }
+    segments
+}
+
+/// Binds the parsed curve blocks to their names via the palette.
+pub fn parse_facefx_named_curves(
+    data: &[u8],
+    names: &[String],
+    palette: &FaceFxCurvePalette,
+    curves_offset: usize,
+) -> Vec<FaceFxNamedCurve> {
+    let segments = parse_facefx_curve_stream(data, curves_offset + 4);
+    let mut named = Vec::with_capacity(palette.curve_count as usize);
+    for i in 0..palette.curve_count as usize {
+        let idx = palette.first_name_index as usize + i;
+        let Some(name) = names.get(idx).cloned() else {
+            break;
+        };
+        let block = if let Some(seg) = segments.get(i) {
+            FaceFxCurveBlock {
+                offset: curves_offset,
+                float_count: seg.len() * 4,
+                stride: 4,
+                key_count: seg.len(),
+                time_slot: 0,
+                keys: seg.iter().map(|k| k.to_vec()).collect(),
+            }
+        } else {
+            FaceFxCurveBlock {
+                offset: 0,
+                float_count: 0,
+                stride: 0,
+                key_count: 0,
+                time_slot: 0,
+                keys: Vec::new(),
+            }
+        };
+        named.push(FaceFxNamedCurve { name, block });
+    }
+    named
+}
+
+/// Decodes the bind pose of a compiled FaceFX face.
+///
+/// Returns `None` when no plausible bone section is found.
+pub fn parse_facefx_bind_pose(data: &[u8]) -> Option<Vec<FaceFxBonePose>> {
+    let start = 0usize;
+    for scan in start..data.len().saturating_sub(8) {
+        let nb = u32_le(data, scan) as usize;
+        let vr = u32_le(data, scan + 4);
+        if !(1..=500).contains(&nb) || !matches!(vr, 0 | 1) {
+            continue;
+        }
+        if scan + 8 + 72 * nb > data.len() {
+            continue;
+        }
+        let mut bones = Vec::with_capacity(nb);
+        let mut ok = true;
+        for i in 0..nb {
+            let base = scan + 8 + 72 * i;
+            let pos = [
+                f32_le(data, base),
+                f32_le(data, base + 4),
+                f32_le(data, base + 8),
+            ];
+            let orientation = [
+                f32_le(data, base + 12),
+                f32_le(data, base + 16),
+                f32_le(data, base + 20),
+                f32_le(data, base + 24),
+            ];
+            let scale = [
+                f32_le(data, base + 28),
+                f32_le(data, base + 32),
+                f32_le(data, base + 36),
+            ];
+            let norm: f32 = orientation.iter().map(|x| x * x).sum();
+            if (norm - 1.0).abs() > 0.05 {
+                ok = false;
+                break;
+            }
+            if scale.iter().any(|v| (v - 1.0).abs() > 0.01) {
+                ok = false;
+                break;
+            }
+            let conjugate = [
+                f32_le(data, base + 40),
+                f32_le(data, base + 44),
+                f32_le(data, base + 48),
+                f32_le(data, base + 52),
+            ];
+            let axis = [
+                f32_le(data, base + 56),
+                f32_le(data, base + 60),
+                f32_le(data, base + 64),
+            ];
+            let id = u32_le(data, base + 68);
+            bones.push(FaceFxBonePose {
+                position: pos,
+                orientation,
+                scale,
+                orientation_conjugate: conjugate,
+                axis,
+                id,
+            });
+        }
+        if ok && !bones.is_empty() {
+            return Some(bones);
+        }
+    }
+    None
+}
+
+fn u32_le(data: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default())
+}
+
+fn f32_le(data: &[u8], off: usize) -> f32 {
+    f32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default())
+}
+
 /// Finds the first occurrence of `needle` in `haystack`.
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
@@ -338,5 +789,20 @@ mod tests {
             set.curve_names,
             vec!["jaw_open".to_string(), "Blink".to_string()]
         );
+    }
+
+    #[test]
+    fn curve_blocks_are_scanned() {
+        let mut data = Vec::new();
+        data.extend_from_slice(&6u32.to_le_bytes());
+        data.extend_from_slice(&0.0f32.to_le_bytes());
+        data.extend_from_slice(&0.5f32.to_le_bytes());
+        data.extend_from_slice(&0.0f32.to_le_bytes());
+        data.extend_from_slice(&1.0f32.to_le_bytes());
+        data.extend_from_slice(&1.0f32.to_le_bytes());
+        data.extend_from_slice(&0.0f32.to_le_bytes());
+        let blocks = parse_facefx_curve_blocks(&data);
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].key_count, 2);
     }
 }

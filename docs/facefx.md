@@ -158,7 +158,10 @@ SDK, so the current runtime cannot be used either.
 
 ## What is still missing
 
-The keyframes of the lip sync clips are read through the runtime of the game, so the
-editor needs that library to import a new animation set. Reading the `FxAnim` objects
-of the version 1070 format natively, the way `parse_face_rig_names()` does for the rig
-list, would lift that dependency.
+The lip sync curves are now decoded natively: `parse_facefx_curve_palette()`
+reads the palette between the name table and the curve data,
+`parse_facefx_curve_stream()` reads the continuous `[time, value, tangent_in,
+tangent_out]` key stream (splitting curves at time resets), and
+`parse_facefx_named_curves()` binds the segments to the palette names. Curves
+without key data are returned with zero keys. For reliable evaluation of the
+face graph into bone transforms the `facefx_dump` helper remains available.

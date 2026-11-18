@@ -41,6 +41,7 @@ wgpu = { version = "30.0.2", optional = true }
 pollster = { version = "1.0.2", optional = true }
 glam = "0.34.3"
 tempfile = "3.27.0"
+zstd = "0.14.4"
 parking_lot = "0.12.5"
 
 [build-dependencies]
