@@ -11,7 +11,8 @@ use crate::engine::assets::media::facefx_animation::{
 use crate::engine::assets::media::facefx_archive::{
     parse_facefx_curve_palette, parse_facefx_name_table, parse_facefx_named_curves,
 };
-use crate::engine::math::{BoneRotation, Vector3, Vector4};
+use crate::engine::assets::media::facefx_mapping::{FACEFX_MAPPINGS, FACEFX_REST_BONES};
+use crate::engine::math::BoneRotation;
 
 use super::normalize_asset_tag;
 
@@ -128,41 +129,66 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
             .to_string()
     });
     let mut duration = 0.0f32;
-    let bone_tracks: Vec<BoneTrack> = named
-        .into_iter()
-        .filter(|n| !n.block.keys.is_empty())
-        .map(|n| {
+    for n in &named {
+        for key in &n.block.keys {
+            if let Some(time) = key.first() {
+                duration = duration.max(*time);
+            }
+        }
+    }
+
+    let bone_tracks: Vec<BoneTrack> = FACEFX_REST_BONES
+        .iter()
+        .map(|rest| {
             let mut translations = Vec::new();
             let mut rotations = Vec::new();
-            for key in &n.block.keys {
-                let time = key.first().copied().unwrap_or(0.0);
-                let value = key.get(1).copied().unwrap_or(0.0);
-                duration = duration.max(time);
+            // The curve mapping stores one sample timeline shared by all curves.
+            let key_times: Vec<f32> = named
+                .first()
+                .map(|n| n.block.keys.iter().map(|k| k[0]).collect())
+                .unwrap_or_default();
+
+            for time in key_times {
+                let mut pos = rest.translation;
+                let mut rot = rest.rotation;
+                for n in &named {
+                    let Some(mapping) = FACEFX_MAPPINGS.iter().find(|m| m.curve == n.name) else {
+                        continue;
+                    };
+                    for contribution in mapping.bones {
+                        if contribution.bone != rest.name {
+                            continue;
+                        }
+                        let Some(key) = n.block.keys.iter().find(|k| k[0] == time) else {
+                            continue;
+                        };
+                        let w = key.get(1).copied().unwrap_or(0.0);
+                        pos.x += contribution.translation.x * w;
+                        pos.y += contribution.translation.y * w;
+                        pos.z += contribution.translation.z * w;
+                        rot.x += contribution.rotation.x * w;
+                        rot.y += contribution.rotation.y * w;
+                        rot.z += contribution.rotation.z * w;
+                        rot.w += contribution.rotation.w * w;
+                    }
+                }
                 translations.push(KeyframeTranslation {
                     time_seconds: time,
-                    position: Vector3 {
-                        x: value,
-                        y: 0.0,
-                        z: 0.0,
-                    },
+                    position: pos,
                 });
                 rotations.push(KeyframeRotation {
                     time_seconds: time,
                     rotation_euler: BoneRotation::default(),
-                    rotation_quat: Vector4 {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 0.0,
-                        w: 1.0,
-                    },
+                    rotation_quat: rot,
                 });
             }
             BoneTrack {
-                bone_name: n.name,
+                bone_name: rest.name.to_string(),
                 translations,
                 rotations,
             }
         })
+        .filter(|track| !track.translations.is_empty())
         .collect();
 
     if bone_tracks.is_empty() {

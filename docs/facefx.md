@@ -158,10 +158,14 @@ SDK, so the current runtime cannot be used either.
 
 ## What is still missing
 
-The lip sync curves are now decoded natively: `parse_facefx_curve_palette()`
+The lip sync curves are decoded natively: `parse_facefx_curve_palette()`
 reads the palette between the name table and the curve data,
 `parse_facefx_curve_stream()` reads the continuous `[time, value, tangent_in,
 tangent_out]` key stream (splitting curves at time resets), and
-`parse_facefx_named_curves()` binds the segments to the palette names. Curves
-without key data are returned with zero keys. For reliable evaluation of the
-face graph into bone transforms the `facefx_dump` helper remains available.
+`parse_facefx_named_curves()` binds the segments to the palette names.
+
+For the minionmaster rig, `facefx_mapping.rs` contains a generated linear
+mapping from link functions to bone transforms. It was derived once from
+differential runtime probes and lets the editor produce bone tracks entirely
+in Rust, without loading FaceFXDLL. Other characters need their own generated
+mapping.
