@@ -95,6 +95,13 @@ pub enum AssetCmd {
         path: PathBuf,
         kind: AssetKind,
     },
+    ValidateChunk {
+        chunk_path: PathBuf,
+    },
+    DumpTagTree {
+        chunk_path: PathBuf,
+        out_path: PathBuf,
+    },
     ExportDds {
         chunk_path: PathBuf,
         out_path: PathBuf,

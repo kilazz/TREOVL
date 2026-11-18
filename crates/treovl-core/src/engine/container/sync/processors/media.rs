@@ -95,7 +95,9 @@ impl AssetProcessor for MaterialProcessor {
         let mat_dir = workspace.assets_dir.join("materials");
         fs::create_dir_all(&mat_dir)?;
 
-        let json_str = crate::engine::assets::material::export_material_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Material, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(mat_dir.join(&out_name), json_str.as_bytes())?;
@@ -207,7 +209,9 @@ impl AssetProcessor for FontProcessor {
         let font_dir = workspace.assets_dir.join("fonts");
         fs::create_dir_all(&font_dir)?;
 
-        let json_str = crate::engine::assets::font::export_font_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Font, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(font_dir.join(&out_name), json_str.as_bytes())?;

@@ -23,7 +23,7 @@ pub fn export_parameter_to_json(data: &[u8], stem: &str) -> Result<String> {
     // 2. Parse Asset Slot & Sound Bank Descriptors (e.g. Chunk 1881 "39440" + "jester")
     if let Ok((_, root_elements)) = parse_chunk_elements(data) {
         let mut slot_tag = None;
-        let mut flags_hex = None;
+        let mut flags_hexes: Vec<String> = Vec::new();
         let mut sound_bank = None;
 
         for (id, chunk) in root_elements {
@@ -32,7 +32,10 @@ pub fn export_parameter_to_json(data: &[u8], stem: &str) -> Result<String> {
                     slot_tag = read_length_prefixed_string(&chunk);
                 }
                 21 => {
-                    flags_hex = Some(hex::encode_upper(&chunk));
+                    flags_hexes.push(hex::encode_upper(&chunk));
+                }
+                30 if chunk.len() == 4 => {
+                    flags_hexes.push(hex::encode_upper(&chunk));
                 }
                 30 => {
                     // Try parsing sub-container holding 0x04000057 Sound Bank
@@ -63,12 +66,16 @@ pub fn export_parameter_to_json(data: &[u8], stem: &str) -> Result<String> {
         }
 
         if let Some(tag) = slot_tag {
-            let flags = flags_hex.unwrap_or_else(|| "01010000".into());
+            let flags = flags_hexes
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "01010000".into());
             let mut out = json!({
                 "type": "asset_slot_descriptor",
                 "slot_tag": tag,
                 "flags": crate::engine::assets::raw_decode::decode_hex_flags_bytes(&flags),
                 "flags_hex": flags,
+                "flags_hexes": flags_hexes,
             });
             if let Some(sb) = sound_bank {
                 out["sound_bank"] = json!(sb);

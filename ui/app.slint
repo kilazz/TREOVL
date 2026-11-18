@@ -227,6 +227,8 @@ export component AppWindow inherits Window {
     callback import_lua(string, string);
     callback export_anim_glb(string, string);
     callback export_anim_json(string, string);
+    callback validate_chunk(string);
+    callback dump_tag_tree(string, string);
 
     // Standalone Direct File Operations
     callback decompile_8ld(string, string);
@@ -1213,6 +1215,29 @@ export component AppWindow inherits Window {
                         Rectangle {
                             height: 1px;
                             background: #353535;
+                        }
+
+                        // Structural validation / raw tag dump for the selected chunk
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            height: 32px;
+
+                            CustomButton {
+                                icon: "?";
+                                text: "Validate Chunk";
+                                primary-color: #b07a20;
+                                min-w: 130px;
+                                clicked => { root.validate_chunk(root.active_file_path); }
+                            }
+
+                            CustomButton {
+                                icon: "??";
+                                text: "Dump Tag Tree";
+                                primary-color: #3e6a90;
+                                min-w: 130px;
+                                clicked => { let out = root.save_file(); if (out != "") { root.dump_tag_tree(root.active_file_path, out); } }
+                            }
                         }
 
                         // Context 0: Textures

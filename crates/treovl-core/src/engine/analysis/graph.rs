@@ -554,6 +554,91 @@ pub fn build_dependency_graph(assets_dir: &Path) -> Result<DependencyGraph> {
                     if let Some(sb) = v["sound_bank"].as_str() {
                         sounds.push(sb.to_string());
                     }
+                    if let Some(name) = v["item_name"].as_str() {
+                        meshes.push(name.to_string());
+                    }
+                    if let Some(sub) = v["submesh_name"].as_str() {
+                        meshes.push(sub.to_string());
+                    }
+
+                    // Resolve package/tag names to concrete assets when possible.
+                    let mesh_tokens: Vec<String> = meshes
+                        .iter()
+                        .flat_map(|s| {
+                            s.split(|c: char| !c.is_alphanumeric())
+                                .filter(|t| !t.is_empty())
+                                .map(|t| t.to_lowercase())
+                                .collect::<Vec<_>>()
+                        })
+                        .collect();
+                    if let Ok(entries) = fs::read_dir(assets_dir.join("meshes")) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            if path.extension().is_some_and(|e| e == "glb" || e == "obj") {
+                                let stem = path
+                                    .file_stem()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_lowercase();
+                                let stem_tokens: Vec<String> = stem
+                                    .split(|c: char| !c.is_alphanumeric())
+                                    .filter(|t| !t.is_empty())
+                                    .map(str::to_string)
+                                    .collect();
+                                if mesh_tokens.iter().any(|t| {
+                                    stem_tokens
+                                        .iter()
+                                        .any(|st| st.contains(t) || t.contains(st))
+                                }) {
+                                    meshes.push(
+                                        path.file_stem()
+                                            .unwrap_or_default()
+                                            .to_string_lossy()
+                                            .to_string(),
+                                    );
+                                }
+                            }
+                        }
+                    }
+
+                    let sound_tokens: Vec<String> = sounds
+                        .iter()
+                        .flat_map(|s| {
+                            s.split(|c: char| !c.is_alphanumeric())
+                                .filter(|t| !t.is_empty())
+                                .map(|t| t.to_lowercase())
+                                .collect::<Vec<_>>()
+                        })
+                        .collect();
+                    if let Ok(entries) = fs::read_dir(assets_dir.join("audio")) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            if path.extension().is_some_and(|e| e == "wav" || e == "ogg") {
+                                let stem = path
+                                    .file_stem()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_lowercase();
+                                let stem_tokens: Vec<String> = stem
+                                    .split(|c: char| !c.is_alphanumeric())
+                                    .filter(|t| !t.is_empty())
+                                    .map(str::to_string)
+                                    .collect();
+                                if sound_tokens.iter().any(|t| {
+                                    stem_tokens
+                                        .iter()
+                                        .any(|st| st.contains(t) || t.contains(st))
+                                }) {
+                                    sounds.push(
+                                        path.file_stem()
+                                            .unwrap_or_default()
+                                            .to_string_lossy()
+                                            .to_string(),
+                                    );
+                                }
+                            }
+                        }
+                    }
 
                     clean_and_dedup(&mut meshes);
                     clean_and_dedup(&mut sounds);

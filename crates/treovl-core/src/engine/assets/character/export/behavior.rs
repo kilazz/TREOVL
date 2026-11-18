@@ -17,7 +17,9 @@ pub(super) fn apply(out: &mut CharacterExport, ctx: &ExportContext, id: u32, chu
         }
 
         88 => {
-            out.ai_actions = parse_ai_actions(chunk);
+            let parsed = parse_ai_actions_detailed(chunk);
+            out.ai_actions = parsed.actions;
+            out.ai_actions_discarded = parsed.discarded;
         }
 
         112 => {

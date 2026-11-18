@@ -10,6 +10,7 @@ pub mod animation;
 pub mod attachment;
 pub mod character;
 pub mod collision;
+pub mod field_schema;
 pub mod handle;
 pub mod mesh;
 pub mod object;

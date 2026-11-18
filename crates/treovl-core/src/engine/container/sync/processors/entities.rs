@@ -5,7 +5,6 @@ use super::super::cache::{AssetSyncEntry, build_asset_filename, calculate_crc32}
 use super::{AssetProcessor, ProjectWorkspace};
 use crate::engine::assets::character::export_character;
 use crate::engine::assets::object::export_object;
-use crate::engine::assets::projectile::export_projectile_to_json;
 use crate::engine::assets::sniffer::{AssetKind, SniffedAsset};
 
 pub struct CharacterProcessor;
@@ -49,7 +48,9 @@ impl AssetProcessor for CharacterProcessor {
             extracted.character.embedded_facefx_file = Some(format!("assets/facefx/{}", fxe_name));
         }
 
-        let json_str = serde_json::to_string_pretty(&extracted.character)?;
+        let json_str = crate::engine::assets::codec::enrich_type_name(
+            &serde_json::to_string_pretty(&extracted.character)?,
+        );
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
         fs::write(char_dir.join(&out_name), json_str.as_bytes())?;
 
@@ -81,7 +82,9 @@ impl AssetProcessor for AttachmentProcessor {
         let attach_dir = workspace.assets_dir.join("attachments");
         fs::create_dir_all(&attach_dir)?;
 
-        let json_str = crate::engine::assets::attachment::export_attachment_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Attachment, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
         fs::write(attach_dir.join(&out_name), json_str.as_bytes())?;
 
@@ -113,7 +116,9 @@ impl AssetProcessor for ProjectileProcessor {
         let proj_dir = workspace.assets_dir.join("projectiles");
         fs::create_dir_all(&proj_dir)?;
 
-        let json_str = export_projectile_to_json(data, stem)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Projectile, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
         fs::write(proj_dir.join(&out_name), json_str.as_bytes())?;
 
@@ -162,7 +167,9 @@ impl AssetProcessor for ObjectProcessor {
             }
         }
 
-        let json_str = serde_json::to_string_pretty(&extracted.entity)?;
+        let json_str = crate::engine::assets::codec::enrich_type_name(
+            &serde_json::to_string_pretty(&extracted.entity)?,
+        );
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(obj_dir.join(&out_name), json_str.as_bytes())?;

@@ -1,7 +1,9 @@
 use anyhow::{Context, Result, bail};
 
+use crate::engine::assets::field_schema;
 use crate::engine::assets::sniffer::AssetKind;
 use crate::engine::format::Endian;
+use serde_json::Value;
 
 /// Input bundle for a re-encode operation, kept in one place so every codec
 /// receives the same context instead of a long argument list.
@@ -78,7 +80,8 @@ impl AssetCodec for AssetKind {
                 crate::engine::assets::animation::export_animation_to_json(data).ok()
             }
             _ => None,
-        })
+        }
+        .map(|s| enrich_type_name(&s)))
     }
 
     fn reencode(&self, input: &ReencodeInput) -> anyhow::Result<Vec<u8>> {
@@ -304,4 +307,147 @@ pub fn reencode_asset_to_chunk(
 
 pub fn export_asset_to_json(kind: AssetKind, data: &[u8], stem: &str) -> Option<String> {
     kind.export_json(data, stem).ok().flatten()
+}
+pub fn type_id_name(type_id: u32) -> Option<&'static str> {
+    match type_id {
+        0x0041004B => Some("Object"),
+        0x00410624 => Some("Material"),
+        0x0046200D => Some("Attachment"),
+        0x00464003 => Some("Character"),
+        0x0046BA00 => Some("FaceFX"),
+        0x040000B0 => Some("Event"),
+        _ => None,
+    }
+}
+
+/// Maps a known unmapped-property id to a readable name.
+pub fn property_id_name(id: u32) -> Option<&'static str> {
+    match id {
+        20 => Some("resource_tag"),
+        25 => Some("projectile_name"),
+        74 => Some("physics_params"),
+        100 => Some("move_animation"),
+        102 => Some("direction_vector"),
+        _ => None,
+    }
+}
+
+/// Preferred numeric interpretation for known 4-byte gameplay scalars.
+pub fn scalar_preference_for_property(id: u32) -> Option<&'static str> {
+    match id {
+        80..=93 | 250..=254 => Some("f32"),
+        108 | 111 | 112 | 115 => Some("u32"),
+        _ => None,
+    }
+}
+
+pub fn enrich_type_name(json: &str) -> String {
+    let mut value: Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(_) => return json.to_string(),
+    };
+    let engine_class = value
+        .get("_engine_metadata")
+        .and_then(|m| m.get("engine_class"))
+        .and_then(Value::as_str)
+        .or_else(|| value.get("engine_class").and_then(Value::as_str))
+        .map(str::to_string);
+    if let Some(meta) = value.get_mut("_engine_metadata") {
+        let type_id = meta.get("type_id").and_then(Value::as_u64).or_else(|| {
+            meta.get("type_id_hex")
+                .and_then(Value::as_str)
+                .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+                .map(u64::from)
+        });
+        let type_id_u32 = type_id.map(|v| v as u32);
+        if let Some(type_id) = type_id
+            && let Some(name) = type_id_name(type_id as u32)
+        {
+            meta["type_name"] = Value::String(name.to_string());
+        }
+        let template = field_schema::projectile_template(type_id_u32);
+        meta["template"] = Value::String(field_schema::template_name(template).to_string());
+        let material = field_schema::material_template(type_id_u32);
+        if material != field_schema::MaterialTemplate::Generic {
+            meta["template"] =
+                Value::String(field_schema::material_template_name(material).to_string());
+            let slots: Vec<serde_json::Value> = field_schema::material_texture_slots(material)
+                .iter()
+                .map(|s| Value::String((*s).to_string()))
+                .collect();
+            meta["texture_slots"] = Value::Array(slots);
+        }
+        if let Some(props) = meta
+            .get_mut("unmapped_properties")
+            .and_then(Value::as_array_mut)
+        {
+            for prop in props.iter_mut() {
+                if let Some(id) = prop.get("id").and_then(Value::as_u64)
+                    && let Some(name) = property_id_name(id as u32)
+                {
+                    prop["name"] = Value::String(name.to_string());
+                }
+            }
+        }
+
+        let mut present_ids = Vec::new();
+        if let Some(blocks) = meta
+            .get_mut("unmapped_raw_blocks")
+            .and_then(Value::as_array_mut)
+        {
+            for block in blocks.iter_mut() {
+                let Some(id) = block.get("id").and_then(Value::as_u64) else {
+                    continue;
+                };
+                present_ids.push(id as u32);
+                if let Some(meaning) =
+                    field_schema::field_meaning(engine_class.as_deref(), type_id_u32, id as u32)
+                {
+                    block["semantics"] = serde_json::json!({
+                        "name": meaning.name,
+                        "confidence": meaning.confidence,
+                    });
+                }
+            }
+        }
+
+        let expected: Vec<serde_json::Value> =
+            field_schema::expected_blocks(engine_class.as_deref(), type_id_u32)
+                .iter()
+                .filter(|id| !present_ids.contains(id))
+                .map(|id| {
+                    serde_json::json!({
+                        "id": id,
+                        "confidence": field_schema::Confidence::Inferred,
+                        "reason": "expected for engine class but absent from this file",
+                    })
+                })
+                .collect();
+        if !expected.is_empty() {
+            meta["missing_inferred_blocks"] = Value::Array(expected);
+        }
+
+        if let Some(raw_flags) = meta.get_mut("raw_flags")
+            && let Some(bits) = raw_flags.get("set_bits").and_then(Value::as_array)
+        {
+            let meanings: Vec<serde_json::Value> = bits
+                .iter()
+                .filter_map(Value::as_u64)
+                .filter_map(|bit| {
+                    field_schema::flag_meaning(engine_class.as_deref(), type_id_u32, bit as u32)
+                        .map(|m| {
+                            serde_json::json!({
+                                "bit": bit,
+                                "name": m.name,
+                                "confidence": m.confidence,
+                            })
+                        })
+                })
+                .collect();
+            if !meanings.is_empty() {
+                raw_flags["meanings"] = Value::Array(meanings);
+            }
+        }
+    }
+    serde_json::to_string_pretty(&value).unwrap_or_else(|_| json.to_string())
 }

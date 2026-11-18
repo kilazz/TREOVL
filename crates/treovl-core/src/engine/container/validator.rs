@@ -1,0 +1,623 @@
+//! Structural validation of Triumph Engine typed containers.
+//!
+//! The validator is deliberately independent of the asset-specific JSON
+//! exporters. Its purpose is to answer one question: did we actually
+//! understand the container layout, or did we silently lose bytes?
+
+use serde::Serialize;
+
+use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
+use crate::engine::format::{
+    Endian, extract_slices_from_table, parse_raw_container_table, read_length_prefixed_string,
+    serialize_container_payload_with_endian,
+};
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidationIssue {
+    pub severity: Severity,
+    pub code: &'static str,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UnknownTag {
+    pub id: u32,
+    pub offset: usize,
+    pub size: usize,
+    pub bytes_hex: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidationReport {
+    pub type_id_hex: String,
+    pub file_len: usize,
+    pub data_start: usize,
+    pub element_count: usize,
+    pub covered_len: usize,
+    pub trailing_len: usize,
+    pub roundtrip_ok: bool,
+    pub first_diff_offset: Option<usize>,
+    pub issues: Vec<ValidationIssue>,
+    pub unknown_tags: Vec<UnknownTag>,
+}
+
+fn known_tag(id: u32) -> bool {
+    matches!(id,
+        1 | 19 | 20 | 21 | 22 | 23 | 25 | 28 | 29 | 30 | 31 | 32 | 33 | 36 | 37 | 38 | 39
+        | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 52 | 53 | 54 | 56 | 70 | 71
+        | 74 | 75 | 77 | 78 | 80..=93 | 98 | 100 | 102..=115 | 128 | 146 | 201..=203
+        | 250..=254 | 300..=301
+    )
+}
+
+pub fn validate_container(data: &[u8]) -> Option<ValidationReport> {
+    if data.len() < 5 {
+        return None;
+    }
+    let type_id = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    let table = parse_raw_container_table(data, 4, false).ok()?;
+    let slices = extract_slices_from_table(data, &table);
+
+    let mut issues = Vec::new();
+    let mut previous_offset = None;
+    for entry in &table.entries {
+        if let Some(prev) = previous_offset
+            && entry.offset < prev
+        {
+            issues.push(ValidationIssue {
+                severity: Severity::Error,
+                code: "non_monotonic_offsets",
+                message: format!(
+                    "tag 0x{:X} offset {} goes backwards after {}",
+                    entry.id, entry.offset, prev
+                ),
+                offset: Some(entry.offset),
+            });
+        }
+        previous_offset = Some(entry.offset);
+    }
+
+    let covered = table.data_start + slices.iter().map(|(_, _, s)| s.len()).sum::<usize>();
+    let trailing = data.len().saturating_sub(covered);
+    if trailing > 0 {
+        issues.push(ValidationIssue {
+            severity: Severity::Error,
+            code: "trailing_bytes",
+            message: format!("{} bytes are not covered by any element", trailing),
+            offset: Some(covered),
+        });
+    }
+
+    let mut rebuilt = Vec::with_capacity(data.len());
+    rebuilt.extend_from_slice(&type_id.to_le_bytes());
+    rebuilt.extend(serialize_container_payload_with_endian(
+        slices
+            .iter()
+            .map(|(id, large, slice)| (*id, *large, *slice)),
+        table.endian,
+    ));
+    let roundtrip_ok = rebuilt == data;
+    let first_diff = if roundtrip_ok {
+        None
+    } else {
+        rebuilt
+            .iter()
+            .zip(data.iter())
+            .position(|(a, b)| a != b)
+            .or(Some(rebuilt.len().min(data.len())))
+    };
+    if !roundtrip_ok {
+        issues.push(ValidationIssue {
+            severity: Severity::Error,
+            code: "roundtrip_mismatch",
+            message: format!(
+                "serialize(parse(original)) differs from the original ({} vs {} bytes)",
+                rebuilt.len(),
+                data.len()
+            ),
+            offset: first_diff,
+        });
+    }
+
+    for (id, _, slice) in &slices {
+        if slice.len() != 16 {
+            continue;
+        }
+        let vals: Vec<f32> = slice
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(c[..4].try_into().unwrap_or_default()))
+            .collect();
+        let norm_sq: f32 = vals.iter().map(|v| v * v).sum();
+        if norm_sq > 0.25 && norm_sq < 4.0 && (norm_sq - 1.0).abs() > 0.01 {
+            issues.push(ValidationIssue {
+                severity: Severity::Warning,
+                code: "quaternion_norm",
+                message: format!(
+                    "tag 0x{:X} looks like a quaternion but |q| = {:.4}",
+                    id,
+                    norm_sq.sqrt()
+                ),
+                offset: None,
+            });
+        }
+    }
+
+    let mut unknown_tags = Vec::new();
+    for (id, _, slice) in &slices {
+        if !known_tag(*id) {
+            unknown_tags.push(UnknownTag {
+                id: *id,
+                offset: 0,
+                size: slice.len(),
+                bytes_hex: hex::encode(&slice[..slice.len().min(16)]),
+            });
+        }
+    }
+    if !unknown_tags.is_empty() {
+        issues.push(ValidationIssue {
+            severity: Severity::Warning,
+            code: "unknown_tags",
+            message: format!("{} tag(s) are not in the known schema", unknown_tags.len()),
+            offset: None,
+        });
+    }
+
+    if table.endian == Endian::Big {
+        issues.push(ValidationIssue {
+            severity: Severity::Warning,
+            code: "big_endian_container",
+            message: "container uses big endian offsets".to_string(),
+            offset: None,
+        });
+    }
+
+    Some(ValidationReport {
+        type_id_hex: format!("{:08X}", type_id),
+        file_len: data.len(),
+        data_start: table.data_start,
+        element_count: slices.len(),
+        covered_len: covered,
+        trailing_len: trailing,
+        roundtrip_ok,
+        first_diff_offset: first_diff,
+        issues,
+        unknown_tags,
+    })
+}
+
+pub fn format_report(report: &ValidationReport, label: &str) -> String {
+    let mut out = format!(
+        "{}: type=0x{} len={} elements={} covered={} trailing={} roundtrip={}",
+        label,
+        report.type_id_hex,
+        report.file_len,
+        report.element_count,
+        report.covered_len,
+        report.trailing_len,
+        if report.roundtrip_ok { "OK" } else { "FAIL" }
+    );
+    if let Some(off) = report.first_diff_offset {
+        out.push_str(&format!(" first_diff=0x{:X}", off));
+    }
+    for issue in &report.issues {
+        out.push_str(&format!(
+            "\n  [{}] {}: {}",
+            match issue.severity {
+                Severity::Error => "ERROR",
+                Severity::Warning => "WARN",
+            },
+            issue.code,
+            issue.message
+        ));
+    }
+    out
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TagNode {
+    pub offset: usize,
+    pub tag_id: u32,
+    pub type_kind: String,
+    pub size: usize,
+    pub raw_hex: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parsed_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    pub status: String,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub children: Vec<TagNode>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TagTreeSummary {
+    pub coverage_bytes: usize,
+    pub file_bytes: usize,
+    pub coverage_percent: f32,
+    pub tags_total: usize,
+    pub tags_ok: usize,
+    pub tags_mismatch: usize,
+    pub tags_unknown: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TagTree {
+    pub type_id_hex: String,
+    pub file_len: usize,
+    pub summary: TagTreeSummary,
+    pub root: Vec<TagNode>,
+}
+
+fn bytes_hint(slice: &[u8]) -> Option<String> {
+    if slice.len() >= 8 && slice.len().is_multiple_of(4) {
+        let floats = slice
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|c| {
+                let f = f32::from_le_bytes(c[..4].try_into().unwrap_or_default());
+                f.is_finite() && f.abs() > 1e-6 && f.abs() < 1e6
+            })
+            .count();
+        if floats * 4 >= slice.len() / 2 {
+            return Some(format!("looks like {}×f32", slice.len() / 4));
+        }
+    }
+    if slice.len() >= 4 {
+        let count = u32::from_le_bytes(slice[0..4].try_into().unwrap_or_default()) as usize;
+        if count > 0 && count < 100000 && 4 + count * 4 <= slice.len() {
+            return Some("maybe [u32 count][payload]".to_string());
+        }
+    }
+    None
+}
+
+fn parse_index_table(slice: &[u8]) -> Option<(usize, Vec<(u32, u32)>)> {
+    let mut best: Option<(usize, Vec<(u32, u32)>)> = None;
+    for start in 0..64usize.min(slice.len()) {
+        let mut pos = start;
+        let mut entries = Vec::new();
+        let mut previous_offset = 0u32;
+        let mut expected_index: Option<u32> = None;
+        while pos + 8 <= slice.len() {
+            let offset = u32::from_le_bytes(slice[pos..pos + 4].try_into().unwrap_or_default());
+            let index = u32::from_le_bytes(slice[pos + 4..pos + 8].try_into().unwrap_or_default());
+            let expected = *expected_index.get_or_insert(index);
+            if offset <= previous_offset && !entries.is_empty() {
+                break;
+            }
+            if index != expected {
+                break;
+            }
+            entries.push((offset, index));
+            previous_offset = offset;
+            expected_index = Some(expected + 1);
+            pos += 8;
+        }
+        if entries.len() >= 4 && best.as_ref().is_none_or(|b| entries.len() > b.1.len()) {
+            best = Some((pos, entries));
+        }
+    }
+    best
+}
+
+fn parse_small_tlv(data: &[u8]) -> Option<Vec<TagNode>> {
+    if data.is_empty() {
+        return None;
+    }
+    let count = data[0] as usize;
+    if count == 0 || count > 64 || 1 + count * 2 > data.len() {
+        return None;
+    }
+    let data_start = 1 + count * 2;
+    let mut entries = Vec::new();
+    for i in 0..count {
+        let tag = data[1 + i * 2] as u32;
+        let offset = data[2 + i * 2] as usize;
+        let end = if i + 1 < count {
+            data[2 + (i + 1) * 2] as usize
+        } else {
+            data.len() - data_start
+        };
+        let max_end = data.len() - data_start;
+        if offset > max_end {
+            continue;
+        }
+        entries.push((tag, offset, end.min(max_end)));
+    }
+    let mut out = Vec::new();
+    for (tag, start, end) in entries {
+        let slice = &data[data_start + start..data_start + end];
+        let (type_kind, parsed_value, hint, children) = classify_bytes(slice);
+        out.push(TagNode {
+            offset: start,
+            tag_id: tag,
+            type_kind,
+            size: slice.len(),
+            raw_hex: hex::encode_upper(slice),
+            parsed_value,
+            hint,
+            status: "OK".to_string(),
+            children,
+        });
+    }
+    Some(out)
+}
+
+fn parse_array_children(slice: &[u8]) -> (usize, Vec<(u32, u32)>, Vec<TagNode>) {
+    let Some((table_end, entries)) = parse_index_table(slice) else {
+        return (0, Vec::new(), Vec::new());
+    };
+    let mut start = table_end;
+    while start + 4 <= slice.len() {
+        let tag = u16::from_le_bytes(slice[start..start + 2].try_into().unwrap_or_default());
+        let size =
+            u16::from_le_bytes(slice[start + 2..start + 4].try_into().unwrap_or_default()) as usize;
+        if tag == 7 && (8..=4096).contains(&size) && start + 4 + size <= slice.len() {
+            break;
+        }
+        start += 1;
+    }
+    let mut children = Vec::new();
+    let mut pos = start;
+    let mut idx = 0usize;
+    while pos + 4 <= slice.len() && idx < entries.len() {
+        let tag = u16::from_le_bytes(slice[pos..pos + 2].try_into().unwrap_or_default());
+        let size =
+            u16::from_le_bytes(slice[pos + 2..pos + 4].try_into().unwrap_or_default()) as usize;
+        if tag == 0 || size == 0 || pos + 4 + size > slice.len() {
+            break;
+        }
+        let data = &slice[pos + 4..pos + 4 + size];
+        let (type_kind, parsed_value, hint, grand) = if let Some(small) = parse_small_tlv(data) {
+            ("nested".to_string(), None, None, small)
+        } else {
+            classify_bytes(data)
+        };
+        children.push(TagNode {
+            offset: pos,
+            tag_id: tag as u32,
+            type_kind,
+            size: size + 4,
+            raw_hex: hex::encode_upper(&slice[pos..pos + 4 + size]),
+            parsed_value,
+            hint,
+            status: "OK".to_string(),
+            children: grand,
+        });
+        pos += 4 + size;
+        idx += 1;
+    }
+    (entries.len(), entries, children)
+}
+
+fn classify_bytes(slice: &[u8]) -> (String, Option<String>, Option<String>, Vec<TagNode>) {
+    if let Some(s) = read_length_prefixed_string(slice)
+        && s.len() + 4 == slice.len()
+    {
+        return ("string".to_string(), Some(s), None, Vec::new());
+    }
+
+    let nested = if let Ok((_, elems)) = parse_typed_container(slice) {
+        Some(elems)
+    } else if let Ok((_, elems)) = parse_chunk_elements(slice) {
+        Some(elems)
+    } else {
+        None
+    };
+    if let Some(elems) = nested {
+        // A single element covering the whole payload is an opaque array, not
+        // a real nested container. Do not recurse into it or emit a 41 KB blob.
+        if slice.len() > 256 && elems.len() == 1 && elems[0].1.len() + 3 >= slice.len() {
+            let (count, entries, children) = parse_array_children(&elems[0].1);
+            return (
+                "array".to_string(),
+                Some(format!("entries={}", count)),
+                Some(format!(
+                    "index_range={:?}..={:?}",
+                    entries.first().map(|e| e.1),
+                    entries.last().map(|e| e.1)
+                )),
+                children,
+            );
+        }
+        let children: Vec<TagNode> = elems
+            .iter()
+            .map(|(id, data)| {
+                let (type_kind, parsed_value, hint, children) = classify_bytes(data);
+                TagNode {
+                    offset: 0,
+                    tag_id: *id,
+                    type_kind,
+                    size: data.len(),
+                    raw_hex: hex::encode_upper(data),
+                    parsed_value,
+                    hint,
+                    status: "OK".to_string(),
+                    children,
+                }
+            })
+            .collect();
+        return ("nested".to_string(), None, None, children);
+    }
+
+    if slice.len() == 4 {
+        let u = u32::from_le_bytes(slice.try_into().unwrap_or_default());
+        let f = f32::from_le_bytes(slice.try_into().unwrap_or_default());
+        let sentinel = u == u32::MAX;
+        let text = if sentinel {
+            format!("u32={} flags=0xFFFFFFFF sentinel=true", u)
+        } else if (0.01..=10000.0).contains(&f.abs()) && f.is_finite() {
+            format!("u32={} f32={} as_id={}", u, f, u)
+        } else {
+            format!("u32={} flags=0x{:08X} as_id={}", u, u, u)
+        };
+        return ("scalar4".to_string(), Some(text), None, Vec::new());
+    }
+
+    let hint = bytes_hint(slice);
+    ("bytes".to_string(), None, hint, Vec::new())
+}
+
+fn node_status(raw: &[u8]) -> String {
+    match validate_container(raw) {
+        Some(report) if !report.roundtrip_ok => "MISMATCH".to_string(),
+        _ => "OK".to_string(),
+    }
+}
+
+fn build_node(offset: usize, id: u32, slice: &[u8]) -> TagNode {
+    let (type_kind, parsed_value, hint, children) = classify_bytes(slice);
+    TagNode {
+        offset,
+        tag_id: id,
+        type_kind,
+        size: slice.len(),
+        raw_hex: hex::encode_upper(slice),
+        parsed_value,
+        hint,
+        status: node_status(slice),
+        children,
+    }
+}
+
+pub fn build_tag_tree(data: &[u8]) -> Option<TagTree> {
+    if data.len() < 5 {
+        return None;
+    }
+    let type_id = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    let table = parse_raw_container_table(data, 4, false).ok()?;
+    let slices = extract_slices_from_table(data, &table);
+    let root: Vec<TagNode> = slices
+        .iter()
+        .zip(table.entries.iter())
+        .map(|((id, _, slice), entry)| build_node(entry.offset, *id, slice))
+        .collect();
+
+    let covered = table.data_start + slices.iter().map(|(_, _, s)| s.len()).sum::<usize>();
+    let tags_total = root.len();
+    let tags_mismatch = root.iter().filter(|n| n.status == "MISMATCH").count();
+    let tags_unknown = root.iter().filter(|n| !known_tag(n.tag_id)).count();
+    Some(TagTree {
+        type_id_hex: format!("{:08X}", type_id),
+        file_len: data.len(),
+        summary: TagTreeSummary {
+            coverage_bytes: covered,
+            file_bytes: data.len(),
+            coverage_percent: if data.is_empty() {
+                0.0
+            } else {
+                covered as f32 * 100.0 / data.len() as f32
+            },
+            tags_total,
+            tags_ok: tags_total - tags_mismatch,
+            tags_mismatch,
+            tags_unknown,
+        },
+        root,
+    })
+}
+
+pub fn tag_tree_dump(tree: &TagTree) -> String {
+    fn dump_node(out: &mut String, node: &TagNode, depth: usize) {
+        out.push_str(&format!(
+            "{}[offset=0x{:X}] tag=0x{:X} type={} size={} status={}",
+            "  ".repeat(depth),
+            node.offset,
+            node.tag_id,
+            node.type_kind,
+            node.size,
+            node.status
+        ));
+        if let Some(v) = &node.parsed_value {
+            out.push_str(&format!(" value={:?}", v));
+        }
+        if let Some(h) = &node.hint {
+            out.push_str(&format!(" hint={:?}", h));
+        }
+        let raw = if node.type_kind == "array" || node.raw_hex.len() > 128 {
+            format!("{}...", &node.raw_hex[..node.raw_hex.len().min(64)])
+        } else {
+            node.raw_hex.clone()
+        };
+        out.push_str(&format!(" raw={}", raw));
+        out.push('\n');
+        for child in &node.children {
+            dump_node(out, child, depth + 1);
+        }
+    }
+    let mut out = format!(
+        "# tag_tree type=0x{} len={}\n",
+        tree.type_id_hex, tree.file_len
+    );
+    out.push_str(&format!(
+        "# coverage: {}/{} bytes ({:.2}%)\n",
+        tree.summary.coverage_bytes, tree.summary.file_bytes, tree.summary.coverage_percent
+    ));
+    out.push_str(&format!(
+        "# tags: total={} ok={} mismatch={} unknown={}\n",
+        tree.summary.tags_total,
+        tree.summary.tags_ok,
+        tree.summary.tags_mismatch,
+        tree.summary.tags_unknown
+    ));
+    for node in &tree.root {
+        dump_node(&mut out, node, 0);
+    }
+    out
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SignatureConflict {
+    pub type_id_hex: String,
+    pub tag_id: u32,
+    pub signatures: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct CrossFileReport {
+    pub files_checked: usize,
+    pub conflicts: Vec<SignatureConflict>,
+}
+
+pub fn cross_validate(files: &[(String, Vec<u8>)]) -> CrossFileReport {
+    use std::collections::HashMap;
+    let mut map: HashMap<(u32, u32), HashMap<String, String>> = HashMap::new();
+    for (label, data) in files {
+        let Some(tree) = build_tag_tree(data) else {
+            continue;
+        };
+        let type_id = u32::from_str_radix(&tree.type_id_hex, 16).unwrap_or(0);
+        for node in &tree.root {
+            map.entry((type_id, node.tag_id))
+                .or_default()
+                .insert(node.type_kind.clone(), label.clone());
+        }
+    }
+    let mut conflicts = Vec::new();
+    for ((type_id, tag_id), signatures) in map {
+        if signatures.len() > 1 {
+            conflicts.push(SignatureConflict {
+                type_id_hex: format!("{:08X}", type_id),
+                tag_id,
+                signatures: signatures.into_iter().collect(),
+            });
+        }
+    }
+    conflicts.sort_by_key(|c| (c.type_id_hex.clone(), c.tag_id));
+    CrossFileReport {
+        files_checked: files.len(),
+        conflicts,
+    }
+}

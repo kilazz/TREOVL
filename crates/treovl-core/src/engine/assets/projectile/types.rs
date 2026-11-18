@@ -20,6 +20,9 @@ pub struct ProjectileJson {
     pub socket_config: Option<ItemSocketConfigJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model_binding: Option<CharacterModelBinding>,
+    /// Secondary model/physics binding stored in element 42 (walknode physics).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physics_binding: Option<CharacterModelBinding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold_offset: Option<[f32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,6 +55,8 @@ pub struct ProjectileMetadataJson {
     pub raw_flags: Option<crate::engine::assets::raw_decode::DecodedHexValue>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub unmapped_raw_blocks: Vec<RawProjectileBlock>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub terminator_hex: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]

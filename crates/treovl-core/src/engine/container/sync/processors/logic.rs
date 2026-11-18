@@ -22,7 +22,9 @@ impl AssetProcessor for VfxProcessor {
         let vfx_dir = workspace.assets_dir.join("vfx");
         fs::create_dir_all(&vfx_dir)?;
 
-        let json_str = crate::engine::assets::vfx::export_vfx_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Vfx, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(vfx_dir.join(&out_name), json_str.as_bytes())?;
@@ -57,7 +59,9 @@ impl AssetProcessor for EventProcessor {
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
         let abs_path = evt_dir.join(&out_name);
 
-        let json_str = crate::engine::assets::event::export_event_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Event, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         fs::write(&abs_path, json_str.as_bytes())?;
 
         Ok(Some((
@@ -94,7 +98,9 @@ impl AssetProcessor for FaceFxProcessor {
             fs::write(&fxe_out_path, &extracted.fxe_payload)?;
         }
 
-        let json_str = serde_json::to_string_pretty(&extracted.metadata)?;
+        let json_str = crate::engine::assets::codec::enrich_type_name(
+            &serde_json::to_string_pretty(&extracted.metadata)?,
+        );
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
         fs::write(facefx_json_dir.join(&out_name), json_str.as_bytes())?;
 
@@ -241,7 +247,9 @@ impl AssetProcessor for ParameterProcessor {
         let out_name = format!("{}.json", stem);
         let abs_path = param_dir.join(&out_name);
 
-        let json_str = crate::engine::assets::parameter::export_parameter_to_json(data, stem)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Parameter, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         fs::write(&abs_path, json_str.as_bytes())?;
 
         Ok(Some((
@@ -272,7 +280,9 @@ impl AssetProcessor for UiProcessor {
         let ui_dir = workspace.assets_dir.join("ui");
         fs::create_dir_all(&ui_dir)?;
 
-        let json_str = crate::engine::assets::ui::export_ui_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::UI, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(ui_dir.join(&out_name), json_str.as_bytes())?;

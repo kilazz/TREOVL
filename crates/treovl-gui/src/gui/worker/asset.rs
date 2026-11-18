@@ -4,11 +4,46 @@ use crate::gui::commands::AssetCmd;
 use crate::gui::worker::BackgroundWorker;
 use crate::gui::worker::inspectors;
 use treovl_core::engine::assets::sniffer::AssetKind;
+use treovl_core::engine::container::validator::{
+    build_tag_tree, format_report, tag_tree_dump, validate_container,
+};
 use treovl_core::engine::service;
 
 impl AssetCmd {
     pub(crate) fn execute(self, worker: &mut BackgroundWorker) {
         match self {
+            AssetCmd::ValidateChunk { chunk_path } => match std::fs::read(&chunk_path) {
+                Ok(data) => match validate_container(&data) {
+                    Some(report) => worker
+                        .logger
+                        .log(&format_report(&report, &chunk_path.to_string_lossy())),
+                    None => worker.logger.log("[!] Validate: not a typed container"),
+                },
+                Err(e) => worker
+                    .logger
+                    .log(&format!("[!] Validate read error: {}", e)),
+            },
+            AssetCmd::DumpTagTree {
+                chunk_path,
+                out_path,
+            } => match std::fs::read(&chunk_path) {
+                Ok(data) => match build_tag_tree(&data) {
+                    Some(tree) => match std::fs::write(&out_path, tag_tree_dump(&tree)) {
+                        Ok(()) => worker
+                            .logger
+                            .log(&format!("[+] Tag tree written to {:?}", out_path)),
+                        Err(e) => worker
+                            .logger
+                            .log(&format!("[!] Tag tree write error: {}", e)),
+                    },
+                    None => worker
+                        .logger
+                        .log("[!] Dump tag tree: not a typed container"),
+                },
+                Err(e) => worker
+                    .logger
+                    .log(&format!("[!] Tag tree read error: {}", e)),
+            },
             AssetCmd::SelectAsset {
                 filtered_index,
                 path,

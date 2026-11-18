@@ -271,7 +271,7 @@ fn decode_raw_bytes_inner(bytes: &[u8], depth: usize) -> DecodedRaw {
 
     // For TLV blobs, mechanical words are pure noise: suppress them so the
     // output cannot be mistaken for game data.
-    let mechanical = if tlv_active {
+    let mechanical = if tlv_active || whole_ascii {
         DecodedMechanical::default()
     } else {
         DecodedMechanical {
@@ -281,8 +281,11 @@ fn decode_raw_bytes_inner(bytes: &[u8], depth: usize) -> DecodedRaw {
         }
     };
 
+    // A length-prefixed ASCII payload consumes the whole blob by definition,
+    // even when its byte length is not a multiple of four. Only report a
+    // trailing fragment for genuine word-stream blobs.
     let rem = bytes.len() % 4;
-    let trailing_bytes = if !tlv_active && rem != 0 {
+    let trailing_bytes = if !tlv_active && prefixed_ascii.is_none() && rem != 0 {
         Some(hex::encode_upper(&bytes[bytes.len() - rem..]))
     } else {
         None
@@ -426,7 +429,19 @@ fn ascii_strings(bytes: &[u8]) -> Vec<DecodedAsciiString> {
         let ok = b.is_ascii_alphanumeric()
             || matches!(
                 b,
-                b' ' | b'_' | b'\\' | b'[' | b']' | b'.' | b'-' | b'+' | b':' | b',' | b'/'
+                b' ' | b'_'
+                    | b'\\'
+                    | b'['
+                    | b']'
+                    | b'('
+                    | b')'
+                    | b'.'
+                    | b'-'
+                    | b'+'
+                    | b':'
+                    | b','
+                    | b'/'
+                    | b'\''
             );
         if ok {
             start.get_or_insert(i);

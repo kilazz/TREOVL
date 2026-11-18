@@ -25,6 +25,7 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
     let mut firing_mode = None;
     let mut socket_config = None;
     let mut model_binding = None;
+    let mut physics_binding = None;
     let mut hold_offset = None;
     let mut raw_flags_hex = None;
     let mut physics = ProjectilePhysicsJson::default();
@@ -120,9 +121,40 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
                 let mut acts = parse_projectile_trigger_actions(chunk);
                 trigger_actions.append(&mut acts);
             }
-            42 if chunk.len() >= 4 => {
-                physics.flight_duration_sec = parse_f32_safe(chunk);
-                has_physics_data = true;
+            42 => {
+                let mut obj_path = String::new();
+                let mut model_name = String::new();
+                if let Ok((_, sub_elems)) = parse_chunk_elements(chunk) {
+                    for (sid, sdata) in sub_elems {
+                        let nested: Vec<(u32, Vec<u8>)> = if sid == 30 {
+                            parse_chunk_elements(&sdata)
+                                .map(|(_, n)| n)
+                                .unwrap_or_default()
+                        } else {
+                            vec![(sid, sdata)]
+                        };
+                        for (cid, cdata) in nested {
+                            if cid == 20
+                                && let Some(s) = read_length_prefixed_string(&cdata)
+                            {
+                                obj_path = s;
+                            } else if cid == 21
+                                && let Some(s) = read_length_prefixed_string(&cdata)
+                            {
+                                model_name = s;
+                            }
+                        }
+                    }
+                }
+                if !obj_path.is_empty() {
+                    physics_binding = Some(CharacterModelBinding {
+                        object_path: obj_path,
+                        model_name,
+                    });
+                } else if chunk.len() >= 4 {
+                    physics.flight_duration_sec = parse_f32_safe(chunk);
+                    has_physics_data = true;
+                }
             }
             43 => {
                 if chunk.len() == 1 {
@@ -212,7 +244,13 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
                 unmapped_raw_blocks.push(RawProjectileBlock {
                     id: *id,
                     hex: hex::encode_upper(chunk),
-                    decoded: Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk)),
+                    decoded: Some(
+                        crate::engine::assets::raw_decode::decode_raw_bytes_with_preference(
+                            chunk,
+                            crate::engine::assets::codec::scalar_preference_for_property(*id)
+                                .unwrap_or("ambiguous"),
+                        ),
+                    ),
                 });
             }
         }
@@ -234,6 +272,10 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
             .as_deref()
             .and_then(crate::engine::assets::raw_decode::decode_hex_flags),
         unmapped_raw_blocks,
+        terminator_hex: data
+            .windows(5)
+            .any(|w| w == [0xFF, 0xFF, 0xFF, 0xFF, 0x00])
+            .then(|| "FFFFFFFF00".to_string()),
     };
 
     let proj_json = ProjectileJson {
@@ -245,6 +287,7 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
         firing_mode,
         socket_config,
         model_binding,
+        physics_binding,
         hold_offset,
         physics: if has_physics_data {
             Some(physics)

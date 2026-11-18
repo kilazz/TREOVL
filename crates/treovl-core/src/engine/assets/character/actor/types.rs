@@ -53,6 +53,10 @@ pub struct CharacterActorJson {
     pub ai_behaviors: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub ai_actions: Vec<ActorAiActionJson>,
+    /// Candidates that were rejected by the ai-action heuristics. Kept so no
+    /// information from the binary is silently lost.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub ai_actions_discarded: Vec<DiscardedAiCandidate>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub socket_offsets: Vec<ActorSocketOffsetJson>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -323,6 +327,15 @@ pub struct ActorAiActionJson {
     pub secondary_value: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_hex: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct DiscardedAiCandidate {
+    pub kind: String,
+    pub value: String,
+    pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<usize>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

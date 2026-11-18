@@ -21,7 +21,8 @@ pub struct BoundingBoxJson {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EntityPhysicsStateJson {
-    pub offset: [f32; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<[f32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collision_radius: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -190,7 +191,10 @@ pub fn parse_physics_state(chunk: &[u8]) -> Option<EntityPhysicsStateJson> {
     let p1 = u32::from_le_bytes(chunk[4..8].try_into().unwrap_or_default());
     let p2 = u32::from_le_bytes(chunk[8..12].try_into().unwrap_or_default());
 
-    let is_subnormal = (p0 != 0 && ox.is_subnormal()) || (p1 != 0 && oy.is_subnormal());
+    let tiny_garbage =
+        ox.abs() < 1e-20 && oy.abs() < 1e-20 && oz.abs() < 1e-20 && (p0 != 0 || p1 != 0 || p2 != 0);
+    let is_subnormal =
+        (p0 != 0 && ox.is_subnormal()) || (p1 != 0 && oy.is_subnormal()) || tiny_garbage;
 
     let mut collision_radius = None;
     let mut logic_flags = None;
@@ -242,7 +246,11 @@ pub fn parse_physics_state(chunk: &[u8]) -> Option<EntityPhysicsStateJson> {
     }
 
     Some(EntityPhysicsStateJson {
-        offset: [ox, oy, oz],
+        offset: if is_subnormal {
+            None
+        } else {
+            Some([ox, oy, oz])
+        },
         collision_radius,
         logic_flags,
         raw_w_hex,
@@ -264,9 +272,10 @@ pub fn rebuild_physics_state(state: &EntityPhysicsStateJson, endian: Endian) -> 
         return out;
     }
 
-    let _ = endian.write_f32(&mut out, state.offset[0]);
-    let _ = endian.write_f32(&mut out, state.offset[1]);
-    let _ = endian.write_f32(&mut out, state.offset[2]);
+    let offset = state.offset.unwrap_or([0.0, 0.0, 0.0]);
+    let _ = endian.write_f32(&mut out, offset[0]);
+    let _ = endian.write_f32(&mut out, offset[1]);
+    let _ = endian.write_f32(&mut out, offset[2]);
 
     let w_u32 = if let Some(r) = state.collision_radius {
         r.to_bits()
@@ -318,6 +327,25 @@ pub fn rebuild_physics_state(state: &EntityPhysicsStateJson, endian: Endian) -> 
     out
 }
 
+/// Recovers a plain u16 bone-id tail written just before the file sentinel.
+pub fn parse_bone_ids_from_tail(data: &[u8]) -> Vec<u32> {
+    let Some(pos) = data
+        .windows(5)
+        .position(|w| w == [0xFF, 0xFF, 0xFF, 0xFF, 0x00])
+    else {
+        return Vec::new();
+    };
+    let tail = &data[..pos];
+    let start = tail.len().saturating_sub(32);
+    tail[start..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]) as u32)
+        .filter(|id| (300..600).contains(id))
+        .collect()
+}
+
 pub fn parse_ragdoll_bone_groups(
     chunk_data: &[u8],
     bones: &[FullObjectBoneJson],
@@ -328,6 +356,23 @@ pub fn parse_ragdoll_bone_groups(
     } else {
         return groups;
     };
+
+    // Some objects store the ragdoll bone ids as a plain u16 tail directly
+    // before the file sentinel instead of a typed sub-container.
+    let mut fallback_ids: Vec<u32> = Vec::new();
+    if let Some(pos) = chunk_data
+        .windows(5)
+        .position(|w| w == [0xFF, 0xFF, 0xFF, 0xFF, 0x00])
+    {
+        let tail = &chunk_data[..pos];
+        let start = tail.len().saturating_sub(32);
+        for pair in tail[start..].as_chunks::<2>().0 {
+            let id = u16::from_le_bytes([pair[0], pair[1]]) as u32;
+            if (300..600).contains(&id) {
+                fallback_ids.push(id);
+            }
+        }
+    }
 
     for (group_idx, elem_data) in elements {
         if elem_data.starts_with(b"\xA0\x00\x41\x00") {
@@ -346,6 +391,10 @@ pub fn parse_ragdoll_bone_groups(
                         }
                     }
                 }
+            }
+
+            if bone_ids.is_empty() {
+                bone_ids.extend_from_slice(&fallback_ids);
             }
 
             let bone_names: Vec<String> = bone_ids

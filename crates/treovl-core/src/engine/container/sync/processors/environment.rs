@@ -21,8 +21,12 @@ impl AssetProcessor for TerrainPaletteProcessor {
         let tp_dir = workspace.assets_dir.join("terrain_palettes");
         fs::create_dir_all(&tp_dir)?;
 
-        let json_str =
-            crate::engine::assets::terrain_palette::export_terrain_palette_to_json(data)?;
+        let json_str = crate::engine::assets::codec::export_asset_to_json(
+            AssetKind::TerrainPalette,
+            data,
+            stem,
+        )
+        .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(tp_dir.join(&out_name), json_str.as_bytes())?;
@@ -55,7 +59,9 @@ impl AssetProcessor for CollisionProcessor {
         let col_dir = workspace.assets_dir.join("collisions");
         fs::create_dir_all(&col_dir)?;
 
-        let json_str = crate::engine::assets::collision::export_collision_to_json(data, stem)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Collision, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(col_dir.join(&out_name), json_str.as_bytes())?;
@@ -88,7 +94,9 @@ impl AssetProcessor for DtaProcessor {
         let dta_dir = workspace.assets_dir.join("lightsets");
         fs::create_dir_all(&dta_dir)?;
 
-        let json_str = crate::engine::assets::dta::export_dta_to_json(data, stem)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Dta, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(dta_dir.join(&out_name), json_str.as_bytes())?;
@@ -121,7 +129,9 @@ impl AssetProcessor for VoicePackageProcessor {
         let vpk_dir = workspace.assets_dir.join("voice_packages");
         fs::create_dir_all(&vpk_dir)?;
 
-        let json_str = crate::engine::assets::vpk::export_vpk_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::VoicePackage, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(vpk_dir.join(&out_name), json_str.as_bytes())?;
@@ -154,7 +164,9 @@ impl AssetProcessor for EnvironmentProcessor {
         let env_dir = workspace.assets_dir.join("environments");
         fs::create_dir_all(&env_dir)?;
 
-        let json_str = crate::engine::assets::environment::export_environment_to_json(data)?;
+        let json_str =
+            crate::engine::assets::codec::export_asset_to_json(AssetKind::Environment, data, stem)
+                .ok_or_else(|| anyhow::anyhow!("export failed"))?;
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 
         fs::write(env_dir.join(&out_name), json_str.as_bytes())?;

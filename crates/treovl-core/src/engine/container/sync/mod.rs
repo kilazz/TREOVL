@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::engine::assets::codec::reencode_asset_to_chunk;
 use crate::engine::assets::sniffer::sniff_asset;
+use crate::engine::container::validator::{build_tag_tree, tag_tree_dump};
 use crate::engine::format::Endian;
 use processors::{RawProcessor, get_standard_processors};
 
@@ -79,6 +80,19 @@ pub fn export_smart_assets_with_progress(
                     _ => None,
                 }
             })();
+
+            // Write a raw tag tree next to the exported JSON. JSON is a
+            // projection; the tag tree keeps offsets, raw bytes and unknown
+            // tags so nothing is silently lost.
+            let tag_tree_dir = workspace.assets_dir.join("tag_trees");
+            if let Ok(()) = fs::create_dir_all(&tag_tree_dir)
+                && let Some(tree) = build_tag_tree(&data)
+            {
+                let _ = fs::write(
+                    tag_tree_dir.join(format!("{}.tag_tree", stem)),
+                    tag_tree_dump(&tree),
+                );
+            }
 
             let current_count = processed_counter.fetch_add(1, Ordering::Relaxed) + 1;
             if let Some(cb) = progress

@@ -622,9 +622,24 @@ pub fn register(
         }));
     });
 
-    let tx_anim_json = tx;
+    let tx_anim_json = tx.clone();
     ui.on_export_anim_json(move |chunk_str, out_str| {
         let _ = tx_anim_json.send(WorkerCommand::Asset(AssetCmd::ExportAnimJson {
+            chunk_path: PathBuf::from(chunk_str.as_str()),
+            out_path: PathBuf::from(out_str.as_str()),
+        }));
+    });
+
+    let tx_validate = tx.clone();
+    ui.on_validate_chunk(move |chunk_str| {
+        let _ = tx_validate.send(WorkerCommand::Asset(AssetCmd::ValidateChunk {
+            chunk_path: PathBuf::from(chunk_str.as_str()),
+        }));
+    });
+
+    let tx_tag_tree = tx;
+    ui.on_dump_tag_tree(move |chunk_str, out_str| {
+        let _ = tx_tag_tree.send(WorkerCommand::Asset(AssetCmd::DumpTagTree {
             chunk_path: PathBuf::from(chunk_str.as_str()),
             out_path: PathBuf::from(out_str.as_str()),
         }));

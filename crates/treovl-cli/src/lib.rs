@@ -16,6 +16,9 @@ use treovl_core::engine::container::project::{pack_archive, unpack_archive};
 use treovl_core::engine::container::sync::{
     clean_rebuild_project, export_smart_assets, revert_single_asset, sync_assets_to_chunks,
 };
+use treovl_core::engine::container::validator::{
+    build_tag_tree, cross_validate, format_report, tag_tree_dump, validate_container,
+};
 use treovl_core::engine::service;
 use treovl_core::utils::diff::{apply_patch, create_diff};
 
@@ -238,6 +241,23 @@ pub enum Commands {
         /// Input patch file (.json)
         patch: PathBuf,
     },
+    /// Validate typed-container structure (roundtrip, coverage, unknown tags)
+    Validate {
+        /// Chunk file or directory of chunks
+        path: PathBuf,
+    },
+    /// Dump raw tag tree for a chunk (offset/tag/type/raw bytes)
+    DumpTagTree {
+        /// Input chunk file
+        chunk: PathBuf,
+        /// Optional output text file
+        out: Option<PathBuf>,
+    },
+    /// Compare tag type signatures across many chunks
+    CrossValidate {
+        /// Directory of chunks
+        dir: PathBuf,
+    },
 }
 
 pub fn handle_cli() -> Result<()> {
@@ -251,6 +271,31 @@ pub fn handle_cli() -> Result<()> {
                 "[+] Extracted {} chunks (vanilla baseline preserved).",
                 count
             );
+            let chunks_dir = out_dir.join("chunks");
+            if chunks_dir.exists() {
+                let mut reports = Vec::new();
+                for entry in walkdir::WalkDir::new(&chunks_dir) {
+                    let entry = entry?;
+                    if entry.path().extension().is_some_and(|e| e == "bin")
+                        && let Ok(data) = fs::read(entry.path())
+                        && let Some(report) = validate_container(&data)
+                    {
+                        reports.push(serde_json::json!({
+                            "path": entry.path().to_string_lossy(),
+                            "report": report,
+                        }));
+                    }
+                }
+                let report_path = out_dir.join("validation_report.json");
+                fs::write(
+                    &report_path,
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "files": reports.len(),
+                        "reports": reports,
+                    }))?,
+                )?;
+                println!("[+] Validation report written to {:?}", report_path);
+            }
         }
         Commands::Pack {
             project_dir,
@@ -481,6 +526,77 @@ pub fn handle_cli() -> Result<()> {
         Commands::ApplyPatch { target_dir, patch } => {
             let count = apply_patch(&target_dir, &patch)?;
             println!("[+] Patch applied: {} files updated.", count);
+        }
+        Commands::Validate { path } => {
+            let mut files = Vec::new();
+            if path.is_dir() {
+                for entry in walkdir::WalkDir::new(&path) {
+                    let entry = entry?;
+                    if entry.path().extension().is_some_and(|e| e == "bin") {
+                        files.push(entry.path().to_path_buf());
+                    }
+                }
+            } else {
+                files.push(path.clone());
+            }
+            files.sort();
+            let mut failures = 0usize;
+            for file in files {
+                let Ok(data) = fs::read(&file) else {
+                    continue;
+                };
+                if let Some(report) = validate_container(&data) {
+                    println!("{}", format_report(&report, &file.to_string_lossy()));
+                    if !report.roundtrip_ok || report.trailing_len > 0 {
+                        failures += 1;
+                    }
+                }
+            }
+            if failures > 0 {
+                anyhow::bail!("{} chunk(s) failed structural validation", failures);
+            }
+            println!("[+] All validated chunks passed structural checks.");
+        }
+        Commands::DumpTagTree { chunk, out } => {
+            let data = fs::read(&chunk)?;
+            let tree = build_tag_tree(&data).context("Failed to build tag tree")?;
+            let dump = tag_tree_dump(&tree);
+            if let Some(out_path) = out {
+                fs::write(&out_path, &dump)?;
+                println!("[+] Tag tree written to {:?}", out_path);
+            } else {
+                print!("{}", dump);
+            }
+        }
+        Commands::CrossValidate { dir } => {
+            let mut files = Vec::new();
+            for entry in walkdir::WalkDir::new(&dir) {
+                let entry = entry?;
+                if entry.path().extension().is_some_and(|e| e == "bin")
+                    && let Ok(data) = fs::read(entry.path())
+                {
+                    files.push((entry.path().to_string_lossy().to_string(), data));
+                }
+            }
+            let report = cross_validate(&files);
+            println!(
+                "Cross-validated {} files, {} signature conflict(s)",
+                report.files_checked,
+                report.conflicts.len()
+            );
+            for conflict in report.conflicts {
+                println!(
+                    "type=0x{} tag=0x{:X}: {}",
+                    conflict.type_id_hex,
+                    conflict.tag_id,
+                    conflict
+                        .signatures
+                        .iter()
+                        .map(|(sig, file)| format!("{} ({})", sig, file))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
         }
     }
 

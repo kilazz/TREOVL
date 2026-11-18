@@ -154,6 +154,24 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
             .with_context(|| format!("Failed to parse Object Chunk ID {}", id))?;
     }
 
+    if builder
+        .entity
+        .ragdoll_bone_groups
+        .iter()
+        .all(|g| g.bone_ids.is_empty())
+    {
+        let ids = parse_bone_ids_from_tail(data);
+        if !ids.is_empty() {
+            for group in &mut builder.entity.ragdoll_bone_groups {
+                group.bone_ids = ids.clone();
+                group.bone_names = ids
+                    .iter()
+                    .filter_map(|id| builder.bones.get(*id as usize).map(|b| b.name.clone()))
+                    .collect();
+            }
+        }
+    }
+
     if is_placement_object {
         builder.entity.placement_config = Some(PlacementConfigJson {
             physics_material_id: builder.pl_material_id,
