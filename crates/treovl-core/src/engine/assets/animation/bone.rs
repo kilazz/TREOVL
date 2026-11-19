@@ -72,8 +72,10 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
     }
 
     let mut bones = Vec::with_capacity(count);
+    let mut invalid_count = 0usize;
+    let mut first_invalid_offset: Option<usize> = None;
 
-    for chunk in slice.as_chunks::<144>().0 {
+    for (idx, chunk) in slice.as_chunks::<144>().0.iter().enumerate() {
         let raw: RawObjectBone = bytemuck::pod_read_unaligned(chunk);
 
         let clean_name = String::from_utf8_lossy(&raw.name)
@@ -117,8 +119,28 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
                 aux_id: raw.aux_id,
             });
         } else {
-            return None;
+            invalid_count += 1;
+            if first_invalid_offset.is_none() {
+                first_invalid_offset = Some(idx * 144);
+            }
         }
+    }
+
+    let invalid_threshold = (count / 10).max(1);
+    if invalid_count > invalid_threshold {
+        eprintln!(
+            "[!] try_parse_bones: {}/{} invalid bone records (first at +0x{:X}); rejecting container",
+            invalid_count,
+            count,
+            first_invalid_offset.unwrap_or(0)
+        );
+        return None;
+    }
+    if invalid_count > 0 {
+        eprintln!(
+            "[!] try_parse_bones: {}/{} invalid bone records tolerated",
+            invalid_count, count
+        );
     }
 
     if bones.len() >= min_count {
@@ -127,7 +149,6 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
         None
     }
 }
-
 pub fn parse_object_bone_container(data: &[u8]) -> Result<Vec<ObjectBone>> {
     if let Ok((_type_id, elements)) = parse_typed_container(data) {
         for (id, chunk) in &elements {

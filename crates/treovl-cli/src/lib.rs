@@ -252,6 +252,9 @@ pub enum Commands {
         chunk: PathBuf,
         /// Optional output text file
         out: Option<PathBuf>,
+        /// Show every child node instead of the first/last few
+        #[arg(long)]
+        full: bool,
     },
     /// Compare tag type signatures across many chunks
     CrossValidate {
@@ -557,10 +560,10 @@ pub fn handle_cli() -> Result<()> {
             }
             println!("[+] All validated chunks passed structural checks.");
         }
-        Commands::DumpTagTree { chunk, out } => {
+        Commands::DumpTagTree { chunk, out, full } => {
             let data = fs::read(&chunk)?;
             let tree = build_tag_tree(&data).context("Failed to build tag tree")?;
-            let dump = tag_tree_dump(&tree);
+            let dump = tag_tree_dump(&tree, if full { None } else { Some(4) });
             if let Some(out_path) = out {
                 fs::write(&out_path, &dump)?;
                 println!("[+] Tag tree written to {:?}", out_path);

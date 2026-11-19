@@ -212,7 +212,8 @@ pub fn format_report(report: &ValidationReport, label: &str) -> String {
     }
     for issue in &report.issues {
         out.push_str(&format!(
-            "\n  [{}] {}: {}",
+            "
+  [{}] {}: {}",
             match issue.severity {
                 Severity::Error => "ERROR",
                 Severity::Warning => "WARN",
@@ -230,6 +231,7 @@ pub struct TagNode {
     pub tag_id: u32,
     pub type_kind: String,
     pub size: usize,
+    pub consumed: usize,
     pub raw_hex: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parsed_value: Option<String>,
@@ -331,24 +333,33 @@ fn parse_small_tlv(data: &[u8]) -> Option<Vec<TagNode>> {
             data.len() - data_start
         };
         let max_end = data.len() - data_start;
+        let available_end = end.min(max_end);
         if offset > max_end {
             continue;
         }
-        entries.push((tag, offset, end.min(max_end)));
+        entries.push((tag, offset, end, available_end));
     }
     let mut out = Vec::new();
-    for (tag, start, end) in entries {
-        let slice = &data[data_start + start..data_start + end];
+    for (tag, start, end, available_end) in entries {
+        let expected_size = end.saturating_sub(start);
+        let consumed = available_end.saturating_sub(start);
+        let slice = &data[data_start + start..data_start + available_end];
         let (type_kind, parsed_value, hint, children) = classify_bytes(slice);
         out.push(TagNode {
             offset: start,
             tag_id: tag,
             type_kind,
-            size: slice.len(),
+            size: expected_size,
+            consumed,
             raw_hex: hex::encode_upper(slice),
             parsed_value,
             hint,
-            status: "OK".to_string(),
+            status: if consumed < expected_size {
+                "MISMATCH"
+            } else {
+                "OK"
+            }
+            .to_string(),
             children,
         });
     }
@@ -390,6 +401,7 @@ fn parse_array_children(slice: &[u8]) -> (usize, Vec<(u32, u32)>, Vec<TagNode>) 
             tag_id: tag as u32,
             type_kind,
             size: size + 4,
+            consumed: size + 4,
             raw_hex: hex::encode_upper(&slice[pos..pos + 4 + size]),
             parsed_value,
             hint,
@@ -441,6 +453,7 @@ fn classify_bytes(slice: &[u8]) -> (String, Option<String>, Option<String>, Vec<
                     tag_id: *id,
                     type_kind,
                     size: data.len(),
+                    consumed: data.len(),
                     raw_hex: hex::encode_upper(data),
                     parsed_value,
                     hint,
@@ -484,6 +497,7 @@ fn build_node(offset: usize, id: u32, slice: &[u8]) -> TagNode {
         tag_id: id,
         type_kind,
         size: slice.len(),
+        consumed: slice.len(),
         raw_hex: hex::encode_upper(slice),
         parsed_value,
         hint,
@@ -499,16 +513,48 @@ pub fn build_tag_tree(data: &[u8]) -> Option<TagTree> {
     let type_id = u32::from_le_bytes(data[0..4].try_into().ok()?);
     let table = parse_raw_container_table(data, 4, false).ok()?;
     let slices = extract_slices_from_table(data, &table);
-    let root: Vec<TagNode> = slices
-        .iter()
-        .zip(table.entries.iter())
-        .map(|((id, _, slice), entry)| build_node(entry.offset, *id, slice))
-        .collect();
+    let mut root = Vec::with_capacity(slices.len());
+    let mut covered_elements = 0usize;
+    for i in 0..slices.len() {
+        let (id, _, slice) = &slices[i];
+        let entry = &table.entries[i];
+        let actual_size = if i + 1 < slices.len() {
+            table.entries[i + 1].offset.saturating_sub(entry.offset)
+        } else {
+            data.len().saturating_sub(table.data_start + entry.offset)
+        };
+        let usable = actual_size.min(slice.len());
+        let mut node = build_node(entry.offset, *id, &slice[..usable]);
+        if actual_size != usable {
+            node.status = "MISMATCH".to_string();
+            node.size = actual_size;
+            node.consumed = usable;
+        }
+        covered_elements += actual_size;
+        root.push(node);
+    }
 
-    let covered = table.data_start + slices.iter().map(|(_, _, s)| s.len()).sum::<usize>();
-    let tags_total = root.len();
-    let tags_mismatch = root.iter().filter(|n| n.status == "MISMATCH").count();
-    let tags_unknown = root.iter().filter(|n| !known_tag(n.tag_id)).count();
+    let covered = table.data_start + covered_elements;
+    fn node_unconsumed(node: &TagNode) -> usize {
+        node.size.saturating_sub(node.consumed)
+            + node.children.iter().map(node_unconsumed).sum::<usize>()
+    }
+    let unconsumed_total = root.iter().map(node_unconsumed).sum::<usize>();
+    let covered = covered.saturating_sub(unconsumed_total);
+    fn count_nodes(node: &TagNode) -> usize {
+        1 + node.children.iter().map(count_nodes).sum::<usize>()
+    }
+    fn count_mismatch(node: &TagNode) -> usize {
+        usize::from(node.status == "MISMATCH")
+            + node.children.iter().map(count_mismatch).sum::<usize>()
+    }
+    fn count_unknown(node: &TagNode) -> usize {
+        usize::from(!known_tag(node.tag_id))
+            + node.children.iter().map(count_unknown).sum::<usize>()
+    }
+    let tags_total = root.iter().map(count_nodes).sum::<usize>();
+    let tags_mismatch = root.iter().map(count_mismatch).sum::<usize>();
+    let tags_unknown = root.iter().map(count_unknown).sum::<usize>();
     Some(TagTree {
         type_id_hex: format!("{:08X}", type_id),
         file_len: data.len(),
@@ -529,15 +575,16 @@ pub fn build_tag_tree(data: &[u8]) -> Option<TagTree> {
     })
 }
 
-pub fn tag_tree_dump(tree: &TagTree) -> String {
-    fn dump_node(out: &mut String, node: &TagNode, depth: usize) {
+pub fn tag_tree_dump(tree: &TagTree, limit: Option<usize>) -> String {
+    fn dump_node(out: &mut String, node: &TagNode, depth: usize, limit: Option<usize>) {
         out.push_str(&format!(
-            "{}[offset=0x{:X}] tag=0x{:X} type={} size={} status={}",
+            "{}[offset=0x{:X}] tag=0x{:X} type={} size={} consumed={} status={}",
             "  ".repeat(depth),
             node.offset,
             node.tag_id,
             node.type_kind,
             node.size,
+            node.consumed,
             node.status
         ));
         if let Some(v) = &node.parsed_value {
@@ -553,10 +600,33 @@ pub fn tag_tree_dump(tree: &TagTree) -> String {
         };
         out.push_str(&format!(" raw={}", raw));
         out.push('\n');
-        for child in &node.children {
-            dump_node(out, child, depth + 1);
+        let total = node.children.len();
+        let show = limit.unwrap_or(total);
+        if total <= show {
+            for child in &node.children {
+                dump_node(out, child, depth + 1, limit);
+            }
+        } else {
+            for child in &node.children[..show] {
+                dump_node(out, child, depth + 1, limit);
+            }
+            out.push_str(&format!(
+                "{}  ... {} entries omitted (total {}) ...\n",
+                "  ".repeat(depth),
+                total - show * 2,
+                total
+            ));
+            for child in &node.children[total - show..] {
+                dump_node(out, child, depth + 1, limit);
+            }
         }
     }
+
+    fn unconsumed(node: &TagNode) -> usize {
+        let own = node.size.saturating_sub(node.consumed);
+        own + node.children.iter().map(unconsumed).sum::<usize>()
+    }
+
     let mut out = format!(
         "# tag_tree type=0x{} len={}\n",
         tree.type_id_hex, tree.file_len
@@ -572,8 +642,13 @@ pub fn tag_tree_dump(tree: &TagTree) -> String {
         tree.summary.tags_mismatch,
         tree.summary.tags_unknown
     ));
+    let tail = tree.root.iter().map(unconsumed).sum::<usize>();
+    out.push_str(&format!(
+        "# recursive: {} unconsumed bytes anywhere\n",
+        tail
+    ));
     for node in &tree.root {
-        dump_node(&mut out, node, 0);
+        dump_node(&mut out, node, 0, limit);
     }
     out
 }

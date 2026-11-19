@@ -90,7 +90,7 @@ pub fn export_smart_assets_with_progress(
             {
                 let _ = fs::write(
                     tag_tree_dir.join(format!("{}.tag_tree", stem)),
-                    tag_tree_dump(&tree),
+                    tag_tree_dump(&tree, None),
                 );
             }
 

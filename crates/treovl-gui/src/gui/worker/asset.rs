@@ -28,7 +28,7 @@ impl AssetCmd {
                 out_path,
             } => match std::fs::read(&chunk_path) {
                 Ok(data) => match build_tag_tree(&data) {
-                    Some(tree) => match std::fs::write(&out_path, tag_tree_dump(&tree)) {
+                    Some(tree) => match std::fs::write(&out_path, tag_tree_dump(&tree, None)) {
                         Ok(()) => worker
                             .logger
                             .log(&format!("[+] Tag tree written to {:?}", out_path)),

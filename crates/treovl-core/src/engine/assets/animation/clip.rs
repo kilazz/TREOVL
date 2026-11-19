@@ -328,6 +328,10 @@ fn parse_translation_blob(
         });
         return;
     } else {
+        eprintln!(
+            "[!] parse_translation_blob: unparsed translation blob ({} bytes); dropping",
+            chunk_len
+        );
         return;
     };
 
@@ -434,5 +438,10 @@ fn parse_rotation_blob(data: &[u8], total_duration: f32, rotations: &mut Vec<Key
         parse_rotation_stream(data, None, chunk_len / 8, total_duration, rotations);
     } else if chunk_len.is_multiple_of(6) {
         parse_rotation_stream(data, None, chunk_len / 6, total_duration, rotations);
+    } else {
+        eprintln!(
+            "[!] parse_rotation_blob: unparsed rotation blob ({} bytes, not divisible by 16/12/10/8/6); dropping silently → data loss",
+            chunk_len
+        );
     }
 }
