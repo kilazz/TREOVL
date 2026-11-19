@@ -38,7 +38,7 @@ pub enum ProjectileTemplate {
 
 pub fn projectile_template(type_id: Option<u32>) -> ProjectileTemplate {
     match type_id {
-        Some(0x0046304A) => ProjectileTemplate::Pushable,
+        Some(0x0046304A | 0x0046461D | 0x00461043) => ProjectileTemplate::Pushable,
         Some(0x00463013) => ProjectileTemplate::Switch,
         _ => ProjectileTemplate::Generic,
     }
@@ -272,8 +272,8 @@ pub enum MaterialTemplate {
 
 pub fn material_template(type_id: Option<u32>) -> MaterialTemplate {
     match type_id {
-        Some(0x00410608) => MaterialTemplate::DiffuseOnly,
-        Some(0x00410624) => MaterialTemplate::WeaponFull,
+        Some(0x00410608 | 0x00410025 | 0x00000001) => MaterialTemplate::DiffuseOnly,
+        Some(0x00410624 | 0x00410604 | 0x00410602) => MaterialTemplate::WeaponFull,
         Some(0x00410636) => MaterialTemplate::Helmet,
         Some(0x00410626) => MaterialTemplate::Banner,
         _ => MaterialTemplate::Generic,

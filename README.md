@@ -71,3 +71,4 @@ Binary format research: `docs/facefx_binary.md`.
 - `python/FACEFX_MAPPING.md`
 - `docs/mods.md`
 - `docs/raw_hex.md`
+- `docs/ghidra_findings.md` — Confirmed `type_id` class IDs and family predicates from `Overlord.exe.unpacked.exe`

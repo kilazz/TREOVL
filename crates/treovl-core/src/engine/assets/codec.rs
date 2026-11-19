@@ -311,7 +311,19 @@ pub fn reencode_asset_to_chunk(
             .get("_engine_metadata")
             .and_then(|m| m.get("type_id_hex"))
             .and_then(Value::as_str)
-            .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok());
+            .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+            .or_else(|| {
+                value
+                    .get("type_id")
+                    .and_then(Value::as_u64)
+                    .map(|v| v as u32)
+            })
+            .or_else(|| {
+                value
+                    .get("type_id_hex")
+                    .and_then(Value::as_str)
+                    .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+            });
         let engine_class = value
             .get("_engine_metadata")
             .and_then(|m| m.get("engine_class"))
@@ -453,12 +465,12 @@ pub fn enrich_with_schema(json: &str, data: &[u8]) -> String {
 }
 pub fn type_id_name(type_id: u32) -> Option<&'static str> {
     match type_id {
-        0x0041004B => Some("Object"),
-        0x00410624 => Some("Material"),
-        0x0046200D => Some("Attachment"),
-        0x00464003 => Some("Character"),
-        0x0046BA00 => Some("FaceFX"),
-        0x040000B0 => Some("Event"),
+        0x0041004B | 0x00410025 | 0x00000001 => Some("Object"),
+        0x00410624 | 0x00410604 | 0x00410602 => Some("Material"),
+        0x0046200D | 0x0046304A | 0x0046461D | 0x00461043 => Some("Projectile"),
+        0x00464003 | 0x00464019 => Some("Character"),
+        0x0046BA00 | 0x0400005F => Some("FaceFX"),
+        0x040000B0 | 0x0073003F => Some("Event"),
         _ => None,
     }
 }
