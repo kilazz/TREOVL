@@ -162,7 +162,6 @@ shared destructor/base implementation.
 
 - Footer `hash2`: how is it calculated?
 - Container parser: find the code that validates TOC and control byte.
-- Dispatcher: follow the vtables that contain the type getters.
 - Tag semantics: `0x3481`, `0x5B8D44`, `0x377BA927`, etc.
 - `ai_actions` TLV layout.
 - exact meaning of raw_flags bits.
@@ -249,10 +248,193 @@ parser loss.
 
 - Footer `hash2` semantics remain unknown.
 - Investigate `Exp - System.prp` 62-byte loss.
-- Full Ghidra dispatcher by `GetType()` vtable slots is still not identified.
+- Dispatcher found — see section 12. The Actor main id `0x464003` is
+  referenced at `0x66582f` inside `FUN_00665780` but has no visible
+  `FUN_00443af0(0x464003, ...)` registration entry — dump disassembly at
+  `0x66582a-0x6658cd` to see how it is dispatched.
 - Tag-level semantics for `ai_actions`, sockets and raw_flags are still incomplete.
 - Footer magic handling code was found at `0x448168` and `0x448251`:
   `DAT_deadbeef` / `0xFEEDDEAF` are compared and written there, but the second
   footer value is still copied/`0x80004005`-style status rather than recomputed
   in those functions. The `FUN_0087C45E` helper seen near `DEADBEEF` XORs is only
   a signed division helper, not the hash.
+
+## 12. Dispatcher — `FUN_00665780` @ 0x665780
+
+The engine dispatches on `type_id` in **FUN_00665780**. It is the static
+type-id → parser table: it issues `FUN_00443af0(type_id, parser)` calls.
+`FUN_00443af0` @ 0x443af0 is the registration entry point.
+
+Full registration table (type_id → parser), from the decompilation:
+
+```text
+0x463033 → FUN_006712f0
+0x463034 → FUN_00670cb0
+0x463036 → FUN_00670bf0
+0x463035 → FUN_00670b30
+0x4000098 → FUN_00670a80
+0x464016 → FUN_00670860
+0x464017 → FUN_00670660
+0x464018 → FUN_006704e0
+0x464019 → FUN_00670370
+0x464016 → FUN_00670f80
+0x464017 → FUN_00602b0
+0x464018 → FUN_006701f0
+0x464019 → FUN_00670130
+0x464016 → FUN_00670070
+0x464017 → FUN_0066ffa0
+0x464018 → FUN_0066fed0
+0x464019 → FUN_0066fcb0
+0x400009 → FUN_0066fbf0
+0x400009 → FUN_0066fb20
+0x40000a → FUN_0066fa50
+0x46b002 → FUN_0066f980
+0x46b002 → FUN_0066f800
+0x46b002 → FUN_0066f680
+0x46b002 → FUN_0066f500
+0x46b002 → FUN_0066f380
+0x46b002 → FUN_0066f1e0
+0x46b002 → FUN_0066f060
+0x46b002 → FUN_0066eec0
+0x46b002 → FUN_0066ecf0
+0x46b002 → FUN_0066eb70
+0x46b002 → FUN_0066eaa0
+0x46b039 → FUN_0066e930
+0x46b039 → FUN_0066e720
+0x400009 → FUN_0066e4e0
+0x46b002 → FUN_0066e360
+0x46b015 → FUN_0066e140
+0x46b002 → FUN_0066dfc0
+0x46b002 → FUN_0066ddd0
+0x400009 → FUN_0066dd20
+0x400009 → FUN_0066dc50
+0x400009 → FUN_0066db80
+0x400009 → FUN_0066dac0
+0x400009 → FUN_0066da00
+0x40000a → FUN_0066d930
+0x400009 → FUN_0066d870
+0x400009 → FUN_0066d7b0
+0x400009 → FUN_0066d6f0
+0x400009 → FUN_0066d630
+0x400009 → FUN_0066d550
+0x400009 → FUN_0066d490
+0x400009 → FUN_0066d3e0
+0x400009 → FUN_0066d310
+0x46b01a → FUN_0066d160
+0x46b01a → FUN_0067ed70
+0x46b01a → FUN_0066cfc0
+0x46b01a → FUN_0066cdb0
+0x410604 → FUN_00498da0
+0x400009 → FUN_004a2910
+&DAT_00923434 → FUN_004a2860
+&LAB_00904954 → FUN_004a2790
+0x405947 → FUN_004a26b0
+0x405945 → FUN_004a24a0
+&LAB_00909544 → FUN_004a23e0
+0x41010b → FUN_004a21f0
+0x400009 → FUN_004a1f50
+0x40000a → FUN_004a1de0
+0x41062f → FUN_004a1b90
+0x41062f → FUN_004a1970
+0x410025 → FUN_004a18b0
+0x400009 → FUN_004a17f0
+0x410025 → FUN_004a14f0
+0x400009 → FUN_004a1420
+0x41003d → FUN_004a1230
+0x410025 → FUN_004a1180
+0x410012 → FUN_004a10a0
+0x410025 → FUN_004a0fe0
+0x400009 → FUN_004a0f20
+0x410041 → FUN_004a0cc0
+0x410041 → FUN_004a0be0
+0x410041 → FUN_004a0a20
+0x410025 → FUN_004a0970
+0x410072 → FUN_004a08b0
+0x410072 → FUN_004a07f0
+0x410072 → FUN_004a0720
+0x410072 → FUN_004a0650
+0x410025 → FUN_004a05a0
+0x400009 → FUN_004a04e0
+0x40000d → FUN_004a0370
+0x410025 → FUN_004a02c0
+0x41004e → FUN_004a0200
+0x41004e → FUN_004a0150
+0x410025 → FUN_004a00a0
+0x4000072 → FUN_00719910
+0x4000075 → FUN_00719850
+0x400a00b → FUN_006c2dd0
+0x4000074 → FUN_00719790
+0x400005d → FUN_007196c0
+0x4000073 → FUN_007195f0
+0x400009 → FUN_00719540
+0x463033 → FUN_00719480
+```
+
+Registration entry point — `FUN_00443af0` decompilation:
+
+```c
+undefined4 FUN_00443af0(void)
+{
+  int iVar1;
+  undefined *in_stack_ffffffe4;
+  undefined4 local_18;
+  undefined1 local_10[16];
+
+  FUN_00450750(local_10 + -0xc, local_10 + -0x10);
+  iVar1 = DAT_00a7c774;
+  if ((in_stack_ffffffe4 == 0) || (in_stack_ffffffe4 != &DAT_00a7c770)) {
+    FUN_008787df();
+  }
+  if (local_18 == iVar1) {
+    FUN_00450080(local_10, local_10 + -0xc);
+    return 0;
+  }
+  return 0x80004005;
+}
+```
+
+(The decompiler names the function `FUN_00443af0(void)` while callers pass
+`(type_id, parser)` — the map insert is likely inside `FUN_00450750`.)
+
+## 13. Family predicates (type_id sets)
+
+```text
+0x70FDB0  Projectile:
+    param_1 == 0x46304A | 0x46461D | 0x461043
+
+0x6704A4  Actor:
+    in_EAX == 0x464003 | 0x464019
+
+0x4B0D44  Object:
+    in_EAX == 0x41004B | 0x410025 | 0x1   (vtable-ptr compares)
+
+0x496E84  Material:
+    in_EAX == 0x410624 | 0x410604 | 0x410602 | 0x410025 | 0x1
+
+0x778224  FaceFX:
+    in_EAX == 0x46BA00 | 0x400005F | 0x410025 | 0x1
+
+0x4C7204  Event:
+    in_EAX == 0x40000B0 | 0x73003F | 0x410025 | 0x1
+```
+
+### `FUN_0066a6c0` — generic Actor-family fallback
+
+```c
+bool FUN_0066a6c0(code *param_1)
+{
+  if (((param_1 == (code *)0x463035) || (param_1 == (code *)0x4000074)
+       || (param_1 == (code *)0x400000b))
+      || ((param_1 == (code *)0x400005f) || (param_1 == FUN_00410020 + 5)
+          || (param_1 == (code *)&DAT_00923434))) {
+    return true;
+  }
+  return param_1 == (code *)((int)&IMAGE_DOS_HEADER_00400000.e_cparhdr + 1);
+}
+```
+
+### Actor gap
+
+The reference to `0x464003` @ 0x66582f inside FUN_00665780 has no visible
+`FUN_00443af0(0x464003, ...)` entry in the decompiled table — dump disassembly
+at 0x66582a–0x6658cd to see how the Actor main id is dispatched.
