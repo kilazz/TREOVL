@@ -438,3 +438,33 @@ bool FUN_0066a6c0(code *param_1)
 The reference to `0x464003` @ 0x66582f inside FUN_00665780 has no visible
 `FUN_00443af0(0x464003, ...)` entry in the decompiled table — dump disassembly
 at 0x66582a–0x6658cd to see how the Actor main id is dispatched.
+
+## 15. Footer `hash2` — formula still unknown
+
+Footer layout (16 bytes at the end of the file):
+
+```text
+offset  size  field
+0       4     0xDEADBEEF  (magic1)
+4       4     0xFEEDDEAF  (magic2)
+8       4     original_crc32
+12      4     hash2
+```
+
+- Overlord does **not** recompute hash2 when packing — it preserves the
+  original footer value (`pack → unpack → pack` roundtrip is byte-identical;
+  cmp_prp shows identical hash2 on re-pack). The formula lives in the original
+  game packer, which is not present (Overlord.exe only copies the value).
+- Empirical candidates tried (all ≠ hash2):
+  `crc32(header)`, `crc32(payload)`, `crc32(magic)`, `crc32(pack_name)`,
+  `crc32(crc)`, `crc32(crc + DEADBEEF)`, `crc32(file)` variants.
+- Observed values:
+  - `0x10c` (268) — Character Archie, Human Standard [Shared], and 166 other
+    archives (168 total);
+  - `0x110` (272) — Exp - System, and others (~78);
+  - `0x7c809b8b` — Interface Patch, Interface, System Content1,
+    System Content2, TutorialMessages (the five system archives).
+- Notable: Archibald and Human Standard [Shared] share hash2 = 0x10c despite
+  different pack names and original CRCs.
+
+Status: **footer hash2 — not identified** (see "Not yet proven" item 1).
