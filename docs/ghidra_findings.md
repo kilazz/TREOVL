@@ -555,4 +555,67 @@ actions is done by the engine container parser and the Rust-side scanners.
   sequences anywhere in this binary (Python scan of the file, whole range).
   Either they appear in decompressed data at runtime or this binary predates them.
 
-Open items are in section 11.
+Open items are in section 11 (see also section 17 for UI screens).
+
+## 17. Mini-TLV inside UI screens
+
+UI screens = typed containers with type_id `0x00710023`. The UI screen table
+lives in the element with **tag 1** of the container (`parse_with_schema` in schema.rs).
+
+### Structure (Rust side)
+
+- `parse_ui_screen` (schema.rs:132):
+  - pattern `[04 00 71 00 81]` at the first occurrence (the Rust scan requires
+    the first occurrence to be at position ≤ 16);
+  - `count` (u32) at base+5;
+  - entries start at base+9: `(id u16, flags u16, offset u32)` — for `i == 0`
+    there are 2 extra bytes between `flags` and `offset`.
+- Each entry points (`base + offset`) at the nearest printable ASCII run
+  (`read_nearby_ascii`), e.g. `'Main_Window_Frame.TIF[0]'`.
+- `parse_ui_screen_table` (validator.rs:375) — same structure; creates TagNodes
+  with context `"ui_screen_entry"`.
+
+So the "mini-TLV" inside a UI screen = the per-entry triple
+`(tag id, flags, offset)` referencing ASCII text elsewhere in the chunk.
+
+### Real dump — `Resources_Interface\chunks\chunk_0279_id0x0.bin` (pattern at 66)
+
+```text
+pattern idx 66, count 21
+[0] id=0x14 flags=0x16 off=10962 text='Main_Window_Frame.TIF[0]'
+[1] id=0x17 flags=0x0 off=10982 text='F[0].........[MAIN_TEXT]'
+[2] id=0x19 flags=0x0 off=10986 text='.........[MAIN_TEXT]IMG\'
+[3] id=0x1a flags=0x0 off=10990 text='.....[MAIN_TEXT]IMG\0...'
+[4] id=0x1b flags=0x0 off=10994 text='.[MAIN_TEXT]IMG\0....Tex'
+[5] id=0x1d flags=0x0 off=10995 text='[MAIN_TEXT]IMG\0....Text'
+[6] id=0x1f flags=0x0 off=10996 text='MAIN_TEXT]IMG\0....Text_'
+[7] id=0x21 flags=0x0 off=10997 text='AIN_TEXT]IMG\0....Text_B'
+[8] id=0x28 flags=0x0 off=11001 text='TEXT]IMG\0....Text_Black'
+[9] id=0x8c flags=0x0 off=11005 text=']IMG\0....Text_Black35%.'
+[10] id=0x8d flags=0x0 off=11009 text='\0....Text_Black35%.TIF.'
+hex at base: 04 00 71 00 81 15 00 00 00 14 00 16 00 00 00 d2 2a 00 00
+             17 00 00 00 e6 2a 00 00 19 00 00 00 ea 2a 00 00 1a 00 00 00 ee 2a ...
+```
+
+Note the id/flags pattern: ids like 0x14 (text), 0x28, 0x8c, 0x8d — flags 0x16 on the
+first entry, 0 elsewhere; text strings resolve via offsets to ASCII in the chunk.
+
+### C++ side
+
+- type_id `0x00710023` referenced in `FUN_0056a5d0` @ 0x56a5d0 (UI screen dispatcher —
+  registers 0x710000, 0x710002, 0x71000e, 0x71000c, 0x710010, 0x710014, 0x710016,
+  0x410025, 0x410027, 0x410041, 0x710002, 0x710002, ... → parsers
+  `LAB_0056cbe0`, `LAB_0056cb70`, `LAB_0056cb00`, `LAB_0056ca80`, `LAB_0056c7c0`,
+  `LAB_0056c750`, `LAB_0056c6d0`, `LAB_0056c4f0`, `LAB_0056c290`, `LAB_0056c220`,
+  `LAB_0056c1a0`, `LAB_0056c100`, `LAB_0056c080`, `LAB_0056bff0`, `LAB_0056bf40`,
+  `LAB_0056bed0`, `LAB_0056bc50`, `LAB_0056b530`, `LAB_0056b4b0`, `LAB_0056b330`,
+  `LAB_0056b160`, `LAB_0056b0f0`, `LAB_0056b070`, `LAB_0056af10`, `LAB_0056aea0`,
+  `LAB_0056ada0`, `LAB_0056ad20`, `LAB_0056a870`).
+- All those parser addresses (0x56cbe0, 0x56cb00, 0x56ca80, ...) are object
+  constructors in this build (malloc + vtable init, no TLV parse) — decompiled
+  (`DecompList8`). The UI screen table structure is therefore documented from
+  the Rust side; the C++ parsing of the screen itself is not fully mapped.
+- type_id 0x00710023 found in 998 chunk locations (challenge packs).
+
+Status: **mini-TLV structure documented** (Rust structure + real dump + C++ dispatcher).
+Remaining: C++ parse loop for the UI screen data itself.
