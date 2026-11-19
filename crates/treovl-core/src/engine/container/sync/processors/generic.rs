@@ -22,7 +22,18 @@ impl AssetProcessor for TypedContainerProcessor {
         if sniffed.kind != AssetKind::TypedContainer {
             return Ok(None);
         }
-        let (type_id, elements) = parse_typed_container(data)?;
+        let first_u32 = if data.len() >= 4 {
+            u32::from_le_bytes(data[0..4].try_into().unwrap_or_default())
+        } else {
+            0
+        };
+        let looks_typed = first_u32 >= 0x0001_0000 && matches!(first_u32 >> 24, 0 | 4 | 0xA1);
+        let (type_id, elements) = if looks_typed {
+            parse_typed_container(data)?
+        } else {
+            let (_, elements) = crate::engine::assets::parse_chunk_elements(data)?;
+            (0, elements)
+        };
         let out_dir = workspace.assets_dir.join("typed_containers");
         fs::create_dir_all(&out_dir)?;
 

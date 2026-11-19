@@ -215,9 +215,40 @@ System Content2.prp   roundtrip=True 63999888 bytes
 System Content1.prp   roundtrip=True 64310378 bytes
 ```
 
-## 10. Not yet proven
+## 10. Additional archive roundtrip sample
+
+A broader sample of 15 archives was tested:
+
+```text
+14 / 15 roundtrip=True
+1  / 15 roundtrip=False
+```
+
+Only `Exp - System.prp` failed:
+
+```text
+original  4228302
+rebuilt   4228240
+difference 62 bytes
+```
+
+The 62 bytes come from three rewritten chunks:
+
+```text
+chunk_0370_id0x37   144 → 125  (-19)
+chunk_0371_id0x38   139 → 120  (-19)
+chunk_0372_id0x39   142 → 118  (-24)
+```
+
+`chunks_vanilla` versions contain a valid 13-entry TOC. After `sync`, the working
+chunks still claim 13 entries but only 8 slices are valid and several entry ids
+are corrupted. So this is a TOC re-encoding bug in the asset importer, not a
+parser loss.
+
+## 11. Not yet proven
 
 - Footer `hash2` semantics remain unknown.
+- Investigate `Exp - System.prp` 62-byte loss.
 - Full Ghidra dispatcher by `GetType()` vtable slots is still not identified.
 - Tag-level semantics for `ai_actions`, sockets and raw_flags are still incomplete.
 - Footer magic handling code was found at `0x448168` and `0x448251`:

@@ -365,7 +365,9 @@ pub fn reencode_asset_to_chunk(
             }
         }
         let mut out = Vec::new();
-        if let Some(type_id) = typed {
+        if let Some(type_id) = typed
+            && type_id != 0
+        {
             let _ = endian.write_u32(&mut out, type_id);
         }
         out.extend(
