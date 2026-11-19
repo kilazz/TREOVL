@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::engine::assets::codec::reencode_asset_to_chunk;
 use crate::engine::assets::sniffer::sniff_asset;
+use crate::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
 use crate::engine::container::validator::{build_tag_tree, tag_tree_dump};
 use crate::engine::format::Endian;
 use processors::{RawProcessor, get_standard_processors};
@@ -92,6 +93,21 @@ pub fn export_smart_assets_with_progress(
                     tag_tree_dir.join(format!("{}.tag_tree", stem)),
                     tag_tree_dump(&tree, None),
                 );
+            }
+            let schema_dir = workspace.assets_dir.join("schema");
+            if let Ok(()) = fs::create_dir_all(&schema_dir) {
+                let type_id = if data.len() >= 4 {
+                    u32::from_le_bytes(data[0..4].try_into().unwrap_or_default())
+                } else {
+                    0
+                };
+                let parsed = parse_with_schema(type_id, &data)
+                    .or_else(|| parse_chunk_elements_as_values(&data));
+                if let Some(tree) = parsed
+                    && let Ok(json) = serde_json::to_string_pretty(&tree)
+                {
+                    let _ = fs::write(schema_dir.join(format!("{}.json", stem)), json);
+                }
             }
 
             let current_count = processed_counter.fetch_add(1, Ordering::Relaxed) + 1;

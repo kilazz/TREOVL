@@ -70,6 +70,40 @@ pub fn field_meaning(
         (_, ProjectileTemplate::Switch, 34) => {
             Some(FieldMeaning::new("switch_value", Confidence::Inferred))
         }
+        (_, ProjectileTemplate::Pushable, 32) => {
+            Some(FieldMeaning::new("collision_type", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 33) => {
+            Some(FieldMeaning::new("impact_force", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 36) => {
+            Some(FieldMeaning::new("damage_scale", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 37) => {
+            Some(FieldMeaning::new("penetration_count", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 38) => {
+            Some(FieldMeaning::new("flight_speed", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 39) => {
+            Some(FieldMeaning::new("despawn_mode", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 42) => Some(FieldMeaning::new(
+            "flight_duration_sec",
+            Confidence::Inferred,
+        )),
+        (_, ProjectileTemplate::Pushable, 43) => {
+            Some(FieldMeaning::new("hitbox_radius", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 46) => {
+            Some(FieldMeaning::new("gravity_scale", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 47) => {
+            Some(FieldMeaning::new("max_range", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 48) => {
+            Some(FieldMeaning::new("pierces_targets", Confidence::Inferred))
+        }
         (_, ProjectileTemplate::Pushable, 74) => {
             Some(FieldMeaning::new("physics_params", Confidence::Inferred))
         }
@@ -82,20 +116,146 @@ pub fn field_meaning(
         (_, ProjectileTemplate::Pushable, 98) => {
             Some(FieldMeaning::new("effect_flags", Confidence::Inferred))
         }
+        (_, ProjectileTemplate::Pushable, 30) => {
+            Some(FieldMeaning::new("object_path", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 31) => {
+            Some(FieldMeaning::new("model_name", Confidence::Inferred))
+        }
         (_, ProjectileTemplate::Pushable, 100) => {
             Some(FieldMeaning::new("move_animation", Confidence::Observed))
         }
+        (_, ProjectileTemplate::Pushable, 201) => {
+            Some(FieldMeaning::new("sound_cue_id", Confidence::Inferred))
+        }
+        (_, ProjectileTemplate::Pushable, 202) => Some(FieldMeaning::new(
+            "trigger_on_contact",
+            Confidence::Inferred,
+        )),
+        (_, ProjectileTemplate::Pushable, 203) => {
+            Some(FieldMeaning::new("spawn_particles", Confidence::Inferred))
+        }
+        ("TREProjectile", _, 250) => {
+            Some(FieldMeaning::new("damage_per_sec", Confidence::Inferred))
+        }
+        ("TREProjectile", _, 251) => {
+            Some(FieldMeaning::new("tick_interval_sec", Confidence::Inferred))
+        }
+        ("TREProjectile", _, 253) => Some(FieldMeaning::new("inner_radius", Confidence::Inferred)),
+        ("TREProjectile", _, 254) => Some(FieldMeaning::new("outer_radius", Confidence::Inferred)),
         (_, ProjectileTemplate::Pushable, 102) => {
             Some(FieldMeaning::new("direction_vector", Confidence::Inferred))
         }
         (_, ProjectileTemplate::Pushable, 103..=115) => {
             Some(FieldMeaning::new("trailing_flags", Confidence::Inferred))
         }
-        ("TREProjectile", ProjectileTemplate::Generic, 25) => {
+        ("TREProjectile", ProjectileTemplate::Generic, 21) => {
             Some(FieldMeaning::new("projectile_name", Confidence::Observed))
         }
         ("TREProjectile", ProjectileTemplate::Generic, 80..=115) => {
             Some(FieldMeaning::new("numeric_tuning", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 22) => {
+            Some(FieldMeaning::new("raw_flags", Confidence::Observed))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 30 | 31) => {
+            Some(FieldMeaning::new("model_binding", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 23) => {
+            Some(FieldMeaning::new("is_enabled", Confidence::Observed))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 28) => {
+            Some(FieldMeaning::new("firing_mode", Confidence::Observed))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 29) => {
+            Some(FieldMeaning::new("socket_config", Confidence::Observed))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 33) => {
+            Some(FieldMeaning::new("impact_force", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 41 | 52) => {
+            Some(FieldMeaning::new("trigger_actions", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 42) => Some(FieldMeaning::new(
+            "flight_duration_sec",
+            Confidence::Inferred,
+        )),
+        ("TREProjectile", ProjectileTemplate::Generic, 44) => {
+            Some(FieldMeaning::new("impact_vfx", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 45) => {
+            Some(FieldMeaning::new("secondary_vfx", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 46) => {
+            Some(FieldMeaning::new("gravity_scale", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 47) => {
+            Some(FieldMeaning::new("max_range", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 48) => {
+            Some(FieldMeaning::new("pierces_targets", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 49) => {
+            Some(FieldMeaning::new("homing_enabled", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 54) => Some(FieldMeaning::new(
+            "aoe_explosion_radius",
+            Confidence::Inferred,
+        )),
+        ("TREProjectile", ProjectileTemplate::Generic, 56) => {
+            Some(FieldMeaning::new("destroy_on_impact", Confidence::Inferred))
+        }
+        ("TREProjectile", ProjectileTemplate::Generic, 32..=49) => {
+            Some(FieldMeaning::new("physics_param", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 21) => {
+            Some(FieldMeaning::new("character_name", Confidence::Observed))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 22) => {
+            Some(FieldMeaning::new("entity_handle", Confidence::Observed))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 23) => {
+            Some(FieldMeaning::new("is_enabled", Confidence::Observed))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 30 | 31) => {
+            Some(FieldMeaning::new("model_binding", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 44) => {
+            Some(FieldMeaning::new("impact_vfx", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 45) => {
+            Some(FieldMeaning::new("secondary_vfx", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 50 | 70) => {
+            Some(FieldMeaning::new("animation_states", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 86 | 128) => {
+            Some(FieldMeaning::new("socket_offsets", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 88) => {
+            Some(FieldMeaning::new("ai_actions", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 95) => Some(FieldMeaning::new(
+            "behavior_state_flags",
+            Confidence::Observed,
+        )),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 100) => {
+            Some(FieldMeaning::new("threat_level", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 101) => {
+            Some(FieldMeaning::new("is_elite_or_boss", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 112) => {
+            Some(FieldMeaning::new("ai_behaviors", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 114) => {
+            Some(FieldMeaning::new("alert_distance", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 117) => {
+            Some(FieldMeaning::new("effect_receptors", Confidence::Inferred))
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 146) => {
+            Some(FieldMeaning::new("transformations", Confidence::Inferred))
         }
         _ => None,
     }
@@ -137,6 +297,76 @@ pub fn material_texture_slots(template: MaterialTemplate) -> &'static [&'static 
         MaterialTemplate::Helmet => &["diffuse", "normal", "refmap", "mask"],
         MaterialTemplate::Banner => &["diffuse", "normal", "mask", "speccol"],
         MaterialTemplate::Generic => &[],
+    }
+}
+
+/// Reverse lookup used by the generic v2 importer to apply `semantic_view`
+/// edits by field name.
+pub fn tag_for_field(engine_class: Option<&str>, field: &str) -> Option<u32> {
+    let class = engine_class.unwrap_or_default();
+    match (class, field) {
+        ("TREProjectile", "resource_tag") => Some(20),
+        ("TREProjectile", "projectile_name") | ("TREProjectile", "switch_name") => Some(21),
+        ("TREProjectile", "raw_flags") => Some(22),
+        ("TREProjectile", "object_path") => Some(30),
+        ("TREProjectile", "model_name") => Some(31),
+        ("TREProjectile", "impact_force") => Some(33),
+        ("TREProjectile", "collision_type") => Some(32),
+        ("TREProjectile", "damage_scale") => Some(36),
+        ("TREProjectile", "penetration_count") => Some(37),
+        ("TREProjectile", "flight_speed") => Some(38),
+        ("TREProjectile", "flight_duration_sec") => Some(42),
+        ("TREProjectile", "hitbox_radius") => Some(43),
+        ("TREProjectile", "gravity_scale") => Some(46),
+        ("TREProjectile", "max_range") => Some(47),
+        ("TREProjectile", "pierces_targets") => Some(48),
+        ("TREProjectile", "damage_per_sec") => Some(250),
+        ("TREProjectile", "tick_interval_sec") => Some(251),
+        ("TREProjectile", "inner_radius") => Some(253),
+        ("TREProjectile", "outer_radius") => Some(254),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", "character_name") => Some(21),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", "resource_tag") => Some(20),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", "entity_handle") => Some(22),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", "is_enabled") => Some(23),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", "threat_level") => Some(100),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", "is_elite_or_boss") => Some(101),
+        _ => None,
+    }
+}
+
+pub fn group_for(
+    engine_class: Option<&str>,
+    type_id: Option<u32>,
+    id: u32,
+) -> Option<&'static str> {
+    let class = engine_class.unwrap_or_default();
+    match (class, projectile_template(type_id), id) {
+        (_, ProjectileTemplate::Pushable, 20) => Some("identity"),
+        (_, ProjectileTemplate::Pushable, 21) => Some("identity"),
+        (_, ProjectileTemplate::Pushable, 22) => Some("identity"),
+        (_, ProjectileTemplate::Switch, 25) => Some("identity"),
+        (_, ProjectileTemplate::Switch, 34) => Some("identity"),
+        (_, ProjectileTemplate::Pushable, 30 | 31) => Some("model_binding"),
+        (_, ProjectileTemplate::Pushable, 33 | 201 | 202 | 203) => Some("hazard_config"),
+        (_, ProjectileTemplate::Pushable, 74..=93) => Some("physics"),
+        (_, ProjectileTemplate::Pushable, 100) => Some("animation"),
+        (_, ProjectileTemplate::Pushable, 102) => Some("physics"),
+        ("TREProjectile", _, 250..=254) => Some("hazard_config"),
+        ("TREProjectile", ProjectileTemplate::Generic, 20 | 21 | 22 | 25) => Some("identity"),
+        ("TREProjectile", ProjectileTemplate::Generic, 30 | 31) => Some("model_binding"),
+        ("TREProjectile", ProjectileTemplate::Generic, 32..=49) => Some("physics"),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 20..=23) => Some("identity"),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 30 | 31) => Some("model_binding"),
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 44 | 45 | 95 | 100 | 101 | 114) => {
+            Some("combat_attributes")
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 50 | 70 | 88 | 112 | 146) => {
+            Some("behavior")
+        }
+        ("TREActor" | "TREPlayerActor" | "TRECaptiveObject", _, 86 | 117 | 128) => {
+            Some("attachments")
+        }
+        _ => None,
     }
 }
 

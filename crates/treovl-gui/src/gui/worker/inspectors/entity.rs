@@ -32,7 +32,8 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                 ));
             }
             char_opt = Some(extracted.character.clone());
-            serde_json::to_string_pretty(&extracted.character).unwrap_or_default()
+            let plain = serde_json::to_string_pretty(&extracted.character).unwrap_or_default();
+            treovl_core::engine::assets::codec::enrich_with_schema(&plain, ctx.bytes)
         } else {
             String::new()
         }
@@ -43,7 +44,8 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                 handle.domain_tag, handle.uid, handle.raw_hex
             ));
         }
-        serde_json::to_string_pretty(&extracted.entity).unwrap_or_default()
+        let plain = serde_json::to_string_pretty(&extracted.entity).unwrap_or_default();
+        treovl_core::engine::assets::codec::enrich_with_schema(&plain, ctx.bytes)
     } else {
         String::new()
     };
@@ -131,6 +133,20 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_char_targetable(f.can_be_targeted);
                         ui.set_form_char_ragdoll(f.ragdoll_on_death);
                     }
+                    if let Some(ref mb) = char_data.model_binding {
+                        ui.set_form_model_object_path(mb.object_path.clone().into());
+                        ui.set_form_model_name(mb.model_name.clone().into());
+                    }
+                    if let Some(socket) = char_data.socket_offsets.first() {
+                        ui.set_form_socket_name(socket.socket_name.clone().into());
+                        ui.set_form_socket_tx(socket.translation[0]);
+                        ui.set_form_socket_ty(socket.translation[1]);
+                        ui.set_form_socket_tz(socket.translation[2]);
+                        ui.set_form_socket_qx(socket.rotation_quat[0]);
+                        ui.set_form_socket_qy(socket.rotation_quat[1]);
+                        ui.set_form_socket_qz(socket.rotation_quat[2]);
+                        ui.set_form_socket_qw(socket.rotation_quat[3]);
+                    }
                 }
 
                 ui.set_has_mesh(true);
@@ -176,6 +192,20 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_char_shadows(f.casts_dynamic_shadows);
                         ui.set_form_char_targetable(f.can_be_targeted);
                         ui.set_form_char_ragdoll(f.ragdoll_on_death);
+                    }
+                    if let Some(ref mb) = char_data.model_binding {
+                        ui.set_form_model_object_path(mb.object_path.clone().into());
+                        ui.set_form_model_name(mb.model_name.clone().into());
+                    }
+                    if let Some(socket) = char_data.socket_offsets.first() {
+                        ui.set_form_socket_name(socket.socket_name.clone().into());
+                        ui.set_form_socket_tx(socket.translation[0]);
+                        ui.set_form_socket_ty(socket.translation[1]);
+                        ui.set_form_socket_tz(socket.translation[2]);
+                        ui.set_form_socket_qx(socket.rotation_quat[0]);
+                        ui.set_form_socket_qy(socket.rotation_quat[1]);
+                        ui.set_form_socket_qz(socket.rotation_quat[2]);
+                        ui.set_form_socket_qw(socket.rotation_quat[3]);
                     }
                 }
 

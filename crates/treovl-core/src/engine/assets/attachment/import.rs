@@ -1,4 +1,7 @@
 use anyhow::{Context, Result};
+use serde_json::Value;
+
+use crate::engine::container::schema::elements_from_json;
 
 use super::transform::build_transform_offset;
 use super::triggers::rebuild_item_trigger_actions;
@@ -7,12 +10,38 @@ use crate::engine::assets::socket::build_socket_data;
 use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian,
 };
-use crate::engine::format::Endian;
+use crate::engine::format::{Endian, serialize_container_payload_with_endian};
 pub fn import_attachment_from_json(json_str: &str) -> Result<Vec<u8>> {
     import_attachment_from_json_with_endian(json_str, Endian::Little)
 }
 
 pub fn import_attachment_from_json_with_endian(json_str: &str, endian: Endian) -> Result<Vec<u8>> {
+    let json_value: Value =
+        serde_json::from_str(json_str).context("Syntax error in Item Attachment JSON format")?;
+    let version = json_value
+        .get("format_version")
+        .and_then(Value::as_u64)
+        .unwrap_or(1);
+    if version >= 2
+        && let Some(elements) = elements_from_json(&json_value)
+        && let Some(type_id_hex) = json_value
+            .get("_engine_metadata")
+            .and_then(|m| m.get("type_id_hex"))
+            .and_then(Value::as_str)
+    {
+        let type_id =
+            u32::from_str_radix(type_id_hex.trim_start_matches("0x"), 16).unwrap_or(0x0046200D);
+        let mut out = Vec::new();
+        let _ = endian.write_u32(&mut out, type_id);
+        out.extend(serialize_container_payload_with_endian(
+            elements
+                .iter()
+                .map(|(id, large, data)| (*id, *large, data.as_slice())),
+            endian,
+        ));
+        return Ok(out);
+    }
+
     let parsed: ItemAttachmentJson =
         serde_json::from_str(json_str).context("Syntax error in Item Attachment JSON format")?;
 

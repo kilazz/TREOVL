@@ -244,13 +244,10 @@ pub fn export_projectile_to_json(data: &[u8], _stem: &str) -> Result<String> {
                 unmapped_raw_blocks.push(RawProjectileBlock {
                     id: *id,
                     hex: hex::encode_upper(chunk),
-                    decoded: Some(
-                        crate::engine::assets::raw_decode::decode_raw_bytes_with_preference(
-                            chunk,
-                            crate::engine::assets::codec::scalar_preference_for_property(*id)
-                                .unwrap_or("ambiguous"),
-                        ),
-                    ),
+                    decoded: serde_json::to_value(
+                        crate::engine::container::schema::parse_single_value(chunk),
+                    )
+                    .ok(),
                 });
             }
         }

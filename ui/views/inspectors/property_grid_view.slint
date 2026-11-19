@@ -25,6 +25,18 @@ export component PropertyGridView inherits VerticalLayout {
     in-out property <bool> char_ragdoll: true;
     in-out property <bool> char_can_swim: false;
 
+    // Model binding + socket offsets
+    in-out property <string> model_object_path: "";
+    in-out property <string> model_name: "";
+    in-out property <string> socket_name: "";
+    in-out property <float> socket_tx: 0.0;
+    in-out property <float> socket_ty: 0.0;
+    in-out property <float> socket_tz: 0.0;
+    in-out property <float> socket_qx: 0.0;
+    in-out property <float> socket_qy: 0.0;
+    in-out property <float> socket_qz: 0.0;
+    in-out property <float> socket_qw: 1.0;
+
     // Item / Weapon Attachment Properties
     in-out property <string> item_name: "";
     in-out property <string> item_mesh_pkg: "";
@@ -40,6 +52,7 @@ export component PropertyGridView inherits VerticalLayout {
 
     callback save_form_clicked();
     callback save_json_clicked();
+    callback apply_semantic_edits();
 
     spacing: 8px;
     vertical-stretch: 1;
@@ -242,6 +255,109 @@ export component PropertyGridView inherits VerticalLayout {
                                 text: "Can Swim";
                                 checked <=> root.char_can_swim;
                             }
+                        }
+                    }
+
+                    // MODEL BINDING + SOCKET OFFSETS
+                    if root.is_character: VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "MODEL BINDING & SOCKET OFFSETS";
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: #f0b132;
+                        }
+
+                        FormRow {
+                            title: "Model Path:";
+                            LineEdit {
+                                text <=> root.model_object_path;
+                            }
+                        }
+
+                        FormRow {
+                            title: "Model Name:";
+                            LineEdit {
+                                text <=> root.model_name;
+                            }
+                        }
+
+                        FormRow {
+                            title: "Socket:";
+                            LineEdit {
+                                text <=> root.socket_name;
+                            }
+                        }
+
+                        FormRow {
+                            title: "TX: " + Math.round(root.socket_tx * 100.0) / 100.0;
+                            Slider {
+                                minimum: -50.0;
+                                maximum: 50.0;
+                                value <=> root.socket_tx;
+                            }
+                        }
+
+                        FormRow {
+                            title: "TY: " + Math.round(root.socket_ty * 100.0) / 100.0;
+                            Slider {
+                                minimum: -50.0;
+                                maximum: 50.0;
+                                value <=> root.socket_ty;
+                            }
+                        }
+
+                        FormRow {
+                            title: "TZ: " + Math.round(root.socket_tz * 100.0) / 100.0;
+                            Slider {
+                                minimum: -50.0;
+                                maximum: 50.0;
+                                value <=> root.socket_tz;
+                            }
+                        }
+
+                        FormRow {
+                            title: "QX: " + Math.round(root.socket_qx * 100.0) / 100.0;
+                            Slider {
+                                minimum: -1.0;
+                                maximum: 1.0;
+                                value <=> root.socket_qx;
+                            }
+                        }
+
+                        FormRow {
+                            title: "QY: " + Math.round(root.socket_qy * 100.0) / 100.0;
+                            Slider {
+                                minimum: -1.0;
+                                maximum: 1.0;
+                                value <=> root.socket_qy;
+                            }
+                        }
+
+                        FormRow {
+                            title: "QZ: " + Math.round(root.socket_qz * 100.0) / 100.0;
+                            Slider {
+                                minimum: -1.0;
+                                maximum: 1.0;
+                                value <=> root.socket_qz;
+                            }
+                        }
+
+                        FormRow {
+                            title: "QW: " + Math.round(root.socket_qw * 100.0) / 100.0;
+                            Slider {
+                                minimum: -1.0;
+                                maximum: 1.0;
+                                value <=> root.socket_qw;
+                            }
+                        }
+
+                        CustomButton {
+                            icon: "dY'_";
+                            text: "Apply Model/Socket Edits";
+                            primary-color: #b07a20;
+                            min-w: 170px;
+                            clicked => { root.apply_semantic_edits(); }
                         }
                     }
 

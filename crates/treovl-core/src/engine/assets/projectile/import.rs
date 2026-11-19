@@ -1,4 +1,7 @@
 use anyhow::{Context, Result};
+use serde_json::Value;
+
+use crate::engine::container::schema::elements_from_json;
 
 use super::sub_spell::rebuild_sub_spell_link;
 use super::triggers::{rebuild_projectile_trigger_actions, rebuild_projectile_trigger_events};
@@ -7,8 +10,108 @@ use crate::engine::assets::socket::build_socket_data;
 use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian,
 };
-use crate::engine::format::Endian;
+use crate::engine::format::{Endian, serialize_container_payload_with_endian};
 pub fn import_projectile_from_json(json_str: &str, endian: Endian) -> Result<Vec<u8>> {
+    let json_value: Value =
+        serde_json::from_str(json_str).context("Syntax error in Projectile JSON format")?;
+    let version = json_value
+        .get("format_version")
+        .and_then(Value::as_u64)
+        .unwrap_or(1);
+    if version >= 2
+        && let Some(mut elements) = elements_from_json(&json_value)
+        && let Some(type_id_hex) = json_value
+            .get("_engine_metadata")
+            .and_then(|m| m.get("type_id_hex"))
+            .and_then(Value::as_str)
+    {
+        let type_id =
+            u32::from_str_radix(type_id_hex.trim_start_matches("0x"), 16).unwrap_or(0x00463006);
+
+        let semantic = json_value.get("semantic_view");
+        let get_node = |path: &[&str]| -> Option<&Value> {
+            let mut node = semantic;
+            for key in path {
+                node = node.and_then(|n| n.get(*key));
+            }
+            node
+        };
+        let set_bytes = |elements: &mut Vec<(u32, bool, Vec<u8>)>, tag: u32, data: Vec<u8>| {
+            if let Some(entry) = elements.iter_mut().find(|(id, _, _)| *id == tag) {
+                entry.2 = data;
+            } else {
+                elements.push((tag, false, data));
+            }
+        };
+
+        if let Some(s) = get_node(&["identity", "projectile_name", "value"]).and_then(Value::as_str)
+        {
+            set_bytes(&mut elements, 21, endian.write_length_prefixed_string(s));
+        }
+        if let Some(s) = get_node(&["identity", "resource_tag", "value"]).and_then(Value::as_str) {
+            set_bytes(&mut elements, 20, endian.write_length_prefixed_string(s));
+        }
+        for (tag, sub_tag, path) in [(30u32, 20u32, "object_path"), (31, 21, "model_name")] {
+            let Some(text) = get_node(&["model_binding", path, "value"]).and_then(Value::as_str)
+            else {
+                continue;
+            };
+            if let Some(entry) = elements.iter_mut().find(|(id, _, _)| *id == tag)
+                && let Some(patched) = crate::engine::container::schema::patch_nested_string(
+                    &entry.2, sub_tag, text, endian,
+                )
+            {
+                entry.2 = patched;
+            }
+        }
+        if let Some(u) =
+            get_node(&["identity", "raw_flags", "value", "u32"]).and_then(Value::as_u64)
+        {
+            set_bytes(&mut elements, 22, endian.u32_to_bytes(u as u32).to_vec());
+        }
+        for (group, field, tag, is_float) in [
+            ("hazard_config", "impact_force", 33u32, true),
+            ("physics", "collision_type", 32, false),
+            ("physics", "damage_scale", 36, true),
+            ("physics", "penetration_count", 37, false),
+            ("physics", "flight_speed", 38, true),
+            ("physics", "flight_duration_sec", 42, true),
+            ("physics", "hitbox_radius", 43, true),
+            ("physics", "gravity_scale", 46, true),
+            ("physics", "max_range", 47, true),
+            ("hazard_config", "damage_per_sec", 250, true),
+            ("hazard_config", "tick_interval_sec", 251, true),
+            ("hazard_config", "inner_radius", 253, true),
+            ("hazard_config", "outer_radius", 254, true),
+        ] {
+            let Some(node) = get_node(&[group, field, "value"]) else {
+                continue;
+            };
+            let data = if is_float {
+                node.get("f32")
+                    .and_then(Value::as_f64)
+                    .map(|v| endian.f32_to_bytes(v as f32).to_vec())
+            } else {
+                node.get("u32")
+                    .and_then(Value::as_u64)
+                    .map(|v| endian.u32_to_bytes(v as u32).to_vec())
+            };
+            if let Some(data) = data {
+                set_bytes(&mut elements, tag, data);
+            }
+        }
+
+        let mut out = Vec::new();
+        let _ = endian.write_u32(&mut out, type_id);
+        out.extend(serialize_container_payload_with_endian(
+            elements
+                .iter()
+                .map(|(id, large, data)| (*id, *large, data.as_slice())),
+            endian,
+        ));
+        return Ok(out);
+    }
+
     let parsed: ProjectileJson =
         serde_json::from_str(json_str).context("Syntax error in Projectile JSON format")?;
 

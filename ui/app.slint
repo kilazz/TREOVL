@@ -80,6 +80,19 @@ export component AppWindow inherits Window {
     in-out property <bool> form_char_ragdoll: true;
     in-out property <bool> form_char_can_swim: false;
 
+    // Visual Form Properties: Model binding and socket offsets
+    in-out property <string> form_model_object_path: "";
+    in-out property <string> form_model_name: "";
+    in-out property <string> form_socket_name: "";
+    in-out property <float> form_socket_tx: 0.0;
+    in-out property <float> form_socket_ty: 0.0;
+    in-out property <float> form_socket_tz: 0.0;
+    in-out property <float> form_socket_qx: 0.0;
+    in-out property <float> form_socket_qy: 0.0;
+    in-out property <float> form_socket_qz: 0.0;
+    in-out property <float> form_socket_qw: 1.0;
+    callback apply_semantic_edits();
+
     // Visual Form Properties: Item / Weapon Attachment
     in-out property <string> form_item_name: "";
     in-out property <string> form_item_mesh_pkg: "";
@@ -2158,6 +2171,17 @@ export component AppWindow inherits Window {
                             char_targetable <=> root.form_char_targetable;
                             char_ragdoll <=> root.form_char_ragdoll;
                             char_can_swim <=> root.form_char_can_swim;
+                            model_object_path <=> root.form_model_object_path;
+                            model_name <=> root.form_model_name;
+                            socket_name <=> root.form_socket_name;
+                            socket_tx <=> root.form_socket_tx;
+                            socket_ty <=> root.form_socket_ty;
+                            socket_tz <=> root.form_socket_tz;
+                            socket_qx <=> root.form_socket_qx;
+                            socket_qy <=> root.form_socket_qy;
+                            socket_qz <=> root.form_socket_qz;
+                            socket_qw <=> root.form_socket_qw;
+                            apply_semantic_edits => { root.apply_semantic_edits(); }
                             save_form_clicked => { root.save_character_form(); }
                             save_json_clicked => { root.save_character(root.active_file_path, root.mat_json_text); }
                         }

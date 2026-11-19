@@ -105,7 +105,7 @@ pub struct CharacterAttributesJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub physics_material_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub threat_level: Option<u32>,
+    pub threat_level: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_elite_or_boss: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -350,5 +350,5 @@ pub struct RawCharacterBlock {
     pub id: u32,
     pub hex: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub decoded: Option<crate::engine::assets::raw_decode::DecodedRaw>,
+    pub decoded: Option<serde_json::Value>,
 }

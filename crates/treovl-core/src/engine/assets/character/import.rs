@@ -1,7 +1,10 @@
 //! Import of the JSON model back into the character actor container.
 
 use anyhow::{Context, Result};
+use serde_json::Value;
 use std::path::Path;
+
+use crate::engine::container::schema::elements_from_json;
 
 use super::actor::attachments::build_actor_attachments;
 use super::actor::config::{build_alert_distance, build_collision_filter, build_ragdoll_config};
@@ -15,7 +18,7 @@ use super::breakable::build_breakable_blocks;
 use crate::engine::assets::{
     build_chunk_from_elements_with_endian, build_typed_container_with_endian,
 };
-use crate::engine::format::Endian;
+use crate::engine::format::{Endian, serialize_container_payload_with_endian};
 
 pub fn import_character_from_json(json_str: &str) -> Result<Vec<u8>> {
     import_character_from_json_with_externals(json_str, None, None, Endian::Little, None)
@@ -93,6 +96,94 @@ pub fn import_character_from_json_with_externals(
     endian: Endian,
     baseline: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
+    let json_value: Value =
+        serde_json::from_str(json_str).context("Syntax error in Character Actor JSON format")?;
+    let version = json_value
+        .get("format_version")
+        .and_then(Value::as_u64)
+        .unwrap_or(1);
+    if version >= 2
+        && let Some(mut elements) = elements_from_json(&json_value)
+        && let Some(type_id_hex) = json_value
+            .get("_engine_metadata")
+            .and_then(|m| m.get("type_id_hex"))
+            .and_then(Value::as_str)
+    {
+        let type_id =
+            u32::from_str_radix(type_id_hex.trim_start_matches("0x"), 16).unwrap_or(0x00464003);
+        let semantic = json_value.get("semantic_view");
+        let get_node = |path: &[&str]| -> Option<&Value> {
+            let mut node = semantic;
+            for key in path {
+                node = node.and_then(|n| n.get(*key));
+            }
+            node
+        };
+        let set_bytes = |elements: &mut Vec<(u32, bool, Vec<u8>)>, tag: u32, data: Vec<u8>| {
+            if let Some(entry) = elements.iter_mut().find(|(id, _, _)| *id == tag) {
+                entry.2 = data;
+            } else {
+                elements.push((tag, false, data));
+            }
+        };
+        if let Some(s) = get_node(&["identity", "character_name", "value"]).and_then(Value::as_str)
+        {
+            set_bytes(&mut elements, 21, endian.write_length_prefixed_string(s));
+        }
+        if let Some(s) = get_node(&["identity", "resource_tag", "value"]).and_then(Value::as_str) {
+            set_bytes(&mut elements, 20, endian.write_length_prefixed_string(s));
+        }
+        for (tag, sub_tag, path) in [(30u32, 20u32, "object_path"), (31, 21, "model_name")] {
+            let Some(text) = get_node(&["model_binding", path, "value"]).and_then(Value::as_str)
+            else {
+                continue;
+            };
+            if let Some(entry) = elements.iter_mut().find(|(id, _, _)| *id == tag)
+                && let Some(patched) = crate::engine::container::schema::patch_nested_string(
+                    &entry.2, sub_tag, text, endian,
+                )
+            {
+                entry.2 = patched;
+            }
+        }
+        if let Some(u) =
+            get_node(&["identity", "entity_handle", "value", "u32"]).and_then(Value::as_u64)
+        {
+            set_bytes(&mut elements, 22, endian.u32_to_bytes(u as u32).to_vec());
+        }
+        if let Some(f) =
+            get_node(&["combat_attributes", "threat_level", "value", "f32"]).and_then(Value::as_f64)
+        {
+            set_bytes(&mut elements, 100, endian.f32_to_bytes(f as f32).to_vec());
+        }
+        if let Some(b) =
+            get_node(&["combat_attributes", "is_elite_or_boss", "value"]).and_then(Value::as_bool)
+        {
+            set_bytes(&mut elements, 101, vec![if b { 1 } else { 0 }]);
+        }
+        if let Some(sockets) = json_value.get("socket_offsets") {
+            for tag in [86u32, 128u32] {
+                if let Some(entry) = elements.iter_mut().find(|(id, _, _)| *id == tag)
+                    && let Some(patched) = crate::engine::container::schema::patch_socket_offsets(
+                        &entry.2, sockets, endian,
+                    )
+                {
+                    entry.2 = patched;
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        let _ = endian.write_u32(&mut out, type_id);
+        out.extend(serialize_container_payload_with_endian(
+            elements
+                .iter()
+                .map(|(id, large, data)| (*id, *large, data.as_slice())),
+            endian,
+        ));
+        return Ok(out);
+    }
+
     let parsed: CharacterActorJson =
         serde_json::from_str(json_str).context("Syntax error in Character Actor JSON format")?;
 
@@ -300,7 +391,7 @@ pub fn import_character_from_json_with_externals(
                 elements.push((95, b));
             }
             if let Some(tl) = attrs.threat_level {
-                elements.push((100, endian.u32_to_bytes(tl).to_vec()));
+                elements.push((100, endian.f32_to_bytes(tl).to_vec()));
             }
             if let Some(elite) = attrs.is_elite_or_boss {
                 elements.push((101, endian.u32_to_bytes(if elite { 1 } else { 0 }).to_vec()));

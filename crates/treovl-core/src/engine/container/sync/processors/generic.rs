@@ -44,11 +44,15 @@ impl AssetProcessor for TypedContainerProcessor {
             }));
         }
 
+        let schema = crate::engine::container::schema::parse_with_schema(type_id, data)
+            .or_else(|| crate::engine::container::schema::parse_chunk_elements_as_values(data));
         let doc = json!({
+            "format_version": 2,
             "type_id": type_id,
             "type_id_hex": format!("0x{:08X}", type_id),
             "element_count": elements.len(),
             "elements": entries,
+            "schema": schema,
         });
         let json_str = serde_json::to_string_pretty(&doc)?;
         let out_name = format!("{}.json", stem);

@@ -33,11 +33,13 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
             let stem = ctx.path.file_stem().unwrap_or_default().to_string_lossy();
             let json = treovl_core::engine::assets::dta::export_dta_to_json(ctx.bytes, &stem)
                 .unwrap_or_else(|e| format!("Error decoding Lighting Set: {}", e));
+            let json = treovl_core::engine::assets::codec::enrich_with_schema(&json, ctx.bytes);
             show_json(ctx, kind, json);
         }
         AssetKind::VoicePackage => {
             let json = treovl_core::engine::assets::vpk::export_vpk_to_json(ctx.bytes)
                 .unwrap_or_else(|e| format!("Error decoding Voice Package: {}", e));
+            let json = treovl_core::engine::assets::codec::enrich_with_schema(&json, ctx.bytes);
             show_json(ctx, kind, json);
         }
         AssetKind::TypedContainer => {
@@ -48,6 +50,7 @@ pub(super) fn inspect_data(ctx: &InspectorContext, kind: AssetKind) {
             let stem = ctx.path.file_stem().unwrap_or_default().to_string_lossy();
             let json = treovl_core::engine::assets::facefx::export_facefx_to_json(ctx.bytes, &stem)
                 .unwrap_or_else(|e| format!("Error decoding FaceFX rig: {}", e));
+            let json = treovl_core::engine::assets::codec::enrich_with_schema(&json, ctx.bytes);
 
             // The archive carries the version, the name of the tool that wrote it and
             // the name of the project.

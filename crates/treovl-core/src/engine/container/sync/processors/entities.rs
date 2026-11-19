@@ -48,8 +48,11 @@ impl AssetProcessor for CharacterProcessor {
             extracted.character.embedded_facefx_file = Some(format!("assets/facefx/{}", fxe_name));
         }
 
-        let json_str = crate::engine::assets::codec::enrich_type_name(
-            &serde_json::to_string_pretty(&extracted.character)?,
+        let json_str = crate::engine::assets::codec::enrich_with_schema(
+            &crate::engine::assets::codec::enrich_type_name(&serde_json::to_string_pretty(
+                &extracted.character,
+            )?),
+            data,
         );
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
         fs::write(char_dir.join(&out_name), json_str.as_bytes())?;
@@ -167,8 +170,11 @@ impl AssetProcessor for ObjectProcessor {
             }
         }
 
-        let json_str = crate::engine::assets::codec::enrich_type_name(
-            &serde_json::to_string_pretty(&extracted.entity)?,
+        let json_str = crate::engine::assets::codec::enrich_with_schema(
+            &crate::engine::assets::codec::enrich_type_name(&serde_json::to_string_pretty(
+                &extracted.entity,
+            )?),
+            data,
         );
         let out_name = build_asset_filename(&sniffed.display_name, stem, "json");
 

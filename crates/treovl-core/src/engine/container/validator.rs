@@ -76,7 +76,7 @@ pub fn validate_container(data: &[u8]) -> Option<ValidationReport> {
         return None;
     }
     let type_id = u32::from_le_bytes(data[0..4].try_into().ok()?);
-    if !matches!(type_id >> 24, 0 | 4) {
+    if type_id < 0x0001_0000 || !matches!(type_id >> 24, 0 | 4) {
         return None;
     }
     let table = parse_raw_container_table(data, 4, false).ok()?;
@@ -331,6 +331,106 @@ fn parse_index_table(slice: &[u8]) -> Option<(usize, Vec<(u32, u32)>)> {
     best
 }
 
+fn read_nearby_ascii(data: &[u8], center: usize) -> Option<String> {
+    let start = center.saturating_sub(6);
+    let end = (center + 40).min(data.len());
+    if start >= end {
+        return None;
+    }
+    let mut best: Option<(usize, usize)> = None;
+    let mut run_start: Option<usize> = None;
+    for (j, &c) in data[start..end].iter().enumerate() {
+        let i = start + j;
+        let printable = (0x20..=0x7E).contains(&c);
+        if printable {
+            run_start.get_or_insert(i);
+        } else if let Some(s) = run_start.take()
+            && i - s >= 2
+            && best.is_none_or(|(bs, _)| i - s > bs - s)
+        {
+            best = Some((s, i));
+        }
+    }
+    if let Some(s) = run_start {
+        let len = end - s;
+        if len >= 2 && best.is_none_or(|(bs, _)| len > bs - s) {
+            best = Some((s, end));
+        }
+    }
+    let (s, e) = best?;
+    let full = String::from_utf8_lossy(&data[s..e]).to_string();
+    let center_in_run = center.saturating_sub(s);
+    let mut acc = 0usize;
+    for segment in full.split('@') {
+        let seg_start = acc;
+        let seg_end = acc + segment.len();
+        if center_in_run >= seg_start && center_in_run <= seg_end {
+            return segment.trim().to_string().into();
+        }
+        acc = seg_end + 1;
+    }
+    full.trim().to_string().into()
+}
+
+fn parse_ui_screen_table(data: &[u8]) -> Option<Vec<TagNode>> {
+    let pattern = [0x04, 0x00, 0x71, 0x00, 0x81];
+    let base = data
+        .windows(pattern.len())
+        .position(|w| w == pattern)
+        .filter(|p| *p <= 8)?;
+    if data.len() < base + 9 {
+        return None;
+    }
+    let count = u32::from_le_bytes(data[base + 5..base + 9].try_into().ok()?) as usize;
+    if count == 0 || count > 4096 {
+        return None;
+    }
+    let mut pos = base + 9;
+    let mut entries = Vec::with_capacity(count);
+    for i in 0..count {
+        if pos + 8 > data.len() {
+            return None;
+        }
+        let id = u16::from_le_bytes(data[pos..pos + 2].try_into().ok()?) as u32;
+        pos += 2;
+        let flags = u16::from_le_bytes(data[pos..pos + 2].try_into().ok()?) as u32;
+        pos += 2;
+        if i == 0 {
+            let _zero = u16::from_le_bytes(data[pos..pos + 2].try_into().ok()?);
+            pos += 2;
+        }
+        let offset = u32::from_le_bytes(data[pos..pos + 4].try_into().ok()?) as usize;
+        pos += 4;
+        entries.push((id, flags, offset));
+    }
+    let mut out = Vec::with_capacity(entries.len());
+    for (id, flags, offset) in entries {
+        let center = base + offset;
+        let text = read_nearby_ascii(data, center);
+        out.push(TagNode {
+            offset,
+            tag_id: id,
+            context: "ui_screen_entry".to_string(),
+            type_kind: if text.is_some() {
+                "string".to_string()
+            } else {
+                "bytes".to_string()
+            },
+            size: 0,
+            consumed: 0,
+            raw_hex: String::new(),
+            parsed_value: text,
+            hint: if flags != 0 {
+                Some(format!("flags=0x{:X}", flags))
+            } else {
+                None
+            },
+            status: "OK".to_string(),
+            children: Vec::new(),
+        });
+    }
+    Some(out)
+}
 fn classify_leaf(slice: &[u8]) -> (String, Option<String>, Option<String>, Vec<TagNode>) {
     if let Some(s) = read_length_prefixed_string(slice)
         && s.len() + 4 == slice.len()
@@ -465,6 +565,14 @@ fn parse_array_children(slice: &[u8]) -> (usize, Vec<(u32, u32)>, Vec<TagNode>) 
     (entries.len(), entries, children)
 }
 fn classify_bytes(slice: &[u8]) -> (String, Option<String>, Option<String>, Vec<TagNode>) {
+    if let Some(entries) = parse_ui_screen_table(slice) {
+        return (
+            "ui_screen".to_string(),
+            Some(format!("entries={}", entries.len())),
+            None,
+            entries,
+        );
+    }
     if let Some(s) = read_length_prefixed_string(slice)
         && s.len() + 4 == slice.len()
     {
@@ -563,7 +671,7 @@ pub fn build_tag_tree(data: &[u8]) -> Option<TagTree> {
         return None;
     }
     let type_id = u32::from_le_bytes(data[0..4].try_into().ok()?);
-    if !matches!(type_id >> 24, 0 | 4) {
+    if type_id < 0x0001_0000 || !matches!(type_id >> 24, 0 | 4) {
         return None;
     }
     let table = parse_raw_container_table(data, 4, false).ok()?;

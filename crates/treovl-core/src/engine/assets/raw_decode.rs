@@ -285,7 +285,7 @@ fn decode_raw_bytes_inner(bytes: &[u8], depth: usize) -> DecodedRaw {
     // even when its byte length is not a multiple of four. Only report a
     // trailing fragment for genuine word-stream blobs.
     let rem = bytes.len() % 4;
-    let trailing_bytes = if !tlv_active && prefixed_ascii.is_none() && rem != 0 {
+    let trailing_bytes = if !tlv_active && prefixed_ascii.is_none() && bytes.len() > 1 && rem != 0 {
         Some(hex::encode_upper(&bytes[bytes.len() - rem..]))
     } else {
         None

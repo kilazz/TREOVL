@@ -3,7 +3,7 @@
 use super::{CharacterExport, ExportContext};
 use crate::engine::assets::character::actor::*;
 use crate::engine::assets::handle::parse_entity_handle;
-use crate::engine::format::read_length_prefixed_string;
+use crate::engine::format::{parse_f32_safe, read_length_prefixed_string};
 
 pub(super) fn apply(out: &mut CharacterExport, ctx: &ExportContext, id: u32, chunk: &[u8]) {
     match id {
@@ -62,9 +62,7 @@ pub(super) fn apply(out: &mut CharacterExport, ctx: &ExportContext, id: u32, chu
         }
 
         100 if chunk.len() >= 4 => {
-            out.attributes.threat_level = Some(u32::from_le_bytes(
-                chunk[0..4].try_into().unwrap_or_default(),
-            ));
+            out.attributes.threat_level = parse_f32_safe(chunk);
         }
 
         101 if !chunk.is_empty() => {

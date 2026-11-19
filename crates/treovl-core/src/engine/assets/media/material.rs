@@ -1,10 +1,15 @@
 use anyhow::Result;
 use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::engine::container::schema::elements_from_json;
 use std::io::Cursor;
 
 use crate::engine::assets::{build_typed_container_with_endian, parse_typed_container};
-use crate::engine::format::{Endian, read_length_prefixed_string};
+use crate::engine::format::{
+    Endian, read_length_prefixed_string, serialize_container_payload_with_endian,
+};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct MaterialJson {
@@ -263,6 +268,31 @@ pub fn import_material_from_json(json_str: &str) -> Result<Vec<u8>> {
 }
 
 pub fn import_material_from_json_with_endian(json_str: &str, endian: Endian) -> Result<Vec<u8>> {
+    let json_value: Value = serde_json::from_str(json_str)?;
+    let version = json_value
+        .get("format_version")
+        .and_then(Value::as_u64)
+        .unwrap_or(1);
+    if version >= 2
+        && let Some(elements) = elements_from_json(&json_value)
+        && let Some(type_id_hex) = json_value
+            .get("_engine_metadata")
+            .and_then(|m| m.get("type_id_hex"))
+            .and_then(Value::as_str)
+    {
+        let type_id =
+            u32::from_str_radix(type_id_hex.trim_start_matches("0x"), 16).unwrap_or(0x00410608);
+        let mut out = Vec::new();
+        let _ = endian.write_u32(&mut out, type_id);
+        out.extend(serialize_container_payload_with_endian(
+            elements
+                .iter()
+                .map(|(id, large, data)| (*id, *large, data.as_slice())),
+            endian,
+        ));
+        return Ok(out);
+    }
+
     let mat_json: MaterialJson = serde_json::from_str(json_str)?;
     let type_id = u32::from_str_radix(&mat_json._engine_metadata.type_id_hex, 16)
         .map_err(|_| anyhow::anyhow!("Invalid hexadecimal Type ID metadata"))?;

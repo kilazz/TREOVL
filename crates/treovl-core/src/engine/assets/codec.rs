@@ -2,6 +2,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::engine::assets::field_schema;
 use crate::engine::assets::sniffer::AssetKind;
+use crate::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
 use crate::engine::format::Endian;
 use serde_json::Value;
 
@@ -295,6 +296,76 @@ pub fn reencode_asset_to_chunk(
     project_dir: Option<&std::path::Path>,
     rel_asset_path: Option<&str>,
 ) -> Result<Vec<u8>> {
+    if !matches!(
+        kind,
+        AssetKind::Projectile | AssetKind::Character | AssetKind::Attachment | AssetKind::Material
+    ) && let Ok(value) = serde_json::from_slice::<Value>(asset_bytes)
+        && value
+            .get("format_version")
+            .and_then(Value::as_u64)
+            .unwrap_or(1)
+            >= 2
+        && let Some(mut elements) = crate::engine::container::schema::elements_from_json(&value)
+    {
+        let typed = value
+            .get("_engine_metadata")
+            .and_then(|m| m.get("type_id_hex"))
+            .and_then(Value::as_str)
+            .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok());
+        let engine_class = value
+            .get("_engine_metadata")
+            .and_then(|m| m.get("engine_class"))
+            .and_then(Value::as_str)
+            .or_else(|| value.get("engine_class").and_then(Value::as_str));
+        if let Some(semantic) = value.get("semantic_view").and_then(Value::as_object) {
+            for (fields_name, fields) in semantic {
+                let _ = fields_name;
+                let Some(fields) = fields.as_object() else {
+                    continue;
+                };
+                for (name, node) in fields {
+                    let Some(tag) = field_schema::tag_for_field(engine_class, name) else {
+                        continue;
+                    };
+                    let Some(val) = node.get("value") else {
+                        continue;
+                    };
+                    let data = if let Some(s) = val.as_str() {
+                        Some(endian.write_length_prefixed_string(s))
+                    } else if let Some(b) = val.as_bool() {
+                        Some(vec![if b { 1 } else { 0 }])
+                    } else {
+                        val.get("f32")
+                            .and_then(Value::as_f64)
+                            .map(|f| endian.f32_to_bytes(f as f32).to_vec())
+                            .or_else(|| {
+                                val.get("u32")
+                                    .and_then(Value::as_u64)
+                                    .map(|u| endian.u32_to_bytes(u as u32).to_vec())
+                            })
+                    };
+                    if let Some(data) = data
+                        && let Some(entry) = elements.iter_mut().find(|(id, _, _)| *id == tag)
+                    {
+                        entry.2 = data;
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(type_id) = typed {
+            let _ = endian.write_u32(&mut out, type_id);
+        }
+        out.extend(
+            crate::engine::format::serialize_container_payload_with_endian(
+                elements
+                    .iter()
+                    .map(|(id, large, data)| (*id, *large, data.as_slice())),
+                endian,
+            ),
+        );
+        return Ok(out);
+    }
     let input = ReencodeInput {
         baseline_chunk,
         asset_bytes,
@@ -306,7 +377,79 @@ pub fn reencode_asset_to_chunk(
 }
 
 pub fn export_asset_to_json(kind: AssetKind, data: &[u8], stem: &str) -> Option<String> {
-    kind.export_json(data, stem).ok().flatten()
+    let json = kind.export_json(data, stem).ok().flatten()?;
+    Some(enrich_with_schema(&json, data))
+}
+
+pub fn enrich_with_schema(json: &str, data: &[u8]) -> String {
+    let json = json.to_string();
+    let mut value: Value = match serde_json::from_str(&json) {
+        Ok(v) => v,
+        Err(_) => return json,
+    };
+    value
+        .as_object_mut()
+        .map(|obj| obj.insert("format_version".to_string(), Value::from(2)));
+    let type_id = value
+        .get("_engine_metadata")
+        .and_then(|m| m.get("type_id"))
+        .and_then(Value::as_u64)
+        .or_else(|| {
+            value
+                .get("_engine_metadata")
+                .and_then(|m| m.get("type_id_hex"))
+                .and_then(Value::as_str)
+                .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+                .map(u64::from)
+        })
+        .unwrap_or(0) as u32;
+    let engine_class = value
+        .get("_engine_metadata")
+        .and_then(|m| m.get("engine_class"))
+        .and_then(Value::as_str)
+        .or_else(|| value.get("engine_class").and_then(Value::as_str))
+        .map(str::to_string);
+    if let Some(tree) =
+        parse_with_schema(type_id, data).or_else(|| parse_chunk_elements_as_values(data))
+    {
+        let mut fields = serde_json::Map::new();
+        for child in &tree.children {
+            let key = format!("tag_{:02X}", child.tag_id);
+            let mut entry = serde_json::Map::new();
+            entry.insert("kind".to_string(), serde_json::json!(child.kind));
+            if let Some(v) = &child.value {
+                entry.insert("value".to_string(), v.clone());
+            }
+            fields.insert(key, serde_json::Value::Object(entry));
+        }
+        value["schema_fields"] = serde_json::Value::Object(fields);
+        let mut semantic_view = serde_json::Map::new();
+        for child in &tree.children {
+            if let Some(meaning) =
+                field_schema::field_meaning(engine_class.as_deref(), Some(type_id), child.tag_id)
+                && let Some(group) =
+                    field_schema::group_for(engine_class.as_deref(), Some(type_id), child.tag_id)
+            {
+                let group_obj = semantic_view
+                    .entry(group.to_string())
+                    .or_insert_with(|| Value::Object(serde_json::Map::new()));
+                if let Value::Object(map) = group_obj {
+                    map.insert(
+                        meaning.name.to_string(),
+                        serde_json::json!({
+                            "value": child.value,
+                            "confidence": meaning.confidence,
+                        }),
+                    );
+                }
+            }
+        }
+        value["semantic_view"] = serde_json::Value::Object(semantic_view);
+        if let Ok(schema) = serde_json::to_value(tree) {
+            value["schema"] = schema;
+        }
+    }
+    serde_json::to_string_pretty(&value).unwrap_or(json)
 }
 pub fn type_id_name(type_id: u32) -> Option<&'static str> {
     match type_id {
@@ -336,7 +479,7 @@ pub fn property_id_name(id: u32) -> Option<&'static str> {
 pub fn scalar_preference_for_property(id: u32) -> Option<&'static str> {
     match id {
         80..=93 | 250..=254 => Some("f32"),
-        108 | 111 | 112 | 115 => Some("u32"),
+        70 | 108 | 111 | 112 | 115 => Some("u32"),
         _ => None,
     }
 }

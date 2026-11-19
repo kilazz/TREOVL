@@ -197,8 +197,10 @@ impl AttachmentExport {
 
             50 if self.item_type_id == 0x0046203F => {
                 self.breakable.debris_config_hex = Some(hex::encode_upper(chunk));
-                self.breakable.debris_config =
-                    Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk));
+                self.breakable.debris_config = serde_json::to_value(
+                    crate::engine::container::schema::parse_single_value(chunk),
+                )
+                .ok();
                 self.has_breakable_data = true;
             }
 
@@ -271,7 +273,10 @@ impl AttachmentExport {
                     self.unmapped_properties.push(RawAttachmentProp {
                         id,
                         hex: hex::encode_upper(chunk),
-                        decoded: Some(crate::engine::assets::raw_decode::decode_raw_bytes(chunk)),
+                        decoded: serde_json::to_value(
+                            crate::engine::container::schema::parse_single_value(chunk),
+                        )
+                        .ok(),
                     });
                 }
             }

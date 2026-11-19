@@ -13,6 +13,7 @@ use treovl_core::engine::assets::map::{
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
 use treovl_core::engine::container::project::{pack_archive, unpack_archive};
+use treovl_core::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
 use treovl_core::engine::container::sync::{
     clean_rebuild_project, export_smart_assets, revert_single_asset, sync_assets_to_chunks,
 };
@@ -260,6 +261,13 @@ pub enum Commands {
     CrossValidate {
         /// Directory of chunks
         dir: PathBuf,
+    },
+    /// Dump schema-driven parsed value tree as JSON
+    DumpSchema {
+        /// Input chunk file
+        chunk: PathBuf,
+        /// Optional output JSON file
+        out: Option<PathBuf>,
     },
 }
 
@@ -599,6 +607,24 @@ pub fn handle_cli() -> Result<()> {
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
+            }
+        }
+        Commands::DumpSchema { chunk, out } => {
+            let data = fs::read(&chunk)?;
+            let type_id = if data.len() >= 4 {
+                u32::from_le_bytes(data[0..4].try_into().unwrap_or_default())
+            } else {
+                0
+            };
+            let tree = parse_with_schema(type_id, &data)
+                .or_else(|| parse_chunk_elements_as_values(&data))
+                .context("Failed to parse chunk with schema")?;
+            let json = serde_json::to_string_pretty(&tree)?;
+            if let Some(out_path) = out {
+                fs::write(&out_path, &json)?;
+                println!("[+] Schema tree written to {:?}", out_path);
+            } else {
+                println!("{}", json);
             }
         }
     }

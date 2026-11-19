@@ -107,7 +107,7 @@ pub struct ItemBreakableConfigJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debris_config_hex: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub debris_config: Option<crate::engine::assets::raw_decode::DecodedRaw>,
+    pub debris_config: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub fuse_actions: Vec<ItemTriggerActionJson>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
@@ -134,7 +134,7 @@ pub struct RawAttachmentProp {
     pub id: u32,
     pub hex: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub decoded: Option<crate::engine::assets::raw_decode::DecodedRaw>,
+    pub decoded: Option<serde_json::Value>,
 }
 
 pub(super) fn parse_embedded_string(chunk: &[u8]) -> Option<String> {
