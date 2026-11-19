@@ -247,12 +247,9 @@ parser loss.
 ## 11. Not yet proven
 
 - Footer `hash2` semantics remain unknown.
-- Investigate `Exp - System.prp` 62-byte loss.
-- Dispatcher found — see section 12. The Actor main id `0x464003` is
-  referenced at `0x66582f` inside `FUN_00665780` but has no visible
-  `FUN_00443af0(0x464003, ...)` registration entry — dump disassembly at
-  `0x66582a-0x6658cd` to see how it is dispatched.
-- Tag-level semantics for `ai_actions`, sockets and raw_flags are still incomplete.
+- Fixed — see sections 9/10 (archive-level roundtrip now passes on `Exp - System.prp`).
+- Dispatcher found — sections 12/16.
+- Tag semantics — section 16 (see also 15: footer `hash2`).
 - Footer magic handling code was found at `0x448168` and `0x448251`:
   `DAT_deadbeef` / `0xFEEDDEAF` are compared and written there, but the second
   footer value is still copied/`0x80004005`-style status rather than recomputed
@@ -468,3 +465,91 @@ offset  size  field
   different pack names and original CRCs.
 
 Status: **footer hash2 — not identified** (see "Not yet proven" item 1).
+
+## 16. Tag semantics — TREActor (Overlord)
+
+### TREActor vtable
+
+```text
+0x993B6C  Actor vtable base (Actor constructor: *obj = &PTR_FUN_00993B6C)
+```
+
+### Dispatchers
+
+Two dispatchers (both call `FUN_00443af0(type_id, parser)`):
+
+1. **FUN_00665780** — full table documented in section 12
+   (projectiles 0x463033-36, actor variants 0x464016-19, faces 0x46b002/0x46b039/0x46b015/0x46b01a,
+   characters 0x410025/0x41004e/0x410072/0x41062f/0x41010b/0x405947/0x405945, objects 0x400009/0x40000a/0x4000003/0x4000098).
+2. **FUN_00582350** @ 0x582350 — second dispatcher (registered lazily via `DAT_00a7c664`):
+   registers the **AI action** type ids:
+
+```text
+0x00460755 → FUN_00586fe0
+0x00460754 → FUN_00586f20
+0x00460754 → FUN_00586e60
+0x00460754 → FUN_00586da0
+0x00460756 → FUN_00586ce0
+0x00460754 → FUN_00586c00
+0x00460750 → FUN_005868b0
+0x460730  → FUN_00584d60
+0x460736  → FUN_00584b30
+0x46073a  → FUN_00585040 / FUN_005849c0
+0x460730  → FUN_00584600
+(plus 0x400001a/18/1b/1c/6a/03/a7/13/09/93/0e/15/55/5f/98/0a/14/65 → FUN_0058xxxx parsers)
+```
+
+All those "parsers" (FUN_00584600, 0058b0b0, 0058d4d0, 00585100, ...) are object
+constructors — they init vtables and malloc; the actual TLV walk for characters and
+actions is done by the engine container parser and the Rust-side scanners.
+
+### TREActor tag ids (Rust `field_schema.rs`, class TREActor | TREPlayerActor | TRECaptiveObject)
+
+```text
+21  character_name        22  entity_handle        23  is_enabled
+30/31 model_binding       44  impact_vfx           45  secondary_vfx
+50/70 animation_states    86  socket_offsets (also 128)
+88  ai_actions            95  behavior_state_flags
+100 threat_level          101 is_elite_or_boss
+112 ai_behaviors          114 alert_distance      117 effect_receptors
+146 transformations
+```
+
+### AI actions
+
+- AI actions are nested typed containers with action type_ids
+  `0x00460750`–`0x00460756` (table found in Ghidra at 0x5829bf, in function
+  `FUN_00582350`; hits also in code at 0x586a85, 0x586b61, 0x586bd1).
+- Rust-side parser: `parse_ai_actions_detailed` (`crates/treovl-core/src/engine/assets/character/actor/ai.rs`):
+  - scans nested containers; actions have `hi == 0x0046 && mid == 0x07 or 0x47`;
+  - action object fields (from `fields`): name = tag **20 or 21** (length-prefixed string),
+    plus f32 fields at tags **26/28/30** (e.g. range/duration/speed);
+  - `is_plausible_action_name` filters out bone/camera names (wrist, finger, head,
+    "_l"/"_r", etc.) and image extensions (.tif/.dds/.png) → recorded in
+    `ai_actions_discarded` with reason (`image_name`, `bone_or_non_action_name`).
+- C++ side: parsers are constructors; the TLV loop is in the engine container
+  walker — the action tags and field meanings above are from Rust + Ghidra constants.
+
+### effect_receptors
+
+- Tag **117** (`effect_receptors`). C++ side: `FUN_00728090` @ 0x728090
+  (references type_id 0x00460754 @ 0x7280cb).
+
+### socket_offsets
+
+- Tags **86 and 128** (`socket_offsets`).
+- Rust: `character/import.rs` line 516 — `elements.push((128, build_actor_attachments(&parsed.socket_offsets, endian)))`
+  — sockets are appended as a typed container with tag 128.
+
+### Status
+
+- TREActor vtable: identified (0x993B6C).
+- Dispatcher→parser mapping: documented (sections 12 + 16).
+- AI action TLV fields (tags 20/21/26/28/30) and plausibility filter: documented
+  from Rust (`ai.rs`); cross-checked with the action type_id table in Ghidra.
+- effect_receptors / socket_offsets C++ parsers: partially identified
+  (FUN_00728090, constructor-style).
+- Remaining: verify the C++ TLV loop that dispatches tags 88/128/117 for characters
+  (the FUN_004a* family parsers are constructors; the engine walker is the TLV loop).
+
+Open items are in section 11.
