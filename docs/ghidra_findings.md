@@ -551,5 +551,8 @@ actions is done by the engine container parser and the Rust-side scanners.
   (FUN_00728090, constructor-style).
 - Remaining: verify the C++ TLV loop that dispatches tags 88/128/117 for characters
   (the FUN_004a* family parsers are constructors; the engine walker is the TLV loop).
+- Roadmap tags `0x3481`, `0x5B8D44`, `0x377BA927` — not found as LE u32
+  sequences anywhere in this binary (Python scan of the file, whole range).
+  Either they appear in decompressed data at runtime or this binary predates them.
 
 Open items are in section 11.
