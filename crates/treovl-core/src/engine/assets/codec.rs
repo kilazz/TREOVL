@@ -465,6 +465,41 @@ pub fn enrich_with_schema(json: &str, data: &[u8]) -> String {
     }
     serde_json::to_string_pretty(&value).unwrap_or(json)
 }
+
+/// GUI-side v2 field extraction from the enriched v2 JSON (`semantic_view`).
+///
+/// `character_name`, `resource_tag` and the `model_binding` fields are read
+/// from the v2 tree; each falls back to `None` when the character has no such
+/// data (the GUI then reads the v1 fields as before).
+#[derive(Debug, Clone, Default)]
+pub struct EntityV2Fields {
+    pub character_name: Option<String>,
+    pub resource_tag: Option<String>,
+    pub model_object_path: Option<String>,
+    pub model_name: Option<String>,
+}
+
+pub fn entity_fields_from_v2(json: &str) -> EntityV2Fields {
+    let value: Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(_) => return EntityV2Fields::default(),
+    };
+    let semantic = value.get("semantic_view").cloned().unwrap_or(Value::Null);
+    let mut out = EntityV2Fields::default();
+    let get_str = |path: &[&str]| -> Option<String> {
+        let mut node = semantic.get(path[0])?;
+        for key in &path[1..] {
+            node = node.get(*key)?;
+        }
+        node.get("value").and_then(Value::as_str).map(str::to_string)
+    };
+    out.character_name = get_str(&["identity", "character_name"]);
+    out.resource_tag = get_str(&["identity", "resource_tag"]);
+    out.model_object_path = get_str(&["model_binding", "object_path"]);
+    out.model_name = get_str(&["model_binding", "model_name"]);
+    out
+}
+
 pub fn type_id_name(type_id: u32) -> Option<&'static str> {
     match type_id {
         0x0041004B | 0x00410025 | 0x00000001 => Some("Object"),

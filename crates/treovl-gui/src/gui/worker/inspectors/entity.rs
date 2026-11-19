@@ -74,6 +74,7 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
     }
 
     let active_kind_id = kind.to_ui_kind_id();
+    let v2f = treovl_core::engine::assets::codec::entity_fields_from_v2(&json);
 
     if has_composite && !composite_submeshes.is_empty() {
         let mut preview = ActiveMeshPreview {
@@ -117,8 +118,20 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                 ui.set_mat_json_text(json.into());
 
                 if let Some(ref char_data) = char_opt {
-                    ui.set_form_char_name(char_data.character_name.clone().into());
-                    ui.set_form_char_tag(char_data.resource_tag.clone().unwrap_or_default().into());
+                    ui.set_form_char_name(
+                        v2f.character_name
+                            .clone()
+                            .or_else(|| Some(char_data.character_name.clone()))
+                            .unwrap_or_default()
+                            .into(),
+                    );
+                    ui.set_form_char_tag(
+                        v2f.resource_tag
+                            .clone()
+                            .or_else(|| char_data.resource_tag.clone())
+                            .unwrap_or_default()
+                            .into(),
+                    );
                     if let Some(ref a) = char_data.combat_attributes {
                         ui.set_form_char_health(a.base_health.unwrap_or(100.0));
                         ui.set_form_char_speed(a.move_speed_scale.unwrap_or(1.0));
@@ -133,9 +146,21 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_char_targetable(f.can_be_targeted);
                         ui.set_form_char_ragdoll(f.ragdoll_on_death);
                     }
-                    if let Some(ref mb) = char_data.model_binding {
-                        ui.set_form_model_object_path(mb.object_path.clone().into());
-                        ui.set_form_model_name(mb.model_name.clone().into());
+                    {
+                        let obj = v2f.model_object_path.clone().or_else(|| {
+                            char_data
+                                .model_binding
+                                .as_ref()
+                                .map(|mb| mb.object_path.clone())
+                        });
+                        let name = v2f.model_name.clone().or_else(|| {
+                            char_data
+                                .model_binding
+                                .as_ref()
+                                .map(|mb| mb.model_name.clone())
+                        });
+                        ui.set_form_model_object_path(obj.unwrap_or_default().into());
+                        ui.set_form_model_name(name.unwrap_or_default().into());
                     }
                     if let Some(socket) = char_data.socket_offsets.first() {
                         ui.set_form_socket_name(socket.socket_name.clone().into());
@@ -177,8 +202,20 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                 ui.set_mat_json_text(json.into());
 
                 if let Some(ref char_data) = char_opt {
-                    ui.set_form_char_name(char_data.character_name.clone().into());
-                    ui.set_form_char_tag(char_data.resource_tag.clone().unwrap_or_default().into());
+                    ui.set_form_char_name(
+                        v2f.character_name
+                            .clone()
+                            .or_else(|| Some(char_data.character_name.clone()))
+                            .unwrap_or_default()
+                            .into(),
+                    );
+                    ui.set_form_char_tag(
+                        v2f.resource_tag
+                            .clone()
+                            .or_else(|| char_data.resource_tag.clone())
+                            .unwrap_or_default()
+                            .into(),
+                    );
                     if let Some(ref a) = char_data.combat_attributes {
                         ui.set_form_char_health(a.base_health.unwrap_or(100.0));
                         ui.set_form_char_speed(a.move_speed_scale.unwrap_or(1.0));
@@ -193,9 +230,21 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_char_targetable(f.can_be_targeted);
                         ui.set_form_char_ragdoll(f.ragdoll_on_death);
                     }
-                    if let Some(ref mb) = char_data.model_binding {
-                        ui.set_form_model_object_path(mb.object_path.clone().into());
-                        ui.set_form_model_name(mb.model_name.clone().into());
+                    {
+                        let obj = v2f.model_object_path.clone().or_else(|| {
+                            char_data
+                                .model_binding
+                                .as_ref()
+                                .map(|mb| mb.object_path.clone())
+                        });
+                        let name = v2f.model_name.clone().or_else(|| {
+                            char_data
+                                .model_binding
+                                .as_ref()
+                                .map(|mb| mb.model_name.clone())
+                        });
+                        ui.set_form_model_object_path(obj.unwrap_or_default().into());
+                        ui.set_form_model_name(name.unwrap_or_default().into());
                     }
                     if let Some(socket) = char_data.socket_offsets.first() {
                         ui.set_form_socket_name(socket.socket_name.clone().into());
