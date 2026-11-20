@@ -197,3 +197,99 @@ pub fn parse_object_bone_container(data: &[u8]) -> Result<Vec<ObjectBone>> {
 
     Ok(Vec::new())
 }
+
+/// Parses a FaceFX master-bone list: a run of 144-byte bone records carrying
+/// face-bone names (e.g. `Back_High_Attach`, `Jaw`, `Wink_R`) rather than a
+/// mesh skeleton. Such blobs appear in Overlord 1 character archives and are
+/// misread as mesh bones by the strict mesh validator.
+///
+/// The run may start at an unaligned file offset, so candidate starts are
+/// detected by a leading ASCII bone name. At least 8 consecutive records are
+/// required; the longest run wins.
+pub fn parse_facefx_master_bones(data: &[u8]) -> Option<Vec<ObjectBone>> {
+    let mut best: Vec<ObjectBone> = Vec::new();
+    let mut o = 0usize;
+    while o + 144 * 8 <= data.len() {
+        let first = &data[o..o + 32];
+        let starts_like_name = first[0].is_ascii_alphabetic()
+            && first.iter().all(|b| *b == 0 || (0x20..0x7f).contains(b));
+        if !starts_like_name {
+            o += 1;
+            continue;
+        }
+        let mut run = Vec::new();
+        let mut p = o;
+        while p + 144 <= data.len() {
+            let raw: RawObjectBone = bytemuck::pod_read_unaligned(&data[p..p + 144]);
+            let name = String::from_utf8_lossy(&raw.name)
+                .chars()
+                .take_while(|c| *c != '\0')
+                .collect::<String>();
+            let valid_name = name.len() >= 2
+                && name.is_ascii()
+                && name.chars().all(|c| c.is_ascii_graphic() || c == '_' || c == ' ');
+            let valid_transform = raw.matrix.iter().chain(raw.rotation.iter())
+                .chain(raw.translation.iter())
+                .all(|v| v.is_finite() && v.abs() < 1.0e6);
+            if !valid_name || !valid_transform {
+                break;
+            }
+            run.push(ObjectBone {
+                name,
+                matrix: raw.matrix,
+                rotation: Vector4 {
+                    x: raw.rotation[0],
+                    y: raw.rotation[1],
+                    z: raw.rotation[2],
+                    w: raw.rotation[3],
+                },
+                translation: Vector3 {
+                    x: raw.translation[0],
+                    y: raw.translation[1],
+                    z: raw.translation[2],
+                },
+                bone_id: raw.bone_id,
+                parent_index: raw.parent_index,
+                next_sibling_index: raw.next_sibling_index,
+                first_child_index: raw.first_child_index,
+                aux_id: raw.aux_id,
+            });
+            p += 144;
+        }
+        if run.len() > best.len() {
+            best = run;
+        }
+        o += 144;
+    }
+    (!best.is_empty()).then_some(best)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_facefx_master_bones_at_unaligned_start() {
+        let mut data = vec![0xFFu8; 4];
+        for i in 0..12 {
+            let mut rec = [0u8; 144];
+            let name = format!("Face_{}", i);
+            rec[..name.len()].copy_from_slice(name.as_bytes());
+            data.extend_from_slice(&rec);
+        }
+        let bones = parse_facefx_master_bones(&data).expect("face bones");
+        assert_eq!(bones.len(), 12);
+        assert_eq!(bones[0].name, "Face_0");
+        assert_eq!(bones[11].name, "Face_11");
+    }
+
+    #[test]
+    fn rejects_short_face_bone_runs() {
+        let mut data = vec![0u8; 144 * 3];
+        for i in 0..3 {
+            let name = format!("Face_{}", i);
+            data[i * 144..i * 144 + name.len()].copy_from_slice(name.as_bytes());
+        }
+        assert!(parse_facefx_master_bones(&data).is_none());
+    }
+}

@@ -1048,8 +1048,17 @@ the full schema still needs a systematic decompile of builder functions.
 `Wink_R`, `Squint_L`, `shield_itemem`) interleaved with garbage at the 144-byte
 stride — this is a face-rig/master-bone blob, not a mesh skeleton. The strict
 validator correctly refuses to build a rig.glb from it; no asset data is lost.
-A dedicated Overlord-1 face-master-bone parser (and a sniffer rule to keep this
-chunk out of the mesh-skeleton path) is future work.
+A dedicated Overlord-1 face-master-bone parser now exists:
+`animation::parse_facefx_master_bones()` scans for an unaligned run of ≥8
+144-byte records with ASCII face-bone names and finite transforms. On
+`Character Minion Master.prp` (blob at file offset `0x3ca9`) it extracts **29
+face bones** with correct hierarchy: `Back_High_Attach` (bone_id 87, parent 20),
+`Jaw` (89), `Lips_*` (88, 90..97), `Eyebrow_*` (98, 99, 102, 105),
+`Wink_R/L` (101/106), `Squint_R/L` (103/107), `Eye_R/L` (108/109),
+sideburns (110/111), ears (112..115). Use
+`cargo run --example dump_face_bones -- <prp> 0x3ca9`. A sniffer rule to keep
+this blob out of the mesh-skeleton path is still future work (the warning is
+harmless).
 
 **Material builders (2026-11-20):** xrefs from `Diffuse Texture` (0x00964084),
 `Reflection Mask` (0x00964188) and the other editor strings lead to three

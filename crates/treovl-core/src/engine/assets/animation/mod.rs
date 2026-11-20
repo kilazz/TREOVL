@@ -6,7 +6,9 @@ pub mod kinematics;
 pub mod rig;
 
 // Unified re-exports to maintain 100% backward compatibility across the codebase
-pub use bone::{ObjectBone, RawObjectBone, parse_object_bone_container};
+pub use bone::{
+    ObjectBone, RawObjectBone, parse_facefx_master_bones, parse_object_bone_container,
+};
 pub use clip::{
     AnimationClip, BoneTrack, KeyframeRotation, KeyframeTranslation, parse_animation_clip,
 };
