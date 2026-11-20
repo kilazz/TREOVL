@@ -140,7 +140,12 @@ UI screen = типизированный контейнер `0x00710023`, тег
    CharacterActorJson top-level-поля оставлены для import/compat (не дубли).
 6. **v2 transition — `raw_decode`** — убрать из основного пути.
 7. **raw_flags биты** — Ghidra-скан по маскам битов (некоторые уже Unmapped/Inferred).
+   Статус: `field_schema::flag_meaning` — только TREProjectile bits + один Unmapped
+   случай для character; TREActor/character flag bits — не мапплены (Ghidra scan
+   Overlord2.exe не выполнен — возможности есть).
 8. **Material float parameters** — доработать MaterialTemplate (старые теги 20/40...).
+   Статус: MaterialTemplate + template-float-lists есть (WeaponFull → diffuse/normal/
+   refmap/mask/spec и т.п.); Ghidra-значения тегов для material-классов — не сделаны.
 9. **Misc** — mini-TLV в UI screens (§2.5, сделано), FaceFX "universal static"
    по facefx_binary.md (см. 1).
 
