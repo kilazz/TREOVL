@@ -1496,6 +1496,26 @@ runtime-decompressed data or this binary predates them.
   (constructor-style). Remaining: verify the C++ TLV loop dispatching tags
   88 / 128 / 117 for characters.
 
+**2026-11-21 archive-writer trace (unpacked exe):**
+
+- `FUN_004F2CA0` is the RPK/PRP packer: writes `"RPK\0"` + a 176-byte header, then
+  the payload through a virtual method, then the 16-byte footer via
+  `FUN_004481B0`.
+- The writer object is built by `FUN_00443D50` → `FUN_00451100`, vtable
+  **`0x961514`**; its `+8`/`+0xC` methods (`FUN_004520F0`, `FUN_004525C0`) are
+  TOC/element table bookkeeping, not per-class serialization. The type ID of each
+  object is obtained through the class vtable (`TAttachPointList::GetClassId`
+  returns `0x46105A`), so there is no per-class byte writer to find by searching
+  for that constant — only three byte hits exist and they are all
+  registration/getter stubs.
+- Empirical check on `Minion Master_chunk_0063_id0x0.json`: tag 128 exists but is
+  only a 19-byte container (`04 0A 00 0C 04 0D 08 0E 09 01 01 00 00 01 01 00 00
+  00 00`) with four small entries (tags 10/12/13/14); no `0x46105A` magic and no
+  translation/quaternion/name records. The exporter therefore reports
+  `socket_offsets: null` with `confidence: inferred` — this character simply has
+  no attach points to parse. A character that actually has sockets is needed to
+  confirm the on-disk layout.
+
 ### 7.9 Mini-TLV inside UI screens
 
 UI screens are typed containers with `type_id 0x00710023`; the UI screen table
