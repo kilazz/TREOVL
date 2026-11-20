@@ -782,16 +782,21 @@ pub fn tag_tree_dump(tree: &TagTree, limit: Option<usize>) -> String {
                 dump_node(out, child, depth + 1, limit);
             }
         } else {
-            for child in &node.children[..show] {
+            let head_end = show.min(total);
+            let tail_start = total.saturating_sub(show).max(head_end);
+            for child in &node.children[..head_end] {
                 dump_node(out, child, depth + 1, limit);
             }
-            out.push_str(&format!(
-                "{}  ... {} entries omitted (total {}) ...\n",
-                "  ".repeat(depth),
-                total - show * 2,
-                total
-            ));
-            for child in &node.children[total - show..] {
+            let omitted = tail_start.saturating_sub(head_end);
+            if omitted > 0 {
+                out.push_str(&format!(
+                    "{}  ... {} entries omitted (total {}) ...\n",
+                    "  ".repeat(depth),
+                    omitted,
+                    total
+                ));
+            }
+            for child in &node.children[tail_start..] {
                 dump_node(out, child, depth + 1, limit);
             }
         }
@@ -882,5 +887,52 @@ pub fn cross_validate(files: &[(String, Vec<u8>)]) -> CrossFileReport {
     CrossFileReport {
         files_checked: files.len(),
         conflicts,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tag_tree_dump_handles_a_small_node_with_a_bigger_limit() {
+        // The CLI uses limit=4 by default; a node with 5 children used to underflow
+        // `total - show * 2` and panic while dumping a real character chunk.
+        let child = |i: usize| TagNode {
+            offset: i * 4,
+            tag_id: i as u32,
+            type_kind: "scalar4".into(),
+            size: 4,
+            consumed: 4,
+            context: "test".into(),
+            raw_hex: "00000000".into(),
+            parsed_value: None,
+            hint: None,
+            status: "OK".into(),
+            children: Vec::new(),
+        };
+        let tree = TagTree {
+            type_id_hex: "00464003".into(),
+            file_len: 40,
+            summary: TagTreeSummary {
+                coverage_bytes: 40,
+                file_bytes: 40,
+                coverage_percent: 100.0,
+                tags_total: 11,
+                tags_ok: 11,
+                tags_mismatch: 0,
+                tags_unknown: 0,
+            },
+            unknown_tags: Vec::new(),
+            root: vec![TagNode {
+                children: (0..10).map(child).collect(),
+                ..child(99)
+            }],
+        };
+        let text = tag_tree_dump(&tree, Some(4));
+        assert!(text.contains("2 entries omitted"), "{text}");
+        // Both the head and the tail of the child list are still printed.
+        assert!(text.contains("tag=0x0"), "{text}");
+        assert!(text.contains("tag=0x9"), "{text}");
     }
 }

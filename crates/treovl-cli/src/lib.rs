@@ -8,11 +8,11 @@ use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
 use treovl_core::engine::assets::lua::{disassemble_lua_bytecode, inspect_lua_bytecode};
-use treovl_core::engine::assets::media::facefx_animation::{
-    parse_facefx_animation_set, split_animation_set,
-};
 use treovl_core::engine::assets::map::{
     assemble_level_scene_glb, export_level_to_glb, parse_omp_map,
+};
+use treovl_core::engine::assets::media::facefx_animation::{
+    parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
 use treovl_core::engine::container::project::{pack_archive, unpack_archive};
@@ -303,7 +303,9 @@ pub fn handle_cli() -> Result<()> {
             let data = fs::read(&dump).with_context(|| format!("read {}", dump.display()))?;
             let set = parse_facefx_animation_set(&data)?;
             let dir = out_dir.unwrap_or_else(|| {
-                dump.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+                dump.parent()
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| PathBuf::from("."))
             });
             let mut stem = dump
                 .file_stem()
@@ -313,7 +315,11 @@ pub fn handle_cli() -> Result<()> {
                 stem = base.to_string();
             }
             let paths = split_animation_set(&set, &dir, &stem)?;
-            println!("[+] wrote {} clip files into {}", paths.len(), dir.display());
+            println!(
+                "[+] wrote {} clip files into {}",
+                paths.len(),
+                dir.display()
+            );
             if !keep_full {
                 let full = dump.with_extension("full");
                 fs::rename(&dump, &full)
