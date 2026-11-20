@@ -116,6 +116,14 @@ UI screen = типизированный контейнер `0x00710023`, тег
      0x20-rec = FxFaceGraphNodeUserProperty (vtable+0xC); подробнее — `facefx_binary.md`.
    - Осталось: значения полей 0x20 (user properties) — полезные без minionmaster-данных/game DLL.
 2. **Native rig mappings** — rigs → models (game maps rigs at runtime).
+   - ✅ Investigated (Overlord2.exe Ghidra + minionmaster.dll scan): minionmaster.dll
+     is not shipped with the game; Overlord2 has zero symbols with "minionmaster"
+     in the name (770 minion-related strings, all UI/class names — no rig→model
+     functions by name). minionmaster.fxe (master set) is in Overlord II Resources
+     but the game references it by no "minionmaster" symbol.
+   - What exists: TREOVL-native rig mappings via probe — minionmaster (R0),
+     expansion (R1) — `facefx_mapping.rs` + `python/out/*.json`.
+   - Blocked: minionmaster static game mapping unavailable; minionmaster.dll absent.
 3. **v2 transition — GUI save path** — форма-сейв должна писать имя/тег/model_binding
    в v2-дерево (сейчас имя теряется, v1-поле удалено).
 4. **v2 transition — остаток GUI полей** — combat_attributes, actor_flags,
