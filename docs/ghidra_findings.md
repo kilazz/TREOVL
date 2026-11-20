@@ -619,3 +619,59 @@ first entry, 0 elsewhere; text strings resolve via offsets to ASCII in the chunk
 
 Status: **mini-TLV structure documented** (Rust structure + real dump + C++ dispatcher).
 Remaining: C++ parse loop for the UI screen data itself.
+
+## 18. FaceFX — FXE format (the universal static FxCompiledFaceGraph)
+
+FXE files (`.fxe`) — FaceFX compiled graphs — live in `assets\facefx\`
+(both in the game root and unpacked archives). Real examples:
+`female.fxe` (54590), `scarecrow.fxe` (88205), `chunk_0105_id0x0_face.fxe` (27946).
+
+### Header (from real dumps)
+
+```text
+00000000  46 41 43 45 a4 06 00 00 10 00 00 00
+          "FACE"  u32(0x6a4)  u32(16)  "Triumph Studios\0" (at 0x0C)
+0000001C  09 00 00 00
+00000020  "Overlord\0"                   (at 0x20)
+00000029  E8 03 00 00 01 00 07 ...       (values follow)
+```
+
+Notes:
+- Magic `"FACE"` (4 bytes) at 0x00.
+- `0x6a4` = 1704 at 0x04 — constant across all dumps — likely the static
+  graph size or a version stamp.
+- `16` at 0x08 — string length of the next string.
+- `"Triumph Studios\0"` (0x0C-0x1B) — file creator/author.
+- `"Overlord\0"` at 0x20 — second string.
+- `E8 03 00 00` at 0x29 = 0x3E8 (1000?) — a value after the strings.
+
+### Graph structure (universal static FxCompiledFaceGraph)
+
+The graph is a tree of "FxObject"-family nodes (strings at 0x3F+):
+`FxObject`, `FxAnim`, `FxAnimSet`, `FxNamedObject`, `FxName`, `FxAnimCurve`,
+`FxAnimGroup`. Node names/values are embedded strings (the rig name —
+e.g. `scarecrow`, `female` — and the clip names — e.g. `bobintro`,
+`d0_cs_intro@100@10`, `R_Lip_State`, `L_Lip_state`).
+
+Face curves (named anim curves, "the universal static" set):
+`Orientation Head Pitch`, `Orientation Head Roll`, `Orientation Head Yaw`,
+`Gaze Eye Pitch`, `Gaze Eye Yaw`, `Emphasis Head Pitch`, `Emphasis Head Roll`,
+`Emphasis Head Yaw`, `Emphasis Hea[d Yaw]`, `Eyebrow Raise`, `Blink`,
+`R_Lip_State`, `L_Lip_state`, `Eyes_X_Rot`, `Eyes_Y_Rot`, `AU9-Nose Sneer`...
+
+### C++ side
+
+- FaceFX type_id: `0x46BA00` (`fn_7781b0` @ 0x7781b0).
+- The dispatcher table (`FUN_00665780`) does NOT contain `0x46ba00` — the
+  FaceFX type is not registered there — so the FXE parse is not via the
+  type_id dispatcher (or registered elsewhere).
+- Interesting: the runtime "universal static" graph — `0x6a4` (1704) — the
+  constant size of the graph? The FXE file sizes vary (19..88205) — so
+  `0x6a4` is not the file size — it's likely the static graph struct size.
+
+### Status
+
+- FXE header + node types: documented from real dumps.
+- Universal static graph: partially (strings + header); animation blob
+  layouts: not fully mapped.
+- Native rig mappings: not done.
