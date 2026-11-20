@@ -1056,7 +1056,10 @@ face bones** with correct hierarchy: `Back_High_Attach` (bone_id 87, parent 20),
 `Jaw` (89), `Lips_*` (88, 90..97), `Eyebrow_*` (98, 99, 102, 105),
 `Wink_R/L` (101/106), `Squint_R/L` (103/107), `Eye_R/L` (108/109),
 sideburns (110/111), ears (112..115). Use
-`TREOVL dump-face-bones <prp> 0x3ca9` (JSON output). A sniffer rule to keep
+`TREOVL dump-face-bones <prp> 0x3ca9` (JSON output). Project rig discovery
+(`discover_all_project_rigs`) also scans `chunks/*.bin` for face-master bone
+runs and exposes them as a separate `FaceFX Master Rig [...]` rig for the GUI.
+A sniffer rule to keep
 this blob out of the mesh-skeleton path is implemented:
 `bone::is_face_master_bone_blob()` makes `try_parse_bones()` silently skip
 face-rig blobs (markers: `Lips`, `Jaw`, `Wink`, `Squint`, `Eyebrow`, `Eye_`,

@@ -6,7 +6,9 @@ use std::path::Path;
 use glam::Vec3;
 
 use crate::engine::assets::animation::rig::build_bind_pose;
-use crate::engine::assets::animation::{ObjectBone, parse_object_bone_container};
+use crate::engine::assets::animation::{
+    ObjectBone, parse_facefx_master_bones, parse_object_bone_container,
+};
 use crate::engine::math::{Vector3, Vector4, dx9_to_world};
 
 use super::normalize_asset_tag;
@@ -75,13 +77,40 @@ pub fn discover_all_project_rigs(
     {
         for e in entries.flatten() {
             let p = e.path();
+            let stem = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             if p.is_file()
                 && p.extension().is_some_and(|ext| ext == "bin")
                 && let Ok(bytes) = fs::read(&p)
-                && let Ok(bones) = parse_object_bone_container(&bytes)
-                && bones.len() >= 3
             {
-                let stem = p.file_stem().unwrap().to_string_lossy();
+                // Overlord 1 FaceFX master-bone lists are not mesh skeletons;
+                // expose them as a separate rig so the GUI can bind face clips.
+                if let Some(face_bones) = parse_facefx_master_bones(&bytes)
+                    && face_bones.len() >= 8
+                {
+                    let already_has = rigs.iter().any(|r| {
+                        r.bone_count == face_bones.len()
+                            && r.bones.first().map(|b| &b.name)
+                                == face_bones.first().map(|b| &b.name)
+                    });
+                    if !already_has {
+                        rigs.push(AvailableRig {
+                            name: format!(
+                                "FaceFX Master Rig [{}] ({} bones)",
+                                stem,
+                                face_bones.len()
+                            ),
+                            bone_count: face_bones.len(),
+                            bones: face_bones,
+                            source_file: format!("{}.bin", stem),
+                        });
+                    }
+                }
+                let Ok(bones) = parse_object_bone_container(&bytes) else {
+                    continue;
+                };
+                if bones.len() < 3 {
+                    continue;
+                }
                 let sniffed = crate::engine::assets::sniffer::sniff_asset(&bytes, &stem);
 
                 let already_has = rigs.iter().any(|r| {
@@ -422,5 +451,34 @@ mod tests {
             glam::Vec3::new(0.1, 0.1, 0.0),
         );
         assert_ne!(rig_fit(&bones, mesh_bounds), RigFit::Disjoint);
+    }
+
+    #[test]
+    fn discovers_facefx_master_rig_from_chunks() {
+        let dir = std::env::temp_dir().join(format!(
+            "treovl_face_rig_test_{}",
+            std::process::id()
+        ));
+        let chunks = dir.join("chunks");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&chunks).expect("chunks dir");
+
+        let mut blob = Vec::new();
+        for i in 0..10 {
+            let mut rec = [0u8; 144];
+            let name = format!("Lips_Test_{}", i);
+            rec[..name.len()].copy_from_slice(name.as_bytes());
+            blob.extend_from_slice(&rec);
+        }
+        fs::write(chunks.join("chunk_face.bin"), blob).expect("write face blob");
+
+        let rigs = discover_all_project_rigs(&[], Some(&dir));
+        let face = rigs
+            .iter()
+            .find(|r| r.name.contains("FaceFX Master Rig"))
+            .expect("face rig discovered");
+        assert_eq!(face.bone_count, 10);
+        assert_eq!(face.bones[0].name, "Lips_Test_0");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
