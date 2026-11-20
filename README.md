@@ -36,7 +36,7 @@ GUI needs Slint/WGPU; CLI is available without GUI via `cargo run -- <command>`.
 
 ## FaceFX
 
-Native parser lives in `src/engine/assets/media/facefx_archive.rs`:
+Native parser lives in `crates/treovl-core/src/engine/assets/media/facefx_archive.rs`:
 
 - `parse_facefx_name_table()`
 - `parse_facefx_curve_palette()`
@@ -44,7 +44,7 @@ Native parser lives in `src/engine/assets/media/facefx_archive.rs`:
 - `parse_facefx_named_curves()`
 
 Bone tracks are produced from generated link-function → bone mappings in
-`src/engine/assets/media/facefx_mapping.rs`. To add a rig:
+`crates/treovl-core/src/engine/assets/media/facefx_mapping.rs`. To add a rig:
 
 ```bat
 python python\facefx_mapping_probe.py --actor <face.fxe> --set <anim.fxe> --rig <name> --out python\out\<name>.json
@@ -53,9 +53,9 @@ cargo build
 ```
 
 The probe uses `facefx_dump.exe` + `FaceFXDLL.dll` once; after that the editor
-does not load the DLL. See `python/FACEFX_MAPPING.md`.
+does not load the DLL. See the FaceFX mapping section in `docs/TREOVL.md`.
 
-Binary format research: `docs/facefx_binary.md`.
+Binary format research: `docs/TREOVL.md` (FaceFX binary format section).
 
 ## GUI
 
@@ -66,9 +66,6 @@ Binary format research: `docs/facefx_binary.md`.
 
 ## Docs
 
-- `docs/facefx.md`
-- `docs/facefx_binary.md`
-- `python/FACEFX_MAPPING.md`
-- `docs/mods.md`
-- `docs/raw_hex.md`
-- `docs/ghidra_findings.md` — Confirmed `type_id` class IDs and family predicates from `Overlord.exe.unpacked.exe`
+All research, format notes, Ghidra findings and the roadmap are consolidated into a single document:
+
+- [`docs/TREOVL.md`](docs/TREOVL.md) — status & roadmap, Ghidra findings (type IDs, family predicates, attribute schema), FaceFX concepts + binary format, mapping workflow, mod manager and raw hex handling.

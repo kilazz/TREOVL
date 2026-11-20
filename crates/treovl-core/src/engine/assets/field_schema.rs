@@ -400,3 +400,44 @@ pub fn expected_blocks(engine_class: Option<&str>, type_id: Option<u32>) -> &'st
         _ => &[20, 25],
     }
 }
+
+// ---------------------------------------------------------------------------
+// Overlord 1 attribute schema (Ghidra §21)
+// ---------------------------------------------------------------------------
+
+/// Combat-attribute field names and their 32-bit word index in the attribute
+/// struct, observed in Overlord.exe.unpacked.exe (`FUN_006590d0`,
+/// `FUN_005d45a0`). The builder has three modes: 2 = enumerate
+/// (name + tooltip + flags `0x400201`), 0 = read, 1 = write.
+///
+/// These are **structural facts** (name ↔ offset), not guesses about unrelated
+/// engine fields. Game-side semantics of the remaining tags are still unknown.
+pub const OVERLORD1_COMBAT_FIELDS: &[(&str, usize)] = &[
+    ("Strike Range(m)", 0x3d),
+    ("Touch Range(m)", 0x3c),
+    ("Default Weapon Range(m)", 0x3e),
+];
+
+/// Resolves an Overlord 1 editor field name to its struct word index.
+pub fn overlord1_combat_field_index(name: &str) -> Option<usize> {
+    OVERLORD1_COMBAT_FIELDS
+        .iter()
+        .find(|(field, _)| *field == name)
+        .map(|(_, index)| *index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlord1_combat_fields_from_ghidra() {
+        assert_eq!(overlord1_combat_field_index("Strike Range(m)"), Some(0x3d));
+        assert_eq!(overlord1_combat_field_index("Touch Range(m)"), Some(0x3c));
+        assert_eq!(
+            overlord1_combat_field_index("Default Weapon Range(m)"),
+            Some(0x3e)
+        );
+        assert_eq!(overlord1_combat_field_index("MaxHealth"), None);
+    }
+}
