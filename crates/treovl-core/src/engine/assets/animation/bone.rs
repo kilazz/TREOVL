@@ -65,6 +65,9 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
     if slice.len() < 144 || !slice.len().is_multiple_of(144) {
         return None;
     }
+    if is_face_master_bone_blob(slice) {
+        return None;
+    }
 
     let count = slice.len() / 144;
     if count < min_count {
@@ -150,6 +153,12 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
     }
 }
 pub fn parse_object_bone_container(data: &[u8]) -> Result<Vec<ObjectBone>> {
+    // Overlord 1 FaceFX master-bone lists share the 144-byte record size with
+    // mesh skeletons but contain face-bone names in only some slots. Never feed
+    // them to the strict mesh-bone validator (it rejects them loudly).
+    if is_face_master_bone_blob(data) {
+        return Ok(Vec::new());
+    }
     if let Ok((_type_id, elements)) = parse_typed_container(data) {
         for (id, chunk) in &elements {
             if *id == 33 {
@@ -291,5 +300,51 @@ mod tests {
             data[i * 144..i * 144 + name.len()].copy_from_slice(name.as_bytes());
         }
         assert!(parse_facefx_master_bones(&data).is_none());
+    }
+}
+
+/// True when a blob is an Overlord 1 FaceFX master-bone list rather than a
+/// mesh skeleton. Such blobs are usually 7200 bytes (50×144) but only some of
+/// their 144-byte slots carry recognisable face-bone names; the rest are other
+/// data at that stride. A mesh skeleton never has this pattern.
+pub(crate) fn is_face_master_bone_blob(data: &[u8]) -> bool {
+    if data.len() < 144 * 10 || !data.len().is_multiple_of(144) {
+        return false;
+    }
+    const MARKERS: &[&str] = &[
+        "Back_High_Attach", "Lips", "Jaw", "Mouth", "Wink", "Squint", "Eyebrow",
+        "Eye_", "Nostril", "SideBurn", "Sideburn", "Ear_", "shield_item", "Head",
+    ];
+    let mut face_like = 0usize;
+    for chunk in data.as_chunks::<144>().0 {
+        let name = String::from_utf8_lossy(&chunk[..32]);
+        let name = name.split('\0').next().unwrap_or("");
+        if name.len() >= 2 && MARKERS.iter().any(|m| name.starts_with(m)) {
+            face_like += 1;
+        }
+    }
+    face_like >= 5
+}
+
+#[cfg(test)]
+mod face_blob_tests {
+    use super::is_face_master_bone_blob;
+
+    #[test]
+    fn detects_face_master_blob() {
+        let mut data = vec![0u8; 144 * 50];
+        for (idx, name) in ["Back_High_Attach", "Lips_Lower_Inner_R", "Wink_R", "Squint_L", "Eye_R"]
+            .iter().enumerate()
+        {
+            let o = idx * 1440; // sparse: every 10th slot
+            data[o..o + name.len()].copy_from_slice(name.as_bytes());
+        }
+        assert!(is_face_master_bone_blob(&data));
+    }
+
+    #[test]
+    fn ignores_regular_mesh_skeleton_data() {
+        let data = vec![0u8; 144 * 50];
+        assert!(!is_face_master_bone_blob(&data));
     }
 }

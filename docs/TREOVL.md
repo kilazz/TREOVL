@@ -1057,8 +1057,11 @@ face bones** with correct hierarchy: `Back_High_Attach` (bone_id 87, parent 20),
 `Wink_R/L` (101/106), `Squint_R/L` (103/107), `Eye_R/L` (108/109),
 sideburns (110/111), ears (112..115). Use
 `cargo run --example dump_face_bones -- <prp> 0x3ca9`. A sniffer rule to keep
-this blob out of the mesh-skeleton path is still future work (the warning is
-harmless).
+this blob out of the mesh-skeleton path is implemented:
+`bone::is_face_master_bone_blob()` makes `try_parse_bones()` silently skip
+face-rig blobs (markers: `Lips`, `Jaw`, `Wink`, `Squint`, `Eyebrow`, `Eye_`,
+`Back_High_Attach`, ...). Verified: unpacking the prp no longer prints the
+`43/50 invalid bone records` warning.
 
 **Material builders (2026-11-20):** xrefs from `Diffuse Texture` (0x00964084),
 `Reflection Mask` (0x00964188) and the other editor strings lead to three
