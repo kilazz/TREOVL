@@ -7,7 +7,7 @@ use super::builder::build_node;
 use super::footer::{
     FOOTER_SIZE, MAGIC_FOOTER_1, MAGIC_FOOTER_2, calculate_triumph_crc32, check_footer,
 };
-use super::header::{HEADER_SIZE, PrpHeader};
+use super::header::{HEADER_SIZE, GameVersion, PrpHeader};
 use super::node::{PrpNode, parse_node};
 use super::sync::{export_smart_assets_with_progress, sync_assets_to_chunks_with_progress};
 use crate::engine::assets::map::OmpHeaderJson;
@@ -22,6 +22,10 @@ pub struct ProjectManifest {
     pub footer_hash2: u32,
     #[serde(default)]
     pub endian: Endian,
+    /// Detected from the PRP header version (6.70 = Overlord I, 6.1700 = II).
+    /// Older manifests without this field default to `Unknown`.
+    #[serde(default)]
+    pub game: GameVersion,
     pub root: PrpNode,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub omp_header: Option<OmpHeaderJson>,
@@ -68,9 +72,11 @@ pub fn unpack_archive_with_progress(
         .map(|f| f.endian)
         .unwrap_or(header.endian);
 
+    let game = header.game();
     let mut log = format!(
-        "Magic: '{}' | Version: {}.{} | Package: '{}' | Platform: {:?}\n",
-        header.magic, header.major_version, header.minor_version, header.pack_name, endian
+        "Magic: '{}' | Version: {}.{} | Game: {} | Package: '{}' | Platform: {:?}\n",
+        header.magic, header.major_version, header.minor_version,
+        game.as_str(), header.pack_name, endian
     );
 
     if let Some(ref footer) = footer_opt {
@@ -104,6 +110,7 @@ pub fn unpack_archive_with_progress(
         has_footer,
         footer_hash2,
         endian,
+        game,
         root: root_node,
         omp_header: None,
     };

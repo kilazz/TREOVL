@@ -170,6 +170,7 @@ pub fn unpack_omp_to_project_with_progress(
         has_footer: false,
         footer_hash2: 0,
         endian: Endian::Little,
+        game: Default::default(),
         root: root_node,
         omp_header: Some(parsed.header.clone()),
     };

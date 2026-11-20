@@ -6,6 +6,40 @@ use crate::engine::format::{Endian, detect_endianness};
 
 pub const HEADER_SIZE: usize = 176;
 
+/// Game generation, derived from the PRP header version.
+///
+/// Overlord I ships `major=6, minor=0x46` (70); Overlord II ships
+/// `major=6, minor=0x6A4` (1700). Keeping this as a tag instead of forking the
+/// engine lets both games share the container/asset code while making the
+/// game-specific schemas (`OVERLORD1_*` in `field_schema`) explicit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GameVersion {
+    Overlord1,
+    Overlord2,
+    #[default]
+    Unknown,
+}
+
+impl GameVersion {
+    pub fn from_header(major: u16, minor: u16) -> Self {
+        match (major, minor) {
+            (6, 0x46) => Self::Overlord1,
+            (6, 0x6a4) => Self::Overlord2,
+            _ => Self::Unknown,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Overlord1 => "overlord1",
+            Self::Overlord2 => "overlord2",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PrpHeader {
     pub magic: String,
@@ -19,6 +53,10 @@ pub struct PrpHeader {
 }
 
 impl PrpHeader {
+    pub fn game(&self) -> GameVersion {
+        GameVersion::from_header(self.major_version, self.minor_version)
+    }
+
     pub fn read(data: &[u8]) -> Result<Self> {
         if data.len() < HEADER_SIZE {
             bail!(
@@ -75,5 +113,30 @@ impl PrpHeader {
         cur.write_all(&pack_name)?;
 
         Ok(header_bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GameVersion, PrpHeader};
+
+    #[test]
+    fn game_version_from_header() {
+        assert_eq!(GameVersion::from_header(6, 0x46), GameVersion::Overlord1);
+        assert_eq!(GameVersion::from_header(6, 0x6a4), GameVersion::Overlord2);
+        assert_eq!(GameVersion::from_header(6, 100), GameVersion::Unknown);
+        assert_eq!(GameVersion::Overlord1.as_str(), "overlord1");
+    }
+
+    #[test]
+    fn reads_real_overlord1_header_version() {
+        // HEADER: RPK\0 | major u16 | minor u16 | file_id | data_size | name[160]
+        let mut bytes = vec![0u8; 176];
+        bytes[..4].copy_from_slice(b"RPK\0");
+        bytes[4..6].copy_from_slice(&6u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&70u16.to_le_bytes());
+        bytes[16..19].copy_from_slice(b"Pkg");
+        let header = PrpHeader::read(&bytes).expect("header");
+        assert_eq!(header.game(), GameVersion::Overlord1);
     }
 }

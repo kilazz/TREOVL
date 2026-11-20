@@ -3,6 +3,25 @@
 > Single consolidated reference (2026-11-20). Merged from the former ROADMAP.md, ghidra_findings.md, facefx.md, facefx_binary.md, mods.md, raw_hex.md and python/FACEFX_MAPPING.md.
 
 
+## Game versions: mark, do not fork
+
+Overlord I and II share the container engine, so TREOVL keeps **one codebase**
+and tags the game instead of splitting crates:
+
+- `engine::container::header::GameVersion` is derived from the PRP header:
+  `major=6, minor=0x46 (70)` → `Overlord1`; `major=6, minor=0x6A4 (1700)` →
+  `Overlord2`; anything else → `Unknown`.
+- `unpack` writes `"game": "overlord1" | "overlord2" | "unknown"` into
+  `project.json` (`ProjectManifest::game`, `#[serde(default)]` for old manifests)
+  and prints the game in the extraction log.
+- Game-specific knowledge stays **explicitly named**: `field_schema`'s
+  `OVERLORD1_COMBAT_FIELDS` (49 fields, word indices) and
+  `OVERLORD1_MATERIAL_FIELDS` (6 fields, byte offsets) are Overlord I only;
+  the generic schema/type-id tables are Overlord II.
+- Future game-specific parsers (e.g. Overlord I sockets) should be added as
+  separate functions selected by the `game` tag, not as branches scattered
+  through shared code.
+
 ## Contents
 
 - [Status and roadmap](#status)
