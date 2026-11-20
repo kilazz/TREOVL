@@ -411,11 +411,59 @@ pub fn expected_blocks(engine_class: Option<&str>, type_id: Option<u32>) -> &'st
 /// (name + tooltip + flags `0x400201`), 0 = read, 1 = write.
 ///
 /// These are **structural facts** (name ↔ offset), not guesses about unrelated
-/// engine fields. Game-side semantics of the remaining tags are still unknown.
+/// engine fields. 49 scalar fields are listed; boolean/object fields in the
+/// same builder have no direct scalar offset and are omitted. Game-side
+/// semantics of the remaining tags are still unknown.
 pub const OVERLORD1_COMBAT_FIELDS: &[(&str, usize)] = &[
     ("Strike Range(m)", 0x3d),
     ("Touch Range(m)", 0x3c),
     ("Default Weapon Range(m)", 0x3e),
+    ("Scale Min", 0x3f),
+    ("Scale Max", 0x40),
+    ("Move Node Radius (nodes >=0)", 0xde),
+    ("Walk Speed", 0xcb),
+    ("Run Speed", 0xcc),
+    ("Sprint Speed", 0xcd),
+    ("Step Speed", 0xce),
+    ("Base Damage", 0x84),
+    ("ManaRR (pcnt/sec)", 0x85),
+    ("Walk-up Speed %Penalty", 0xda),
+    ("Walk-Down Speed %Bonus", 0xdb),
+    ("Look Angle Up", 0xe9),
+    ("Look Angle Down", 0xea),
+    ("Look Angle Yaw", 0xeb),
+    ("Torso Angle Yaw", 0xec),
+    ("Torso Angle Pitch", 0xed),
+    ("Contact Radius", 0xd2),
+    ("Contact RadiusOnHit", 0xd3),
+    ("Reaction Speed [0..10]", 0xe8),
+    ("Turn Speed (rad/sec)", 0xcf),
+    ("Turn Acceleration (rad/sec2)", 0xd0),
+    ("Move Acceleration (m/sec2)", 0xc9),
+    ("Move Stop Angle(rad)", 0xca),
+    ("Dead Fade Moment (sec/-1=default)", 0xdc),
+    ("Dead Fade Duration (sec/-1=default)", 0xdd),
+    ("Brightness Multiplier", 0x19c),
+    ("Gender", 0xd5),
+    ("Attachable Mode", 0x163),
+    ("Attachable Direction (Horizontal Plane)", 0x164),
+    ("Attachable Angle (radians)", 0x165),
+    ("Attachable From Above Min. Height", 0x254),
+    ("Attachable From Above Max. Height", 0x255),
+    ("Knock-Back Attach Block Duration (>= 0.0) (s)", 0x267),
+    ("Attached Slip Chance (%)", 0x197),
+    ("Forward Direction Determining Method", 0x198),
+    ("Forward Direction Vector", 0x199),
+    ("Driveback [0 .. 1]", 0x19d),
+    ("Driveback max angle", 0x19e),
+    ("Burn Threshold (0-1)", 0xd9),
+    ("Gib Delay [>=0.0 or -1.0]", 0xd6),
+    ("Gib Threshold [0-1]", 0xd7),
+    ("Gib FadeTime [s]", 0xd8),
+    ("FaceFX File", 0x19f),
+    ("FaceExpressions", 0x1a6),
+    ("Lookat angle change speed (rad/s)", 0x1e5),
+    ("Normal Death Effect", 0x252),
 ];
 
 /// Resolves an Overlord 1 editor field name to its struct word index.
