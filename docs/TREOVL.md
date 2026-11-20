@@ -54,6 +54,17 @@ resolver = "2"
 The root `[features] default = ["gui"]` pulls in `treovl-gui` and `treovl-render`
 as optional dependencies. CLI-only use is available without the GUI.
 
+**Root package files (`src/`):**
+
+| File | Role |
+|---|---|
+| `src/lib.rs` | Re-exports `treovl_core::engine` / `::utils` as `engine` / `utils`, `treovl_cli` as `cli`, and — with the `gui` feature — `treovl_gui::gui` and `treovl_render` as `render` |
+| `src/main.rs` | Entry point: with any CLI arguments calls `cli::handle_cli()`; with none launches the GUI (or reports headless mode when the `gui` feature is disabled) |
+| `src/bin/facefx_dump.rs` | Separate binary target: 32-bit runtime helper that calls `FaceFXDLL.dll` to dump FaceFX curves (§2.3, §6.3). Built with `cargo build --release --bin facefx_dump --target i686-pc-windows-msvc` |
+
+All workspace binaries are built by `cargo build --workspace`; the `facefx_dump`
+helper additionally requires the `i686-pc-windows-msvc` target.
+
 ### 1.3 Data flow
 
 ```
