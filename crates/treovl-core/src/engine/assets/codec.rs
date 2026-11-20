@@ -504,6 +504,26 @@ pub fn entity_fields_from_v2(json: &str) -> EntityV2Fields {
 /// `model_binding` fields into the enriched v2 tree (`semantic_view`).
 ///
 /// Entry shape mirrors `entity_fields_from_v2`: `{"value": <string>}`.
+/// GUI-side v2 read: socket offsets from the enriched v2 tree
+/// (`semantic_view.attachments.socket_offsets`). Empty when the v2 tree has no
+/// such entries (caller falls back to the v1 parse).
+pub fn entity_socket_offsets_from_v2(
+    json: &str,
+) -> Vec<crate::engine::assets::character::actor::types::ActorSocketOffsetJson> {
+    let Ok(value) = serde_json::from_str::<Value>(json) else {
+        return Vec::new();
+    };
+    let Some(entry) = value
+        .get("semantic_view")
+        .and_then(|m| m.get("attachments"))
+        .and_then(|m| m.get("socket_offsets"))
+        .and_then(|e| e.get("value"))
+    else {
+        return Vec::new();
+    };
+    serde_json::from_value(entry.clone()).unwrap_or_default()
+}
+
 pub fn entity_fields_to_v2(json: &str, fields: &EntityV2Fields) -> String {
     let mut value: Value = match serde_json::from_str(json) {
         Ok(v) => v,
@@ -709,6 +729,32 @@ mod tests {
         assert_eq!(read.resource_tag, fields.resource_tag);
         assert_eq!(read.model_object_path, fields.model_object_path);
         assert_eq!(read.model_name, fields.model_name);
+    }
+
+    #[test]
+    fn entity_socket_offsets_from_v2_reads_attachments() {
+        let json = r#"{
+            "semantic_view": {
+                "attachments": {
+                    "socket_offsets": {
+                        "value": [
+                            {"socket_name": "Hand", "translation": [1.0, 2.0, 3.0],
+                             "rotation_quat": [0.0, 0.0, 0.0, 1.0]},
+                            {"socket_name": "Back", "translation": [0.1, 0.2, 0.3],
+                             "rotation_quat": [0.0, 1.0, 0.0, 0.0]}
+                        ],
+                        "confidence": "Inferred"
+                    }
+                }
+            }
+        }"#;
+        let socks = entity_socket_offsets_from_v2(json);
+        assert_eq!(socks.len(), 2);
+        assert_eq!(socks[0].socket_name, "Hand");
+        assert_eq!(socks[0].translation[0], 1.0);
+        assert_eq!(socks[1].socket_name, "Back");
+        // Empty when nothing there.
+        assert!(entity_socket_offsets_from_v2("{}").is_empty());
     }
 
     #[test]

@@ -115,7 +115,7 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                 ui.set_selected_index(filtered_index);
                 ui.set_active_file_path(p_str.into());
                 ui.set_active_kind_id(active_kind_id);
-                ui.set_mat_json_text(json.into());
+                ui.set_mat_json_text(json.clone().into());
 
                 if let Some(ref char_data) = char_opt {
                     ui.set_form_char_name(v2f.character_name.clone().unwrap_or_default().into());
@@ -138,7 +138,18 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_model_object_path(v2f.model_object_path.clone().unwrap_or_default().into());
                         ui.set_form_model_name(v2f.model_name.clone().unwrap_or_default().into());
                     }
-                    if let Some(socket) = char_data.socket_offsets.first() {
+                    let sockets_v2 =
+                        treovl_core::engine::assets::codec::entity_socket_offsets_from_v2(&json);
+                    if let Some(socket) = sockets_v2.first() {
+                        ui.set_form_socket_name(socket.socket_name.clone().into());
+                        ui.set_form_socket_tx(socket.translation[0]);
+                        ui.set_form_socket_ty(socket.translation[1]);
+                        ui.set_form_socket_tz(socket.translation[2]);
+                        ui.set_form_socket_qx(socket.rotation_quat[0]);
+                        ui.set_form_socket_qy(socket.rotation_quat[1]);
+                        ui.set_form_socket_qz(socket.rotation_quat[2]);
+                        ui.set_form_socket_qw(socket.rotation_quat[3]);
+                    } else if let Some(socket) = char_data.socket_offsets.first() {
                         ui.set_form_socket_name(socket.socket_name.clone().into());
                         ui.set_form_socket_tx(socket.translation[0]);
                         ui.set_form_socket_ty(socket.translation[1]);
@@ -175,7 +186,7 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                 ui.set_selected_index(filtered_index);
                 ui.set_active_file_path(p_str.into());
                 ui.set_active_kind_id(active_kind_id);
-                ui.set_mat_json_text(json.into());
+                ui.set_mat_json_text(json.clone().into());
 
                 if let Some(ref char_data) = char_opt {
                     ui.set_form_char_name(v2f.character_name.clone().unwrap_or_default().into());
@@ -198,7 +209,18 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_model_object_path(v2f.model_object_path.clone().unwrap_or_default().into());
                         ui.set_form_model_name(v2f.model_name.clone().unwrap_or_default().into());
                     }
-                    if let Some(socket) = char_data.socket_offsets.first() {
+                    let sockets_v2 =
+                        treovl_core::engine::assets::codec::entity_socket_offsets_from_v2(&json);
+                    if let Some(socket) = sockets_v2.first() {
+                        ui.set_form_socket_name(socket.socket_name.clone().into());
+                        ui.set_form_socket_tx(socket.translation[0]);
+                        ui.set_form_socket_ty(socket.translation[1]);
+                        ui.set_form_socket_tz(socket.translation[2]);
+                        ui.set_form_socket_qx(socket.rotation_quat[0]);
+                        ui.set_form_socket_qy(socket.rotation_quat[1]);
+                        ui.set_form_socket_qz(socket.rotation_quat[2]);
+                        ui.set_form_socket_qw(socket.rotation_quat[3]);
+                    } else if let Some(socket) = char_data.socket_offsets.first() {
                         ui.set_form_socket_name(socket.socket_name.clone().into());
                         ui.set_form_socket_tx(socket.translation[0]);
                         ui.set_form_socket_ty(socket.translation[1]);

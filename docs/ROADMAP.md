@@ -128,8 +128,12 @@ UI screen = типизированный контейнер `0x00710023`, тег
    в v2-дерево: `save_character_from_form` читает `form_char_name`/`form_char_tag`/
    `form_model_*` и применяет `entity_fields_to_v2()` (codec.rs) перед сохранением;
    roundtrip через `entity_fields_from_v2` верифицирован юнит-тестами (2 tests).
-4. **v2 transition — остаток GUI полей** — combat_attributes, actor_flags,
-   socket_offsets (GUI читает всё ещё v1; мигрировать на v2).
+4. ✅ **v2 transition — остаток GUI полей (частично)** — GUI теперь читает
+   socket_offsets из v2 (`entity_socket_offsets_from_v2()` →
+   `semantic_view.attachments.socket_offsets`), с fallback на v1 (entity.rs);
+   combat_attributes/actor_flags — мигрировать нельзя: для них нет
+   semantic_view-дескрипторов (Ghidra-meanings не найдены; scalar_preference
+   даёт теги 80..93/250..254 как f32, значения полей неизвестны).
 5. **v2 transition — v1-дубли остаток** — убрать оставшиеся v1-дубли из экспорта.
 6. **v2 transition — `raw_decode`** — убрать из основного пути.
 7. **raw_flags биты** — Ghidra-скан по маскам битов (некоторые уже Unmapped/Inferred).
