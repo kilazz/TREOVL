@@ -139,13 +139,21 @@ UI screen = типизированный контейнер `0x00710023`, тег
    GUI читает через `entity_fields_from_v2`/`entity_socket_offsets_from_v2`.
    CharacterActorJson top-level-поля оставлены для import/compat (не дубли).
 6. **v2 transition — `raw_decode`** — убрать из основного пути.
-7. **raw_flags биты** — Ghidra-скан по маскам битов (некоторые уже Unmapped/Inferred).
-   Статус: `field_schema::flag_meaning` — только TREProjectile bits + один Unmapped
-   случай для character; TREActor/character flag bits — не мапплены (Ghidra scan
-   Overlord2.exe не выполнен — возможности есть).
+7. **raw_flags биты** — Ghidra-скан по маскам битов.
+   Статус: Ghidra Overlord2.exe (импорт + анализ): символов с "actor"/"character"/
+   "OC3Ent" — 0 (классы не нейминг-через-T/Actor в этом exe — строки только:
+   minion-class-наменования типа `.?AVTMinionGateOR@@`).
+   Найдено: `field_schema::flag_meaning` — TREProjectile bits + 1 Unmapped
+   (flag_meaning line 381); TREActor/character flags (base_health и т.п. —
+  Ghidra-tags 80..93, 250..254 — `scalar_preference_for_property` f32, значения
+   полей неизвестны). Если Ghidra-имена классов найдены вне символов
+   (xref по type-id 0x464003 Actor, 0x00410624/0x00410626/0x00410636 материалы) —
+   тогда приоритетно разобрать Ghidra-tables (FUN_00665780).
 8. **Material float parameters** — доработать MaterialTemplate (старые теги 20/40...).
-   Статус: MaterialTemplate + template-float-lists есть (WeaponFull → diffuse/normal/
-   refmap/mask/spec и т.п.); Ghidra-значения тегов для material-классов — не сделаны.
+   Статус: MaterialTemplate + per-template float-lists есть (WeaponFull →
+   diffuse/normal/refmap/mask/spec, Helmet → diffuse/normal/refmap/mask,
+   Banner → diffuse/normal/mask/speccol); Ghidra-теги для материал-классов
+   (type-id 0x00410624/0x00410626/0x00410636) — не сопоставлены с float параметрами.
 9. **Misc** — mini-TLV в UI screens (§2.5, сделано), FaceFX "universal static"
    по facefx_binary.md (см. 1).
 
