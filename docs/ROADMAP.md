@@ -134,7 +134,10 @@ UI screen = типизированный контейнер `0x00710023`, тег
    combat_attributes/actor_flags — мигрировать нельзя: для них нет
    semantic_view-дескрипторов (Ghidra-meanings не найдены; scalar_preference
    даёт теги 80..93/250..254 как f32, значения полей неизвестны).
-5. **v2 transition — v1-дубли остаток** — убрать оставшиеся v1-дубли из экспорта.
+5. ✅ **v2 transition — v1-дубли остаток (частично)** — `on_apply_semantic_edits` (assets.rs)
+   пишет model_binding + socket_offsets только в semantic_view (`entity_fields_to_v2`);
+   GUI читает через `entity_fields_from_v2`/`entity_socket_offsets_from_v2`.
+   CharacterActorJson top-level-поля оставлены для import/compat (не дубли).
 6. **v2 transition — `raw_decode`** — убрать из основного пути.
 7. **raw_flags биты** — Ghidra-скан по маскам битов (некоторые уже Unmapped/Inferred).
 8. **Material float parameters** — доработать MaterialTemplate (старые теги 20/40...).

@@ -1,5 +1,4 @@
 use parking_lot::Mutex;
-use serde_json::Value;
 use slint::ComponentHandle;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc::Sender};
@@ -651,32 +650,28 @@ pub fn register(
     ui.on_apply_semantic_edits(move || {
         let Some(ui) = ui_weak.upgrade() else { return };
         let text = ui.get_mat_json_text();
-        let Ok(mut value) = serde_json::from_str::<Value>(text.as_str()) else {
-            return;
+        let fields = treovl_core::engine::assets::codec::EntityV2Fields {
+            model_object_path: Some(ui.get_form_model_object_path().to_string()),
+            model_name: Some(ui.get_form_model_name().to_string()),
+            socket_offsets: vec![
+                treovl_core::engine::assets::character::actor::types::ActorSocketOffsetJson {
+                    socket_name: ui.get_form_socket_name().to_string(),
+                    translation: [
+                        ui.get_form_socket_tx(),
+                        ui.get_form_socket_ty(),
+                        ui.get_form_socket_tz(),
+                    ],
+                    rotation_quat: [
+                        ui.get_form_socket_qx(),
+                        ui.get_form_socket_qy(),
+                        ui.get_form_socket_qz(),
+                        ui.get_form_socket_qw(),
+                    ],
+                },
+            ],
+            ..Default::default()
         };
-        value["model_binding"]["object_path"] =
-            Value::String(ui.get_form_model_object_path().to_string());
-        value["model_binding"]["model_name"] = Value::String(ui.get_form_model_name().to_string());
-        if let Some(socket) = value
-            .get_mut("socket_offsets")
-            .and_then(Value::as_array_mut)
-            && let Some(first) = socket.first_mut()
-        {
-            first["socket_name"] = Value::String(ui.get_form_socket_name().to_string());
-            first["translation"] = serde_json::json!([
-                ui.get_form_socket_tx(),
-                ui.get_form_socket_ty(),
-                ui.get_form_socket_tz()
-            ]);
-            first["rotation_quat"] = serde_json::json!([
-                ui.get_form_socket_qx(),
-                ui.get_form_socket_qy(),
-                ui.get_form_socket_qz(),
-                ui.get_form_socket_qw()
-            ]);
-        }
-        if let Ok(updated) = serde_json::to_string_pretty(&value) {
-            ui.set_mat_json_text(updated.into());
-        }
+        let updated = treovl_core::engine::assets::codec::entity_fields_to_v2(&text, &fields);
+        ui.set_mat_json_text(updated.into());
     });
 }

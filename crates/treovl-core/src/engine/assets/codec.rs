@@ -477,6 +477,7 @@ pub struct EntityV2Fields {
     pub resource_tag: Option<String>,
     pub model_object_path: Option<String>,
     pub model_name: Option<String>,
+    pub socket_offsets: Vec<crate::engine::assets::character::actor::types::ActorSocketOffsetJson>,
 }
 
 pub fn entity_fields_from_v2(json: &str) -> EntityV2Fields {
@@ -563,6 +564,17 @@ pub fn entity_fields_to_v2(json: &str, fields: &EntityV2Fields) -> String {
     }
     if let Some(name) = &fields.model_name {
         put(semantic, "model_binding", "model_name", name);
+    }
+    if !fields.socket_offsets.is_empty() {
+        let entry = semantic
+            .entry("attachments".to_string())
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if let Value::Object(map) = entry {
+            map.insert(
+                "socket_offsets".to_string(),
+                serde_json::json!({"value": fields.socket_offsets}),
+            );
+        }
     }
     serde_json::to_string_pretty(&value).unwrap_or_else(|_| json.to_string())
 }
@@ -722,6 +734,7 @@ mod tests {
             resource_tag: Some("tags:character:warrior".to_string()),
             model_object_path: Some("Resources/objects/Warrior02_body.fbx".to_string()),
             model_name: Some("Warrior02_body".to_string()),
+            socket_offsets: Vec::new(),
         };
         let out = entity_fields_to_v2("{}", &fields);
         let read = entity_fields_from_v2(&out);
@@ -758,6 +771,36 @@ mod tests {
     }
 
     #[test]
+    fn entity_fields_to_v2_roundtrips_socket_offsets() {
+        let socks = vec![crate::engine::assets::character::actor::types::ActorSocketOffsetJson {
+            socket_name: "Hand".to_string(),
+            translation: [1.0, 2.0, 3.0],
+            rotation_quat: [0.0, 0.0, 0.0, 1.0],
+        }];
+        let out = entity_fields_to_v2(
+            "{}",
+            &EntityV2Fields {
+                socket_offsets: socks.clone(),
+                ..Default::default()
+            },
+        );
+        let read = entity_socket_offsets_from_v2(&out);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].socket_name, "Hand");
+        assert_eq!(read[0].translation[1], 2.0);
+        assert_eq!(read[0].rotation_quat[3], 1.0);
+        // And preserves an existing entry shape on re-write.
+        let out2 = entity_fields_to_v2(
+            &out,
+            &EntityV2Fields {
+                socket_offsets: socks,
+                ..Default::default()
+            },
+        );
+        assert_eq!(entity_socket_offsets_from_v2(&out2).len(), 1);
+    }
+
+    #[test]
     fn entity_fields_to_v2_preserves_existing_tree() {
         let json = r#"{"semantic_view": {"identity": {"group": "A"}, "extra": 1}, "schema_fields": {"tag_05": {"kind": "f32", "value": 3.5}}}"#;
         let out = entity_fields_to_v2(json, &EntityV2Fields {
@@ -765,6 +808,7 @@ mod tests {
             resource_tag: None,
             model_object_path: None,
             model_name: None,
+            socket_offsets: Vec::new(),
         });
         let value: Value = serde_json::from_str(&out).unwrap();
         // Pre-existing semantic entries preserved.

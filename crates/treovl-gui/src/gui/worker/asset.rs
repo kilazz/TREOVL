@@ -383,6 +383,7 @@ impl BackgroundWorker {
                         resource_tag: Some(tag),
                         model_object_path: Some(model_object_path),
                         model_name: Some(model_name),
+                        socket_offsets: Vec::new(),
                     };
                     let updated_json = entity_fields_to_v2(&updated_json, &fields);
                     ui.set_mat_json_text(updated_json.clone().into());
