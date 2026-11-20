@@ -629,6 +629,54 @@ pub struct FaceFxGraphRecord {
 /// `name_count` is used to recognize the integer name index in contribution
 /// records. The result includes low-confidence `Unknown` records so callers
 /// can inspect the raw stream while the format is still being researched.
+fn classify_facefx_graph_record(
+    data: &[u8],
+    o: usize,
+    name_count: usize,
+) -> Option<FaceFxGraphRecord> {
+    if o + 24 > data.len() {
+        return None;
+    }
+    let first = u32_le(data, o);
+    let second = u32_le(data, o + 4);
+    let values = [
+        f32_le(data, o + 8),
+        f32_le(data, o + 12),
+        f32_le(data, o + 16),
+        f32_le(data, o + 20),
+    ];
+    // Plausible bone deltas / rest-pose values: finite, bounded, and at least
+    // one non-negligible component. Rejects subnormal float garbage that a
+    // byte-wise scan otherwise classifies as a "contribution" record.
+    let finite = values.iter().all(|v| v.is_finite() && v.abs() < 1.0e3)
+        && values.iter().any(|v| v.abs() > 1.0e-5);
+
+    let kind = if first == 0x8000_0000 && second == 0 && values.iter().all(|v| *v == 0.0) {
+        FaceFxGraphRecordKind::Sentinel
+    } else if first == 0 && second == 0 && values == [1.0, 1.0, 1.0, -1.0] {
+        FaceFxGraphRecordKind::ScaleFlags
+    } else if first != 0
+        && first != 0x8000_0000
+        && second as usize >= 1
+        && second as usize <= name_count
+        && finite
+    {
+        FaceFxGraphRecordKind::Contribution
+    } else if first <= 500 && finite && (values[2].abs() - 1.0).abs() < 0.05 {
+        FaceFxGraphRecordKind::BoneRest
+    } else {
+        FaceFxGraphRecordKind::Unknown
+    };
+
+    Some(FaceFxGraphRecord {
+        offset: o,
+        kind,
+        first,
+        second,
+        values,
+    })
+}
+
 pub fn parse_facefx_graph_records(
     data: &[u8],
     start: usize,
@@ -636,44 +684,57 @@ pub fn parse_facefx_graph_records(
 ) -> Vec<FaceFxGraphRecord> {
     let mut out = Vec::new();
     let mut o = start;
-    while o + 24 <= data.len() {
-        let first = u32_le(data, o);
-        let second = u32_le(data, o + 4);
-        let values = [
-            f32_le(data, o + 8),
-            f32_le(data, o + 12),
-            f32_le(data, o + 16),
-            f32_le(data, o + 20),
-        ];
-        let finite = values.iter().all(|v| v.is_finite() && v.abs() < 1.0e6);
-
-        let kind = if first == 0x8000_0000 && second == 0 && values.iter().all(|v| *v == 0.0) {
-            FaceFxGraphRecordKind::Sentinel
-        } else if first == 0 && second == 0 && values == [1.0, 1.0, 1.0, -1.0] {
-            FaceFxGraphRecordKind::ScaleFlags
-        } else if first != 0
-            && first != 0x8000_0000
-            && second as usize >= 1
-            && second as usize <= name_count
-            && finite
-        {
-            FaceFxGraphRecordKind::Contribution
-        } else if first <= 500 && finite && (values[2].abs() - 1.0).abs() < 0.05 {
-            FaceFxGraphRecordKind::BoneRest
-        } else {
-            FaceFxGraphRecordKind::Unknown
-        };
-
-        out.push(FaceFxGraphRecord {
-            offset: o,
-            kind,
-            first,
-            second,
-            values,
-        });
+    while let Some(rec) = classify_facefx_graph_record(data, o, name_count) {
+        out.push(rec);
         o += 24;
     }
     out
+}
+
+/// Finds the start of a compiled face-graph record stream in an FXE file.
+///
+/// The stream start is not stored in the header and is not 4-byte aligned in
+/// observed files (e.g. `0xF45`), so every byte offset is tried. The longest
+/// run of consecutive classified (non-`Unknown`) records wins; a run shorter
+/// than `min_run` is rejected.
+pub fn find_facefx_graph_start(
+    data: &[u8],
+    name_count: usize,
+    min_run: usize,
+) -> Option<(usize, Vec<FaceFxGraphRecord>)> {
+    let mut best: Option<(usize, Vec<FaceFxGraphRecord>)> = None;
+    let mut best_run = 0usize;
+    let max_eval = (min_run + 8).max(24);
+    let limit = data.len().saturating_sub(24 * min_run);
+    for o in 0..=limit {
+        let mut classified = 0usize;
+        let mut p = o;
+        let mut evaluated = 0usize;
+        while p + 24 <= data.len() && evaluated < max_eval {
+            let Some(rec) = classify_facefx_graph_record(data, p, name_count) else {
+                break;
+            };
+            if rec.kind != FaceFxGraphRecordKind::Unknown {
+                classified += 1;
+            } else {
+                break;
+            }
+            evaluated += 1;
+            p += 24;
+        }
+        if classified < min_run || classified <= best_run {
+            continue;
+        }
+        best_run = classified;
+        best = Some((
+            o,
+            parse_facefx_graph_records(data, o, name_count)
+                .into_iter()
+                .take_while(|r| r.kind != FaceFxGraphRecordKind::Unknown)
+                .collect(),
+        ));
+    }
+    best
 }
 
 /// A link-function entry from the compiled face graph string table.
@@ -963,5 +1024,44 @@ mod tests {
         let blocks = parse_facefx_curve_blocks(&data);
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0].key_count, 2);
+    }
+
+    #[test]
+    fn find_graph_stream_finds_unaligned_run() {
+        let mut data = vec![0u8; 0x400];
+        let start = 0x81usize; // deliberately not 4-byte aligned
+        for i in 0..10u32 {
+            let o = start + i as usize * 24;
+            data[o..o + 4].copy_from_slice(&(i + 50).to_le_bytes());
+            data[o + 4..o + 8].copy_from_slice(&5u32.to_le_bytes());
+            data[o + 8..o + 12].copy_from_slice(&0.1f32.to_le_bytes());
+            data[o + 12..o + 16].copy_from_slice(&0.0f32.to_le_bytes());
+            data[o + 16..o + 20].copy_from_slice(&0.0f32.to_le_bytes());
+            data[o + 20..o + 24].copy_from_slice(&(-1.0f32).to_le_bytes());
+        }
+        let (off, recs) = find_facefx_graph_start(&data, 10, 8).expect("graph run");
+        assert_eq!(off, start);
+        assert!(recs.len() >= 10);
+        assert!(recs
+            .iter()
+            .take(10)
+            .all(|r| r.kind == FaceFxGraphRecordKind::Contribution));
+    }
+
+    #[test]
+    fn find_graph_stream_rejects_subnormal_garbage() {
+        let mut data = vec![0u8; 0x400];
+        let start = 0x81usize;
+        for i in 0..10u32 {
+            let o = start + i as usize * 24;
+            data[o..o + 4].copy_from_slice(&(i + 1).to_le_bytes());
+            data[o + 4..o + 8].copy_from_slice(&5u32.to_le_bytes());
+            // subnormal floats (1e-45) must not be treated as bone deltas
+            data[o + 8..o + 12].copy_from_slice(&f32::from_bits(1).to_le_bytes());
+            data[o + 12..o + 16].copy_from_slice(&f32::from_bits(1).to_le_bytes());
+            data[o + 16..o + 20].copy_from_slice(&f32::from_bits(1).to_le_bytes());
+            data[o + 20..o + 24].copy_from_slice(&f32::from_bits(1).to_le_bytes());
+        }
+        assert!(find_facefx_graph_start(&data, 10, 8).is_none());
     }
 }

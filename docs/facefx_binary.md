@@ -186,6 +186,51 @@ names followed by three `u32` values, e.g.
 not identical with, the contribution `type`; its exact relation is still being
 investigated.
 
+## Auto-detection of the compiled-face record stream (2026-11-20)
+
+The 24-byte record stream start is **not** stored in the header and is **not
+4-byte aligned** in real files. `find_facefx_graph_start(data, name_count,
+min_run)` in `crates/treovl-core/src/engine/assets/media/facefx_archive.rs`
+scans every byte offset, keeps the longest run of consecutive classified
+(non-`Unknown`) records and returns `(offset, records)`.
+
+Real result:
+`Expansion_RaisingHellPack_Resources_Exp - Character Bob\assets\facefx\chunk_0105_id0x0_face.fxe`
+(27946 bytes, 118 names) → stream at **0x44c7**, 24 records:
+
+```text
+rec @0x44c7 Contribution first=54 second=25 values=[-0.009446766, 0.0, -0.0047622677, -1.0]
+rec @0x44df Sentinel     first=0x80000000 second=0 values=[0,0,0,0]
+rec @0x44f7 Contribution first=56 second=25 values=[-0.0035017338, 0.001364626, 0.0, -1.0]
+rec @0x450f Sentinel     ...
+```
+
+A plausible 24-record run is Contributions alternating with Sentinels; the
+values are real bone deltas (≈±0.01) and quaternion w=-1.
+
+The classifier was tightened: subnormal floats (`f32::from_bits(1)`) must not
+count as bone deltas (a byte-wise scan otherwise finds false runs). Covered by
+unit tests `find_graph_stream_finds_unaligned_run` and
+`find_graph_stream_rejects_subnormal_garbage`.
+
+### Negative results about the contribution `type`
+
+Tested on `minionmaster.fxe` (1079249 bytes, 452 names, curve palette:
+389 clips / 25 curves; `curve[0] = AU4-Brow Lowerer Right`,
+`curve[2] = Eyebrow_Raise_Right`, `curve[6] = AU30-Jaw Sideways`):
+
+- `type` is **not** an index into the animation-set curve palette
+  (curve 0 ↔ type 99, curve 2 ↔ type 94, curve 6 ↔ type 31).
+- `type` is **not** an index into the FXE name table
+  (`names[99] = d0_cs_intro@100@90`, `names[31] = Oat`,
+  `names[15] = Squint_Right` — not the curve names).
+- The early `[len][name][u0][u1][u2]` table (misparsed type-table at 0x3b+)
+  gives small `u0` values (AU4-Brow Lowerer Right = 21,
+  Eyebrow_Raise_Right = 18, Wink_Right = 9, Church = 6) — not the
+  contribution `type` either.
+
+The intermediate mapping table is still missing.
+
 ## Unknown / not implemented
 
 - Full static parser for `FxCompiledFaceGraph` 1070:

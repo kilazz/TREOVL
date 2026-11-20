@@ -97,9 +97,13 @@ UI screen = типизированный контейнер `0x00710023`, тег
 ## 3. Что осталось делать (roadmap)
 
 1. **Animation blob layouts** (FaceFX, universal static FxCompiledFaceGraph) — частично.
-   - Написать FXE-парсер по структурам (граф из §2.6 + имена кривых).
-   - Альтернатива: компоновать "universal static" граф по `facefx_binary.md`
-     (тип-таблицы, поток данных) — см. §2.6.
+   - ✅ Добавлен `find_facefx_graph_start()` — авто-поиск graph-потока (0x44c7,
+     24 записи в `chunk_0105_id0x0_face.fxe`; не 4-байт выровнен, выход не
+     зависит от хедер-смещения). Тесты: 2 новых юнит-теста. См. `facefx_binary.md`.
+   - ✅ Опровергнуты гипотезы: `type` не индекс curve palette и не индекс
+     name table — промежуточная таблица отображения всё ещё не найдена.
+   - Осталось: точная грамматика записей, mapping link-function → contribution,
+     семантика под-массивов 0x14/0x20.
 2. **Native rig mappings** — rigs → models (game maps rigs at runtime).
 3. **v2 transition — GUI save path** — форма-сейв должна писать имя/тег/model_binding
    в v2-дерево (сейчас имя теряется, v1-поле удалено).
