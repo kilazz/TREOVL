@@ -93,7 +93,17 @@ profiles `ps_2_0`/`vs_2_0` @ `0xBDF844`/`0xBD0998` and `ps_3_0`/`vs_3_0`
 ## Where shaders live
 
 - Built-in HLSL above is inside the EXE (compiled at runtime).
-- Shader containers also live inside `.prp`/`.bin` archives as typed containers:
-  `0x00410002` Vertex DXBC (662 hits), `0x00410003` Pixel DXBC (530),
-  `0x004100BB` Internal HLSL (130) across 337 files in `Resources/`.
-- No external `SHADERS\` directory exists in either game installation.
+- ~~Shader containers in PRP archives~~ — **retracted (2026-11-21).** A raw byte
+  scan produced 658/528/130 hits for `02 00 41 00` / `03 00 41 00` / `BB 00 41 00`,
+  but a control pattern `02 00 42 00` produced 625 hits and `04 00 41 00` 516 —
+  i.e. these are coincidental byte sequences inside texture/audio data. Unpacking
+  `Character Sheep.prp` yielded 90 chunks and **zero** shader containers (no chunk
+  starts with those type IDs). The `export-shader` CLI path in TREOVL is therefore
+  **unverified against a real game shader chunk**.
+- No external `SHADERS\` directory exists in either game installation. Overlord I
+  contains no material-shader templates at all (no `Material Creator`, `PSTypes.fpa`,
+  `SpecularPower`, `DiffuseS` strings) — only the four utility shaders above;
+  Overlord II carries the full material templates and compiles them at runtime.
+- PE resources of the EXE contain only icons/cursors/version/manifest — no shader
+  blobs. So the remaining rendering shaders are either fixed-function or generated
+  by engine code not present as readable HLSL in these binaries.
