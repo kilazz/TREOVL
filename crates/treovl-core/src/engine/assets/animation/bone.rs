@@ -379,8 +379,16 @@ mod face_blob_tests {
         // only a *warning silencer* for blobs whose records mostly fail
         // validation — it must never discard a valid skeleton.
         let names = [
-            "Lips_Test", "Jaw", "Wink_R", "Squint_L", "Eye_R", "Bone5", "Bone6",
-            "Bone7", "Bone8", "Bone9",
+            "Lips_Test",
+            "Jaw",
+            "Wink_R",
+            "Squint_L",
+            "Eye_R",
+            "Bone5",
+            "Bone6",
+            "Bone7",
+            "Bone8",
+            "Bone9",
         ];
         let mut data = Vec::new();
         for name in names {

@@ -1225,8 +1225,8 @@ The runtime is a 32 bit library, so the curves are extracted with a helper that 
 built for the 32 bit target:
 
 ```
-cargo build --release --example facefx_dump --target i686-pc-windows-msvc
-target\i686-pc-windows-msvc\release\examples\facefx_dump.exe ^
+cargo build --release --bin facefx_dump --target i686-pc-windows-msvc
+target\i686-pc-windows-msvc\release\facefx_dump.exe ^
     "E:\Games\SteamLibrary\steamapps\common\Overlord II\FaceFXDLL.dll" ^
     assets\facefx\chunk_0063_id0x0_face.fxe ^
     assets\facefx\minionmaster.fxe ^
@@ -1826,7 +1826,7 @@ python python\facefx_mapping_probe.py ^
   --actor "<path>\chunk_XXXX_id0x0_face.fxe" ^
   --set   "<path>\<actor>.fxe" ^
   --rig   "<rig_name>" ^
-  --helper "F:\Dev\Edit\TREOVL\target\i686-pc-windows-msvc\release\examples\facefx_dump.exe" ^
+  --helper "F:\Dev\Edit\TREOVL\target\i686-pc-windows-msvc\release\facefx_dump.exe" ^
   --dll    "F:\Dev\Edit\TREOVL\bin\FaceFXDLL.dll" ^
   --out    "python\out\<rig_name>.json"
 ```

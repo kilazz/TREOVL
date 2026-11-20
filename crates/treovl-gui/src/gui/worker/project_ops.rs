@@ -148,13 +148,9 @@ pub fn handle_generate_facefx_dumps(
     ];
     let dll = dll_candidates.iter().find(|p| p.exists());
     let helper_candidates = [
-        PathBuf::from(
-            "F:/Dev/Edit/TREOVL/target/i686-pc-windows-msvc/release/examples/facefx_dump.exe",
-        ),
-        PathBuf::from(
-            "F:/Dev/Edit/TREOVL/target/i686-pc-windows-msvc/debug/examples/facefx_dump.exe",
-        ),
-        PathBuf::from("F:/Dev/Edit/TREOVL/target/debug/examples/facefx_dump.exe"),
+        PathBuf::from("F:/Dev/Edit/TREOVL/target/i686-pc-windows-msvc/release/facefx_dump.exe"),
+        PathBuf::from("F:/Dev/Edit/TREOVL/target/i686-pc-windows-msvc/debug/facefx_dump.exe"),
+        PathBuf::from("F:/Dev/Edit/TREOVL/target/debug/facefx_dump.exe"),
     ];
     let helper = helper_candidates.iter().find(|p| p.exists());
 

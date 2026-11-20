@@ -109,7 +109,7 @@ def main():
     ap.add_argument("--actor", required=True, help="face graph .fxe (chunk_*_face.fxe)")
     ap.add_argument("--set", required=True, help="animation set .fxe")
     ap.add_argument("--rig", required=True, help="rig name used for matching in the editor")
-    ap.add_argument("--helper", default=r"F:\Dev\Edit\TREOVL\target\i686-pc-windows-msvc\release\examples\facefx_dump.exe")
+    ap.add_argument("--helper", default=r"F:\Dev\Edit\TREOVL\target\i686-pc-windows-msvc\release\facefx_dump.exe")
     ap.add_argument("--dll", default=r"F:\Dev\Edit\TREOVL\bin\FaceFXDLL.dll")
     ap.add_argument("--out", required=True, help="output mapping JSON")
     ap.add_argument("--clip-index", type=int, default=0)

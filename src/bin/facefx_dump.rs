@@ -4,7 +4,7 @@
 //! target:
 //!
 //! ```text
-//! cargo build --release --example facefx_dump --target i686-pc-windows-msvc
+//! cargo build --release --bin facefx_dump --target i686-pc-windows-msvc
 //! ```
 //!
 //! Usage:
