@@ -65,10 +65,6 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
     if slice.len() < 144 || !slice.len().is_multiple_of(144) {
         return None;
     }
-    if is_face_master_bone_blob(slice) {
-        return None;
-    }
-
     let count = slice.len() / 144;
     if count < min_count {
         return None;
@@ -131,12 +127,17 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
 
     let invalid_threshold = (count / 10).max(1);
     if invalid_count > invalid_threshold {
-        eprintln!(
-            "[!] try_parse_bones: {}/{} invalid bone records (first at +0x{:X}); rejecting container",
-            invalid_count,
-            count,
-            first_invalid_offset.unwrap_or(0)
-        );
+        // FaceFX master-bone blobs share the 144-byte stride but are not mesh
+        // skeletons. Reject them silently; a real skeleton with face-like bone
+        // names still reaches this branch only when most records are invalid.
+        if !is_face_master_bone_blob(slice) {
+            eprintln!(
+                "[!] try_parse_bones: {}/{} invalid bone records (first at +0x{:X}); rejecting container",
+                invalid_count,
+                count,
+                first_invalid_offset.unwrap_or(0)
+            );
+        }
         return None;
     }
     if invalid_count > 0 {
@@ -370,5 +371,25 @@ mod face_blob_tests {
     fn ignores_regular_mesh_skeleton_data() {
         let data = vec![0u8; 144 * 50];
         assert!(!is_face_master_bone_blob(&data));
+    }
+
+    #[test]
+    fn valid_skeleton_with_face_like_names_is_kept() {
+        // A body skeleton may include face bones. The name-marker heuristic is
+        // only a *warning silencer* for blobs whose records mostly fail
+        // validation — it must never discard a valid skeleton.
+        let names = [
+            "Lips_Test", "Jaw", "Wink_R", "Squint_L", "Eye_R", "Bone5", "Bone6",
+            "Bone7", "Bone8", "Bone9",
+        ];
+        let mut data = Vec::new();
+        for name in names {
+            let mut rec = [0u8; 144];
+            rec[..name.len()].copy_from_slice(name.as_bytes());
+            data.extend_from_slice(&rec);
+        }
+        assert!(is_face_master_bone_blob(&data));
+        let bones = super::try_parse_bones(&data, 2).expect("valid skeleton");
+        assert_eq!(bones.len(), names.len());
     }
 }

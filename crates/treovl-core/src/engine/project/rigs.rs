@@ -72,6 +72,9 @@ pub fn discover_all_project_rigs(
     }
 
     // 3. Discover rigs directly from chunks/*.bin
+    // Face-master rigs are collected separately and appended last so the GUI's
+    // default rig (index 0) stays a real mesh/body rig for Composite + root motion.
+    let mut face_rigs = Vec::new();
     if chunks_dir.exists()
         && let Ok(entries) = fs::read_dir(&chunks_dir)
     {
@@ -91,13 +94,13 @@ pub fn discover_all_project_rigs(
                 if let Some(face_bones) = parse_facefx_master_bones(&bytes)
                     && face_bones.len() >= 8
                 {
-                    let already_has = rigs.iter().any(|r| {
+                    let already_has = rigs.iter().chain(face_rigs.iter()).any(|r| {
                         r.bone_count == face_bones.len()
                             && r.bones.first().map(|b| &b.name)
                                 == face_bones.first().map(|b| &b.name)
                     });
                     if !already_has {
-                        rigs.push(AvailableRig {
+                        face_rigs.push(AvailableRig {
                             name: format!(
                                 "FaceFX Master Rig [{}] ({} bones)",
                                 stem,
@@ -139,6 +142,7 @@ pub fn discover_all_project_rigs(
             }
         }
     }
+    rigs.extend(face_rigs);
 
     rigs
 }
@@ -473,13 +477,18 @@ mod tests {
         }
         fs::write(chunks.join("chunk_face.bin"), blob).expect("write face blob");
 
-        let rigs = discover_all_project_rigs(&[], Some(&dir));
+        // A body rig is present: the GUI picks index 0, so it must stay the body rig.
+        let body = vec![bone_at("Body_Root", glam::Vec3::ZERO)];
+        let rigs = discover_all_project_rigs(&body, Some(&dir));
         let face = rigs
             .iter()
             .find(|r| r.name.contains("FaceFX Master Rig"))
             .expect("face rig discovered");
         assert_eq!(face.bone_count, 10);
         assert_eq!(face.bones[0].name, "Lips_Test_0");
+        // The GUI selects rig index 0 by default; it must be a body/mesh rig.
+        assert!(!rigs[0].name.contains("FaceFX Master Rig"));
+        assert_eq!(rigs.last().map(|r| &r.name), Some(&face.name));
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -1085,6 +1085,13 @@ face-rig blobs (markers: `Lips`, `Jaw`, `Wink`, `Squint`, `Eyebrow`, `Eye_`,
 `Back_High_Attach`, ...). Verified: unpacking the prp no longer prints the
 `43/50 invalid bone records` warning.
 
+**Regression guard:** the name-marker heuristic runs **only in the rejection
+branch** (after most records fail validation) — never before it — so a real
+body skeleton containing face bones is still parsed. Project rig discovery
+appends face-master rigs **last**: GUI's default `current_rig_index = 0`
+stays a body/mesh rig, which is required for Composite ON and root motion.
+Both cases have unit tests.
+
 **Material builders (2026-11-20):** xrefs from `Diffuse Texture` (0x00964084),
 `Reflection Mask` (0x00964188) and the other editor strings lead to three
 material-field builders — `FUN_0048f990`, `FUN_00487fe0`, `FUN_00486330`.
