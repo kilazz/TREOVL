@@ -1077,6 +1077,16 @@ They yield 6 unique name→byte-offset pairs (`Diffuse Texture`→0x54,
 `GlowColorR`, `Bump Weight`) have no xrefs in this exe — they are shader
 parameters, not editor fields, so they cannot be mapped this way.
 
+**Overlord 1 socket_offsets — negative results (2026-11-20):** the Overlord 2
+socket magic `0x0046105A` is absent from `Character Minion Master.prp`.
+`Overlord.exe.unpacked.exe` RTTI has `TAttachPoint` (0x00a73ef0) but no
+`TRE...Socket` class; xrefs from `TAttachPoint` / `Attach Points` strings lead
+to validation code, not to a serialization magic. The type-id dispatch chain
+around 0x265700–0x266800 contains 43 distinct `0x00xx xxxx` constants, but none
+of them appears in the character prp as a typed-container magic (only
+`0x00c70000`, likely padding). A dedicated Overlord-1 asset-format pass is
+needed to locate socket data; not achievable with current TREOVL parsers.
+
 **Extracted table (2026-11-20):** the contiguous field-name strings around
 0x00989d88..0x0098a2c0 (`Strike Range(m)`, `Walk Speed`, `Run Speed`,
 `Sprint Speed`, `Step Speed`, `Base Damage`, `ManaRR (pcnt/sec)`,
