@@ -672,6 +672,110 @@ Face curves (named anim curves, "the universal static" set):
 ### Status
 
 - FXE header + node types: documented from real dumps.
-- Universal static graph: partially (strings + header); animation blob
-  layouts: not fully mapped.
+- Universal static graph: partially (strings + header).
+
+## 19. FaceFX — animation blob layouts (universal static FxCompiledFaceGraph)
+
+The "universal static FxCompiledFaceGraph" — the FXE contains a compiled
+face graph — the same structure is universal (shared across rigs) — the
+animation data lives inside the FXE.
+
+### FXE structure (observed in real dumps)
+
+```text
+offset  size       content
+0x00    4          "FACE" magic
+0x04    4          u32 0x6a4 (1704 — constant, likely the static graph size)
+0x08    4          u32 16 (string length of next string)
+0x0C    16         "Triumph Studios\0" — creator string
+0x1C    4          u32 9? (some count — the dump shows `09 00 00 00` after "Triumph Studios")
+0x20    9          "Overlord\0" — game name string
+0x29    4          u32 0x3E8 (1000?)
+0x2D+   ...        the universal static graph + animation data
+```
+
+Wait — this is a rough readout; the exact parsing of the FXE headers is a
+follow-up (need to parse the header programmatically against real files).
+
+### Universal static graph — node types
+
+```text
+FxObject       — base node type (the graph root is an FxObject)
+FxAnim         — an animation
+FxAnimSet      — a set of animations (the "clip"?)
+FxNamedObject  — named object
+FxName         — a name string
+FxAnimCurve    — an animation curve
+FxAnimGroup    — an animation group
+```
+
+### Face animation curves (names observed)
+
+The FXE contains these named curves ("the universal static set"):
+
+```text
+Orientation Head Pitch
+Orientation Head Roll
+Orientation Head Yaw
+Gaze Eye Pitch
+Gaze Eye Yaw
+Emphasis Head Pitch
+Emphasis Head Roll
+Emphasis Head Yaw (truncated in dump as "Emphasis Hea")
+Emphasis (some)
+Eyebrow Raise
+Blink
+R_Lip_State
+L_Lip_state
+AU9-Nose Sneer
+Eyes_X_Rot
+Eyes_Y_Rot
+```
+
+### Animation blob
+
+- The "blob" = the FxAnimCurve data inside the graph — value curves
+  (time → value) per node; the universal static curves above.
+- The graph root is an `FxObject` (the file starts with `46 78 4f 62 6a 65 63 74`
+  = "FxObject" after the header).
+- The rig name is an `FxNamedObject` node (e.g. `scarecrow`, `female`).
+
+### C++ side — FaceFXDLL.dll (imported to Ghidra, project "FaceFX")
+
+- FaceFX DLL — `F:\Dev\Edit\TREOVL\bin\FaceFXDLL.dll` (147456 bytes) —
+  contains `FxCompiledFaceGraph`, `FxFaceGraph`, `FxAnimCurve`, `FxAnimSet`,
+  `FxAnimGroup`, `FxAnimBoneWeight`, `FxBone`, `FxBonePoseNode`,
+  `FxCurrentTimeNode`, `FxMorphTargetNode`, `FxLinkFn` (Linear/Cubic/
+  ClampedLinear/OneClamp/Quadratic/Inverse/Negate/Null/Constant/Delta/
+  Corrective), `FxName`, `FxNamedObject`, `FxArchiveStoreFileFast` etc.
+- FFX API (exported): FFXActorLoadFromFile, FFXActorLoadFromMemory,
+  FFXActorCreateInstance, FFXActorMount, FFXActorInstancePlayAnimation, ...
+- FXE parse chain (decompiled):
+  - `FFXActorLoadFromFile` @ 0x100015c0: `FUN_10015380(this, 0x60a4)` (load)
+    → `FUN_100023a0(puVar1)` → `FUN_100031f0(this_00, param_1, _DAT_1001bc9c)`.
+  - `FUN_100031f0` @ 0x100031f0 — the FXE parse (reads the graph, validates).
+  - `FUN_10009a40` @ 0x10009a40 — loads the FXE from the archive store —
+    sets the vtable `OC3Ent::Face::FxArchiveStoreFileFast::vftable`
+    (allocates 0x24 bytes — the FxArchiveStoreFileFast object).
+- The "universal static FxCompiledFaceGraph" — the FXE contains the compiled
+  graph; the FXE "FaceFX" type_id is `0x46BA00` (FaceFX GetType,
+  fn_7781b0) — not in the type_id dispatcher (see section 18).
+- Animation blob layouts — not fully mapped (the FxAnimCurve data inside the
+  graph — the universal static curves: Orientation Head Pitch/Roll/Yaw, Gaze
+  Eye Pitch/Yaw, Emphasis Head Yaw, Eyebrow Raise, Blink, R_Lip_State,
+  L_Lip_state, AU9-Nose Sneer, Eyes_X_Rot/Eyes_Y_Rot...).
+
+### Status
+
+- FXE header + universal static graph + curve names: documented from real
+  dumps + FFX API decompilation (sections 18/19).
+- Animation blob layouts: partially.
+- Native rig mappings: not done.
+
+### Status
+
+- FXE header + universal static graph + curve names: documented from real
+  dumps.
+- Animation blob layouts: partially (curve names + rough structure); exact
+  blob parsing needs a parser written against the FXE.
 - Native rig mappings: not done.
