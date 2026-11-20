@@ -122,7 +122,22 @@ profiles `ps_2_0`/`vs_2_0` @ `0xBDF844`/`0xBD0998` and `ps_3_0`/`vs_3_0`
   `Specular Power (1.0-64.0)` matches the fixed-function specular exponent range;
   `GlowColorR/G/B` maps naturally to an emissive term. This is an **inference**
   from the parameter ranges and the absence of shaders, not a decompiled proof.
-- A raw byte search found 20 occurrences of the `ps_3_0` version token
-  (`00 03 FF FF`) in `.text`, but they are adjacent to RTTI GUID-like data and
-  have no xrefs — not established as executable shader bytecode.
+- **The `ps_3_0` tokens are NOT shader bytecode (resolved 2026-11-21).** All 20
+  occurrences are part of two 16-byte-entry tables at `0x8D27F8` and `0x8D30C0`
+  in `.text`:
+
+  ```text
+  [ IID pointer (4) ][ field offset (4) ][ 0xFFFF0300 ][ flags (4) ]
+  ```
+
+  The IID pointers point to a family of custom GUIDs at `0x9548F4..0x954984`:
+  `{A36D02Ex-C9F3-11CF-BFC7-444553540000}` (low bytes E0,E1,E2,E3,E4,F0,F2,F4,F5).
+  `0xFFFF0300` is `D3DPS_VERSION(3,0)` used as a **capability requirement value**,
+  not as the first token of compiled bytecode. Flags are `0x00010080`,
+  `0x00020080`, `0x00030080`, `0x00040080` in successive sub-tables (one entry
+  has `0xFFFF1000` instead, meaning is unknown). Field offsets are byte offsets
+  into an object (0,4,8,…,0x20 / 0xB0,0xB4,…,0x100).
+  `FUN_0055F940` is a 16-byte GUID comparison; code at `0x55D5xx` compares an
+  object's IID against these entries and tests a flag at `[object+0x1C] & 0x100`.
+  So these are IID-keyed capability/feature descriptors, not executable shaders.
 - Overlord II is the game that carries full runtime-compiled material shaders.
