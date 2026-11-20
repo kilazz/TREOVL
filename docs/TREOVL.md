@@ -1036,6 +1036,31 @@ Negative results (kept so they are not retried):
   (`values[1] < 0x10000 && values[2] < 0x10000`) cut false entries from 226 to 1 in
   `minionmaster.fxe`. The real `type → curve name` table is still missing.
 
+**2026-11-21 REA/Ghidra pass on `FaceFXDLL.dll`** (PE x86,
+SHA-256 `9ea22145…9bb726`, Ghidra 12.1.4; all findings are static observations):
+
+- `FUN_10011aa0` registers the link-function type IDs in order **1..12**:
+  `1=linear`, `2=quadratic`, `3=cubic`, `4=sqrt`, `5=negate`, `6=inverse`,
+  `7=oneclamp`, `8=constant`, `9=corrective`, `10=custom`, `11=perlin noise`,
+  `12=clamped linear`. Each has its own RTTI descriptor and a 0x3C-byte object.
+  This is the **link-function type table**, not the missing curve-name table.
+- Their formula/user-property names come from string data and the constructors:
+  linear `y = m*x+b` → properties `m` (default `1.0f`), `b` (`0.0f`);
+  quadratic `y = a*x²`; cubic `y = a*x³`; sqrt `y = a*sqrt(x)`; negate `y=-x`;
+  inverse `y=1/x`; oneclamp `y=1 or 1/x`; constant `y=c`; corrective
+  `x corrects for y` (property `Correction Factor`); clamped linear has
+  `clampx` / `clampy` / `clampdir`. These are the named floats stored in
+  `FxFaceGraphNodeUserProperty` (the `0x14`/`0x20` records). `FUN_10012270`
+  (linear constructor) explicitly registers `m=1.0`, `b=0.0` via `FUN_10013840`.
+- Graph node classes present in the DLL: `FxBonePoseNode`, `FxCombinerNode`,
+  `FxCurrentTimeNode`, `FxDeltaNode`, `FxMorphTargetNode`, `FxGenericTargetNode`,
+  `FxFaceGraphNodeLink`, `FxFaceGraphNodeUserProperty`, plus the Unreal-side
+  morph/material-parameter nodes.
+
+Not resolved by this pass: the `type → curve name` table, link-function relation to
+bone contributions, and graph start offset. Those need either another RE pass over
+the FXE loader or the existing runtime probes.
+
 ### 6.11 Native bone tracks and generated mappings
 
 The mappings are embedded in
