@@ -1513,8 +1513,32 @@ runtime-decompressed data or this binary predates them.
   00 00`) with four small entries (tags 10/12/13/14); no `0x46105A` magic and no
   translation/quaternion/name records. The exporter therefore reports
   `socket_offsets: null` with `confidence: inferred` — this character simply has
-  no attach points to parse. A character that actually has sockets is needed to
-  confirm the on-disk layout.
+  no attach points to parse.
+
+**2026-11-21 — socket layout CONFIRMED on real files.** 173 PRPs in
+`Resources/` were scanned for the bytes `5A 10 46 00`; 20+ character archives
+contain them (`Character Beetle.prp`, `Bob.prp`, `Dwarf.prp`, `Halfling Boss.prp`, …).
+Decoded `TAttachPointList` record from `Character Beetle.prp` @ `0x627665`:
+
+```text
+5A 10 46 00          magic 0x0046105A
+05                   control: 5 small TOC entries
+1E 00  1F 0C  20 18  22 1C  23 2C   (tag, offset) pairs
+--- data ---
+tag 30 (0x1E) @ +0x00  12 bytes = translation (3× f32)
+tag 31 (0x1F) @ +0x0C  12 bytes = euler rotation (3× f32)
+tag 32 (0x20) @ +0x18   4 bytes = scalar index (e.g. 14)
+tag 34 (0x22) @ +0x1C  16 bytes = quaternion (4× f32)
+tag 35 (0x23) @ +0x2C  length-prefixed name ("Hookup00_01")
+```
+
+This is exactly what `character/actor/attachments.rs` already parses and rebuilds.
+Running `parse_actor_attachments()` on the whole `Character Beetle.prp` returns
+**5 sockets** with correct translation/quaternion values, e.g.
+`Hookup00_01` = trans `(0.0526, 0.9906, -0.2275)`, quat
+`(-0.1021, -0.0420, 0.0304, 0.9934)`. A roundtrip regression test was added.
+Conclusion: **`socket_offsets` is solved** — the earlier blocker came from testing
+a character that has no sockets, not from a missing parser.
 
 ### 7.9 Mini-TLV inside UI screens
 
@@ -1652,7 +1676,7 @@ re-encoding bug in the importer, not parser loss. This was subsequently fixed
 |---|---|
 | Native rig mappings for other rigs + universal static `FxCompiledFaceGraph` parser | The record grammar was recovered from `FaceFXDLL.dll` (Overlord II, §6.9), but the `type → curve name` table, link-function relations and graph start are not stored on disk. Today they are recovered by a one-time runtime probe (`facefx_dump.exe` + that DLL) for each of the 3 known rigs; a static parser would need those tables reverse-engineered. Overlord I ships no FaceFX runtime of its own. |
 | Per-field semantics of `0x20` user properties (`FxFaceGraphNodeUserProperty`) | Needs runtime introspection of a real graph through `FaceFXDLL.dll`; the on-disk `0x14`/`0x20` field meanings remain partly unknown. |
-| Overlord 1 `socket_offsets` | Partly advanced (§6.9/§7.10): `0x0046105A` = `TAttachPointList` class ID, RTTI `TAttachPoint` exists; the on-disk TLV layout of that class is still unknown. |
+| ~~Overlord 1 `socket_offsets`~~ | **Resolved** (§7.8): `TAttachPointList` layout recovered from real PRPs; `parse_actor_attachments` verified on `Character Beetle.prp` (5 sockets). Was only "unknown" because the test character has no sockets. |
 | `combat_attributes` / `actor_flags` v2 descriptors | Need Ghidra tag meanings: tags `80..93` / `250..254` are `f32` by `scalar_preference` but field values are unknown. |
 | Shader parameter mapping | Partly advanced (§6.14): xrefs and type/storage offsets found for `Specular Power`, `Specular Color`, `GlowColor*`; the serialization tag IDs are still unknown, so they cannot yet be added to `OVERLORD1_MATERIAL_FIELDS`. |
 
