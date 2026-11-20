@@ -1183,9 +1183,29 @@ string-named attribute schema mapping field names to struct offsets:
   `Diffuse Texture → 0x54`, `Blend Mode → 0x90`, `Blend Value → 0x94`,
   `Reflection Mask → 0xd0`, `Reflection Map` / `Pulse Curve Power → 0x98`
   (different classes) — encoded as `OVERLORD1_MATERIAL_FIELDS`.
-- Shader-side strings (`Specular Power (1.0-64.0)`, `Specular Size`,
-  `Specular Strength`, `GlowColorR`, `Bump Weight`) have **no xrefs** in this exe:
-  they are shader parameters, not editor fields, so they cannot be mapped this way.
+- ~~Shader-side strings have no xrefs~~ — corrected by the 2026-11-21 REA pass (see
+  §6.9 addendum). They **do** have xrefs, e.g. `Specular Power (1.0-64.0)` @
+  `0x9646c0` → `0x494d8f…`, and the property descriptor can be decoded by hand.
+
+**2026-11-21 field-descriptor decode** (manual x86 instruction walk; Ghidra P0 on
+Windows does not create procedures at these addresses, so no decompiler output):
+
+- Property descriptors are 3 dwords: `[name_ptr][help_ptr][property_type]`, written
+  as `MOV [array + index*12 + 0/4/8], ...`.
+- Type codes recovered: **`0x400201` = float**, **`0x400206` = bool**,
+  **`0x400207` = color**, **`0x466027` = composite/enum property**.
+- Concrete pairs with their storage offsets in the owning struct:
+  - `Specular Power (1.0-64.0)` → float (`0x400201`), struct offset **`0xd4`**.
+  - `Specular Color` → color (`0x400207`), help text at `0x95b304`.
+  - `Wave A/B Scale`, `Wave B Speed` → float (`0x400201`).
+  - `Is Big Bad Boss!` → bool (`0x400206`), byte offset **`0x8`**, help text
+    `Let's see if you dare to set this variable to true! …`.
+  - `Path-Finder Search-Space` → composite (`0x466027`), help text
+    `The area that the path-finder searches through in order to reach a target.`.
+  - `Combat Idle Range (>=0.0m)` → float (`0x400201`), struct offset **`0x24`**.
+- These offsets/types are editor-side facts; the **serialization tag IDs** for the
+  shader parameters and the exact bit of `Is Big Bad Boss!` inside `actor_flags`
+  were not established by this pass.
 
 ---
 
@@ -1577,7 +1597,7 @@ re-encoding bug in the importer, not parser loss. This was subsequently fixed
 | Per-field semantics of `0x20` user properties (`FxFaceGraphNodeUserProperty`) | Needs runtime introspection of a real graph through `FaceFXDLL.dll`; the on-disk `0x14`/`0x20` field meanings remain partly unknown. |
 | Overlord 1 `socket_offsets` | Needs a deeper Overlord-1 asset-format RE pass: socket magic `0x0046105A` absent, no `TRE...Socket` RTTI class (§7.10). |
 | `combat_attributes` / `actor_flags` v2 descriptors | Need Ghidra tag meanings: tags `80..93` / `250..254` are `f32` by `scalar_preference` but field values are unknown. |
-| Shader parameter mapping | Not editor fields — no xrefs in `Overlord.exe` (`Specular Power`, `GlowColorR`, etc.), so they cannot be mapped through attribute builders. |
+| Shader parameter mapping | Partly advanced (§6.14): xrefs and type/storage offsets found for `Specular Power`, `Specular Color`, `GlowColor*`; the serialization tag IDs are still unknown, so they cannot yet be added to `OVERLORD1_MATERIAL_FIELDS`. |
 
 ### 8.3 Still-open research questions
 
