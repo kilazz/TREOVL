@@ -529,6 +529,24 @@ FXE parse chain in the DLL: `FFXActorLoadFromFile` @ `0x100015c0` →
 `FUN_10009a40` loads from `FxArchiveStoreFileFast` (allocates 0x24 bytes, sets vtable
 `OC3Ent::Face::FxArchiveStoreFileFast::vftable`).
 
+**`facefx_dump` internals** (`src/bin/facefx_dump.rs`, binary target):
+
+- Exports are resolved with `LoadLibraryA` + `GetProcAddress`; the helper first
+  tries the undecorated name, then stdcall-decorated `_name@4`, `@8`, …, `@16`.
+- CLI: `<dll> <actor.fxe> <set.fxe> <out.json> [fps] [max_clips] [filter]`;
+  defaults: `fps = 30`, `max_clips = 0` (meaning unlimited), empty filter.
+  The rest pose is captured **before** playing any clip; a `FFXActorMount`
+  failure is tolerated when the actor already owns the set.
+- Per clip: `BeginFrame → Tick(time, time) → RetrieveBoneTransform × bones →
+  EndFrame` for every `step = 0..=ceil(duration × fps)`, with
+  `time = step / fps`. Quaternion signs are aligned to the previous sample to
+  avoid curve flips. Curves are simplified with rotation tolerance `5e-3` and
+  translation tolerance `3e-4`; emitted key times are `index / fps`.
+- Output JSON (`FaceFxAnimationSet`, `FACEFX_ANIMATION_SET_VERSION`) contains:
+  `version`, `actor_file`, `rig_name` (set file stem), `bones` (rest
+  name/translation/rotation) and `clips` (`name`, `duration_seconds`,
+  `frame_rate`, `tracks[].keys[].time_seconds/rotation/translation`).
+
 ### 6.4 Lip sync in the viewport
 
 `media/facefx_animation.rs` reads the dump and produces viewport clips;
