@@ -39,7 +39,7 @@ public class FXDump extends GhidraScript {
         "FFXAnimationSetLoadFromMemory",
         "FFXAnimationSetGetCount",
         "FFXAnimationSetGetName",
-                "FFXAnimationSetGetDuration",
+        "FFXAnimationSetGetDuration",
         "FUN_10017df0",
         "FUN_10015380",
         "FUN_100023a0",
