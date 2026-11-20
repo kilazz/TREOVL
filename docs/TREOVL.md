@@ -1432,7 +1432,9 @@ applied to *symbols* only; RTTI strings do exist (e.g. `.?AVTMinionGateOR@@`).
 
 `Overlord2.exe` Ghidra: 0 symbols containing "actor"/"character"/"OC3Ent";
 770 minion-related strings, all UI/class names — no rig→model functions by name.
-`minionmaster.dll` is not shipped with the game.
+There is **no per-character runtime DLL**: Overlord I ships no FaceFX runtime at all,
+and the editor borrows the only available one, `FaceFXDLL.dll`, from Overlord II.
+The compiled graph objects themselves live in the `.fxe` chunks, not in a DLL.
 
 ### 7.11 Footer `hash2` (recap)
 
@@ -1504,8 +1506,8 @@ re-encoding bug in the importer, not parser loss. This was subsequently fixed
 
 | Item | Reason it is blocked |
 |---|---|
-| Native rig mappings for other rigs + universal static `FxCompiledFaceGraph` parser | Needs the game DLL (the bundle has no runtime data with `FxCompiledFaceGraph` objects; `minionmaster.dll` is not shipped with the game). |
-| Per-field semantics of `0x20` user properties (`FxFaceGraphNodeUserProperty`) | Needs the game DLL or real minionmaster graph data; on-disk `0x14`/`0x20` field meanings remain partly unknown. |
+| Native rig mappings for other rigs + universal static `FxCompiledFaceGraph` parser | The record grammar was recovered from `FaceFXDLL.dll` (Overlord II, §6.9), but the `type → curve name` table, link-function relations and graph start are not stored on disk. Today they are recovered by a one-time runtime probe (`facefx_dump.exe` + that DLL) for each of the 3 known rigs; a static parser would need those tables reverse-engineered. Overlord I ships no FaceFX runtime of its own. |
+| Per-field semantics of `0x20` user properties (`FxFaceGraphNodeUserProperty`) | Needs runtime introspection of a real graph through `FaceFXDLL.dll`; the on-disk `0x14`/`0x20` field meanings remain partly unknown. |
 | Overlord 1 `socket_offsets` | Needs a deeper Overlord-1 asset-format RE pass: socket magic `0x0046105A` absent, no `TRE...Socket` RTTI class (§7.10). |
 | `combat_attributes` / `actor_flags` v2 descriptors | Need Ghidra tag meanings: tags `80..93` / `250..254` are `f32` by `scalar_preference` but field values are unknown. |
 | Shader parameter mapping | Not editor fields — no xrefs in `Overlord.exe` (`Specular Power`, `GlowColorR`, etc.), so they cannot be mapped through attribute builders. |
