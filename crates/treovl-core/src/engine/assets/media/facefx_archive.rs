@@ -1161,10 +1161,11 @@ mod tests {
         let (off, recs) = find_facefx_graph_start(&data, 10, 8).expect("graph run");
         assert_eq!(off, start);
         assert!(recs.len() >= 10);
-        assert!(recs
-            .iter()
-            .take(10)
-            .all(|r| r.kind == FaceFxGraphRecordKind::Contribution));
+        assert!(
+            recs.iter()
+                .take(10)
+                .all(|r| r.kind == FaceFxGraphRecordKind::Contribution)
+        );
     }
 
     #[test]

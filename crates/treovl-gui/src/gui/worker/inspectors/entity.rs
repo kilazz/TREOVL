@@ -135,7 +135,9 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_char_ragdoll(f.ragdoll_on_death);
                     }
                     {
-                        ui.set_form_model_object_path(v2f.model_object_path.clone().unwrap_or_default().into());
+                        ui.set_form_model_object_path(
+                            v2f.model_object_path.clone().unwrap_or_default().into(),
+                        );
                         ui.set_form_model_name(v2f.model_name.clone().unwrap_or_default().into());
                     }
                     let sockets_v2 =
@@ -206,7 +208,9 @@ pub(super) fn inspect_object_or_character(ctx: &mut InspectorContext, kind: Asse
                         ui.set_form_char_ragdoll(f.ragdoll_on_death);
                     }
                     {
-                        ui.set_form_model_object_path(v2f.model_object_path.clone().unwrap_or_default().into());
+                        ui.set_form_model_object_path(
+                            v2f.model_object_path.clone().unwrap_or_default().into(),
+                        );
                         ui.set_form_model_name(v2f.model_name.clone().unwrap_or_default().into());
                     }
                     let sockets_v2 =

@@ -219,8 +219,6 @@ pub fn import_character_from_json_with_externals(
         }
     }
 
-
-
     if let Some(baby) = parsed.is_baby {
         elements.push((162, vec![if baby { 1 } else { 0 }]));
     }

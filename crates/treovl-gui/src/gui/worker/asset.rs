@@ -357,7 +357,6 @@ impl BackgroundWorker {
                         }
                     };
 
-
                 if let Some(ref mut attrs) = char_actor.combat_attributes {
                     attrs.base_health = Some(ui.get_form_char_health());
                     attrs.move_speed_scale = Some(ui.get_form_char_speed());

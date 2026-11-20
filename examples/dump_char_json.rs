@@ -1,7 +1,9 @@
 use TREOVL::engine::assets::character::export_character;
 
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: dump_char_json <chunk>");
+    let path = std::env::args()
+        .nth(1)
+        .expect("usage: dump_char_json <chunk>");
     let data = std::fs::read(&path).expect("read chunk");
     let stem = std::path::Path::new(&path)
         .file_stem()

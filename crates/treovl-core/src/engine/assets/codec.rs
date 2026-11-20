@@ -492,7 +492,9 @@ pub fn entity_fields_from_v2(json: &str) -> EntityV2Fields {
         for key in &path[1..] {
             node = node.get(*key)?;
         }
-        node.get("value").and_then(Value::as_str).map(str::to_string)
+        node.get("value")
+            .and_then(Value::as_str)
+            .map(str::to_string)
     };
     out.character_name = get_str(&["identity", "character_name"]);
     out.resource_tag = get_str(&["identity", "resource_tag"]);
@@ -772,11 +774,13 @@ mod tests {
 
     #[test]
     fn entity_fields_to_v2_roundtrips_socket_offsets() {
-        let socks = vec![crate::engine::assets::character::actor::types::ActorSocketOffsetJson {
-            socket_name: "Hand".to_string(),
-            translation: [1.0, 2.0, 3.0],
-            rotation_quat: [0.0, 0.0, 0.0, 1.0],
-        }];
+        let socks = vec![
+            crate::engine::assets::character::actor::types::ActorSocketOffsetJson {
+                socket_name: "Hand".to_string(),
+                translation: [1.0, 2.0, 3.0],
+                rotation_quat: [0.0, 0.0, 0.0, 1.0],
+            },
+        ];
         let out = entity_fields_to_v2(
             "{}",
             &EntityV2Fields {
@@ -803,16 +807,22 @@ mod tests {
     #[test]
     fn entity_fields_to_v2_preserves_existing_tree() {
         let json = r#"{"semantic_view": {"identity": {"group": "A"}, "extra": 1}, "schema_fields": {"tag_05": {"kind": "f32", "value": 3.5}}}"#;
-        let out = entity_fields_to_v2(json, &EntityV2Fields {
-            character_name: Some("Hero".to_string()),
-            resource_tag: None,
-            model_object_path: None,
-            model_name: None,
-            socket_offsets: Vec::new(),
-        });
+        let out = entity_fields_to_v2(
+            json,
+            &EntityV2Fields {
+                character_name: Some("Hero".to_string()),
+                resource_tag: None,
+                model_object_path: None,
+                model_name: None,
+                socket_offsets: Vec::new(),
+            },
+        );
         let value: Value = serde_json::from_str(&out).unwrap();
         // Pre-existing semantic entries preserved.
-        assert_eq!(value["semantic_view"]["identity"]["group"].as_str(), Some("A"));
+        assert_eq!(
+            value["semantic_view"]["identity"]["group"].as_str(),
+            Some("A")
+        );
         assert_eq!(value["semantic_view"]["extra"].as_i64(), Some(1));
         // New field written with the same entry shape.
         assert_eq!(

@@ -1,11 +1,13 @@
 use TREOVL::engine::assets::media::facefx_archive::{
-    find_facefx_graph_start, parse_facefx_curve_palette, parse_facefx_graph_node_records,
-    parse_facefx_link_functions, parse_facefx_name_table, parse_facefx_named_curves,
-    FaceFxGraphRecordKind,
+    FaceFxGraphRecordKind, find_facefx_graph_start, parse_facefx_curve_palette,
+    parse_facefx_graph_node_records, parse_facefx_link_functions, parse_facefx_name_table,
+    parse_facefx_named_curves,
 };
 
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: dump_facefx <file.fxe>");
+    let path = std::env::args()
+        .nth(1)
+        .expect("usage: dump_facefx <file.fxe>");
     let data = std::fs::read(&path).expect("read fxe");
     let (names, off) = parse_facefx_name_table(&data).unwrap_or_default();
     println!(
@@ -51,7 +53,10 @@ fn main() {
                 n.link20_count
             );
             for l in n.link14.iter().take(4) {
-                println!("    link14 first={} second={} name_values={:?}", l.first, l.second, l.name_values);
+                println!(
+                    "    link14 first={} second={} name_values={:?}",
+                    l.first, l.second, l.name_values
+                );
             }
         }
     } else {
@@ -70,6 +75,9 @@ fn main() {
     let lfs = parse_facefx_link_functions(&data);
     println!("link functions={}", lfs.len());
     for f in lfs.iter().take(20) {
-        println!("  lf @{:#x} name={} values={:?}", f.offset, f.name, f.values);
+        println!(
+            "  lf @{:#x} name={} values={:?}",
+            f.offset, f.name, f.values
+        );
     }
 }
