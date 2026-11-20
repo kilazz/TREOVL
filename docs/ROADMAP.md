@@ -106,8 +106,12 @@ UI screen = типизированный контейнер `0x00710023`, тег
      `u32 id + FxName + 4×f32 + u32 count + 0x14-массив + 0x20-массив`;
      0x14-массив = `u32 count + count×5u32` (FxName + dynamic array);
      0x20-массив = `count×FxFaceGraphNodeUserProperty` (0x20 each) — см. `facefx_binary.md`.
-   - Осталось: mapping link-function → contribution (промежуточная таблица не найдена),
-     точные значения полей 0x14/0x20 (0x20 = user properties — частично).
+   - ✅ Mapping link-function → contribution: получено через runtime-пробу
+     (`python/facefx_mapping_probe.py` + `facefx_dump.exe` + `FaceFXDLL.dll`):
+     - minionmaster: `python/out/minionmaster.json` (25 кривых, 28 костей) → rig "minionmaster" (R0);
+     - Expansion: `python/out/expansion.json` (actor `chunk_0105_id0x0_face.fxe`) → rig "expansion";
+     - `facefx_mapping.rs` пересобран через `gen_facefx_mapping_all.py` → `FACEFX_RIG_MAPPINGS`.
+   - Осталось: частичные значения полей 0x14/0x20 (0x20 = user properties).
 2. **Native rig mappings** — rigs → models (game maps rigs at runtime).
 3. **v2 transition — GUI save path** — форма-сейв должна писать имя/тег/model_binding
    в v2-дерево (сейчас имя теряется, v1-поле удалено).

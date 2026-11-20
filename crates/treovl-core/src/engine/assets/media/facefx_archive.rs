@@ -691,6 +691,113 @@ pub fn parse_facefx_graph_records(
     out
 }
 
+/// Reads an on-disk `FxName` from a stream: `u32 count` followed by
+/// `count × u32` (per `FUN_10006150` in FaceFXDLL.dll). Returns the values and
+/// the offset immediately after the array.
+fn read_fx_name_values(data: &[u8], o: usize) -> Option<(Vec<u32>, usize)> {
+    if o + 4 > data.len() {
+        return None;
+    }
+    let count = u32_le(data, o) as usize;
+    if count > 4096 || o + 4 + count * 4 > data.len() {
+        return None;
+    }
+    let vals = (0..count).map(|i| u32_le(data, o + 4 + i * 4)).collect();
+    Some((vals, o + 4 + count * 4))
+}
+
+/// One 0x14-byte record inside a 0x48-byte compiled-face node: Ghidra
+/// `FUN_1000AE90` reads a `u32` at +4 and an `FxName` at +8, so this is
+/// `[u32][u32][FxName]`; the on-disk `FxName` is `u32 count + count×u32`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceFxGraphNodeLink14 {
+    pub first: u32,
+    pub second: u32,
+    pub name_values: Vec<u32>,
+}
+
+/// A 0x48-byte compiled-face node record, per Ghidra decompilation
+/// (`FUN_1000B290`): `u32 id; FxName; f32×4; u32 n14; 0x14-array; u32 n20;
+/// 0x20-array`. Fields that are only loosely pinned are marked as best-effort.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceFxGraphNodeRecord {
+    pub offset: usize,
+    pub id: u32,
+    pub name_values: Vec<u32>,
+    pub floats: [f32; 4],
+    pub link14: Vec<FaceFxGraphNodeLink14>,
+    pub link20_count: u32,
+}
+
+/// Parses a run of 0x48-byte node records starting at `start`.
+///
+/// Best-effort: parsing stops at the first record that does not fit in the
+/// file. Used to print contributions for comparison with link-function names.
+pub fn parse_facefx_graph_node_records(
+    data: &[u8],
+    start: usize,
+    max_records: usize,
+) -> Vec<FaceFxGraphNodeRecord> {
+    let mut out = Vec::new();
+    let mut o = start;
+    for _ in 0..max_records {
+        let id = u32_le(data, o);
+        let Some((name_values, mut p)) = read_fx_name_values(data, o + 4) else {
+            break;
+        };
+        if p + 20 > data.len() {
+            break;
+        }
+        let floats = [
+            f32_le(data, p),
+            f32_le(data, p + 4),
+            f32_le(data, p + 8),
+            f32_le(data, p + 12),
+        ];
+        p += 16;
+        let n14 = u32_le(data, p) as usize;
+        p += 4;
+        let mut link14 = Vec::with_capacity(n14.min(64));
+        for _ in 0..n14.min(64) {
+            if p + 8 > data.len() {
+                break;
+            }
+            let first = u32_le(data, p);
+            let second = u32_le(data, p + 4);
+            p += 8;
+            match read_fx_name_values(data, p) {
+                Some((vals, next)) => {
+                    p = next;
+                    link14.push(FaceFxGraphNodeLink14 {
+                        first,
+                        second,
+                        name_values: vals,
+                    });
+                }
+                None => break,
+            }
+        }
+        if p + 4 > data.len() {
+            break;
+        }
+        let n20 = u32_le(data, p);
+        p += 4 + n20 as usize * 32;
+        if p > data.len() {
+            break;
+        }
+        out.push(FaceFxGraphNodeRecord {
+            offset: o,
+            id,
+            name_values,
+            floats,
+            link14,
+            link20_count: n20,
+        });
+        o = p;
+    }
+    out
+}
+
 /// Finds the start of a compiled face-graph record stream in an FXE file.
 ///
 /// The stream start is not stored in the header and is not 4-byte aligned in
@@ -1072,5 +1179,36 @@ mod tests {
             data[o + 20..o + 24].copy_from_slice(&f32::from_bits(1).to_le_bytes());
         }
         assert!(find_facefx_graph_start(&data, 10, 8).is_none());
+    }
+
+    #[test]
+    fn parses_048_node_record() {
+        let mut data = Vec::new();
+        data.extend_from_slice(&7u32.to_le_bytes()); // id
+        data.extend_from_slice(&2u32.to_le_bytes()); // FxName count
+        data.extend_from_slice(&100u32.to_le_bytes());
+        data.extend_from_slice(&200u32.to_le_bytes());
+        data.extend_from_slice(&1.5f32.to_le_bytes());
+        data.extend_from_slice(&(-0.5f32).to_le_bytes());
+        data.extend_from_slice(&0.25f32.to_le_bytes());
+        data.extend_from_slice(&2.0f32.to_le_bytes());
+        data.extend_from_slice(&1u32.to_le_bytes()); // n14 = 1
+        data.extend_from_slice(&9u32.to_le_bytes()); // link14 first
+        data.extend_from_slice(&8u32.to_le_bytes()); // link14 second
+        data.extend_from_slice(&1u32.to_le_bytes()); // link14 FxName count
+        data.extend_from_slice(&42u32.to_le_bytes()); // link14 FxName value
+        data.extend_from_slice(&0u32.to_le_bytes()); // n20 = 0
+
+        let nodes = parse_facefx_graph_node_records(&data, 0, 4);
+        assert_eq!(nodes.len(), 1);
+        let n = &nodes[0];
+        assert_eq!(n.id, 7);
+        assert_eq!(n.name_values, vec![100, 200]);
+        assert_eq!(n.floats, [1.5, -0.5, 0.25, 2.0]);
+        assert_eq!(n.link14.len(), 1);
+        assert_eq!(n.link14[0].first, 9);
+        assert_eq!(n.link14[0].second, 8);
+        assert_eq!(n.link14[0].name_values, vec![42]);
+        assert_eq!(n.link20_count, 0);
     }
 }
