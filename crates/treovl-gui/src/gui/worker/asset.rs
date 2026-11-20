@@ -3,6 +3,7 @@
 use crate::gui::commands::AssetCmd;
 use crate::gui::worker::BackgroundWorker;
 use crate::gui::worker::inspectors;
+use treovl_core::engine::assets::codec::{EntityV2Fields, entity_fields_to_v2};
 use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::container::validator::{
     build_tag_tree, format_report, tag_tree_dump, validate_container,
@@ -372,7 +373,18 @@ impl BackgroundWorker {
                     flags.ragdoll_on_death = ui.get_form_char_ragdoll();
                 }
 
+                let name = ui.get_form_char_name().to_string();
+                let tag = ui.get_form_char_tag().to_string();
+                let model_object_path = ui.get_form_model_object_path().to_string();
+                let model_name = ui.get_form_model_name().to_string();
                 if let Ok(updated_json) = serde_json::to_string_pretty(&char_actor) {
+                    let fields = EntityV2Fields {
+                        character_name: Some(name),
+                        resource_tag: Some(tag),
+                        model_object_path: Some(model_object_path),
+                        model_name: Some(model_name),
+                    };
+                    let updated_json = entity_fields_to_v2(&updated_json, &fields);
                     ui.set_mat_json_text(updated_json.clone().into());
                     match service::save_asset(AssetKind::Character, &path, updated_json.as_bytes())
                     {

@@ -741,6 +741,9 @@ pub fn parse_facefx_graph_node_records(
     let mut out = Vec::new();
     let mut o = start;
     for _ in 0..max_records {
+        if o + 4 > data.len() {
+            break;
+        }
         let id = u32_le(data, o);
         let Some((name_values, mut p)) = read_fx_name_values(data, o + 4) else {
             break;

@@ -124,8 +124,10 @@ UI screen = типизированный контейнер `0x00710023`, тег
    - What exists: TREOVL-native rig mappings via probe — minionmaster (R0),
      expansion (R1) — `facefx_mapping.rs` + `python/out/*.json`.
    - Blocked: minionmaster static game mapping unavailable; minionmaster.dll absent.
-3. **v2 transition — GUI save path** — форма-сейв должна писать имя/тег/model_binding
-   в v2-дерево (сейчас имя теряется, v1-поле удалено).
+3. ✅ **v2 transition — GUI save path** — форма-сейв теперь пишет имя/тег/model_binding
+   в v2-дерево: `save_character_from_form` читает `form_char_name`/`form_char_tag`/
+   `form_model_*` и применяет `entity_fields_to_v2()` (codec.rs) перед сохранением;
+   roundtrip через `entity_fields_from_v2` верифицирован юнит-тестами (2 tests).
 4. **v2 transition — остаток GUI полей** — combat_attributes, actor_flags,
    socket_offsets (GUI читает всё ещё v1; мигрировать на v2).
 5. **v2 transition — v1-дубли остаток** — убрать оставшиеся v1-дубли из экспорта.

@@ -500,6 +500,53 @@ pub fn entity_fields_from_v2(json: &str) -> EntityV2Fields {
     out
 }
 
+/// GUI-side v2 field write: stores `character_name`, `resource_tag` and the
+/// `model_binding` fields into the enriched v2 tree (`semantic_view`).
+///
+/// Entry shape mirrors `entity_fields_from_v2`: `{"value": <string>}`.
+pub fn entity_fields_to_v2(json: &str, fields: &EntityV2Fields) -> String {
+    let mut value: Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(_) => return json.to_string(),
+    };
+    if let Some(obj) = value.as_object_mut() {
+        obj.entry("semantic_view".to_string())
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+    }
+    let Some(semantic) = value
+        .get_mut("semantic_view")
+        .and_then(Value::as_object_mut)
+    else {
+        return json.to_string();
+    };
+    let put = |semantic: &mut serde_json::Map<String, Value>, group: &str, key: &str, val: &str| {
+        let group_value = semantic
+            .entry(group.to_string())
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if let Value::Object(group_map) = group_value {
+            let entry = group_map
+                .entry(key.to_string())
+                .or_insert_with(|| serde_json::json!({"value": val}));
+            if let Value::Object(entry_map) = entry {
+                entry_map.insert("value".to_string(), Value::String(val.to_string()));
+            }
+        }
+    };
+    if let Some(name) = &fields.character_name {
+        put(semantic, "identity", "character_name", name);
+    }
+    if let Some(tag) = &fields.resource_tag {
+        put(semantic, "identity", "resource_tag", tag);
+    }
+    if let Some(path) = &fields.model_object_path {
+        put(semantic, "model_binding", "object_path", path);
+    }
+    if let Some(name) = &fields.model_name {
+        put(semantic, "model_binding", "model_name", name);
+    }
+    serde_json::to_string_pretty(&value).unwrap_or_else(|_| json.to_string())
+}
+
 pub fn type_id_name(type_id: u32) -> Option<&'static str> {
     match type_id {
         0x0041004B | 0x00410025 | 0x00000001 => Some("Object"),
@@ -642,4 +689,48 @@ pub fn enrich_type_name(json: &str) -> String {
         }
     }
     serde_json::to_string_pretty(&value).unwrap_or_else(|_| json.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entity_fields_v2_roundtrip() {
+        let fields = EntityV2Fields {
+            character_name: Some("Warrior02".to_string()),
+            resource_tag: Some("tags:character:warrior".to_string()),
+            model_object_path: Some("Resources/objects/Warrior02_body.fbx".to_string()),
+            model_name: Some("Warrior02_body".to_string()),
+        };
+        let out = entity_fields_to_v2("{}", &fields);
+        let read = entity_fields_from_v2(&out);
+        assert_eq!(read.character_name, fields.character_name);
+        assert_eq!(read.resource_tag, fields.resource_tag);
+        assert_eq!(read.model_object_path, fields.model_object_path);
+        assert_eq!(read.model_name, fields.model_name);
+    }
+
+    #[test]
+    fn entity_fields_to_v2_preserves_existing_tree() {
+        let json = r#"{"semantic_view": {"identity": {"group": "A"}, "extra": 1}, "schema_fields": {"tag_05": {"kind": "f32", "value": 3.5}}}"#;
+        let out = entity_fields_to_v2(json, &EntityV2Fields {
+            character_name: Some("Hero".to_string()),
+            resource_tag: None,
+            model_object_path: None,
+            model_name: None,
+        });
+        let value: Value = serde_json::from_str(&out).unwrap();
+        // Pre-existing semantic entries preserved.
+        assert_eq!(value["semantic_view"]["identity"]["group"].as_str(), Some("A"));
+        assert_eq!(value["semantic_view"]["extra"].as_i64(), Some(1));
+        // New field written with the same entry shape.
+        assert_eq!(
+            value["semantic_view"]["identity"]["character_name"]["value"].as_str(),
+            Some("Hero")
+        );
+        // entity_fields_from_v2 reads it back.
+        let read = entity_fields_from_v2(&out);
+        assert_eq!(read.character_name.as_deref(), Some("Hero"));
+    }
 }
