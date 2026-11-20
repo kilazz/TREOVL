@@ -170,9 +170,12 @@ impl AssetProcessor for ObjectProcessor {
             }
         }
 
+        // Route through the shared helper so the JSON keeps the skeleton that
+        // `export_object` stored separately (see `object_json_with_bones`).
+        let entity = crate::engine::assets::object::export::object_json_with_bones(extracted);
         let json_str = crate::engine::assets::codec::enrich_with_schema(
             &crate::engine::assets::codec::enrich_type_name(&serde_json::to_string_pretty(
-                &extracted.entity,
+                &entity,
             )?),
             data,
         );

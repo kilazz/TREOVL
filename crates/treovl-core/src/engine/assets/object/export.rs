@@ -198,10 +198,46 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
     })
 }
 
-pub fn export_object_to_json(data: &[u8]) -> Result<String> {
-    let mut extracted = export_object(data)?;
-    // The bone hierarchy is modelled separately, but it has to end up in the JSON:
-    // without it the skeleton of the object would be lost on the next import.
+/// Moves the extracted skeleton into the entity before it is serialized.
+///
+/// `export_object` keeps bones in `ExtractedObject::bones`, but `ObjectEntityJson`
+/// skips an empty `bones` vector. Every JSON export must go through here or the
+/// skeleton silently disappears (the GLB still carries it, which hides the bug).
+pub fn object_json_with_bones(mut extracted: ExtractedObject) -> ObjectEntityJson {
     extracted.entity.bones = extracted.bones;
-    serde_json::to_string_pretty(&extracted.entity).map_err(|e| anyhow::anyhow!(e))
+    extracted.entity
+}
+
+pub fn export_object_to_json(data: &[u8]) -> Result<String> {
+    let entity = object_json_with_bones(export_object(data)?);
+    serde_json::to_string_pretty(&entity).map_err(|e| anyhow::anyhow!(e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn object_json_keeps_the_skeleton() {
+        let extracted = ExtractedObject {
+            entity: ObjectEntityJson::default(),
+            bones: vec![FullObjectBoneJson {
+                id: 0,
+                name: "Root".into(),
+                bone_id: 0,
+                parent_index: -1,
+                first_child_index: 1,
+                next_sibling_index: -1,
+                aux_id: 0,
+                translation: [0.0, 0.0, 0.0],
+                rotation_quat: [0.0, 0.0, 0.0, 1.0],
+                transform_matrix: None,
+            }],
+        };
+
+        let entity = object_json_with_bones(extracted);
+        assert_eq!(entity.bones.len(), 1);
+        assert_eq!(entity.bones[0].name, "Root");
+        assert_eq!(entity.bones[0].parent_index, -1);
+    }
 }

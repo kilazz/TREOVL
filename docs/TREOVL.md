@@ -391,6 +391,14 @@ textures, shaders, terrain, collisions, maps, UI screens, lighting sets (`.dta`)
 and Lua bytecode. The CLI exposes the corresponding export/import/inspect commands
 (§2.2).
 
+`ObjectProcessor` writes `assets/objects/*.json`. Its skeleton used to be lost:
+`export_object()` puts the 116 bones in `ExtractedObject::bones`, while
+`ObjectEntityJson::bones` is skipped when empty, and the processor serialized the
+entity directly. All JSON exports now go through
+`object_json_with_bones()` (`object/export.rs`), which moves the bones into the
+entity before serialization. `Minion master_chunk_0010_id0x0.json` was regenerated
+and now contains all 116 bones (the matching `*_MASTER_RIG.glb` had them all along).
+
 ### 5.3 Validator and tag tree
 
 - `validate_container` — structural validation of a single chunk.
