@@ -1516,8 +1516,9 @@ runtime-decompressed data or this binary predates them.
   no attach points to parse.
 
 **2026-11-21 — socket layout CONFIRMED on real files.** 173 PRPs in
-`Resources/` were scanned for the bytes `5A 10 46 00`; 20+ character archives
-contain them (`Character Beetle.prp`, `Bob.prp`, `Dwarf.prp`, `Halfling Boss.prp`, …).
+`Resources/` were scanned for the bytes `5A 10 46 00`; **65 of 173** archives contain
+them — all `Character *.prp` files plus many `Env *`, `Props *`, `Structures *`,
+`FXlibrary.prp`, `CS Movies.prp`, and `Tower Objects - Interface - SP.prp`.
 Decoded `TAttachPointList` record from `Character Beetle.prp` @ `0x627665`:
 
 ```text
