@@ -312,6 +312,21 @@ pub fn reencode_asset_to_chunk(
             .and_then(|m| m.get("type_id_hex"))
             .and_then(Value::as_str)
             .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+            // VFX/Event exports put the id in `_engine_metadata.type_id` as a hex
+            // string; without this arm the chunk is rebuilt without its type header.
+            .or_else(|| {
+                value
+                    .get("_engine_metadata")
+                    .and_then(|m| m.get("type_id"))
+                    .and_then(|v| match v {
+                        Value::String(s) => u32::from_str_radix(
+                            s.trim_start_matches("0x").trim_start_matches("0X"),
+                            16,
+                        )
+                        .ok(),
+                        _ => v.as_u64().map(|x| x as u32),
+                    })
+            })
             .or_else(|| {
                 value
                     .get("type_id")
@@ -407,7 +422,18 @@ pub fn enrich_with_schema(json: &str, data: &[u8]) -> String {
     let type_id = value
         .get("_engine_metadata")
         .and_then(|m| m.get("type_id"))
-        .and_then(Value::as_u64)
+        // VFX/Event exports store this as a hex string, not a number. Reading it as
+        // u64 only used to force a fallback to parse_chunk_elements_as_values(), which
+        // produced a bogus schema with empty `raw` blocks and broke the v2 reimport.
+        .and_then(|v| match v {
+            Value::String(s) => u32::from_str_radix(
+                s.trim_start_matches("0x").trim_start_matches("0X"),
+                16,
+            )
+            .ok()
+            .map(u64::from),
+            _ => v.as_u64(),
+        })
         .or_else(|| {
             value
                 .get("_engine_metadata")

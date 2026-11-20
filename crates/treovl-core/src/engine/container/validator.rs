@@ -586,7 +586,18 @@ fn classify_bytes(slice: &[u8]) -> (String, Option<String>, Option<String>, Vec<
     } else {
         None
     };
-    if let Some(elems) = nested {
+    // A short payload whose "container" parses to nothing but empty elements is a
+    // scalar that happened to look like a TOC (e.g. `01 00 40 15` = u32 0x15400001:
+    // control=1 claims one small entry, but the declared offset is out of range).
+    // Without this guard the same scalar is classified `nested` or `scalar4` depending
+    // only on its low byte, which shows up as a false cross-chunk signature conflict.
+    let empty_toc = slice.len() <= 8
+        && nested
+            .as_ref()
+            .is_some_and(|elems| elems.iter().all(|(_, d)| d.is_empty()));
+    if let Some(elems) = nested
+        && !empty_toc
+    {
         // A single element covering the whole payload is an opaque array, not
         // a real nested container. Do not recurse into it or emit a 41 KB blob.
         if slice.len() > 256 && elems.len() == 1 && elems[0].1.len() + 3 >= slice.len() {

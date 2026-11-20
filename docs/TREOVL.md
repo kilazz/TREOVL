@@ -407,6 +407,24 @@ and now contains all 116 bones (the matching `*_MASTER_RIG.glb` had them all alo
 - `parse_ui_screen_table` (`validator.rs:375`) builds `TagNode`s with context
   `"ui_screen_entry"` (§7.9).
 
+**False positives fixed during the 2026-11-21 audit:**
+
+- A short payload whose TOC parses to only empty elements is no longer classified
+  `nested` (`validator.rs:classify_bytes`). `01 00 40 15` and `05 00 40 15` are both
+  the scalar u32 `0x15400001`/`0x15400005` (VFX `trigger_flags`); previously the low
+  byte alone decided between `nested` and `scalar4`, producing a bogus
+  `cross-validate` conflict in type `0x00464003`. Now: **0 conflicts** on the project.
+- `_engine_metadata.type_id` is a **hex string** in VFX JSON (`"0x00730034"`). Both
+  `enrich_with_schema()` and the v2 re-import path now parse it; previously the
+  former fell back to `parse_chunk_elements_as_values()` and wrote a 52-child schema
+  with empty `raw` blocks, and the latter rebuilt the chunk without its type header.
+  The two VFX JSONs were regenerated and now roundtrip **byte-exactly**.
+- `dump-tag-tree` no longer underflows on nodes with more children than the display
+  limit (§9 note).
+- The `coverage` example now enriches Character/VFX exports with the v2 schema the
+  real sync writes; its former GROWN/NEW reports were audit artifacts, not data loss.
+  Final result: **58 chunks, 0 lost, 0 shrunk, 0 import errors**.
+
 ### 5.4 Rig discovery
 
 `discover_all_project_rigs` scans `chunks/*.bin` and exposes rigs to the GUI. Order

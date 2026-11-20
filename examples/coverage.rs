@@ -49,7 +49,20 @@ fn export_asset(
                 std::fs::write(dir.join(&name), lua.as_bytes()).ok()?;
                 extracted.character.lua_script_file = Some(format!("assets/scripts/{name}"));
             }
-            serde_json::to_string_pretty(&extracted.character).ok()?
+            TREOVL::engine::assets::codec::enrich_with_schema(
+                &TREOVL::engine::assets::codec::enrich_type_name(
+                    &serde_json::to_string_pretty(&extracted.character).ok()?,
+                ),
+                data,
+            )
+        }
+        AssetKind::Vfx => {
+            // The project's VFX JSONs are v2 with a schema block; without it the
+            // importer uses the lossy v1 reconstruction and this audit lies.
+            TREOVL::engine::assets::codec::enrich_with_schema(
+                &kind.export_json(data, stem).ok().flatten()?,
+                data,
+            )
         }
         AssetKind::Xml => return None,
         _ => kind.export_json(data, stem).ok().flatten()?,
