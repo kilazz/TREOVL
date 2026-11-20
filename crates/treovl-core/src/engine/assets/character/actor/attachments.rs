@@ -147,10 +147,18 @@ mod tests {
         let parsed = parse_actor_attachments(&blob);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].socket_name, "Hookup00_01");
-        for (got, want) in parsed[0].translation.iter().zip(sockets[0].translation.iter()) {
+        for (got, want) in parsed[0]
+            .translation
+            .iter()
+            .zip(sockets[0].translation.iter())
+        {
             assert!((got - want).abs() < 1.0e-5);
         }
-        for (got, want) in parsed[0].rotation_quat.iter().zip(sockets[0].rotation_quat.iter()) {
+        for (got, want) in parsed[0]
+            .rotation_quat
+            .iter()
+            .zip(sockets[0].rotation_quat.iter())
+        {
             assert!((got - want).abs() < 1.0e-5);
         }
     }

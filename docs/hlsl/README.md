@@ -105,5 +105,24 @@ profiles `ps_2_0`/`vs_2_0` @ `0xBDF844`/`0xBD0998` and `ps_3_0`/`vs_3_0`
   `SpecularPower`, `DiffuseS` strings) — only the four utility shaders above;
   Overlord II carries the full material templates and compiles them at runtime.
 - PE resources of the EXE contain only icons/cursors/version/manifest — no shader
-  blobs. So the remaining rendering shaders are either fixed-function or generated
-  by engine code not present as readable HLSL in these binaries.
+  blobs. `paul.dll` (engine support DLL) has no shader strings either.
+
+**How Overlord I renders without material shaders (2026-11-21 assessment):**
+
+- `d3d9.dll` contributes **only `Direct3DCreate9`** to the import table — every
+  other D3D9 call goes through the device COM vtable, so shader/material calls are
+  invisible in imports by name. `D3DXCompileShader` is imported from `d3dx9_29.dll`.
+- The four embedded HLSL programs are **utility shaders** (video color conversion,
+  UI fade/passthrough), not material shaders. They are compiled lazily and cached
+  (`FUN_00401A80` → `DAT_00A7C568/6C`).
+- Overlord I has **no material-shader templates** in the binary (no `Material
+  Creator`, `PSTypes.fpa`, `SpecularPower`, `DiffuseS` strings, unlike O2). The
+  most likely explanation is the **D3D9 fixed-function pipeline** — render states,
+  texture-stage blending and `D3DMATERIAL9`-style constants. The editor label
+  `Specular Power (1.0-64.0)` matches the fixed-function specular exponent range;
+  `GlowColorR/G/B` maps naturally to an emissive term. This is an **inference**
+  from the parameter ranges and the absence of shaders, not a decompiled proof.
+- A raw byte search found 20 occurrences of the `ps_3_0` version token
+  (`00 03 FF FF`) in `.text`, but they are adjacent to RTTI GUID-like data and
+  have no xrefs — not established as executable shader bytecode.
+- Overlord II is the game that carries full runtime-compiled material shaders.

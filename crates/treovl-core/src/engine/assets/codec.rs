@@ -426,12 +426,11 @@ pub fn enrich_with_schema(json: &str, data: &[u8]) -> String {
         // u64 only used to force a fallback to parse_chunk_elements_as_values(), which
         // produced a bogus schema with empty `raw` blocks and broke the v2 reimport.
         .and_then(|v| match v {
-            Value::String(s) => u32::from_str_radix(
-                s.trim_start_matches("0x").trim_start_matches("0X"),
-                16,
-            )
-            .ok()
-            .map(u64::from),
+            Value::String(s) => {
+                u32::from_str_radix(s.trim_start_matches("0x").trim_start_matches("0X"), 16)
+                    .ok()
+                    .map(u64::from)
+            }
             _ => v.as_u64(),
         })
         .or_else(|| {
