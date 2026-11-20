@@ -3,9 +3,7 @@ use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::PathBuf;
 
-use treovl_core::engine::assets::animation::{
-    parse_animation_clip, parse_facefx_master_bones,
-};
+use treovl_core::engine::assets::animation::{parse_animation_clip, parse_facefx_master_bones};
 use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
@@ -289,11 +287,12 @@ pub fn handle_cli() -> Result<()> {
             let start = match offset {
                 Some(s) => {
                     let s = s.trim();
-                    let value = if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-                        usize::from_str_radix(hex, 16)?
-                    } else {
-                        s.parse::<usize>()?
-                    };
+                    let value =
+                        if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+                            usize::from_str_radix(hex, 16)?
+                        } else {
+                            s.parse::<usize>()?
+                        };
                     if value >= data.len() {
                         anyhow::bail!("offset {} is past the end of {}", value, file.display());
                     }

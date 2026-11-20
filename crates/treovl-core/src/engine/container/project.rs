@@ -7,7 +7,7 @@ use super::builder::build_node;
 use super::footer::{
     FOOTER_SIZE, MAGIC_FOOTER_1, MAGIC_FOOTER_2, calculate_triumph_crc32, check_footer,
 };
-use super::header::{HEADER_SIZE, GameVersion, PrpHeader};
+use super::header::{GameVersion, HEADER_SIZE, PrpHeader};
 use super::node::{PrpNode, parse_node};
 use super::sync::{export_smart_assets_with_progress, sync_assets_to_chunks_with_progress};
 use crate::engine::assets::map::OmpHeaderJson;
@@ -75,8 +75,12 @@ pub fn unpack_archive_with_progress(
     let game = header.game();
     let mut log = format!(
         "Magic: '{}' | Version: {}.{} | Game: {} | Package: '{}' | Platform: {:?}\n",
-        header.magic, header.major_version, header.minor_version,
-        game.as_str(), header.pack_name, endian
+        header.magic,
+        header.major_version,
+        header.minor_version,
+        game.as_str(),
+        header.pack_name,
+        endian
     );
 
     if let Some(ref footer) = footer_opt {

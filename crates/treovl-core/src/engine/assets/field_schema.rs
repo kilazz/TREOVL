@@ -515,9 +515,18 @@ mod tests {
 
     #[test]
     fn overlord1_material_fields_from_ghidra() {
-        assert_eq!(overlord1_material_field_offset("Diffuse Texture"), Some(0x54));
+        assert_eq!(
+            overlord1_material_field_offset("Diffuse Texture"),
+            Some(0x54)
+        );
         assert_eq!(overlord1_material_field_offset("Blend Mode"), Some(0x90));
-        assert_eq!(overlord1_material_field_offset("Reflection Mask"), Some(0xd0));
-        assert_eq!(overlord1_material_field_offset("Specular Power (1.0-64.0)"), None);
+        assert_eq!(
+            overlord1_material_field_offset("Reflection Mask"),
+            Some(0xd0)
+        );
+        assert_eq!(
+            overlord1_material_field_offset("Specular Power (1.0-64.0)"),
+            None
+        );
     }
 }

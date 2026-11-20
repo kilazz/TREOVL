@@ -39,7 +39,6 @@ impl GameVersion {
     }
 }
 
-
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PrpHeader {
     pub magic: String,

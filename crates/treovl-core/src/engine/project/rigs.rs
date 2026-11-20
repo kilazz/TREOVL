@@ -77,7 +77,11 @@ pub fn discover_all_project_rigs(
     {
         for e in entries.flatten() {
             let p = e.path();
-            let stem = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let stem = p
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             if p.is_file()
                 && p.extension().is_some_and(|ext| ext == "bin")
                 && let Ok(bytes) = fs::read(&p)
@@ -455,10 +459,7 @@ mod tests {
 
     #[test]
     fn discovers_facefx_master_rig_from_chunks() {
-        let dir = std::env::temp_dir().join(format!(
-            "treovl_face_rig_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("treovl_face_rig_test_{}", std::process::id()));
         let chunks = dir.join("chunks");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&chunks).expect("chunks dir");

@@ -236,8 +236,13 @@ pub fn parse_facefx_master_bones(data: &[u8]) -> Option<Vec<ObjectBone>> {
                 .collect::<String>();
             let valid_name = name.len() >= 2
                 && name.is_ascii()
-                && name.chars().all(|c| c.is_ascii_graphic() || c == '_' || c == ' ');
-            let valid_transform = raw.matrix.iter().chain(raw.rotation.iter())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_graphic() || c == '_' || c == ' ');
+            let valid_transform = raw
+                .matrix
+                .iter()
+                .chain(raw.rotation.iter())
                 .chain(raw.translation.iter())
                 .all(|v| v.is_finite() && v.abs() < 1.0e6);
             if !valid_name || !valid_transform {
@@ -312,8 +317,20 @@ pub(crate) fn is_face_master_bone_blob(data: &[u8]) -> bool {
         return false;
     }
     const MARKERS: &[&str] = &[
-        "Back_High_Attach", "Lips", "Jaw", "Mouth", "Wink", "Squint", "Eyebrow",
-        "Eye_", "Nostril", "SideBurn", "Sideburn", "Ear_", "shield_item", "Head",
+        "Back_High_Attach",
+        "Lips",
+        "Jaw",
+        "Mouth",
+        "Wink",
+        "Squint",
+        "Eyebrow",
+        "Eye_",
+        "Nostril",
+        "SideBurn",
+        "Sideburn",
+        "Ear_",
+        "shield_item",
+        "Head",
     ];
     let mut face_like = 0usize;
     for chunk in data.as_chunks::<144>().0 {
@@ -333,8 +350,15 @@ mod face_blob_tests {
     #[test]
     fn detects_face_master_blob() {
         let mut data = vec![0u8; 144 * 50];
-        for (idx, name) in ["Back_High_Attach", "Lips_Lower_Inner_R", "Wink_R", "Squint_L", "Eye_R"]
-            .iter().enumerate()
+        for (idx, name) in [
+            "Back_High_Attach",
+            "Lips_Lower_Inner_R",
+            "Wink_R",
+            "Squint_L",
+            "Eye_R",
+        ]
+        .iter()
+        .enumerate()
         {
             let o = idx * 1440; // sparse: every 10th slot
             data[o..o + name.len()].copy_from_slice(name.as_bytes());
