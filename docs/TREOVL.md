@@ -1348,11 +1348,8 @@ Obsolete one-off probe/generator scripts were removed.
 
 Remaining Cargo examples in `examples/`:
 
-- `clipscan.rs` — scan clips.
-- `coverage.rs` — tag coverage reporting.
-- `fxrig.rs` — compare FXE rig names with a mesh bone palette.
-- `rigsweep.rs` — rig sweep.
-- `sniffdump.rs` — sniffer dump.
+- `coverage.rs` — roundtrip/tag-coverage audit of a whole project.
+- `fxrig.rs` — compare FXE rig names with a mesh bone palette (§6.2).
 
 Run with `cargo run --example <name> -- <args>`.
 
