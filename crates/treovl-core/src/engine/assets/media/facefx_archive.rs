@@ -762,14 +762,23 @@ pub fn parse_facefx_link_functions(data: &[u8]) -> Vec<FaceFxLinkFunctionEntry> 
         }
         let name = String::from_utf8_lossy(bytes).into_owned();
         let base = o + 4 + len;
+        let values = [
+            u32_le(data, base),
+            u32_le(data, base + 4),
+            u32_le(data, base + 8),
+        ];
+        // The flat name table also matches `[len][name][...]`: there the next
+        // 12 bytes are the following string's length plus ASCII bytes. Real
+        // link-function entries have small integer values there (observed:
+        // [95, 796, 1], [111, 1342, 2]).
+        if values[1] >= 0x10000 || values[2] >= 0x10000 {
+            o += 1;
+            continue;
+        }
         out.push(FaceFxLinkFunctionEntry {
             offset: o,
             name,
-            values: [
-                u32_le(data, base),
-                u32_le(data, base + 4),
-                u32_le(data, base + 8),
-            ],
+            values,
         });
         o = base + 12;
     }

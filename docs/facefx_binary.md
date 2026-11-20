@@ -220,10 +220,18 @@ u32 u14_count                  (FUN_10008020)
 
 The 0x14 records carry `[u32][u32][FxName][dynamic array]` — a plausible place
 for the intermediate mapping (the first u32 could be the contribution `type`,
-the `FxName` the link-function name), but no stable relation has been found yet:
-the `[len][name][u0]...` scan in `parse_facefx_link_functions()` often reads
-`u0` from a misaligned consecutive string, so its values are unreliable.
-The `type → curve name` table is still missing.
+the `FxName` the link-function name), but no stable relation has been found yet.
+
+**Important correction (2026-11-20):** raw-byte inspection of `minionmaster.fxe`
+around `0xF0..0x160` shows the name table is a flat run of `[u32 len][ASCII]`:
+`Actor`, `idle_minionmaster`, `AU4-Brow Lowerer Right`, `AU4-Brow Lowerer Left`,
+`Eyebrow_Raise_Right`, ... There are **no** `u0/u1/u2` fields after those names.
+The earlier `parse_facefx_link_functions()` scan of `[len][name][u0][u1][u2]`
+was misparsing this table: `u0` was the *next string length*, and `u1/u2` were
+ASCII bytes (e.g. `values = [21, 758404417, 2003792450]`). A plausibility filter
+(`values[1] < 0x10000 && values[2] < 0x10000`) now removes those false entries
+(226 → 1 in `minionmaster.fxe`). The `type → curve name` table is still missing;
+the real link-function table has a different layout.
 
 ## Auto-detection of the compiled-face record stream (2026-11-20)
 
