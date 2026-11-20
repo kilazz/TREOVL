@@ -92,35 +92,6 @@ pub fn parse_actor_attachments(data: &[u8]) -> Vec<ActorSocketOffsetJson> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn actor_attachments_roundtrip_uses_the_real_tattachpointlist_layout() {
-        // Layout verified against `Character Beetle.prp` (2026-11-21): magic
-        // 0x0046105A, TOC tags 30=translation (3 f32), 31=euler (3 f32),
-        // 32=scalar index, 34=quaternion (4 f32), 35=length-prefixed name.
-        let sockets = vec![ActorSocketOffsetJson {
-            socket_name: "Hookup00_01".into(),
-            translation: [0.0526, 0.9906, -0.2275],
-            rotation_quat: [-0.1021, -0.0420, 0.0304, 0.9934],
-        }];
-        let blob = build_actor_attachments(&sockets, Endian::Little);
-        assert!(blob.windows(4).any(|w| w == [0x5A, 0x10, 0x46, 0x00]));
-
-        let parsed = parse_actor_attachments(&blob);
-        assert_eq!(parsed.len(), 1);
-        assert_eq!(parsed[0].socket_name, "Hookup00_01");
-        for (got, want) in parsed[0].translation.iter().zip(sockets[0].translation.iter()) {
-            assert!((got - want).abs() < 1.0e-5);
-        }
-        for (got, want) in parsed[0].rotation_quat.iter().zip(sockets[0].rotation_quat.iter()) {
-            assert!((got - want).abs() < 1.0e-5);
-        }
-    }
-}
-
 pub fn build_actor_attachments(sockets: &[ActorSocketOffsetJson], endian: Endian) -> Vec<u8> {
     if sockets.is_empty() {
         return vec![1, 1, 0, 0];
@@ -154,4 +125,33 @@ pub fn build_actor_attachments(sockets: &[ActorSocketOffsetJson], endian: Endian
     let sub_container = build_chunk_from_elements_with_endian(true, &socket_chunks, endian);
     let top_layer = vec![(10, vec![1, 0, 0, 0]), (1, sub_container)];
     build_chunk_from_elements_with_endian(false, &top_layer, endian)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn actor_attachments_roundtrip_uses_the_real_tattachpointlist_layout() {
+        // Layout verified against `Character Beetle.prp` (2026-11-21): magic
+        // 0x0046105A, TOC tags 30=translation (3 f32), 31=euler (3 f32),
+        // 32=scalar index, 34=quaternion (4 f32), 35=length-prefixed name.
+        let sockets = vec![ActorSocketOffsetJson {
+            socket_name: "Hookup00_01".into(),
+            translation: [0.0526, 0.9906, -0.2275],
+            rotation_quat: [-0.1021, -0.0420, 0.0304, 0.9934],
+        }];
+        let blob = build_actor_attachments(&sockets, Endian::Little);
+        assert!(blob.windows(4).any(|w| w == [0x5A, 0x10, 0x46, 0x00]));
+
+        let parsed = parse_actor_attachments(&blob);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].socket_name, "Hookup00_01");
+        for (got, want) in parsed[0].translation.iter().zip(sockets[0].translation.iter()) {
+            assert!((got - want).abs() < 1.0e-5);
+        }
+        for (got, want) in parsed[0].rotation_quat.iter().zip(sockets[0].rotation_quat.iter()) {
+            assert!((got - want).abs() < 1.0e-5);
+        }
+    }
 }
