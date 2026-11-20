@@ -257,7 +257,9 @@ not the hash.
   complement** of CRC32 (`!crc32`, `engine/format/crc.rs:5-13`); the sync cache
   uses plain CRC32. DTA files hardcode `hash2 = 0x0012FD34` ("Default Triumph
   package hash"), `DTA_HEADER_SIZE = 48`, `DEFAULT_CHUNK_SIZE = 2048`
-  (`assets/world/dta.rs`). When an archive has no valid footer, `footer_hash2`
+  (`assets/world/dta.rs`). **Verified on a real file**: for
+  `Character Minion Master.prp`, footer `original_crc = 0x2891C921` equals
+  `!crc32(payload)` (`payload = file[..len-16]`). When an archive has no valid footer, `footer_hash2`
   defaults to `0x7C809B8B` (`container/project.rs:69`). Files starting with
   `OMP` are routed to the level-project unpack path; `pack` detects OMP by
   magic or by the manifest's `omp_header`.
@@ -469,7 +471,12 @@ only through profiles and there is no conflict resolution.
 
 ### 5.8 Binary asset conventions recorded in source
 
-These are implementation facts from `treovl-core` that complement §3–§5:
+These are implementation facts from `treovl-core` that complement §3–§5.
+**Provenance:** they come from reading shipped Rust code and its comments; only
+some were independently reproduced against real files. In particular the 8LD
+XOR key is inherited from the standalone tool's comment (not re-derived here),
+and the sniffer/validator tables are code constants, not empirical surveys.
+Treat them as "what the code does", not as independently proven game behavior.
 
 - **8LD level logic** (`assets/logic/m8ld.rs`): repeating 7-byte XOR key
   `[0x4F,0x4E,0xE2,0x99,0xA5,0x4D,0x38]` (recovered from CDPR's O2Tools.exe),
@@ -689,6 +696,9 @@ the current FaceFX SDK"; the files are runtime data, not authoring data.
 (Overlord I) has **two** name strings after `FACE`; version 1720 (Overlord II)
 has **three**. A fixed two-name reader misparses every Overlord II FXE. Full
 header: `FACE | u32 version | strings | u32 1000 | u16 1 | u32 records`.
+**Verified on real files**: both `minionmaster.fxe` and `chunk_0105_id0x0_face.fxe`
+are version 1700 with two names (`Triumph Studios`, `Overlord`). The 1720 /
+three-string variant is a code-level branch; no 1720 file was available to test.
 Overlord uses `version = 1700` (SDK 1.7.0). A **type table** (class names with
 counts) precedes the flat data stream.
 
