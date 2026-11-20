@@ -6,6 +6,9 @@ use slint::{ModelRc, VecModel};
 
 use crate::AppWindow;
 use crate::gui::{AppState, resolve_project_dir, scan_project_folder};
+use treovl_core::engine::assets::media::facefx_animation::{
+    parse_facefx_animation_set, split_animation_set,
+};
 use treovl_core::utils::logger::UiLogger;
 
 pub fn set_ui_busy(ui_handle: &slint::Weak<AppWindow>, busy: bool, progress: f32, label: &str) {
@@ -207,7 +210,41 @@ pub fn handle_generate_facefx_dumps(
             .arg("30")
             .status();
         match status {
-            Ok(s) if s.success() => logger.log(&format!("[+] dumped {}", out_path.display())),
+            Ok(s) if s.success() => {
+                logger.log(&format!("[+] dumped {}", out_path.display()));
+                // One JSON per clip keeps the GUI from reparsing a ~100 MB file on every
+                // mesh load. The full dump is renamed to `.full` so it is not discovered
+                // as a second copy of every clip.
+                let split = std::fs::read(&out_path)
+                    .map_err(anyhow::Error::from)
+                    .and_then(|bytes| parse_facefx_animation_set(&bytes))
+                    .and_then(|set| {
+                        let mut stem = out_path
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "facefx".into());
+                        if let Some(base) = stem.strip_suffix(".facefx") {
+                            stem = base.to_string();
+                        }
+                        split_animation_set(&set, &face_dir, &stem)
+                    });
+                match split {
+                    Ok(paths) => {
+                        logger.log(&format!(
+                            "[+] split {} FaceFX clips into {}",
+                            paths.len(),
+                            face_dir.display()
+                        ));
+                        let full = out_path.with_extension("full");
+                        if let Err(e) = std::fs::rename(&out_path, &full) {
+                            logger.log(&format!("[!] could not archive full dump: {e}"));
+                        }
+                    }
+                    Err(e) => {
+                        logger.log(&format!("[!] could not split {}: {e}", out_path.display()));
+                    }
+                }
+            }
             Ok(s) => logger.log(&format!(
                 "[!] dump failed (code {}) for {}",
                 s.code().unwrap_or(-1),

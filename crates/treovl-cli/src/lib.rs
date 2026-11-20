@@ -8,6 +8,9 @@ use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
 use treovl_core::engine::assets::lua::{disassemble_lua_bytecode, inspect_lua_bytecode};
+use treovl_core::engine::assets::media::facefx_animation::{
+    parse_facefx_animation_set, split_animation_set,
+};
 use treovl_core::engine::assets::map::{
     assemble_level_scene_glb, export_level_to_glb, parse_omp_map,
 };
@@ -269,6 +272,16 @@ pub enum Commands {
         /// Optional output JSON file
         out: Option<PathBuf>,
     },
+    /// Split a large FaceFX dump into one small JSON per animation clip
+    SplitFaceFxDump {
+        /// The dumped *.facefx.json file
+        dump: PathBuf,
+        /// Output directory (defaults to the dump's own directory)
+        out_dir: Option<PathBuf>,
+        /// Keep the original dump as-is (the GUI would then discover its clips twice)
+        #[arg(long)]
+        keep_full: bool,
+    },
     /// Extract a FaceFX master-bone list (Overlord 1 face rig) from a raw file
     DumpFaceBones {
         /// Source file (.prp, .bin, or a raw blob)
@@ -282,6 +295,32 @@ pub fn handle_cli() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::SplitFaceFxDump {
+            dump,
+            out_dir,
+            keep_full,
+        } => {
+            let data = fs::read(&dump).with_context(|| format!("read {}", dump.display()))?;
+            let set = parse_facefx_animation_set(&data)?;
+            let dir = out_dir.unwrap_or_else(|| {
+                dump.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+            });
+            let mut stem = dump
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "facefx".into());
+            if let Some(base) = stem.strip_suffix(".facefx") {
+                stem = base.to_string();
+            }
+            let paths = split_animation_set(&set, &dir, &stem)?;
+            println!("[+] wrote {} clip files into {}", paths.len(), dir.display());
+            if !keep_full {
+                let full = dump.with_extension("full");
+                fs::rename(&dump, &full)
+                    .with_context(|| format!("rename full dump to {}", full.display()))?;
+                println!("[+] full dump kept as {}", full.display());
+            }
+        }
         Commands::DumpFaceBones { file, offset } => {
             let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
             let start = match offset {

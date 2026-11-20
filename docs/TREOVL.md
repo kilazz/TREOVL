@@ -136,6 +136,7 @@ Command names are the kebab-case forms of the clap `Commands` enum in
 | `dump-tag-tree` | `<chunk> [out] [--full]` | Dump raw tag tree (offset/tag/type/raw bytes) |
 | `dump-schema` | `<chunk> [out]` | Dump schema-driven parsed value tree as JSON |
 | `dump-face-bones` | `<file> [offset]` | Extract a FaceFX master-bone list; offset is hex (`0x...`) or decimal |
+| `split-face-fx-dump` | `<dump.json> [out_dir] [--keep-full]` | Split a monolithic FaceFX dump into one `*.facefx.json` per clip |
 
 Related maintenance commands: `clean-rebuild`, `revert`, `export-assets`. Asset
 conversion commands include `export-glb`/`import-glb`, `export-obj`/`import-obj`,
@@ -165,6 +166,22 @@ target\i686-pc-windows-msvc\release\facefx_dump.exe ^
 Arguments: runtime DLL, face graph, animation set, output file, sampling rate
 (30 — the game's playback rate), optional clip limit, optional name filter. The
 32-bit target is required because the runtime DLL is 32-bit (§6.3).
+
+**Splitting large dumps.** A full character dump is ~96 MB / 389 clips
+(`minionmaster.facefx.json`). The GUI's "Generate FaceFX Dumps" action now splits it
+automatically; for an existing dump use:
+
+```bat
+TREOVL split-face-fx-dump assets\facefx\minionmaster.facefx.json
+```
+
+`split_animation_set()` (`media/facefx_animation.rs`) writes
+`<rig>__NNN_<clip>.facefx.json` — each file keeps `version`, `actor_file`, `rig_name`
+and all 29 `bones`, with exactly one clip, so it is a valid standalone animation set.
+The monolithic file is renamed to `*.facefx.full` (`full` is not `.json`, so the clip
+discoverer skips it); `--keep-full` keeps the original in place. Combined size grows
+slightly (~98 MB) because the 29-bone header is duplicated in each file, but no clip
+is lost and each animation can be inspected or replaced independently.
 
 ---
 

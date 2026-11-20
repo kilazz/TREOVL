@@ -68,6 +68,40 @@ pub struct FaceFxKey {
     pub translation: Vector3,
 }
 
+/// Turns one large FaceFX dump into one small, independent JSON per clip.
+///
+/// A full dump of a character can be ~100 MB and forces the GUI to reparse all clips
+/// even when only one is selected. Each written file keeps the complete rig header
+/// (`version`, `actor_file`, `rig_name`, `bones`) so it stays a valid animation set on
+/// its own, with a single clip. The original file should be renamed to an extension
+/// other than `.json` afterwards so the clip discoverer does not load both copies.
+pub fn split_animation_set(
+    set: &FaceFxAnimationSet,
+    dir: &std::path::Path,
+    stem: &str,
+) -> Result<Vec<std::path::PathBuf>> {
+    std::fs::create_dir_all(dir)?;
+    let mut paths = Vec::with_capacity(set.clips.len());
+    for (index, clip) in set.clips.iter().enumerate() {
+        let mut single = set.clone();
+        single.clips = vec![clip.clone()];
+
+        let mut safe = String::new();
+        for c in clip.name.chars() {
+            let keep = c.is_ascii_alphanumeric() || c == '_' || c == '-';
+            if safe.len() < 64 {
+                safe.push(if keep { c } else { '_' });
+            }
+        }
+        let safe = safe.trim_matches('_');
+        let file = format!("{}__{:03}_{}.facefx.json", stem, index, safe);
+        let path = dir.join(file);
+        std::fs::write(&path, serde_json::to_vec(&single)?)?;
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
 /// Reads an animation set the FaceFX helper dumped.
 pub fn parse_facefx_animation_set(data: &[u8]) -> Result<FaceFxAnimationSet> {
     let set: FaceFxAnimationSet =
