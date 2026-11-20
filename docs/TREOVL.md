@@ -256,6 +256,24 @@ not the hash.
 
 ### 3.5 Footer `hash2` — formula still unknown
 
+**2026-11-21 REA update (unpacked Overlord.exe).** The footer writer
+`FUN_004481b0` calls `FUN_00447dc0(&local_2c, 1, …)` — a reflected CRC32 over a
+lookup table at `0xA5D368` — then builds a 16-byte stack buffer and writes it with
+`FUN_004488b0` (a thin `WriteFile` wrapper):
+
+```text
+local_20 = 0xDEADBEEF   (magic1)
+local_1c = 0xFEEDDEAF   (magic2)
+local_18 = local_2c     (original_crc32)
+local_14 = /* never assigned in the decompiled function */   <- hash2
+```
+
+The footer reader `FUN_00448140` checks **only** the two magics (`DAT_deadbeef`
+and `-0x1122151 == 0xFEEDEEAF`) and returns 0; it never validates `hash2`. This
+explains both observations: no CRC formula matches `hash2`, and packing can
+preserve it verbatim without any problem. A real PRP footer is
+`DEADBEEF FEEDDEAF 2891C921 0000010C`.
+
 - Overlord does **not** recompute `hash2` when packing — it preserves the original
   footer value (`pack → unpack → pack` is byte-identical). The formula lives in the
   original game packer, which is not present (the game only copies the value).
@@ -1081,9 +1099,25 @@ there are x86 code (e.g. `MOV [EAX+ECX*4],0x989C68` followed by a `REPZ CMPSB` n
 lookup), which means a follow-up pass must create/define the functions before
 decompiling to recover the numeric field tags.
 
-`socket_offsets` and `hash2` were not advanced: the `0x0046105A` magic still has no
-string/xref hit, and only generic CRC/hash symbols (`bdHashTiger192`, `CRC` mismatch
-messages) were found — nothing tying them to the PRP footer's `hash2`.
+**2026-11-21 socket_offsets follow-up (byte search, not string search).**
+The earlier "magic not found" claim was wrong: `0x0046105A` **is** present as
+little-endian bytes `5A 10 46 00` at `0x582946` inside `FUN_00582350`, where it is
+loaded with `MOV ESI,0x46105A` and passed to the class dispatcher `FUN_00443AF0`.
+
+- **`0x0046105A` = `TAttachPointList`**, **`0x0046105B` = `TAttachPoint`**.
+  `FUN_00587720` literally does `__stricmp("TAttachPointList", …)`;
+  `FUN_00587710` returns `0x46105B`; `FUN_00587770` is the `IsKindOf` check.
+- RTTI strings exist: `TAttachPointList` @ `0x974C98`, `TAttachPoint` @ `0x9B2364`,
+  plus `.?AVTAttachPointList@@` @ `0xA6D2A8` and `.?AVTAttachPoint@@` @ `0xA73EF0`.
+  So the earlier note "no `TRE...Socket` RTTI class" was simply looking for the
+  wrong name — the engine calls them **attach points**, not sockets.
+- Constructor `FUN_00587640` allocates 0x14 bytes per `TAttachPointList`;
+  `FUN_005877B0` allocates 0x40 for a related list and `FUN_00587860` 0x1E0.
+
+The exact on-disk TLV layout of `TAttachPointList` (the `socket_offsets` payload)
+was not recovered in this pass: the remaining class-ID hits are only name/IsKindOf
+getters, and the archive read/write path is inherited through the generic vtable
+(`0x9752A4`), not a dedicated per-class function at those addresses.
 
 ### 6.11 Native bone tracks and generated mappings
 
@@ -1505,12 +1539,15 @@ RTTI names in `Overlord.exe.unpacked.exe`: `TCharacterR` @ `0x00a71004`,
 `TMinionGate*`, `TAttachPoint` @ `0x00a73ef0`. Earlier "no symbols" conclusions
 applied to *symbols* only; RTTI strings do exist (e.g. `.?AVTMinionGateOR@@`).
 
-**Overlord 1 socket magic absent** — negative results (2026-11-20):
+**Overlord 1 socket magic** — negative results (2026-11-20), revised 2026-11-21:
 
-- Overlord II socket magic `0x0046105A` is absent from `Character Minion Master.prp`.
-- `Overlord.exe` RTTI has `TAttachPoint` but no `TRE...Socket` class; xrefs from
-  `TAttachPoint` / `Attach Points` strings lead to validation code, not a
-  serialization magic.
+- `0x0046105A` is absent from `Character Minion Master.prp` bytes — still true.
+- ~~No RTTI class~~ — revised: the unpacked exe **does** contain
+  `TAttachPoint` / `TAttachPointList` RTTI (§6.9 addendum); `0x0046105A` is their
+  class ID, not a container magic. The earlier conclusion "no class" came from
+  searching strings rather than bytes and from expecting a `TRE...Socket` name.
+- The class-ID hits at `0x7234F4`/`0x723550` are `IsKindOf`/getter stubs; no
+  dedicated archive serializer for `TAttachPointList` was found in this pass.
 - The type-id dispatch chain around `0x265700–0x266800` has 43 distinct
   `0x00xxxxxx` constants, none appearing as a typed-container magic in the
   character prp (only `0x00c70000`, likely padding).
@@ -1595,13 +1632,14 @@ re-encoding bug in the importer, not parser loss. This was subsequently fixed
 |---|---|
 | Native rig mappings for other rigs + universal static `FxCompiledFaceGraph` parser | The record grammar was recovered from `FaceFXDLL.dll` (Overlord II, §6.9), but the `type → curve name` table, link-function relations and graph start are not stored on disk. Today they are recovered by a one-time runtime probe (`facefx_dump.exe` + that DLL) for each of the 3 known rigs; a static parser would need those tables reverse-engineered. Overlord I ships no FaceFX runtime of its own. |
 | Per-field semantics of `0x20` user properties (`FxFaceGraphNodeUserProperty`) | Needs runtime introspection of a real graph through `FaceFXDLL.dll`; the on-disk `0x14`/`0x20` field meanings remain partly unknown. |
-| Overlord 1 `socket_offsets` | Needs a deeper Overlord-1 asset-format RE pass: socket magic `0x0046105A` absent, no `TRE...Socket` RTTI class (§7.10). |
+| Overlord 1 `socket_offsets` | Partly advanced (§6.9/§7.10): `0x0046105A` = `TAttachPointList` class ID, RTTI `TAttachPoint` exists; the on-disk TLV layout of that class is still unknown. |
 | `combat_attributes` / `actor_flags` v2 descriptors | Need Ghidra tag meanings: tags `80..93` / `250..254` are `f32` by `scalar_preference` but field values are unknown. |
 | Shader parameter mapping | Partly advanced (§6.14): xrefs and type/storage offsets found for `Specular Power`, `Specular Color`, `GlowColor*`; the serialization tag IDs are still unknown, so they cannot yet be added to `OVERLORD1_MATERIAL_FIELDS`. |
 
 ### 8.3 Still-open research questions
 
-Footer `hash2` formula (§3.5); container TOC/control-byte validation code; tag
+Footer `hash2` semantics (§3.5: writer never assigns it, reader ignores it — so
+there may be no formula to recover); container TOC/control-byte validation code; tag
 semantics `0x3481` / `0x5B8D44` / `0x377BA927`; `ai_actions` TLV layout;
 `raw_flags` bit meanings; non-PC compression/endian variants; C++ TLV loops for
 character tags and UI screens (§7.13). Material float parameters: per-template
