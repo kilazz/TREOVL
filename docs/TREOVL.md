@@ -1040,6 +1040,17 @@ Items 4/7 statically without a game DLL. Direct xrefs from RTTI strings or
 tooltip strings to vtables were not found (MSVC COL uses relative offsets), so
 the full schema still needs a systematic decompile of builder functions.
 
+**Overlord 1 character prp / bone warning (2026-11-20):** `treovl unpack` of
+`Resources\Character Minion Master.prp` works but prints
+`try_parse_bones: 43/50 invalid bone records; rejecting container`. The blob is
+7200 bytes = 50×144 passed to the mesh-skeleton parser. Its valid records carry
+**FaceFX face-bone names** (`Back_High_Attach`, `Head`, `Lips_Lower_Inner_R`,
+`Wink_R`, `Squint_L`, `shield_itemem`) interleaved with garbage at the 144-byte
+stride — this is a face-rig/master-bone blob, not a mesh skeleton. The strict
+validator correctly refuses to build a rig.glb from it; no asset data is lost.
+A dedicated Overlord-1 face-master-bone parser (and a sniffer rule to keep this
+chunk out of the mesh-skeleton path) is future work.
+
 **Material builders (2026-11-20):** xrefs from `Diffuse Texture` (0x00964084),
 `Reflection Mask` (0x00964188) and the other editor strings lead to three
 material-field builders — `FUN_0048f990`, `FUN_00487fe0`, `FUN_00486330`.
