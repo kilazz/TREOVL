@@ -452,9 +452,13 @@ The `play_facefx_with_body` toggle merges the selected body and face clips:
 - The toggle redraws the viewport immediately.
 - `merge_clips()` combines a body clip (absolute translations) with a FaceFX clip
   (offsets from rest). `BoneTrack.offset_to_rest` (`#[serde(default)]`) carries the
-  per-track convention so one clip can hold both. For bones present in both clips,
-  **face rotations win** (expression) while the body keeps its absolute translations
-  (root motion); face-only bones are appended verbatim.
+  per-track convention so one clip can hold both. For shared bones, only **facial
+  expression bones** (`Jaw`, `Lips*`, `Eye*`, `Wink*`, `Squint*`, `Eyebrow*`, `Nostril`,
+  `Mouth*`, `Sideburn*`) take the FaceFX rotation; body-chain bones keep theirs.
+  `Back_High_Attach` is a FaceFX attach point that also lives in the master skeleton —
+  using its FaceFX rotation twists the whole head/neck chain (confirmed by screenshots),
+  so the body value is kept. Body absolute translations (root motion) always stay;
+  face-only bones are appended verbatim.
 
 ### 5.5 Face-master-bone parser and `dump-face-bones`
 

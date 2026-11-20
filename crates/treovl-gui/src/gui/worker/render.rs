@@ -77,6 +77,17 @@ pub fn center_camera_for_preview(
     st.viewport.camera
 }
 
+/// True for bones that only drive facial expression. `Back_High_Attach` is a FaceFX
+/// attach point that also exists in the body skeleton: overriding its rotation twists
+/// the whole head/neck chain, so it must keep the body clip's rotation.
+fn is_face_feature_bone(name: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "Jaw", "Lips", "Mouth", "Eye", "Wink", "Squint", "Eyebrow", "Nostril",
+        "SideBurn", "Sideburn", "Ear_", "Head25",
+    ];
+    PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
 /// Merges a body clip and a FaceFX clip into one clip so both play at once.
 fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationClip {
     let Some(face) = face else {
@@ -88,9 +99,10 @@ fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationC
     merged.frame_rate = body.frame_rate.max(face.frame_rate);
     // Face curves are offsets from the rest pose while body curves are absolute. The
     // per-track flag lets the merged clip keep both conventions in one evaluation.
-    // Both clips often animate the same bone (Jaw, Head, Eyes): face rotations win for
-    // expression, while the body keeps its absolute translations (including root
-    // motion). Face-only bones are added verbatim.
+    // Both clips often animate the same bone (Jaw, Eyes, Back_High_Attach). Only facial
+    // expression bones take the FaceFX rotation; bones shared with the body hierarchy
+    // keep the body rotation. Absolute body translations (root motion) always stay.
+    // Face-only bones are added verbatim.
     for face_track in &face.bone_tracks {
         let face_name = normalize_bone_name(&face_track.bone_name);
         if let Some(body_track) = merged
@@ -98,7 +110,10 @@ fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationC
             .iter_mut()
             .find(|t| normalize_bone_name(&t.bone_name) == face_name)
         {
-            if !face_track.rotations.is_empty() {
+            // Only expression bones may take the FaceFX rotation. Shared body-chain
+            // bones (notably Back_High_Attach) must keep the body rotation or the head
+            // snaps to the FaceFX rig's orientation.
+            if !face_track.rotations.is_empty() && is_face_feature_bone(&face_track.bone_name) {
                 body_track.rotations = face_track.rotations.clone();
             }
             if body_track.translations.is_empty() && !face_track.translations.is_empty() {
@@ -592,6 +607,12 @@ mod tests {
             translations: vec![trans(5.0)],
             offset_to_rest: false,
         });
+        body.bone_tracks.push(BoneTrack {
+            bone_name: "Back_High_Attach".into(),
+            rotations: vec![rot(0.2)],
+            translations: Vec::new(),
+            offset_to_rest: false,
+        });
         let mut face = clip("face", true);
         face.bone_tracks.push(BoneTrack {
             bone_name: "Jaw".into(),
@@ -605,10 +626,25 @@ mod tests {
             translations: vec![trans(0.5)],
             offset_to_rest: true,
         });
+        face.bone_tracks.push(BoneTrack {
+            bone_name: "Back_High_Attach".into(),
+            rotations: vec![rot(0.8)],
+            translations: Vec::new(),
+            offset_to_rest: true,
+        });
 
         let merged = merge_clips(&body, Some(&face));
         assert!(!merged.offsets_to_rest_pose);
-        assert_eq!(merged.bone_tracks.len(), 2);
+        assert_eq!(merged.bone_tracks.len(), 3);
+
+        // A shared body-chain bone must keep the body rotation: the FaceFX value is
+        // expressed in the face rig's space and would twist the head.
+        let attach = merged
+            .bone_tracks
+            .iter()
+            .find(|t| t.bone_name == "Back_High_Attach")
+            .unwrap();
+        assert!((attach.rotations[0].rotation_quat.z - 0.2).abs() < 1.0e-6);
 
         let jaw = merged
             .bone_tracks
