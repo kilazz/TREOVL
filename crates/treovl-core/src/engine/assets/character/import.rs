@@ -12,7 +12,7 @@ use super::actor::embedded::{
     rebuild_embedded_facefx, rebuild_lua_component, update_lifeforce_color,
 };
 use super::actor::equipment::{build_armor_tint_palette, build_full_equipment_loadout};
-use super::actor::properties::build_model_binding;
+
 use super::actor::types::*;
 use super::breakable::build_breakable_blocks;
 use crate::engine::assets::{
@@ -219,18 +219,7 @@ pub fn import_character_from_json_with_externals(
         }
     }
 
-    if let Some(ref tag) = parsed.resource_tag {
-        elements.push((20, endian.write_length_prefixed_string(tag)));
-    }
 
-    elements.push((
-        21,
-        endian.write_length_prefixed_string(&parsed.character_name),
-    ));
-    elements.push((
-        25,
-        endian.write_length_prefixed_string(&parsed.character_name),
-    ));
 
     if let Some(baby) = parsed.is_baby {
         elements.push((162, vec![if baby { 1 } else { 0 }]));
@@ -577,13 +566,7 @@ pub fn import_character_from_json_with_externals(
         }
     }
 
-    if let Some(ref mb) = parsed.model_binding {
-        let binding_id = if is_breakable { 31 } else { 67 };
-        elements.push((
-            binding_id,
-            build_model_binding(&mb.object_path, &mb.model_name, endian),
-        ));
-    }
+    let _ = is_breakable;
 
     elements.push((19, vec![0xFF, 0xFF, 0xFF, 0xFF]));
     elements.push((1, vec![0]));

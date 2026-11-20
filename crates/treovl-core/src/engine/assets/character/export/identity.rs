@@ -3,30 +3,10 @@
 use super::{CharacterExport, ExportContext};
 use crate::engine::assets::character::actor::*;
 use crate::engine::assets::handle::parse_entity_handle;
-use crate::engine::format::{parse_f32_safe, read_length_prefixed_string};
+use crate::engine::format::parse_f32_safe;
 
 pub(super) fn apply(out: &mut CharacterExport, ctx: &ExportContext, id: u32, chunk: &[u8]) {
     match id {
-        20 => {
-            if let Some(s) = read_length_prefixed_string(chunk) {
-                out.resource_tag = Some(s);
-            }
-        }
-
-        21 => {
-            if out.character_name == "Unnamed_Character"
-                && let Some(s) = read_length_prefixed_string(chunk)
-            {
-                out.character_name = s;
-            }
-        }
-
-        25 => {
-            if let Some(s) = read_length_prefixed_string(chunk) {
-                out.character_name = s;
-            }
-        }
-
         22 if chunk.len() >= 4 => {
             let mask = u32::from_le_bytes(chunk[0..4].try_into().unwrap_or_default());
             out.entity_handle = parse_entity_handle(mask);

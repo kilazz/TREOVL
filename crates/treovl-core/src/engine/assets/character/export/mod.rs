@@ -31,11 +31,8 @@ use crate::engine::assets::parse_typed_container;
 /// The fields keep their original defaults, so a chunk that does not mention something
 /// still round trips to the same JSON as before.
 pub(super) struct CharacterExport {
-    pub character_name: String,
-    pub resource_tag: Option<String>,
     pub entity_handle: Option<crate::engine::assets::handle::EntityHandleJson>,
     pub is_baby: Option<bool>,
-    pub model_binding: Option<CharacterModelBinding>,
     pub collapse_target_model: Option<String>,
     pub facefx_actor: Option<String>,
     pub embedded_facefx_bytes: Option<Vec<u8>>,
@@ -79,11 +76,8 @@ pub(super) struct CharacterExport {
 impl CharacterExport {
     fn new() -> Self {
         Self {
-            character_name: String::from("Unnamed_Character"),
-            resource_tag: None,
             entity_handle: None,
             is_baby: None,
-            model_binding: None,
             collapse_target_model: None,
             facefx_actor: None,
             embedded_facefx_bytes: None,
@@ -241,11 +235,8 @@ pub fn export_character(data: &[u8], _stem: &str) -> Result<ExtractedCharacter> 
 
     let character = CharacterActorJson {
         _engine_metadata: metadata,
-        character_name: out.character_name,
-        resource_tag: out.resource_tag,
         entity_handle: out.entity_handle,
         is_baby: out.is_baby,
-        model_binding: out.model_binding,
         breakable_config,
         collapse_target_model: if ctx.is_breakable {
             None

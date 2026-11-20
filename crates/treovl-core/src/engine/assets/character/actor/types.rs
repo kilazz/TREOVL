@@ -6,15 +6,10 @@ pub use crate::engine::format::parse_f32_safe;
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct CharacterActorJson {
     pub _engine_metadata: CharacterEngineMetadataJson,
-    pub character_name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resource_tag: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entity_handle: Option<EntityHandleJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_baby: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model_binding: Option<CharacterModelBinding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub breakable_config: Option<BreakablePropsConfigJson>,
     #[serde(skip_serializing_if = "Option::is_none")]

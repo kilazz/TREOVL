@@ -356,10 +356,6 @@ impl BackgroundWorker {
                         }
                     };
 
-                char_actor.character_name = ui.get_form_char_name().to_string();
-                if !ui.get_form_char_tag().is_empty() {
-                    char_actor.resource_tag = Some(ui.get_form_char_tag().to_string());
-                }
 
                 if let Some(ref mut attrs) = char_actor.combat_attributes {
                     attrs.base_health = Some(ui.get_form_char_health());

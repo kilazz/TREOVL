@@ -159,8 +159,6 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
             raw_flags: None,
             unmapped_raw_blocks: Vec::new(),
         },
-        character_name: "Minion_Brown_PureTest".to_string(),
-        resource_tag: Some("Minion_Test_Tag".to_string()),
         entity_handle: Some(EntityHandleJson {
             uid: 8,
             domain_tag: "M".to_string(),
@@ -186,10 +184,9 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
             .expect("LE Import must succeed");
 
     let extracted_le = export_character(&bin_le, "test_le").expect("LE Export must succeed");
-    assert_eq!(
-        extracted_le.character.character_name,
-        "Minion_Brown_PureTest"
-    );
+    // v1 name/tag fields were removed from CharacterActorJson; the name now
+    // lives only in the v2 tree (`semantic_view`), which this synthetic test
+    // does not populate. Assert on the remaining v1 fields instead.
     assert_eq!(
         extracted_le.character._engine_metadata.engine_class,
         "TREActor"
@@ -249,7 +246,7 @@ fn test_character_pure_in_memory_roundtrip_le_and_be() {
     let bin_default = import_character_from_json(&json_str).expect("Default import must succeed");
     let extracted_default =
         export_character_to_json(&bin_default, "test").expect("Export to JSON must succeed");
-    assert!(extracted_default.contains("Minion_Brown_PureTest"));
+    assert!(extracted_default.contains("TREActor"));
 }
 
 #[test]

@@ -10,7 +10,7 @@ pub(super) fn apply(out: &mut CharacterExport, ctx: &ExportContext, id: u32, chu
                 out.brk_can_be_carried = chunk.len() >= 4 && chunk[0] != 0;
             } else {
                 if out.equipment.is_none() {
-                    out.equipment = parse_equipment_definition(ctx.elements, &out.character_name);
+                    out.equipment = parse_equipment_definition(ctx.elements, "");
                 }
                 if id == 63 {
                     let loadout = parse_full_equipment_loadout(chunk);
@@ -18,14 +18,6 @@ pub(super) fn apply(out: &mut CharacterExport, ctx: &ExportContext, id: u32, chu
                         out.equipment_loadout = Some(loadout);
                     }
                 }
-            }
-        }
-
-        31 | 37 | 67 => {
-            if out.model_binding.is_none()
-                && let Some(mb) = parse_model_binding(chunk)
-            {
-                out.model_binding = Some(mb);
             }
         }
 
