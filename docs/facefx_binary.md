@@ -318,6 +318,25 @@ The 0x48-node parser `FaceFxGraphNodeRecord`/`parse_facefx_graph_node_records()`
 (added 2026-11-20, see the decompile note above) finds only 1 bogus record on
 this file — the 24-byte stream has a different layout, as expected.
 
+#### FG decomp — static-compatibility notes
+
+- `parse_facefx_curve_palette(fg, 2451)` → **None**: at the name-table end the
+  words are `pad1=0, pad2=0, version=28, pad3=1` (needs `version==1`,
+  `flags==2`, `curve_count>0`) — so the minionmaster-style curve-palette/
+  curve-stream layout does **not** exist in the FG file.
+- Consequently `parse_facefx_named_curves` (which reads the SET curve stream,
+  not the graph) returns nothing, and `native_facefx_clips` returns
+  empty. FG is *graph-only*: the runtime curve weights live in the game DLL.
+- All 11 contributions: `second = 25` → `names[25] = "Lips_Lower_Outer_L"`
+  (a bone of the rig), `first` = 54..87 (node ids). Matches the runtime-probe
+  mapping (expansion.json: `AU30-Jaw Sideways` → Lips_Lower_Outer_L).
+- Graph end 0x4707. Tail from 0x4707 (uninterpreted):
+  `[0, 0x80000000, 0x80000000, 0x7fffffff, 1.0f]` then
+  `[28, 0, 26, floats...]` — different from minionmaster's palette layout.
+- Quaternion note: the `w = -0` in BoneRest (2^-127, i.e. zero with the sign
+  bit) is the usual zero quaternion w — same convention as minionmaster's
+  terminal BoneRest.
+
 ### minionmaster
 
 `minionmaster.fxe` (1079249 bytes) is the master **animation set**
