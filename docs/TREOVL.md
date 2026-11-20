@@ -789,8 +789,12 @@ The mappings are embedded in
 | Rig | Source | Content |
 |---|---|---|
 | `minionmaster` (R0) | `python/out/minionmaster.json` | 25 curve names → bone changes; 28 rest bones |
-| `expansion` (R1) | `python/out/expansion.json` | 25 curves, 28 rest bones, 10 curves with bones; generated against `chunk_0105_id0x0_face.fxe` |
-| `scarecrow` | earlier probe | generated linear mapping (README) |
+| `scarecrow` (R1) | `python/out/scarecrow.json` | generated linear mapping (README) |
+| `expansion` (R2) | `python/out/expansion.json` | 25 curves, 28 rest bones, 10 curves with bones; generated against `chunk_0105_id0x0_face.fxe` |
+
+All three JSON files in `python/out/` are the inputs to `gen_facefx_mapping_all.py`;
+regenerate with all of them to avoid dropping a rig:
+`python python\gen_facefx_mapping_all.py python\out\*.json --out src\engine\assets\media\facefx_mapping.rs`.
 
 After generation the editor produces bone tracks entirely in Rust and does **not**
 load `FaceFXDLL.dll`. Other characters need their own one-time runtime probe.
