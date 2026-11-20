@@ -124,6 +124,7 @@ pub fn facefx_animation_set_to_clips(set: &FaceFxAnimationSet) -> Vec<AnimationC
                                 rotation_quat: key.rotation,
                             })
                             .collect(),
+                        offset_to_rest: true,
                     }
                 })
                 .collect(),

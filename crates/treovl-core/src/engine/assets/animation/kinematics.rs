@@ -123,7 +123,7 @@ pub fn compute_skinning_matrices(
                     sample_translation(&track.translations, time_seconds)
                 };
 
-                if clip.offsets_to_rest_pose {
+                if track.offset_to_rest || clip.offsets_to_rest_pose {
                     // The curve describes the bone relative to its rest pose, so it is
                     // applied on top of the rest transform of the rig.
                     q = rest_q * q;
@@ -136,11 +136,11 @@ pub fn compute_skinning_matrices(
             None => (rest_q, rest_translation),
         };
 
-        // Root motion OFF keeps the character in place: the root translation curve is
-        // discarded and its rest translation is used instead. Root motion ON keeps the
-        // translation the clip authored for the root, so the model travels through the
-        // viewport. This is the standard in-place vs. root-motion distinction.
-        let (rotation, translation) = if !root_motion && is_root {
+        // UI convention: Root Motion OFF = the clip drives the root, so the character
+        // travels through the scene; Root Motion ON = the root is pinned to its rest
+        // translation, so the animation plays in place. (This is the inverse of the
+        // engine-side "root motion extraction" wording.)
+        let (rotation, translation) = if root_motion && is_root {
             (rotation, rest_translation)
         } else {
             (rotation, translation)
@@ -200,7 +200,7 @@ pub fn compute_skinning_matrices_for_rig(
     clip: &AnimationClip,
     time_seconds: f32,
 ) -> SkinningOutput {
-    compute_skinning_matrices(bones, bones, clip, time_seconds, true)
+    compute_skinning_matrices(bones, bones, clip, time_seconds, false)
 }
 
 pub fn sample_translation(keys: &[KeyframeTranslation], time: f32) -> Vec3 {
@@ -379,6 +379,7 @@ mod tests {
                 },
             }],
             rotations: Vec::new(),
+            offset_to_rest: false,
         });
 
         let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
@@ -407,6 +408,7 @@ mod tests {
                 },
             }],
             rotations: Vec::new(),
+            offset_to_rest: false,
         });
 
         let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
@@ -436,6 +438,7 @@ mod tests {
                 },
             }],
             rotations: Vec::new(),
+            offset_to_rest: false,
         });
 
         let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
@@ -474,6 +477,7 @@ mod tests {
                     w: std::f32::consts::FRAC_1_SQRT_2,
                 },
             }],
+            offset_to_rest: false,
         });
 
         let out = compute_skinning_matrices_for_rig(&bones, &clip, 0.0);
@@ -507,9 +511,10 @@ mod tests {
                 },
             }],
             rotations: Vec::new(),
+            offset_to_rest: false,
         });
 
-        let out = compute_skinning_matrices(&mesh_bones, &anim_bones, &clip, 0.0, true);
+        let out = compute_skinning_matrices(&mesh_bones, &anim_bones, &clip, 0.0, false);
 
         assert!(out.rig_fully_matched);
         assert_eq!(out.bone_mapping[0], 0);
@@ -531,20 +536,21 @@ mod tests {
                 },
             }],
             rotations: Vec::new(),
+            offset_to_rest: false,
         });
 
         let with = compute_skinning_matrices(&bones, &bones, &clip, 0.0, true);
         let without = compute_skinning_matrices(&bones, &bones, &clip, 0.0, false);
 
         // The skinning matrix is animated_global * inverse_bind, so its translation is
-        // the displacement from the rest pose. ON: the root travels by the curve's
-        // offset (10,20,30) minus the rest (1,2,3). OFF: it stays at rest, so the
-        // displacement is zero.
+        // the displacement from the rest pose. OFF: the root travels by the curve's
+        // offset (10,20,30) minus the rest (1,2,3). ON: it is pinned to rest, so the
+        // displacement is zero and the animation plays in place.
         let on = with.matrices[0].col(3).truncate();
         let off = without.matrices[0].col(3).truncate();
-        assert!((on.x - 9.0).abs() < 1.0e-4, "root motion ON gave {on:?}");
-        assert!((on.y - 18.0).abs() < 1.0e-4);
-        assert!((on.z - 27.0).abs() < 1.0e-4);
-        assert!(off.length() < 1.0e-4, "root motion OFF gave {off:?}");
+        assert!(on.length() < 1.0e-4, "root motion ON gave {on:?}");
+        assert!((off.x - 9.0).abs() < 1.0e-4, "root motion OFF gave {off:?}");
+        assert!((off.y - 18.0).abs() < 1.0e-4);
+        assert!((off.z - 27.0).abs() < 1.0e-4);
     }
 }

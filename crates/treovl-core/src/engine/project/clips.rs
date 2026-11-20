@@ -201,6 +201,7 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
                 bone_name: rest.name.to_string(),
                 translations,
                 rotations,
+                offset_to_rest: false,
             }
         })
         .filter(|track| !track.translations.is_empty())

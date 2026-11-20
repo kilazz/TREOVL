@@ -223,6 +223,11 @@ impl BackgroundWorker {
             let mut st = self.state.lock();
             if let Some(ref mut preview) = st.selection.active_mesh {
                 preview.play_facefx_with_body = !preview.play_facefx_with_body;
+                // Turning the blend off returns to the body clip when one is selected;
+                // a face-only session keeps its face clip.
+                if !preview.play_facefx_with_body && preview.current_clip_index.is_some() {
+                    preview.current_facefx_clip_index = None;
+                }
                 preview.play_facefx_with_body
             } else {
                 false
@@ -234,6 +239,9 @@ impl BackgroundWorker {
                 ui.set_play_facefx_with_body(enabled);
             }
         });
+
+        // Toggling the mode changes which clip drives the pose, so redraw immediately.
+        self.render_active_preview();
     }
 
     fn toggle_root_motion(&mut self) {
@@ -415,7 +423,10 @@ impl BackgroundWorker {
                 {
                     let actual_clip_idx = (clip_index - 1) as usize;
                     preview.current_clip_index = Some(actual_clip_idx);
-                    preview.current_facefx_clip_index = None;
+                    // With "FaceFX Together" on, keep the face clip so both play at once.
+                    if !preview.play_facefx_with_body {
+                        preview.current_facefx_clip_index = None;
+                    }
                     preview.current_time_seconds = 0.0;
                     let duration = preview.available_clips[actual_clip_idx].duration_seconds;
                     changed = true;
@@ -458,7 +469,10 @@ impl BackgroundWorker {
                 {
                     let actual_clip_idx = (clip_index - 1) as usize;
                     preview.current_facefx_clip_index = Some(actual_clip_idx);
-                    preview.current_clip_index = None;
+                    // With "FaceFX Together" on, keep the body clip so both play at once.
+                    if !preview.play_facefx_with_body {
+                        preview.current_clip_index = None;
+                    }
                     preview.current_time_seconds = 0.0;
                     let duration = preview.available_facefx_clips[actual_clip_idx].duration_seconds;
                     changed = true;

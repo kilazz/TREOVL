@@ -128,13 +128,13 @@ fn main() {
     let Some(clip) = clips.iter().find(|clip| clip.target_rig == "minionmaster") else {
         return;
     };
-    let first = compute_skinning_matrices(&mesh.bones, &mesh.bones, clip, 0.0, true);
+    let first = compute_skinning_matrices(&mesh.bones, &mesh.bones, clip, 0.0, false);
     let later = compute_skinning_matrices(
         &mesh.bones,
         &mesh.bones,
         clip,
         clip.duration_seconds * 0.25,
-        true,
+        false,
     );
     let mut moves: Vec<(f32, &str)> = mesh
         .bones

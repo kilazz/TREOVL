@@ -10,6 +10,7 @@ use crate::AppWindow;
 use crate::gui::{ActiveMeshPreview, AppState};
 use treovl_core::engine::assets::animation::{
     AnimationClip, ObjectBone, SkinningOutput, compute_skinning_matrices, map_rigs_by_name,
+    normalize_bone_name,
 };
 use treovl_core::engine::math::{
     GridVertex, MAX_SKIN_BONES, Vector3, Vector4, apply_up_axis, dx9_to_world,
@@ -85,7 +86,32 @@ fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationC
     merged.name = format!("{} + {}", body.name, face.name);
     merged.duration_seconds = body.duration_seconds.max(face.duration_seconds);
     merged.frame_rate = body.frame_rate.max(face.frame_rate);
-    merged.bone_tracks.extend(face.bone_tracks.iter().cloned());
+    // Face curves are offsets from the rest pose while body curves are absolute. The
+    // per-track flag lets the merged clip keep both conventions in one evaluation.
+    // Both clips often animate the same bone (Jaw, Head, Eyes): face rotations win for
+    // expression, while the body keeps its absolute translations (including root
+    // motion). Face-only bones are added verbatim.
+    for face_track in &face.bone_tracks {
+        let face_name = normalize_bone_name(&face_track.bone_name);
+        if let Some(body_track) = merged
+            .bone_tracks
+            .iter_mut()
+            .find(|t| normalize_bone_name(&t.bone_name) == face_name)
+        {
+            if !face_track.rotations.is_empty() {
+                body_track.rotations = face_track.rotations.clone();
+            }
+            if body_track.translations.is_empty() && !face_track.translations.is_empty() {
+                body_track.translations = face_track.translations.clone();
+                body_track.offset_to_rest =
+                    face.offsets_to_rest_pose || face_track.offset_to_rest;
+            }
+        } else {
+            let mut track = face_track.clone();
+            track.offset_to_rest = face.offsets_to_rest_pose || track.offset_to_rest;
+            merged.bone_tracks.push(track);
+        }
+    }
     merged
 }
 
@@ -375,10 +401,18 @@ pub fn evaluate_and_render_animated_frame(
         }
     }
 
-    let center = if min.x.is_finite() {
-        (min + max) * 0.5
-    } else {
-        Vec3::ZERO
+    // Center on the REST bounds (cam.target), never on the skinned ones. Recomputing
+    // this from animated vertices every frame drags the camera along with the root,
+    // which makes root motion invisible and the character appear to float in place.
+    let center = {
+        let rest_target = Vec3::from(cam.target);
+        if rest_target.is_finite() {
+            rest_target
+        } else if min.x.is_finite() {
+            (min + max) * 0.5
+        } else {
+            Vec3::ZERO
+        }
     };
 
     let aspect = 1.0f32;
@@ -460,14 +494,27 @@ pub fn evaluate_and_render_animated_frame(
         (1024, 1024)
     };
 
+    // The GPU renderer derives its camera and ground plane from these bounds. Feed it
+    // the REST bounds: animated bounds make the camera chase the root bone, so root
+    // motion is invisible and the model appears to float while the world slides by.
+    let mut rest_min = Vec3::splat(f32::INFINITY);
+    let mut rest_max = Vec3::splat(f32::NEG_INFINITY);
+    for sm in &preview.submeshes {
+        for &p in &sm.rest_positions {
+            let tp = map_mesh_coords(p.into(), cam.up_axis);
+            rest_min = rest_min.min(Vec3::from(tp));
+            rest_max = rest_max.max(Vec3::from(tp));
+        }
+    }
+
     let options = RenderOptions {
         is_skinning_enabled: is_skinning,
         show_grid,
         show_wire,
         show_xray,
         size: render_size,
-        bounds_min: min.into(),
-        bounds_max: max.into(),
+        bounds_min: if rest_min.x.is_finite() { rest_min } else { min }.into(),
+        bounds_max: if rest_min.x.is_finite() { rest_max } else { max }.into(),
     };
 
     if let Some(renderer) = gpu_renderer {
@@ -485,5 +532,88 @@ pub fn evaluate_and_render_animated_frame(
             }
             Err(e) => eprintln!("[!] Viewport render error: {:#}", e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use treovl_core::engine::assets::animation::{
+        BoneTrack, KeyframeRotation, KeyframeTranslation,
+    };
+    use treovl_core::engine::math::{BoneRotation, Vector3, Vector4};
+
+    fn clip(name: &str, offsets: bool) -> AnimationClip {
+        AnimationClip {
+            name: name.into(),
+            target_rig: "".into(),
+            frame_rate: 30.0,
+            duration_seconds: 1.0,
+            bone_tracks: Vec::new(),
+            offsets_to_rest_pose: offsets,
+        }
+    }
+
+    fn rot(z: f32) -> KeyframeRotation {
+        KeyframeRotation {
+            time_seconds: 0.0,
+            rotation_euler: BoneRotation::default(),
+            rotation_quat: Vector4 {
+                x: 0.0,
+                y: 0.0,
+                z,
+                w: 1.0,
+            },
+        }
+    }
+
+    fn trans(x: f32) -> KeyframeTranslation {
+        KeyframeTranslation {
+            time_seconds: 0.0,
+            position: Vector3 {
+                x,
+                y: 0.0,
+                z: 0.0,
+            },
+        }
+    }
+
+    #[test]
+    fn merge_keeps_absolute_body_and_offset_face_curves() {
+        let mut body = clip("body", false);
+        body.bone_tracks.push(BoneTrack {
+            bone_name: "Jaw".into(),
+            rotations: vec![rot(0.1)],
+            translations: vec![trans(5.0)],
+            offset_to_rest: false,
+        });
+        let mut face = clip("face", true);
+        face.bone_tracks.push(BoneTrack {
+            bone_name: "Jaw".into(),
+            rotations: vec![rot(0.9)],
+            translations: vec![trans(0.25)],
+            offset_to_rest: true,
+        });
+        face.bone_tracks.push(BoneTrack {
+            bone_name: "Lips_Upper".into(),
+            rotations: vec![rot(0.7)],
+            translations: vec![trans(0.5)],
+            offset_to_rest: true,
+        });
+
+        let merged = merge_clips(&body, Some(&face));
+        assert!(!merged.offsets_to_rest_pose);
+        assert_eq!(merged.bone_tracks.len(), 2);
+
+        let jaw = merged.bone_tracks.iter().find(|t| t.bone_name == "Jaw").unwrap();
+        // Face rotation wins for the shared bone, but the body keeps its absolute
+        // translation (so root/body motion is not replaced by a face offset).
+        assert!((jaw.rotations[0].rotation_quat.z - 0.9).abs() < 1.0e-6);
+        assert!((jaw.translations[0].position.x - 5.0).abs() < 1.0e-6);
+        assert!(!jaw.offset_to_rest);
+
+        let lips = merged.bone_tracks.iter().find(|t| t.bone_name == "Lips_Upper").unwrap();
+        assert!(lips.offset_to_rest);
+        assert!((lips.translations[0].position.x - 0.5).abs() < 1.0e-6);
     }
 }

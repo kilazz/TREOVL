@@ -423,11 +423,17 @@ covering rig is selected manually. Without this, most submesh joints fall back t
 unrelated palette slots and the mesh distorts.
 
 **Root motion.** The viewport toggle is wired through
-`compute_skinning_matrices(..., root_motion)`. Root motion **ON** keeps the root
-translation authored by the clip (the model travels); **OFF** forces the root back
-to its rest translation (in-place animation). The skinning matrix is
+`compute_skinning_matrices(..., root_motion)` with the **UI convention**: **OFF** lets
+the clip drive the root so the character travels through the scene; **ON** pins the
+root to its rest translation so the animation plays in place. (This is the inverse of
+the engine-side "root motion extraction" wording.) The skinning matrix is
 `animated_global × inverse_bind`, so its translation is the displacement from the
 rest pose, not the absolute world position.
+
+**Fixed camera:** both the GUI projection and `RenderOptions.bounds_min/max` now use
+**rest** bounds (`cam.target` / unskinned `rest_positions`). Deriving the camera from
+skinned bounds each frame made it chase the root, hiding root motion and making the
+character appear to float while the world slid by.
 
 **Verified on `Idle_Count`**: every non-root translation key is *absolute* and equals
 the master skeleton's rest translation (e.g. `Head` `(0.071, 0, -0.120)`), so the
@@ -435,6 +441,20 @@ root-only translation policy loses nothing. Only `Root` differs from its rest
 `(0, 0.81, -0.144)` with the clip's `(0, 0.737, -0.088)` — that delta *is* the root
 motion. Skin matrices stayed finite with `max|elem| ≈ 1.4`, confirming the "geometry
 explodes" symptom came from the bogus rigs, not from the skinning math.
+
+### 5.4.1 FaceFX Together (body + face at once)
+
+The `play_facefx_with_body` toggle merges the selected body and face clips:
+
+- `select_animation` / `select_facefx_animation` **preserve** the other clip while the
+  toggle is on; previously each cleared the other, so both were never active and
+  "Together" did nothing. Toggling off clears the face clip when a body clip exists.
+- The toggle redraws the viewport immediately.
+- `merge_clips()` combines a body clip (absolute translations) with a FaceFX clip
+  (offsets from rest). `BoneTrack.offset_to_rest` (`#[serde(default)]`) carries the
+  per-track convention so one clip can hold both. For bones present in both clips,
+  **face rotations win** (expression) while the body keeps its absolute translations
+  (root motion); face-only bones are appended verbatim.
 
 ### 5.5 Face-master-bone parser and `dump-face-bones`
 

@@ -32,6 +32,11 @@ pub struct BoneTrack {
     pub bone_name: String,
     pub translations: Vec<KeyframeTranslation>,
     pub rotations: Vec<KeyframeRotation>,
+    /// This track's translations are offsets from the rest pose, independent of the
+    /// clip-wide flag. Set on FaceFX tracks when they are merged into a body clip,
+    /// so one clip can carry absolute body curves and offset face curves at once.
+    #[serde(default)]
+    pub offset_to_rest: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -174,6 +179,7 @@ fn parse_single_bone_track(data: &[u8], total_duration: f32) -> Result<BoneTrack
         bone_name,
         translations,
         rotations,
+        offset_to_rest: false,
     })
 }
 
