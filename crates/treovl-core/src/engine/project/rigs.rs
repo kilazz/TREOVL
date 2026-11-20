@@ -1,5 +1,6 @@
 //! Discovery of the rigs (skeletons) that exist inside a project.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -13,6 +14,99 @@ use crate::engine::math::{Vector3, Vector4, dx9_to_world};
 
 use super::normalize_asset_tag;
 use super::types::AvailableRig;
+
+/// Marker prefixes that identify a FaceFX master-bone list rather than a body skeleton.
+const FACE_BONE_MARKERS: &[&str] = &[
+    "Back_High_Attach",
+    "Lips",
+    "Jaw",
+    "Mouth",
+    "Wink",
+    "Squint",
+    "Eyebrow",
+    "Eye_",
+    "Nostril",
+    "SideBurn",
+    "Sideburn",
+    "Ear_",
+    "shield_item",
+];
+
+/// Bones that only a full body/master skeleton has. A face-only list never contains
+/// them; a character skeleton read at a one-record offset does.
+const BODY_BONE_MARKERS: &[&str] = &[
+    "Root",
+    "Back_Low",
+    "Back_High",
+    "R_Shoulder",
+    "L_Shoulder",
+    "R_Elbow",
+    "L_Elbow",
+    "R_Wrist",
+    "L_Wrist",
+    "Bip01",
+    "Hips",
+    "Spine",
+];
+
+/// True when the run is a well-formed FaceFX master-bone list: all names must be
+/// plain ASCII identifiers and enough of them must be face bones. This rejects both
+/// body skeletons and garbage records whose names are punctuation (`D"`, `@#`).
+fn is_plausible_face_rig(bones: &[ObjectBone]) -> bool {
+    if bones.len() < 8 {
+        return false;
+    }
+    let mut face_like = 0usize;
+    for bone in bones {
+        let name = &bone.name;
+        if name.len() < 2
+            || !name.is_ascii()
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b' ')
+        {
+            return false;
+        }
+        if FACE_BONE_MARKERS.iter().any(|m| name.starts_with(m)) {
+            face_like += 1;
+        }
+    }
+    face_like >= 5
+}
+
+/// True when the run is a body/master skeleton (not a face-only list).
+fn looks_like_body_skeleton(bones: &[ObjectBone]) -> bool {
+    let body_hits = bones
+        .iter()
+        .filter(|b| BODY_BONE_MARKERS.iter().any(|m| b.name.starts_with(m)))
+        .count();
+    body_hits >= 3
+}
+
+/// Two rigs are the same skeleton when almost every name of the smaller one is present
+/// in the larger one. This catches the same skeleton parsed at a different offset or
+/// with one extra root record, which exact `(count, first name)` checks miss.
+fn rigs_are_same(a: &[ObjectBone], b: &[ObjectBone]) -> bool {
+    let la = a.len();
+    let lb = b.len();
+    if la == 0 || lb == 0 {
+        return false;
+    }
+    // A reduced mesh rig and the full master skeleton share most names but are not
+    // interchangeable, so require the two runs to have nearly the same length too.
+    let larger = la.max(lb) as f32;
+    if (larger - la.min(lb) as f32) / larger > 0.1 {
+        return false;
+    }
+    let a_names: HashSet<&str> = a.iter().map(|x| x.name.as_str()).collect();
+    let b_names: HashSet<&str> = b.iter().map(|x| x.name.as_str()).collect();
+    let smaller = a_names.len().min(b_names.len());
+    if smaller == 0 {
+        return false;
+    }
+    let shared = a_names.intersection(&b_names).count();
+    shared * 5 >= smaller * 4
+}
 
 /// Discovers all unique rigs across the project: embedded mesh bones, objects/*.json, and binary bone containers in chunks/.
 pub fn discover_all_project_rigs(
@@ -72,9 +166,13 @@ pub fn discover_all_project_rigs(
     }
 
     // 3. Discover rigs directly from chunks/*.bin
-    // Face-master rigs are collected separately and appended last so the GUI's
-    // default rig (index 0) stays a real mesh/body rig for Composite + root motion.
-    let mut face_rigs = Vec::new();
+    // A run of 144-byte records can be a body/master skeleton, a FaceFX master-bone
+    // list, or garbage. Classifying it by name patterns and deduping by name overlap
+    // prevents a single character skeleton from appearing twice (once as a body rig,
+    // once as a fake "FaceFX Master Rig") and drops the `D"`-named garbage runs.
+    // Face rigs are appended last so GUI rig 0 stays a body/mesh rig for Composite
+    // Full and root motion.
+    let mut face_candidates: Vec<(String, Vec<ObjectBone>)> = Vec::new();
     if chunks_dir.exists()
         && let Ok(entries) = fs::read_dir(&chunks_dir)
     {
@@ -85,47 +183,31 @@ pub fn discover_all_project_rigs(
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            if p.is_file()
-                && p.extension().is_some_and(|ext| ext == "bin")
-                && let Ok(bytes) = fs::read(&p)
-            {
-                // Overlord 1 FaceFX master-bone lists are not mesh skeletons;
-                // expose them as a separate rig so the GUI can bind face clips.
-                if let Some(face_bones) = parse_facefx_master_bones(&bytes)
-                    && face_bones.len() >= 8
-                {
-                    let already_has = rigs.iter().chain(face_rigs.iter()).any(|r| {
-                        r.bone_count == face_bones.len()
-                            && r.bones.first().map(|b| &b.name)
-                                == face_bones.first().map(|b| &b.name)
-                    });
-                    if !already_has {
-                        face_rigs.push(AvailableRig {
-                            name: format!(
-                                "FaceFX Master Rig [{}] ({} bones)",
-                                stem,
-                                face_bones.len()
-                            ),
-                            bone_count: face_bones.len(),
-                            bones: face_bones,
-                            source_file: format!("{}.bin", stem),
-                        });
-                    }
-                }
-                let Ok(bones) = parse_object_bone_container(&bytes) else {
-                    continue;
-                };
-                if bones.len() < 3 {
+            if !p.is_file() || !p.extension().is_some_and(|ext| ext == "bin") {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&p) else {
+                continue;
+            };
+
+            let strict = parse_object_bone_container(&bytes).ok();
+            let loose = parse_facefx_master_bones(&bytes);
+
+            // Prefer the strict parse, but fall back to the loose one for blobs the
+            // strict validator rejects (unaligned FaceFX master-bone lists).
+            let bones = strict.filter(|b| b.len() >= 3).or_else(|| {
+                loose
+                    .clone()
+                    .filter(|b| is_plausible_face_rig(b) && !looks_like_body_skeleton(b))
+            });
+            if let Some(bones) = bones {
+                if is_plausible_face_rig(&bones) && !looks_like_body_skeleton(&bones) {
+                    face_candidates.push((stem, bones));
                     continue;
                 }
-                let sniffed = crate::engine::assets::sniffer::sniff_asset(&bytes, &stem);
-
-                let already_has = rigs.iter().any(|r| {
-                    r.bone_count == bones.len()
-                        && r.bones.first().map(|b| &b.name) == bones.first().map(|b| &b.name)
-                });
-
+                let already_has = rigs.iter().any(|r| rigs_are_same(&r.bones, &bones));
                 if !already_has {
+                    let sniffed = crate::engine::assets::sniffer::sniff_asset(&bytes, &stem);
                     let clean_title = sniffed
                         .display_name
                         .split('(')
@@ -142,7 +224,28 @@ pub fn discover_all_project_rigs(
             }
         }
     }
-    rigs.extend(face_rigs);
+
+    // Keep only distinct face rigs. A face candidate that repeats another face
+    // candidate's bone set is a duplicate view of the same list.
+    for (stem, face_bones) in face_candidates {
+        let duplicate = rigs
+            .iter()
+            .filter(|r| r.name.contains("FaceFX Master Rig"))
+            .any(|r| rigs_are_same(&r.bones, &face_bones));
+        if duplicate {
+            continue;
+        }
+        rigs.push(AvailableRig {
+            name: format!(
+                "FaceFX Master Rig [{}] ({} bones)",
+                stem,
+                face_bones.len()
+            ),
+            bone_count: face_bones.len(),
+            bones: face_bones,
+            source_file: format!("{}.bin", stem),
+        });
+    }
 
     rigs
 }
@@ -490,5 +593,49 @@ mod tests {
         assert!(!rigs[0].name.contains("FaceFX Master Rig"));
         assert_eq!(rigs.last().map(|r| &r.name), Some(&face.name));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn face_rig_helpers_reject_garbage_and_body_skeletons() {
+        let garbage: Vec<ObjectBone> = (0..8).map(|_| bone_at("D\"", Vec3::ZERO)).collect();
+        assert!(!is_plausible_face_rig(&garbage));
+
+        let face: Vec<ObjectBone> = [
+            "Jaw", "Lips_Upper", "Wink_R", "Eye_L", "Nostril", "L_Ear", "Eyebrow_Inner",
+            "Squint_L",
+        ]
+        .iter()
+        .map(|n| bone_at(n, Vec3::ZERO))
+        .collect();
+        assert!(is_plausible_face_rig(&face));
+        assert!(!looks_like_body_skeleton(&face));
+
+        let body: Vec<ObjectBone> = [
+            "Root", "Back_Low", "Back_High", "R_Shoulder", "L_Shoulder", "Head",
+        ]
+        .iter()
+        .map(|n| bone_at(n, Vec3::ZERO))
+        .collect();
+        assert!(looks_like_body_skeleton(&body));
+    }
+
+    #[test]
+    fn rigs_are_same_requires_similar_size_and_names() {
+        let names = [
+            "Root", "Back_Low", "Back_High", "R_Shoulder", "L_Shoulder", "R_Elbow", "L_Elbow",
+            "Head", "Neck", "Jaw", "Lips",
+        ];
+        let full: Vec<ObjectBone> = names.iter().map(|n| bone_at(n, Vec3::ZERO)).collect();
+        let minus_root = full[1..].to_vec();
+        assert!(rigs_are_same(&full, &minus_root));
+
+        let other: Vec<ObjectBone> = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"]
+            .iter()
+            .map(|n| bone_at(n, Vec3::ZERO))
+            .collect();
+        assert!(!rigs_are_same(&full, &other));
+
+        let tiny = vec![bone_at("Root", Vec3::ZERO), bone_at("Back_Low", Vec3::ZERO)];
+        assert!(!rigs_are_same(&full, &tiny));
     }
 }

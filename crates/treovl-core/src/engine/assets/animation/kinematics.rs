@@ -74,6 +74,7 @@ pub fn compute_skinning_matrices(
     anim_bones: &[ObjectBone],
     clip: &AnimationClip,
     time_seconds: f32,
+    root_motion: bool,
 ) -> SkinningOutput {
     if mesh_bones.is_empty() || anim_bones.is_empty() {
         return SkinningOutput::default();
@@ -135,6 +136,16 @@ pub fn compute_skinning_matrices(
             None => (rest_q, rest_translation),
         };
 
+        // Root motion OFF keeps the character in place: the root translation curve is
+        // discarded and its rest translation is used instead. Root motion ON keeps the
+        // translation the clip authored for the root, so the model travels through the
+        // viewport. This is the standard in-place vs. root-motion distinction.
+        let (rotation, translation) = if !root_motion && is_root {
+            (rotation, rest_translation)
+        } else {
+            (rotation, translation)
+        };
+
         let mut local = Mat4::from_rotation_translation(rotation, translation);
 
         // Carry over any scale the bind pose recovered from the stored matrix, so the
@@ -189,7 +200,7 @@ pub fn compute_skinning_matrices_for_rig(
     clip: &AnimationClip,
     time_seconds: f32,
 ) -> SkinningOutput {
-    compute_skinning_matrices(bones, bones, clip, time_seconds)
+    compute_skinning_matrices(bones, bones, clip, time_seconds, true)
 }
 
 pub fn sample_translation(keys: &[KeyframeTranslation], time: f32) -> Vec3 {
@@ -498,10 +509,42 @@ mod tests {
             rotations: Vec::new(),
         });
 
-        let out = compute_skinning_matrices(&mesh_bones, &anim_bones, &clip, 0.0);
+        let out = compute_skinning_matrices(&mesh_bones, &anim_bones, &clip, 0.0, true);
 
         assert!(out.rig_fully_matched);
         assert_eq!(out.bone_mapping[0], 0);
         assert!((out.matrices[0].col(3).truncate().x - 2.0).abs() < 1.0e-4);
+    }
+
+    #[test]
+    fn root_motion_toggle_cancels_the_root_translation() {
+        let bones = vec![bone("Root", -1, [1.0, 2.0, 3.0])];
+        let mut clip = empty_clip();
+        clip.bone_tracks.push(BoneTrack {
+            bone_name: "Root".into(),
+            translations: vec![KeyframeTranslation {
+                time_seconds: 0.0,
+                position: Vector3 {
+                    x: 10.0,
+                    y: 20.0,
+                    z: 30.0,
+                },
+            }],
+            rotations: Vec::new(),
+        });
+
+        let with = compute_skinning_matrices(&bones, &bones, &clip, 0.0, true);
+        let without = compute_skinning_matrices(&bones, &bones, &clip, 0.0, false);
+
+        // The skinning matrix is animated_global * inverse_bind, so its translation is
+        // the displacement from the rest pose. ON: the root travels by the curve's
+        // offset (10,20,30) minus the rest (1,2,3). OFF: it stays at rest, so the
+        // displacement is zero.
+        let on = with.matrices[0].col(3).truncate();
+        let off = without.matrices[0].col(3).truncate();
+        assert!((on.x - 9.0).abs() < 1.0e-4, "root motion ON gave {on:?}");
+        assert!((on.y - 18.0).abs() < 1.0e-4);
+        assert!((on.z - 27.0).abs() < 1.0e-4);
+        assert!(off.length() < 1.0e-4, "root motion OFF gave {off:?}");
     }
 }

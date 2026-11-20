@@ -309,7 +309,7 @@ pub fn run_deep_skeleton_diagnostics(diag: &SkeletonDiagnostics<'_>) -> Vec<Stri
 
     // --- Displacement ---------------------------------------------------------
     if let Some(c) = diag.clip {
-        let skinning = compute_skinning_matrices(bones, diag.anim_bones, c, 0.0);
+        let skinning = compute_skinning_matrices(bones, diag.anim_bones, c, 0.0, true);
         let diag_matrices = &skinning.matrices;
 
         let mut displaced_verts = Vec::new();

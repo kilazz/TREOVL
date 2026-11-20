@@ -393,6 +393,49 @@ is deliberate:
 This keeps the GUI's default `current_rig_index = 0` on a body/mesh rig, which is
 required for Composite Full (body + cloth + face + attachments) and root motion.
 
+**Classification and dedup.** A run of 144-byte records is classified by its names:
+
+- A plausible FaceFX run has ≥5 face-marker names (`Lips`, `Jaw`, `Wink`, `Eye_`,
+  …) and all names are ASCII identifiers. Garbage records named `D"` / `@#` are
+  rejected.
+- A run with ≥3 body-marker names (`Root`, `Back_Low`, `R_Shoulder`, …) is a
+  body/master skeleton, never a face rig.
+- Two rigs are the same skeleton when their sizes differ by ≤10% and ≥80% of the
+  smaller one's names occur in the larger one. This drops the duplicate
+  "115-bone FaceFX Master Rig" that was really `Minion master` (116 bones) read
+  from the second record.
+
+On `Resources\Character Minion Master.prp` this leaves exactly two rigs:
+`Embedded Mesh Rig (56 bones)` and `Minion master [chunk_0010_id0x0] (116 bones)`.
+
+**Composite palette.** A composite assembly has separate body, cloth and face
+submeshes with different bone sets. The palette must be the rig that covers **all**
+of them — the character's master skeleton. Measured coverage on the project above:
+
+| palette | body (48) | cloth (56) | face (45) |
+|---|---|---|---|
+| embedded (56) | 15 | 56 | 15 |
+| master (116) | 47 | 55 | 44 |
+
+`toggle_composite_view` therefore auto-selects the best-coverage rig (and refreshes
+its clip list), and `render.rs` keeps that rig as the palette even if a poorly
+covering rig is selected manually. Without this, most submesh joints fall back to
+unrelated palette slots and the mesh distorts.
+
+**Root motion.** The viewport toggle is wired through
+`compute_skinning_matrices(..., root_motion)`. Root motion **ON** keeps the root
+translation authored by the clip (the model travels); **OFF** forces the root back
+to its rest translation (in-place animation). The skinning matrix is
+`animated_global × inverse_bind`, so its translation is the displacement from the
+rest pose, not the absolute world position.
+
+**Verified on `Idle_Count`**: every non-root translation key is *absolute* and equals
+the master skeleton's rest translation (e.g. `Head` `(0.071, 0, -0.120)`), so the
+root-only translation policy loses nothing. Only `Root` differs from its rest
+`(0, 0.81, -0.144)` with the clip's `(0, 0.737, -0.088)` — that delta *is* the root
+motion. Skin matrices stayed finite with `max|elem| ≈ 1.4`, confirming the "geometry
+explodes" symptom came from the bogus rigs, not from the skinning math.
+
 ### 5.5 Face-master-bone parser and `dump-face-bones`
 
 - `animation::parse_facefx_master_bones()` scans for an **unaligned run of ≥8

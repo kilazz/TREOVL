@@ -111,7 +111,7 @@ pub fn evaluate_and_render_animated_frame(
 
     let (
         is_skinning,
-        _is_root_motion,
+        is_root_motion,
         show_mesh,
         show_skeleton,
         show_names,
@@ -175,12 +175,33 @@ pub fn evaluate_and_render_animated_frame(
     // The first submesh defines the bone index space of the skinning palette.
     let palette_bones: Vec<ObjectBone> = if preview.is_composite {
         // A composite assembly contains several meshes with different bone sets.
-        // Use the selected animation rig as the common palette so every submesh
-        // can be remapped by bone name into the same skin matrices.
-        selected_rig_bones
-            .clone()
-            .or_else(|| preview.submeshes.first().map(|sm| sm.bones.clone()))
-            .unwrap_or_default()
+        // The shared palette must be the rig that covers *all* of them — normally the
+        // character's master skeleton. A mesh-embedded rig (often just the cloth) only
+        // matches one submesh and leaves the rest bound to unrelated bones, which
+        // distorts or explodes the geometry. Fall back to it only if no rig covers the
+        // submeshes substantially better than the user's selection.
+        let coverage = |bones: &[ObjectBone]| -> usize {
+            preview
+                .submeshes
+                .iter()
+                .map(|sm| map_rigs_by_name(bones, &sm.bones).matched)
+                .sum()
+        };
+        let best = preview
+            .available_rigs
+            .iter()
+            .max_by_key(|r| coverage(&r.bones))
+            .map(|r| (r.bones.clone(), coverage(&r.bones)));
+        let selected_cov = selected_rig_bones
+            .as_deref()
+            .map(coverage)
+            .unwrap_or(0);
+        best.and_then(|(bones, best_cov)| {
+            (best_cov * 5 > selected_cov * 4).then_some(bones)
+        })
+        .or_else(|| selected_rig_bones.clone())
+        .or_else(|| preview.submeshes.first().map(|sm| sm.bones.clone()))
+        .unwrap_or_default()
     } else {
         preview
             .submeshes
@@ -207,7 +228,7 @@ pub fn evaluate_and_render_animated_frame(
         } else {
             0.0
         };
-        compute_skinning_matrices(&palette_bones, &anim_bones, clip, time)
+        compute_skinning_matrices(&palette_bones, &anim_bones, clip, time, is_root_motion)
     };
 
     let skin_matrices = skinning.matrices;

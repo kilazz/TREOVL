@@ -7,7 +7,29 @@ use crate::gui::worker::BackgroundWorker;
 use crate::gui::worker::project_ops;
 use crate::gui::worker::render;
 use crate::gui::worker::stats;
+use treovl_core::engine::assets::animation::map_rigs_by_name;
 use treovl_core::engine::project;
+
+/// The rig whose bones cover most of every composite submesh. A composite assembly has
+/// body, cloth and face submeshes with different bone sets; only the character's master
+/// skeleton reaches all of them, so it must be the shared skinning palette. Picking the
+/// mesh-embedded rig (usually the cloth one) leaves most body/face bones unmapped.
+fn best_composite_rig_index(preview: &crate::gui::ActiveMeshPreview) -> Option<usize> {
+    let mut best: Option<(usize, usize)> = None;
+    for (idx, rig) in preview.available_rigs.iter().enumerate() {
+        let mapped: usize = preview
+            .submeshes
+            .iter()
+            .map(|sm| map_rigs_by_name(&rig.bones, &sm.bones).matched)
+            .sum();
+        match best {
+            Some((_, m)) if mapped > m => best = Some((idx, mapped)),
+            None => best = Some((idx, mapped)),
+            _ => {}
+        }
+    }
+    best.map(|(i, _)| i)
+}
 // ============================================================================
 // COMMAND EXECUTION
 // ============================================================================
@@ -143,19 +165,30 @@ impl BackgroundWorker {
         let cam = render::center_camera_for_preview(&self.state, &preview);
         let is_comp_active = preview.is_composite;
         let stats_lines = stats::build_stats_lines(&preview.submeshes);
+        let auto_rig = if is_comp_active {
+            best_composite_rig_index(&preview)
+        } else {
+            None
+        };
 
         {
             let mut st = self.state.lock();
             st.selection.active_mesh = Some(preview.clone());
         }
 
-        render::evaluate_and_render_animated_frame(
-            &self.ui_handle,
-            &self.state,
-            &mut self.gpu_renderer,
-            &mut preview,
-            &cam,
-        );
+        // A composite needs the common master skeleton as its palette. Selecting it
+        // also refreshes the clip list for that rig through the normal rig path.
+        if let Some(idx) = auto_rig {
+            self.select_rig(idx as i32);
+        } else {
+            render::evaluate_and_render_animated_frame(
+                &self.ui_handle,
+                &self.state,
+                &mut self.gpu_renderer,
+                &mut preview,
+                &cam,
+            );
+        }
 
         let ui_h = self.ui_handle.clone();
         let _ = slint::invoke_from_event_loop(move || {
