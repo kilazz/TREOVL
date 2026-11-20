@@ -222,6 +222,30 @@ The 0x14 records carry `[u32][u32][FxName][dynamic array]` — a plausible place
 for the intermediate mapping (the first u32 could be the contribution `type`,
 the `FxName` the link-function name), but no stable relation has been found yet.
 
+**Signature search (2026-11-20):** tried to locate the link-function table by
+the `FUN_1000AE90` 0x14-record signature (`[u32][u32][FxName][dynamic array]`):
+- scanned `minionmaster.fxe` and `scarecrow.fxe` for
+  `[name_index, 1, 2, 1.0f32, 0]` (the older shape from the doc) — 0 hits;
+- scanned for `[u32][u32][len][ASCII curve name]` — 0 hits (the `FxName`
+  reader `FUN_10011810` calls `FUN_10006150`, so the on-disk FxName is probably
+  a name-table *index*, not an inline string).
+So the 0x14 record grammar in memory is known, but its on-disk layout and the
+link-function table remain unlocated.
+
+Decompiled `FUN_10006150` (the on-disk `FxName` reader): it reads a `u32` count
+from the stream, allocates `count * 4` bytes and fills an array of `u32`
+(via `FUN_10005B40`). So an on-disk `FxName` is **not** a length-prefixed ASCII
+string — it is a `u32 count` followed by `count × u32` values. That explains
+why the `[u32][u32][len][ASCII]` signature search produced 0 hits.
+
+Next: determine the meaning of the FxName u32 array (name indices? UTF-32
+characters?) to build the on-disk 0x14-record signature. The per-rig runtime
+probe (`python/facefx_mapping_probe.py` + `facefx_dump.exe` + `FaceFXDLL.dll`)
+still works and produces `src/engine/assets/media/facefx_mapping.rs`.
+The per-rig runtime probe (`python/facefx_mapping_probe.py` +
+`facefx_dump.exe` + `FaceFXDLL.dll`) still works and produces
+`src/engine/assets/media/facefx_mapping.rs`.
+
 **Important correction (2026-11-20):** raw-byte inspection of `minionmaster.fxe`
 around `0xF0..0x160` shows the name table is a flat run of `[u32 len][ASCII]`:
 `Actor`, `idle_minionmaster`, `AU4-Brow Lowerer Right`, `AU4-Brow Lowerer Left`,
