@@ -204,7 +204,14 @@ FEEDDEAF big-endian     fe ed de af
 The payload is a recursive tree of containers. A container consists of a **TOC**
 followed by data at relative offsets:
 
-- **TOC entry**: `id + offset`; the *large* form additionally carries `size`.
+- **TOC control byte** = `small_count | (0x80 if any large entries)`.
+  A small entry is `id u8 + offset u8`; a large entry is `id u32 + offset u32`
+  (**no size field** — the earlier "large carries size" note was wrong).
+  `table_size = small*2 + large*8`; entries must be sorted by offset and the
+  first offset must be ≤ 64. The serializer emits a small entry only when
+  `id ≤ 255 && offset ≤ 255`. Endianness is inferred when bit `0x80` is set and
+  the LE count is > 10000 while the BE count is < 10000
+  (`engine/format/container.rs:24-139,179-222`).
 - Two element kinds:
   1. **Chunk element** — `(tag u32, bytes)`, parsed in `schema_fields` /
      `semantic_view` (§4).
@@ -246,6 +253,14 @@ not the hash.
   - `0x7c809b8b` — Interface Patch, Interface, System Content1, System Content2,
     TutorialMessages (the five system archives).
 - Status: **not identified**. It does not block TREOVL because packing preserves it.
+- Related checksum facts from source: `original_crc32` is the **bitwise
+  complement** of CRC32 (`!crc32`, `engine/format/crc.rs:5-13`); the sync cache
+  uses plain CRC32. DTA files hardcode `hash2 = 0x0012FD34` ("Default Triumph
+  package hash"), `DTA_HEADER_SIZE = 48`, `DEFAULT_CHUNK_SIZE = 2048`
+  (`assets/world/dta.rs`). When an archive has no valid footer, `footer_hash2`
+  defaults to `0x7C809B8B` (`container/project.rs:69`). Files starting with
+  `OMP` are routed to the level-project unpack path; `pack` detects OMP by
+  magic or by the manifest's `omp_header`.
 
 ### 3.6 Type IDs and version tags
 
@@ -303,6 +318,23 @@ In `crates/treovl-core/src/engine/assets/codec.rs`:
 
 The character inspector (`gui/worker/inspectors/entity.rs`) reads v2 only for the
 identity fields.
+
+**Generic v2 re-import rules** (`container/schema.rs:184-321`, `codec.rs:299-465`):
+chunks are rebuilt byte-for-byte from `schema.children[]` using keys `tag_id`,
+`large`, `raw` (hex). Only `semantic_view` edits whose field name appears in
+`tag_for_field()` are applied: strings → length-prefixed, bools → one byte,
+f32/u32 → four bytes. String/socket patches must be **equal length** to keep
+the 248/248 roundtrip invariant. Type id resolution order:
+`_engine_metadata.type_id_hex` → top-level `type_id` → `type_id_hex`.
+Export additionally emits `tag_%02X` keys, `missing_inferred_blocks`,
+`texture_slots`, `raw_flags.meanings` and `schema`.
+
+`tag_for_field()` is an explicit editable-field whitelist, e.g. actor
+`character_name→21`, `entity_handle→22`, `threat_level→100`,
+`is_elite_or_boss→101`; projectile `damage_per_sec→250`, `inner_radius→253`,
+`outer_radius→254`. `scalar_preference_for_property()` also marks tags
+`70, 108, 111, 112, 115` as u32 (in addition to f32 tags `80..93/250..254`).
+Not every field shown in JSON is editable.
 
 ### 4.4 GUI save path
 
@@ -434,6 +466,77 @@ Applied mods are recorded in `<project>/.applied_mods.json`; profiles in
 Limits: no virtual filesystem (mods modify unpacked project files directly);
 revert is best-effort via `touched_files` + `chunks_vanilla/`; load order exists
 only through profiles and there is no conflict resolution.
+
+### 5.8 Binary asset conventions recorded in source
+
+These are implementation facts from `treovl-core` that complement §3–§5:
+
+- **8LD level logic** (`assets/logic/m8ld.rs`): repeating 7-byte XOR key
+  `[0x4F,0x4E,0xE2,0x99,0xA5,0x4D,0x38]` (recovered from CDPR's O2Tools.exe),
+  key index = `seed % 7`; byte 4 of the file is the one-byte seed (default
+  `0x91`, resolved from `.meta.json` → old file byte → default). Markers:
+  `A7 A8 47 18` / `72 CD DD C4`. Losing the seed changes the whole stream.
+- **Mesh bone palette** (`assets/mesh/palette.rs`): records are 160 bytes —
+  name[32], 16-f32 column-major matrix @32, scale @96, translation @108,
+  quaternion @120, **skin index** @136 (`-1` = unskinned), first-child @140,
+  parent @144, aux flags @148, bone id @152. Palette lives in element 13 →
+  element 22 of the mesh container. `palette_to_bones()` reorders records so
+  skinned bones come first in skin-index order, appends unskinned ancestors,
+  remaps parent indices and inserts placeholder identity bones for missing
+  slots — vertex joint indices address this reordered array directly.
+- **Mesh vertex formats** (`assets/mesh/packing.rs`, `fvf.rs`): FVF semantic is
+  `(desc>>16)&0xFF` (1 position, 4 normal, 5 UV, 6 color, 9 tangent quat,
+  10 weights, 11 indices) and flags `(desc>>24)&0xFF` → byte size 8/12/16/1/4.
+  Strides **53/54** have a hardcoded layout (3-byte joints, 2 quantized u8
+  weights, tangent quat, +1 pad byte for 54). 32-bit indices are used when
+  `max_idx > 0xFFFF || pos_count > 0xFFFF` (flag byte 1 vs 0). Mesh elements:
+  10 = indices, 11 = vertex buffer; info tags 20/21/22/23.
+- **Coordinate systems** (`math.rs`, `gui/worker/render.rs`):
+  `dx9_to_world(v) = (x, -z, y)` (meshes Z-up, world Y-up), but **skeleton
+  chunks are already Y-up and must not be converted**. `MAX_SKIN_BONES = 256`
+  because vertex joint indices are one byte; over-bone meshes are clamped.
+- **Bind pose / skinning** (`assets/animation/rig.rs`, `kinematics.rs`): the
+  stored 4×4 matrix is preferred if its rotation agrees with the quaternion
+  within `1e-3`, otherwise the pose is rebuilt from quaternion+translation;
+  matrix layout is auto-detected by voting row-major vs column-major.
+  Bone-name matching strips all non-alphanumerics and lowercases (a renamed
+  bone silently stays in rest pose). Root bones: `parent < 0` or names
+  `root`/`bip01`. Skinning matrix = `animated_global × inverse_bind`, with
+  quaternion sign flipped when `dot < 0` and bind-pose scale carried.
+  FaceFX sets `offsets_to_rest_pose = true` to add curve translations to the
+  rest translation instead.
+- **Animation clip tags** (`assets/animation/clip.rs`): 20 = target rig,
+  21 = name, 30 = frame rate (f32, only `0 < fps < 240`, default **15**),
+  31 = duration as `u64` microseconds (default 1.0 s); bone-track tags
+  22/24 = translation, 23/25 = rotation. Raw translation key = 16 bytes
+  `{micros:u32, px,py,pz:f32}`.
+- **Entity handles** (`assets/handle.rs`): two encodings — normal: high byte
+  ASCII-alphanumeric domain tag, low 24 bits uid (`1..=0xFFFF`); inverted:
+  high byte uid, low byte tag.
+- **Validator policy** (`container/validator.rs`): explicit `known_tag` set
+  (1, 19–23, 25, 28–33, 36–39, 41–49, 50, 52–54, 56, 70, 71, 74, 75, 77, 78,
+  80–93, 98, 100, 102–115, 128, 146, 201–203, 250–254, 300–301); tags `0` and
+  `0xFF` are padding/terminators; context `bone_tlv` allows `0x14..=0x19`,
+  `array_entry` only `7`; a 16-byte slice with squared norm in `(0.25,4.0)`
+  and `|norm−1| > 0.01` raises `quaternion_norm`; type ids must be ≥
+  `0x00010000` with top byte 0 or 4.
+- **Compression** (`container/builder.rs`, `utils/zlib.rs`): only chunks >128
+  bytes that are not RIFF/WAV are compressed, and only when smaller; zlib
+  detection validates CM=8, CINFO≤7, `FCHECK % 31 == 0`, FDICT=0.
+- **Sniffer magics** (`format/magic.rs`, `assets/sniffer/probes.rs`): `TEX_*`
+  (`3D 00 41 00`, `99 00 41 00`, `98 00 41 00`, `24 00 41 00`, …),
+  `41 00 41 00` mesh geometry, `7E 00 00 04` terrain palette,
+  `72/76/77/71 00 41 00` font/UI-slice/UI-state/UI-layout, `0B 01 41 00`
+  event, `83 00 00 04` environment, `CRL\0`/`CPTX`, `M8LD`, `DDS `.
+  Object families: `hi ∈ {0x004646,0x004621,0x004650}` (e.g. `0x00462107`
+  point light, `0x00464181` minion gate); character `0x00463018/5B/0D`;
+  projectile `0x00463063/65/28`. Sprite collections: `0x00410060`
+  collection / `0x00410078` slice, `CRL\0` header 24 bytes.
+- **Numeric safety** (`format/endian.rs`, `format/container.rs`): endianness is
+  also detected from header bytes `[12..16]` (`data_size > 0x7FFF_FFFF` →
+  Big); `parse_f32_safe` accepts only finite, non-subnormal values with
+  `1e-4 ≤ |v| ≤ 500_000`; printable strings are ≤2048 bytes, ASCII 0x20–0x7E
+  plus tab/CR/LF.
 
 ---
 
@@ -582,6 +685,10 @@ the current FaceFX SDK"; the files are runtime data, not authoring data.
 
 **Archive header (observed).** All `.fxe` files start:
 `FACE | u32 version | string app | string project | u32 1000 | u16 1 | ...`.
+**Version-dependent header** (`facefx_archive.rs:37,46-56`): version 1700
+(Overlord I) has **two** name strings after `FACE`; version 1720 (Overlord II)
+has **three**. A fixed two-name reader misparses every Overlord II FXE. Full
+header: `FACE | u32 version | strings | u32 1000 | u16 1 | u32 records`.
 Overlord uses `version = 1700` (SDK 1.7.0). A **type table** (class names with
 counts) precedes the flat data stream.
 
@@ -1381,6 +1488,18 @@ Remaining Cargo examples in `examples/`:
 - `fxrig.rs` — compare FXE rig names with a mesh bone palette (§6.2).
 
 Run with `cargo run --example <name> -- <args>`.
+
+### 9.3.1 GUI ↔ worker contract
+
+`gui/commands.rs` defines `WorkerCommand` with six families: `ArchiveCmd`,
+`AssetCmd`, `DirectToolCmd`, `ViewportCmd`, `ProjectCmd`, `AnimationCmd`.
+`ArchiveCmd` includes `GenerateFaceFxDumps` and `UnpackAll`.
+`DirectToolCmd` exposes ~25 one-shot conversions (8LD batch, VPK, DTA, ENV,
+font, audio, …) beyond the CLI commands in §2.2. High-frequency viewport
+commands (`RotateMesh`, `ZoomMesh`, `SetAnimationTime`,
+`TickAnimationPlayback`) are **coalesced** by draining the channel and summing
+deltas before handling — keep this in mind when adding a GUI action or
+debugging input latency (`gui/worker/mod.rs:59-192`).
 
 ### 9.4 Key environment paths
 
