@@ -186,6 +186,45 @@ names followed by three `u32` values, e.g.
 not identical with, the contribution `type`; its exact relation is still being
 investigated.
 
+## Exact record grammar from FaceFXDLL.dll (2026-11-20, decompilation)
+
+Decompiled in the Ghidra project "FaceFX" (FaceFXDLL.dll):
+
+- `FUN_1000C6C0` — `FxCompiledFaceGraph` load: checks version >= 0x6A4.
+- `FUN_1000D740` — reads an array of **0x48-byte records** (the node records).
+- `FUN_1000B290` — parses one 0x48-byte record (order of reads from the stream):
+
+```text
+u32 id                         (FUN_10008020)
+FxName name                    (FUN_10015E30)
+f32 f0, f1, f2, f3             (4 × FUN_10008080)
+u32 u14_count                  (FUN_10008020)
+0x14-byte array (u14_count)    (FUN_1000D5E0)
+0x20-byte array                (FUN_1000D480)
+```
+
+- `FUN_1000D5E0` — the 0x14-byte array: `u32 count` followed by `count` records.
+  In-memory record = 5 u32 (20 bytes): `[u32][u32][FxName][dynamic array count][dynamic array data]`.
+  Each record is read by `FUN_1000AE90`: two u32 + an `FxName` (FUN_10011810),
+  with a dynamically allocated array at [0xC]/[0x10].
+- `FUN_1000D480` — the 0x20-byte array: `u32 count` followed by `count × 32-byte`
+  polymorphic objects, each read via virtual `vtable+0xC` (FUN_1000D440).
+- `FUN_100105D0` — constructs those 0x20-byte objects:
+  `OC3Ent::Face::FxFaceGraphNodeUserProperty` (vtable, owner pointer, fields).
+  So the 0x20 array = per-node **user properties**.
+- `FUN_1000DD40` — default-initializes a 0x14 record to `[-1, -1, 0, 0, 0]`.
+- Archive mode is at `param_1 + 4`; mode 0/1 requires version >= 0x6A4;
+  modes 2/3/4 use a different code path. Version is at `param_1 + 0x14`.
+
+### Mapping link-function → contribution — status
+
+The 0x14 records carry `[u32][u32][FxName][dynamic array]` — a plausible place
+for the intermediate mapping (the first u32 could be the contribution `type`,
+the `FxName` the link-function name), but no stable relation has been found yet:
+the `[len][name][u0]...` scan in `parse_facefx_link_functions()` often reads
+`u0` from a misaligned consecutive string, so its values are unreliable.
+The `type → curve name` table is still missing.
+
 ## Auto-detection of the compiled-face record stream (2026-11-20)
 
 The 24-byte record stream start is **not** stored in the header and is **not
@@ -234,7 +273,9 @@ The intermediate mapping table is still missing.
 ## Unknown / not implemented
 
 - Full static parser for `FxCompiledFaceGraph` 1070:
-  - exact record grammar in the flat stream,
-  - mapping from link-function records to contribution records,
-  - per-field semantics of the `0x14` and `0x20` sub-arrays.
+  - ✅ exact record grammar (0x48 node record, 0x14 and 0x20 arrays — see above),
+  - mapping from link-function records to contribution records — **still missing**,
+  - per-field semantics of the 0x14/0x20 sub-arrays — partially known
+    (0x20 = `FxFaceGraphNodeUserProperty` objects; 0x14 = 5-u32 records with an
+    FxName + dynamic array, exact field meanings still unknown).
 - Universal static bone-dump without a one-time runtime probe for each new rig.

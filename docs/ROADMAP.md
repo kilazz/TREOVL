@@ -102,8 +102,12 @@ UI screen = типизированный контейнер `0x00710023`, тег
      зависит от хедер-смещения). Тесты: 2 новых юнит-теста. См. `facefx_binary.md`.
    - ✅ Опровергнуты гипотезы: `type` не индекс curve palette и не индекс
      name table — промежуточная таблица отображения всё ещё не найдена.
-   - Осталось: точная грамматика записей, mapping link-function → contribution,
-     семантика под-массивов 0x14/0x20.
+   - ✅ Точная грамматика из FaceFXDLL.dll (Ghidra): 0x48-record =
+     `u32 id + FxName + 4×f32 + u32 count + 0x14-массив + 0x20-массив`;
+     0x14-массив = `u32 count + count×5u32` (FxName + dynamic array);
+     0x20-массив = `count×FxFaceGraphNodeUserProperty` (0x20 each) — см. `facefx_binary.md`.
+   - Осталось: mapping link-function → contribution (промежуточная таблица не найдена),
+     точные значения полей 0x14/0x20 (0x20 = user properties — частично).
 2. **Native rig mappings** — rigs → models (game maps rigs at runtime).
 3. **v2 transition — GUI save path** — форма-сейв должна писать имя/тег/model_binding
    в v2-дерево (сейчас имя теряется, v1-поле удалено).
