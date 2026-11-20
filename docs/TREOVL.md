@@ -476,7 +476,7 @@ cargo run --example fxrig -- <fxe> [mesh.bin] [dump.json] [project]
 ### 6.3 Runtime DLL and FFX API
 
 `bin/FaceFXDLL.dll` (Overlord II, 32-bit) exposes the old OC3 C API. Signatures
-recovered with Ghidra (`tools/ghidra/FXDump.java`):
+recovered with Ghidra (a decompiler script whose target list is preserved in §9.1):
 
 ```c
 int   FFXInitialize(void);
@@ -1293,13 +1293,43 @@ not mapped to float parameters.
 
 ## 9. Tooling and paths
 
-### 9.1 Repository tools
+### 9.1 Repository tools — current and historical
 
 | Path | Purpose |
 |---|---|
-| `tools/ghidra/FXDump.java` | Ghidra post-script that decompiles the FFX API |
-| `tools/analyze_prp_scan.ps1` | PRP scanning helper |
 | `src/bin/facefx_dump.rs` | 32-bit binary target that dumps runtime FaceFX curves (§2.3) |
+
+Two one-off research tools were removed after their findings were captured here:
+
+- **`tools/ghidra/FXDump.java`** (Ghidra post-script, removed 2026-11-20). It
+  decompiled a fixed list of FaceFXDLL functions into `FX_DUMP_OUT` (default
+  `C:/Users/Zed/AppData/Local/Temp/opencode/fx_decomp.txt`). Targets:
+  `FFXInitialize`, `FFXFinalize`, `FFXActorLoadFromFile`,
+  `FFXActorLoadFromMemory`, `FFXActorCreateInstance`, `FFXActorDestroy`,
+  `FFXActorMount`, `FFXActorUnmount`, `FFXActorGetBoneCount`,
+  `FFXActorGetBoneName`, `FFXActorFindBoneIndex`, `FFXActorGetAnimationCount`,
+  `FFXActorGetAnimationName`, `FFXActorInstanceBeginFrame`,
+  `FFXActorInstanceEndFrame`, `FFXActorInstanceTick`,
+  `FFXActorInstanceIsPlaying`, `FFXActorInstancePlayAnimation`,
+  `FFXActorInstanceStopAnimation`, `FFXActorInstanceRetrieveBoneTransform`,
+  `FFXActorInstanceDestroy`, `FFXAnimationSetLoadFromFile`,
+  `FFXAnimationSetLoadFromMemory`, `FFXAnimationSetGetCount`,
+  `FFXAnimationSetGetName`, `FFXAnimationSetGetDuration`; internal helpers
+  `FUN_10017df0`, `FUN_10015380`, `FUN_100023a0`, `FUN_100031f0`,
+  `FUN_10003b00`, `FUN_10017fe0`, `FUN_10002930`, `FUN_10002ac0`,
+  `FUN_10003dc0`, `FUN_100038f0`, `FUN_10009a40`, `FUN_10002210`,
+  `FUN_10004070`, `FUN_1000b500`, `FUN_10007710`, `FUN_10007b60`,
+  `FUN_10001000`, `FUN_10003c60`. It also listed callers of the archive
+  stream readers `FUN_10006260`, `FUN_10008020`, `FUN_10007f40`,
+  `FUN_10018060`, `FUN_10018080` (see §6.3 for the FFX API signatures and
+  §6.5–6.6 for the parsed record grammar).
+- **`tools/analyze_prp_scan.ps1`** (removed). It aggregated `validation_report.json`
+  files from a sweep directory (`E:\Temp\TREOVL_all_prp`, hardcoded) and printed:
+  `packs` / `footer_ok`, total `extracted_chunks`, `validated_typed`,
+  `structural_failures` (chunks with `roundtrip_ok == false` or trailing bytes),
+  a histogram of `report.issues[].code`, and the top `type_id_hex` values. No
+  longer needed — the CLI `validate` / `cross-validate` commands and the
+  roundtrip sweep (`rt_all.ps1`, §9.5) cover this.
 
 ### 9.2 Python scripts
 
