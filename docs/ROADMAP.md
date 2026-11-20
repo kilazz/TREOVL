@@ -140,6 +140,11 @@ UI screen = типизированный контейнер `0x00710023`, тег
    CharacterActorJson top-level-поля оставлены для import/compat (не дубли).
 6. **v2 transition — `raw_decode`** — убрать из основного пути.
 7. **raw_flags биты** — Ghidra-скан по маскам битов.
+   ✅ Новый зацеп (Overlord.exe.unpacked.exe, `F:\zzz.txt` strings): найдена
+   схема атрибутов Overlord 1 — `FUN_006590d0` мапит имена полей
+   ("Strike Range(m)" → `param_1[0x3d]`, "Touch Range(m)" → `param_1[0x3c]`),
+   `FUN_005d45a0` строит группу "Combat"; RTTI-классы `TCharacterR`,
+   `TREMaterial`. Путь к Item 4/7 через Overlord 1 prp — см. ghidra_findings.md §21.
    Статус: Ghidra Overlord2.exe (импорт + анализ): символов с "actor"/"character"/
    "OC3Ent" — 0 (классы не нейминг-через-T/Actor в этом exe — строки только:
    minion-class-наменования типа `.?AVTMinionGateOR@@`).

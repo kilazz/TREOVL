@@ -779,3 +779,39 @@ Eyes_Y_Rot
 - Animation blob layouts: partially (curve names + rough structure); exact
   blob parsing needs a parser written against the FXE.
 - Native rig mappings: not done.
+
+## 21. Overlord.exe.unpacked.exe — attribute schema (2026-11-20)
+
+New lead for roadmap Items 4/7/8 (combat attributes / raw flags / material
+float parameters). The Overlord 1 exe contains a **string-named attribute
+schema** that maps each field name to a struct offset.
+
+Evidence (Ghidra, FaceFX project, program `/Overlord.exe.unpacked.exe`):
+
+- `FUN_006590d0` (decompiled) is a field builder for a combat attribute group:
+  - mode 2 (enumerate): writes `*(char **)(entries + i*0xc) = "Strike Range(m)"`,
+    tooltip pointer `&DAT_0095b304`, metadata `0x400201`;
+  - mode 0 (read): `param_1[0x3d]` → float;
+  - mode 1 (write): `param_1[0x3d]` ← float.
+  - Same pattern for `"Touch Range(m)"` → `param_1[0x3c]` and
+    `"Default Weapon Range(m)"` → `param_1[0x3e]`.
+- `FUN_005d45a0` constructs the `"Combat"` attribute group with default values
+  loaded from `DAT_009d2a58`, `DAT_009d2a84`, `DAT_009d2a2c`, `DAT_00959144`,
+  `DAT_009d2a48`, `DAT_0093bc18`, ... (struct indices 4..0x13).
+- `F:\zzz.txt` (Ghidra strings export supplied by the operator) contains the
+  editor field names + tooltips around 0x0097d000..0x0098b000, e.g.
+  `MaxHealth Description`, `MinionCap Description`, `PhysicalDamage Description`,
+  `"A scaling value that is applied to the maximum health of the character..."`
+  (0x0098aab0, xref → FUN_006590d0), `Cast Shadow`, `Specular Power (1.0-64.0)`.
+- RTTI names (same exe) include `TCharacterR` @0x00a71004, `TCharacterE`,
+  `TBossCharacterResource`, `TREMaterial` @0x00a68a14, `TMinionGate*` —
+  earlier "no symbols" conclusion applied to *symbols* only; RTTI strings exist.
+
+Implication: the Overlord 1 asset `Resources\Character Minion Master.prp`
+(where minionmaster flags/attributes live) uses this schema. TREOVL currently
+rejects it (`try_parse_bones: 43/50 invalid bone records`). A future pass could
+use these name→offset pairs to parse the Overlord 1 character attribute blocks
+and map the TREActor tags 80..93 / 250..254 to concrete meanings — closing
+Items 4/7 statically without a game DLL. Direct xrefs from RTTI strings or
+tooltip strings to vtables were not found (MSVC COL uses relative offsets), so
+the full schema still needs a systematic decompile of builder functions.
