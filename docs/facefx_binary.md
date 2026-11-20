@@ -216,6 +216,31 @@ u32 u14_count                  (FUN_10008020)
 - Archive mode is at `param_1 + 4`; mode 0/1 requires version >= 0x6A4;
   modes 2/3/4 use a different code path. Version is at `param_1 + 0x14`.
 
+### 0x14-record semantics (from Ghidra decompiles)
+
+- In-memory record = 5 u32 (20 bytes), editable default from `FUN_1000DD40`:
+  `[0xFFFFFFFF, 0xFFFFFFFF, 0, 0, 0]`.
+- `FUN_1000AE90` reads:
+  - `iVar1 = *(+4)`;
+  - `FxName` at `+8` via `FUN_10011810` (`FUN_10006150`: `u32 count + count×u32`);
+  - `if (iVar1 == 0)`: sets `*(+8) = 0`, reads `iVar1 = *(+12)`, zeroes
+    `*(+12)` and `*(+16)`, and `FUN_10015480(iVar1 * 4)` — frees a heap array
+    of u32 pointed to by `+12`.
+  - So **`+4 != 0` = "has dynamic array"**, and the array at `+12`
+    (elements = the freed count) is associated with the record.
+- Static (archive mode 4): 0x14-array = `u32 count + count × 0x14` records
+  (`FUN_1000D5E0`: `FUN_1000AE90(param_1, *stream + i * 0x14)`).
+
+### 0x20-array semantics (from Ghidra decompiles — partial)
+
+- 0x20-array = `u32 count + count × 32-byte` polymorphic objects, each a
+  `OC3Ent::Face::FxFaceGraphNodeUserProperty` (per `FUN_100105D0`), read via
+  `vtable+0xC` (`FUN_1000D440` is invoked from `FUN_1000D5E0` for cleanup).
+- `FUN_1000D480` reads `count` (from the stream) and loops reading each
+  32-byte object via the per-object virtual reader.
+- The semantic meaning of the user-property fields is still open: needs real
+  minionmaster data (absent from the bundle) or the game DLL.
+
 ### Mapping link-function → contribution — status
 
 The 0x14 records carry `[u32][u32][FxName][dynamic array]` — a plausible place

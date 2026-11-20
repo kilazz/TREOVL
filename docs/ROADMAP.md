@@ -111,7 +111,10 @@ UI screen = типизированный контейнер `0x00710023`, тег
      - minionmaster: `python/out/minionmaster.json` (25 кривых, 28 костей) → rig "minionmaster" (R0);
      - Expansion: `python/out/expansion.json` (actor `chunk_0105_id0x0_face.fxe`) → rig "expansion";
      - `facefx_mapping.rs` пересобран через `gen_facefx_mapping_all.py` → `FACEFX_RIG_MAPPINGS`.
-   - Осталось: частичные значения полей 0x14/0x20 (0x20 = user properties).
+   - ✅ Семантика 0x14/0x20 из Ghidra (FUN_1000AE90, FUN_1000D440, FUN_1000D480,
+     FUN_1000D5E0, FUN_1000DD40): 0x14-rec = 5u32 `[+0][+4 flag][+8 FxName][+12 dyn][+16]`,
+     0x20-rec = FxFaceGraphNodeUserProperty (vtable+0xC); подробнее — `facefx_binary.md`.
+   - Осталось: значения полей 0x20 (user properties) — полезные без minionmaster-данных/game DLL.
 2. **Native rig mappings** — rigs → models (game maps rigs at runtime).
 3. **v2 transition — GUI save path** — форма-сейв должна писать имя/тег/model_binding
    в v2-дерево (сейчас имя теряется, v1-поле удалено).
