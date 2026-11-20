@@ -82,8 +82,8 @@ pub fn center_camera_for_preview(
 /// the whole head/neck chain, so it must keep the body clip's rotation.
 fn is_face_feature_bone(name: &str) -> bool {
     const PREFIXES: &[&str] = &[
-        "Jaw", "Lips", "Mouth", "Eye", "Wink", "Squint", "Eyebrow", "Nostril",
-        "SideBurn", "Sideburn", "Ear_", "Head25",
+        "Jaw", "Lips", "Mouth", "Eye", "Wink", "Squint", "Eyebrow", "Nostril", "SideBurn",
+        "Sideburn", "Ear_", "Head25",
     ];
     PREFIXES.iter().any(|p| name.starts_with(p))
 }
