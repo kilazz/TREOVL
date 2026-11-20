@@ -3,7 +3,9 @@ use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::PathBuf;
 
-use treovl_core::engine::assets::animation::parse_animation_clip;
+use treovl_core::engine::assets::animation::{
+    parse_animation_clip, parse_facefx_master_bones,
+};
 use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
@@ -269,12 +271,51 @@ pub enum Commands {
         /// Optional output JSON file
         out: Option<PathBuf>,
     },
+    /// Extract a FaceFX master-bone list (Overlord 1 face rig) from a raw file
+    DumpFaceBones {
+        /// Source file (.prp, .bin, or a raw blob)
+        file: PathBuf,
+        /// Start offset in hex (0x...) or decimal; scans the whole file if omitted
+        offset: Option<String>,
+    },
 }
 
 pub fn handle_cli() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::DumpFaceBones { file, offset } => {
+            let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+            let start = match offset {
+                Some(s) => {
+                    let s = s.trim();
+                    let value = if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+                        usize::from_str_radix(hex, 16)?
+                    } else {
+                        s.parse::<usize>()?
+                    };
+                    if value >= data.len() {
+                        anyhow::bail!("offset {} is past the end of {}", value, file.display());
+                    }
+                    value
+                }
+                None => 0,
+            };
+            let bones = parse_facefx_master_bones(&data[start..])
+                .ok_or_else(|| anyhow::anyhow!("no FaceFX master-bone run found"))?;
+            let json = serde_json::json!({
+                "file": file.to_string_lossy(),
+                "offset": start,
+                "bone_count": bones.len(),
+                "bones": bones.iter().map(|b| serde_json::json!({
+                    "name": b.name,
+                    "bone_id": b.bone_id,
+                    "parent": b.parent_index,
+                    "translation": [b.translation.x, b.translation.y, b.translation.z],
+                })).collect::<Vec<_>>(),
+            });
+            println!("{}", serde_json::to_string_pretty(&json)?);
+        }
         Commands::Unpack { archive, out_dir } => {
             let (count, log) = unpack_archive(&archive, &out_dir)?;
             print!("{}", log);
