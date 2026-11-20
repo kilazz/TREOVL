@@ -103,8 +103,7 @@ fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationC
             }
             if body_track.translations.is_empty() && !face_track.translations.is_empty() {
                 body_track.translations = face_track.translations.clone();
-                body_track.offset_to_rest =
-                    face.offsets_to_rest_pose || face_track.offset_to_rest;
+                body_track.offset_to_rest = face.offsets_to_rest_pose || face_track.offset_to_rest;
             }
         } else {
             let mut track = face_track.clone();
@@ -513,8 +512,18 @@ pub fn evaluate_and_render_animated_frame(
         show_wire,
         show_xray,
         size: render_size,
-        bounds_min: if rest_min.x.is_finite() { rest_min } else { min }.into(),
-        bounds_max: if rest_min.x.is_finite() { rest_max } else { max }.into(),
+        bounds_min: if rest_min.x.is_finite() {
+            rest_min
+        } else {
+            min
+        }
+        .into(),
+        bounds_max: if rest_min.x.is_finite() {
+            rest_max
+        } else {
+            max
+        }
+        .into(),
     };
 
     if let Some(renderer) = gpu_renderer {
@@ -570,11 +579,7 @@ mod tests {
     fn trans(x: f32) -> KeyframeTranslation {
         KeyframeTranslation {
             time_seconds: 0.0,
-            position: Vector3 {
-                x,
-                y: 0.0,
-                z: 0.0,
-            },
+            position: Vector3 { x, y: 0.0, z: 0.0 },
         }
     }
 
@@ -605,14 +610,22 @@ mod tests {
         assert!(!merged.offsets_to_rest_pose);
         assert_eq!(merged.bone_tracks.len(), 2);
 
-        let jaw = merged.bone_tracks.iter().find(|t| t.bone_name == "Jaw").unwrap();
+        let jaw = merged
+            .bone_tracks
+            .iter()
+            .find(|t| t.bone_name == "Jaw")
+            .unwrap();
         // Face rotation wins for the shared bone, but the body keeps its absolute
         // translation (so root/body motion is not replaced by a face offset).
         assert!((jaw.rotations[0].rotation_quat.z - 0.9).abs() < 1.0e-6);
         assert!((jaw.translations[0].position.x - 5.0).abs() < 1.0e-6);
         assert!(!jaw.offset_to_rest);
 
-        let lips = merged.bone_tracks.iter().find(|t| t.bone_name == "Lips_Upper").unwrap();
+        let lips = merged
+            .bone_tracks
+            .iter()
+            .find(|t| t.bone_name == "Lips_Upper")
+            .unwrap();
         assert!(lips.offset_to_rest);
         assert!((lips.translations[0].position.x - 0.5).abs() < 1.0e-6);
     }
