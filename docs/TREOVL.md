@@ -1061,6 +1061,30 @@ Not resolved by this pass: the `type → curve name` table, link-function relati
 bone contributions, and graph start offset. Those need either another RE pass over
 the FXE loader or the existing runtime probes.
 
+**2026-11-21 pass on `Overlord.exe.unpacked.exe`** (PE x86,
+SHA-256 `f73684ae…c8cbfc7`, i.e. the Steam-DRM-free image). Earlier notes claiming
+"no xrefs for Specular Power / shader params" were too strong: the strings exist
+and are referenced by code:
+
+- `Specular Power (1.0-64.0)` @ `0x9646c0`, xrefs at `0x494d8f…0x494df6` and
+  `0x6bd4ab…0x6bd512` — two property-registration/binding sites.
+- `Is Big Bad Boss!` @ `0x989c68`, xrefs at `0x656dc5…0x656e26`.
+- Other property labels confirmed in the image: `Specular Color`, `Specular Size`,
+  `Specular Strength`, `GlowColorR/G/B`, `Combat Idle Range (>=0.0m)`,
+  `Boss Properties`, `Special properties that should only be available to boss
+  characters`, `The value that determines which of two opposing characters will be
+  driven back, for example in combat and charge.`
+
+Ghidra 12.1.4 auto-analysis did **not** create procedure boundaries at those xref
+addresses, so the tag IDs they bind to were not extracted in this pass; the bytes
+there are x86 code (e.g. `MOV [EAX+ECX*4],0x989C68` followed by a `REPZ CMPSB` name
+lookup), which means a follow-up pass must create/define the functions before
+decompiling to recover the numeric field tags.
+
+`socket_offsets` and `hash2` were not advanced: the `0x0046105A` magic still has no
+string/xref hit, and only generic CRC/hash symbols (`bdHashTiger192`, `CRC` mismatch
+messages) were found — nothing tying them to the PRP footer's `hash2`.
+
 ### 6.11 Native bone tracks and generated mappings
 
 The mappings are embedded in
