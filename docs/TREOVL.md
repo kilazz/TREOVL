@@ -1040,6 +1040,17 @@ Items 4/7 statically without a game DLL. Direct xrefs from RTTI strings or
 tooltip strings to vtables were not found (MSVC COL uses relative offsets), so
 the full schema still needs a systematic decompile of builder functions.
 
+**Material builders (2026-11-20):** xrefs from `Diffuse Texture` (0x00964084),
+`Reflection Mask` (0x00964188) and the other editor strings lead to three
+material-field builders — `FUN_0048f990`, `FUN_00487fe0`, `FUN_00486330`.
+They yield 6 unique name→byte-offset pairs (`Diffuse Texture`→0x54,
+`Blend Mode`→0x90, `Blend Value`→0x94, `Reflection Mask`→0xd0,
+`Reflection Map`/`Pulse Curve Power`→0x98 in different classes), now in Rust as
+`field_schema::OVERLORD1_MATERIAL_FIELDS`. The shader-side strings
+(`Specular Power (1.0-64.0)`, `Specular Size`, `Specular Strength`,
+`GlowColorR`, `Bump Weight`) have no xrefs in this exe — they are shader
+parameters, not editor fields, so they cannot be mapped this way.
+
 **Extracted table (2026-11-20):** the contiguous field-name strings around
 0x00989d88..0x0098a2c0 (`Strike Range(m)`, `Walk Speed`, `Run Speed`,
 `Sprint Speed`, `Step Speed`, `Base Damage`, `ManaRR (pcnt/sec)`,

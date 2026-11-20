@@ -474,6 +474,30 @@ pub fn overlord1_combat_field_index(name: &str) -> Option<usize> {
         .map(|(_, index)| *index)
 }
 
+/// Overlord 1 material field names → **byte** offsets in the material struct,
+/// observed in the three editor builders `FUN_0048f990` (DiffuseOnly),
+/// `FUN_00487fe0` (WeaponFull) and `FUN_00486330` (Banner/Helmet variant).
+///
+/// Unlike [`OVERLORD1_COMBAT_FIELDS`] these are byte offsets, not word indices.
+/// `Reflection Map` and `Pulse Curve Power` both use `0x98` in different
+/// material classes, so an offset alone is not a unique class-independent key.
+pub const OVERLORD1_MATERIAL_FIELDS: &[(&str, usize)] = &[
+    ("Diffuse Texture", 0x54),
+    ("Blend Mode", 0x90),
+    ("Blend Value", 0x94),
+    ("Pulse Curve Power (1.0-32.0)", 0x98),
+    ("Reflection Mask", 0xd0),
+    ("Reflection Map", 0x98),
+];
+
+/// Resolves an Overlord 1 material editor field name to its byte offset.
+pub fn overlord1_material_field_offset(name: &str) -> Option<usize> {
+    OVERLORD1_MATERIAL_FIELDS
+        .iter()
+        .find(|(field, _)| *field == name)
+        .map(|(_, offset)| *offset)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,5 +511,13 @@ mod tests {
             Some(0x3e)
         );
         assert_eq!(overlord1_combat_field_index("MaxHealth"), None);
+    }
+
+    #[test]
+    fn overlord1_material_fields_from_ghidra() {
+        assert_eq!(overlord1_material_field_offset("Diffuse Texture"), Some(0x54));
+        assert_eq!(overlord1_material_field_offset("Blend Mode"), Some(0x90));
+        assert_eq!(overlord1_material_field_offset("Reflection Mask"), Some(0xd0));
+        assert_eq!(overlord1_material_field_offset("Specular Power (1.0-64.0)"), None);
     }
 }
