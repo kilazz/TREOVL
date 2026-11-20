@@ -236,11 +236,7 @@ pub fn discover_all_project_rigs(
             continue;
         }
         rigs.push(AvailableRig {
-            name: format!(
-                "FaceFX Master Rig [{}] ({} bones)",
-                stem,
-                face_bones.len()
-            ),
+            name: format!("FaceFX Master Rig [{}] ({} bones)", stem, face_bones.len()),
             bone_count: face_bones.len(),
             bones: face_bones,
             source_file: format!("{}.bin", stem),
@@ -601,7 +597,13 @@ mod tests {
         assert!(!is_plausible_face_rig(&garbage));
 
         let face: Vec<ObjectBone> = [
-            "Jaw", "Lips_Upper", "Wink_R", "Eye_L", "Nostril", "L_Ear", "Eyebrow_Inner",
+            "Jaw",
+            "Lips_Upper",
+            "Wink_R",
+            "Eye_L",
+            "Nostril",
+            "L_Ear",
+            "Eyebrow_Inner",
             "Squint_L",
         ]
         .iter()
@@ -611,7 +613,12 @@ mod tests {
         assert!(!looks_like_body_skeleton(&face));
 
         let body: Vec<ObjectBone> = [
-            "Root", "Back_Low", "Back_High", "R_Shoulder", "L_Shoulder", "Head",
+            "Root",
+            "Back_Low",
+            "Back_High",
+            "R_Shoulder",
+            "L_Shoulder",
+            "Head",
         ]
         .iter()
         .map(|n| bone_at(n, Vec3::ZERO))
@@ -622,8 +629,17 @@ mod tests {
     #[test]
     fn rigs_are_same_requires_similar_size_and_names() {
         let names = [
-            "Root", "Back_Low", "Back_High", "R_Shoulder", "L_Shoulder", "R_Elbow", "L_Elbow",
-            "Head", "Neck", "Jaw", "Lips",
+            "Root",
+            "Back_Low",
+            "Back_High",
+            "R_Shoulder",
+            "L_Shoulder",
+            "R_Elbow",
+            "L_Elbow",
+            "Head",
+            "Neck",
+            "Jaw",
+            "Lips",
         ];
         let full: Vec<ObjectBone> = names.iter().map(|n| bone_at(n, Vec3::ZERO)).collect();
         let minus_root = full[1..].to_vec();

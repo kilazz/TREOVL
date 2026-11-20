@@ -192,16 +192,11 @@ pub fn evaluate_and_render_animated_frame(
             .iter()
             .max_by_key(|r| coverage(&r.bones))
             .map(|r| (r.bones.clone(), coverage(&r.bones)));
-        let selected_cov = selected_rig_bones
-            .as_deref()
-            .map(coverage)
-            .unwrap_or(0);
-        best.and_then(|(bones, best_cov)| {
-            (best_cov * 5 > selected_cov * 4).then_some(bones)
-        })
-        .or_else(|| selected_rig_bones.clone())
-        .or_else(|| preview.submeshes.first().map(|sm| sm.bones.clone()))
-        .unwrap_or_default()
+        let selected_cov = selected_rig_bones.as_deref().map(coverage).unwrap_or(0);
+        best.and_then(|(bones, best_cov)| (best_cov * 5 > selected_cov * 4).then_some(bones))
+            .or_else(|| selected_rig_bones.clone())
+            .or_else(|| preview.submeshes.first().map(|sm| sm.bones.clone()))
+            .unwrap_or_default()
     } else {
         preview
             .submeshes
