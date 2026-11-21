@@ -701,6 +701,14 @@ pub fn evaluate_and_render_animated_frame(
                         *v /= peak;
                     }
                 }
+                // Keep the rig's own bone order (its tree) — do not sort by
+                // influence. The slot is the index in that order.
+                let bone_names: Vec<slint::SharedString> = palette_bones
+                    .iter()
+                    .map(|b| b.name.clone().into())
+                    .collect();
+                let bone_weights: Vec<f32> = influence;
+                let bone_slots: Vec<i32> = (0..palette_bones.len() as i32).collect();
 
                 let ui_h = ui_handle.clone();
                 let _ = slint::invoke_from_event_loop(move || {
@@ -709,15 +717,14 @@ pub fn evaluate_and_render_animated_frame(
                         ui.set_bone_labels(ModelRc::from(std::rc::Rc::new(VecModel::from(
                             bone_labels,
                         ))));
-                        let bone_names: Vec<slint::SharedString> = palette_bones
-                            .iter()
-                            .map(|b| b.name.clone().into())
-                            .collect();
                         ui.set_skin_bone_names(ModelRc::from(std::rc::Rc::new(VecModel::from(
                             bone_names,
                         ))));
                         ui.set_skin_bone_weights(ModelRc::from(std::rc::Rc::new(VecModel::from(
-                            influence,
+                            bone_weights,
+                        ))));
+                        ui.set_skin_bone_slots(ModelRc::from(std::rc::Rc::new(VecModel::from(
+                            bone_slots,
                         ))));
                     }
                 });

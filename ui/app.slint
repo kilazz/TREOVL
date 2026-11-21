@@ -187,6 +187,7 @@ export component AppWindow inherits Window {
     in-out property <int> skin_debug_bone: -1;
     in-out property <[string]> skin_bone_names: [];
     in-out property <[float]> skin_bone_weights: [];
+    in-out property <[int]> skin_bone_slots: [];
     in-out property <bool> surface_wire: false;
     in-out property <float> wire_opacity: 0.7;
     in-out property <[BoneLabel]> bone_labels: [];
@@ -2360,7 +2361,7 @@ export component AppWindow inherits Window {
                                     ListView {
                                         for nm[idx] in root.skin_bone_names: Rectangle {
                                             height: 20px;
-                                            background: root.skin_debug_bone == idx ? #3e6a90 : (bone_ta.has-hover ? #2c3e50 : transparent);
+                                            background: idx < root.skin_bone_slots.length && root.skin_debug_bone == root.skin_bone_slots[idx] ? #3e6a90 : (bone_ta.has-hover ? #2c3e50 : transparent);
                                             HorizontalLayout {
                                                 padding-left: 4px;
                                                 padding-right: 4px;
@@ -2386,7 +2387,7 @@ export component AppWindow inherits Window {
                                                         width: parent.width * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
                                                         height: 6px;
                                                         border-radius: 3px;
-                                                        background: root.skin_debug_bone == idx ? #f0b132 : #58a6ff;
+                                                        background: idx < root.skin_bone_slots.length && root.skin_debug_bone == root.skin_bone_slots[idx] ? #f0b132 : #58a6ff;
                                                     }
                                                 }
                                             }
