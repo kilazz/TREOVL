@@ -1073,6 +1073,18 @@ finds a graph at `0x1305` (22 records, 11 `Contribution` records with
 count (452) the classifier finds no run, so its `second` field is not the FXE
 name index in real files. The static `type → curve name` table remains open.
 
+**2026-11-21 further negatives:** `type` is **not** a simple hash of the curve
+name — CRC32/djb2/FNV low bytes and mod-128 values do not match any of the five
+known bindings. The eight type ids are also **not stored as u32 constants** in the
+animation-set FXE: a 4-byte scan of `minionmaster.fxe` found 0 occurrences of 31,
+79, 94, 99, 100 and 111, and no 0x100-byte window contains four of them. The FXE
+header at `0xD4` holds the name count (452) immediately before the `[len][ASCII]`
+name run at `0xDC`. `FUN_10006150` (FaceFXDLL.dll) reads an `FxName` as `count ×
+u32`, i.e. FxName values are IDs/hashes, not the ASCII names from the FXE header.
+Together with the contribution-record finding above, the remaining hypothesis is
+that `type` is an internal node ID whose curve binding is established by the
+compiled graph at load time — which is exactly what the static parser lacks.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
