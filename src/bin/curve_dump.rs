@@ -104,7 +104,7 @@ fn main() {
                     let lc = *(nb.add(0x38) as *const u32) as usize;
                     if !la.is_null() && lc > 0 && lc <= 16 {
                         for k in 0..lc {
-                            let lw = std::slice::from_raw_parts((la as *const u8).add(k*0x14) as *const u32, 5);
+                            let lw = std::slice::from_raw_parts(la.add(k*0x14) as *const u32, 5);
                             let pp = lw[2] as usize;
                             let mut params = Vec::new();
                             if pp > 0x10000 && lw[3] <= 8 {

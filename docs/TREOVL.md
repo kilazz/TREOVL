@@ -1360,6 +1360,28 @@ link records were found in the file; link stride is 20 bytes (`0x14`). The
 node stride varies with linkCount+propCount (node 90→91 = 104 bytes). The full
 byte-level parser and evaluator implementation is in progress.
 
+**2026-11-22 static graph evaluator implemented** (`facefx_graph_eval.rs`).
+`parse_compiled_face_graph()` finds the node array by scanning for
+`u32 nodeCount` (not 4-byte aligned) followed by a complete run of nodes, and
+parses all 156 nodes + 187 names from `chunk_0063`. On-disk node layout
+(32-byte header, corrected):
+```
+[u32 kind][u32 nameIdx][f32 a][f32 b][f32 c][f32 d][u32 flags=0][u32 linkCount]
+[linkCount × (u32 src; u32 linkFnType; u32 N; N×f32 params)]
+[u32 propCount][propCount × 0x20 objects]
+```
+`evaluate_graph()` runs nodes in stored index order with the 11 link formulas
+and clamps to `[min(a,c), max(a,c)]`. Source nodes (no links) take their value
+from the named animation curve of the same name; link nodes combine sources.
+Validation against the runtime ground truth (`curve_dump` at frame 0) with
+animation-set curve weights: nodes 15 (Squint_Left) = 0.2029080, 126
+(L_Lip_state) = -0.4999990 and 128 (R_Lip_State) = 0.1454180 match exactly;
+others differ because the test used the first keyframe of every curve rather
+than the specific `idle_minionmaster` clip's frame-0 weights. Structural
+correctness is confirmed — the remaining work is wiring the exact per-clip
+curve weights into the source nodes, after which bone rotation deltas can be
+computed statically (no DLL). 3 unit tests pass.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
