@@ -134,17 +134,31 @@ pub fn zup_to_yup_translation(v: [f32; 3]) -> [f32; 3] {
 /// Conjugates a quaternion by the −90° X rotation that maps Z-up to Y-up.
 /// `q_yup = C ⊗ q_zup ⊗ C⁻¹`, `C = (cos(-45°), sin(-45°), 0, 0)` in (w,x,y,z).
 pub fn zup_to_yup_rotation(q: [f32; 4]) -> [f32; 4] {
-    let c = glam::Quat::from_xyzw(-std::f32::consts::FRAC_1_SQRT_2, 0.0, 0.0,
-                                   std::f32::consts::FRAC_1_SQRT_2).normalize();
+    let c = glam::Quat::from_xyzw(
+        -std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+        0.0,
+        std::f32::consts::FRAC_1_SQRT_2,
+    )
+    .normalize();
     let out = c * quat(q) * conj(c);
     [out.x, out.y, out.z, out.w]
 }
 
 /// A minimal view of the `bones` array in a DLL dump JSON.
 #[derive(Deserialize)]
-struct Vec3Json { x: f32, y: f32, z: f32 }
+struct Vec3Json {
+    x: f32,
+    y: f32,
+    z: f32,
+}
 #[derive(Deserialize)]
-struct QuatJson { x: f32, y: f32, z: f32, w: f32 }
+struct QuatJson {
+    x: f32,
+    y: f32,
+    z: f32,
+    w: f32,
+}
 
 #[derive(Deserialize)]
 struct DllBone {
@@ -164,24 +178,39 @@ struct DllDump {
 /// positions for face-only bones (`Head25`, `Lips_Lower_C3`, ...) that are
 /// absent from all static PRP/objects bone lists. No DLL is loaded here.
 pub fn calibrate_from_dll_dumps(dll_dir: &std::path::Path) -> Vec<FaceRigBone> {
-    let Ok(entries) = std::fs::read_dir(dll_dir) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dll_dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<FaceRigBone> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !name.ends_with(".facefx.json") { continue; }
-        let Ok(bytes) = std::fs::read(e.path()) else { continue; };
-        let Ok(dump) = serde_json::from_slice::<DllDump>(&bytes) else { continue; };
+        if !name.ends_with(".facefx.json") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(e.path()) else {
+            continue;
+        };
+        let Ok(dump) = serde_json::from_slice::<DllDump>(&bytes) else {
+            continue;
+        };
         for b in dump.bones {
-            if !seen.insert(b.name.clone()) { continue; }
+            if !seen.insert(b.name.clone()) {
+                continue;
+            }
             out.push(FaceRigBone {
                 name: b.name,
                 translation: zup_to_yup_translation([
-                    b.translation.x, b.translation.y, b.translation.z,
+                    b.translation.x,
+                    b.translation.y,
+                    b.translation.z,
                 ]),
                 // DLL rotation is (x, y, z, w); our FaceRigBone uses the same.
                 rotation: zup_to_yup_rotation([
-                    b.rotation.x, b.rotation.y, b.rotation.z, b.rotation.w,
+                    b.rotation.x,
+                    b.rotation.y,
+                    b.rotation.z,
+                    b.rotation.w,
                 ]),
             });
         }

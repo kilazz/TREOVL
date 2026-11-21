@@ -30,9 +30,12 @@ impl AssetProcessor for CharacterProcessor {
         let face_bones = {
             let sub = crate::engine::assets::parse_typed_container(data)
                 .ok()
-                .and_then(|(_, elems)| elems.into_iter()
-                    .find(|(id, _)| *id == 115)
-                    .map(|(_, bytes)| bytes));
+                .and_then(|(_, elems)| {
+                    elems
+                        .into_iter()
+                        .find(|(id, _)| *id == 115)
+                        .map(|(_, bytes)| bytes)
+                });
             // The master bone list is usually embedded directly in the
             // character chunk (element 115 is only a size marker there).
             let direct = crate::engine::assets::media::face_rest::parse_face_rig_bones(data);

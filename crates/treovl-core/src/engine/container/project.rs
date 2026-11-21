@@ -116,8 +116,10 @@ pub fn unpack_archive_with_progress(
     if !face_bones.is_empty() {
         let face_dir = output_dir.join("assets").join("facefx");
         let _ = fs::create_dir_all(&face_dir);
-        let stem = archive_path.file_stem()
-            .and_then(|s| s.to_str()).unwrap_or("face");
+        let stem = archive_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("face");
         let path = face_dir.join(format!("{stem}.facebones.json"));
         let _ = fs::write(path, serde_json::to_string_pretty(&face_bones)?);
     }

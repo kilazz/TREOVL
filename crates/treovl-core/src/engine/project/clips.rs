@@ -94,14 +94,18 @@ fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
         let mut merged: Vec<FaceRigBone> = Vec::new();
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if !name.ends_with(".facebones.json") { continue; }
+            if !name.ends_with(".facebones.json") {
+                continue;
+            }
             if let Ok(d) = fs::read(e.path())
                 && let Ok(mut v) = serde_json::from_slice::<Vec<FaceRigBone>>(&d)
             {
                 merged.append(&mut v);
             }
         }
-        if !merged.is_empty() { return merged; }
+        if !merged.is_empty() {
+            return merged;
+        }
     }
     let objects_dir = parent.parent().map(|p| p.join("objects"));
     let Some(dir) = objects_dir else {
