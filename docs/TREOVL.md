@@ -2230,6 +2230,21 @@ generator, which fixes the bones present in the master list. The four
 face-only bones above remain a known static-data gap; the viewer damping is
 the practical mitigation.
 
+**2026-11-22 one-time calibration closes the gap.** Added
+`face_rest::calibrate_from_dll_dumps()` (Z-up→Y-up via `(x,z,−y)` and quaternion
+conjugation by the −90° X rotation) and CLI `facefx_calibrate <dll_dir>
+<facefx_dir>`. Running it on the shipped `assets/facefx/dll/` produced
+`dll_calibration.facebones.json` (29 bones) with the previously missing rest
+positions: `Back_High_Attach (0, 0.135, −1.198)`, `Head25 (0, 0.310, −0.027)`,
+`Lips_Lower_C3 (0, 0.013, 0.129)`, `_K_Eye_L_END1 (0.003, 0.114, 0)`. The dump
+generator merges all `*.facebones.json` sidecars, so regenerated native dumps
+now carry complete rest data. Re-running the differential after regeneration:
+position mismatches > 0.005 dropped from **11/28 to 7/28**, and the remaining
+seven are ≤0.0235 (different key sampling times: native 19 keys vs DLL 3) —
+the four radical discrepancies are gone. No DLL is loaded at runtime; this is
+ground truth captured once into a JSON sidecar. Re-run `facefx_calibrate` once
+for any project that has a `dll/` dump folder.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

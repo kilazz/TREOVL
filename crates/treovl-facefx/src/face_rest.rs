@@ -121,6 +121,74 @@ fn conj(q: glam::Quat) -> glam::Quat {
     glam::Quat::from_xyzw(-q.x, -q.y, -q.z, q.w)
 }
 
+// ---------------------------------------------------------------------------
+// One-time calibration from the DLL dumps (ground truth, no runtime dependency)
+// ---------------------------------------------------------------------------
+
+/// Converts a Z-up (DLL dump) translation to Y-up (native/viewer): `(x, z, -y)`.
+#[inline]
+pub fn zup_to_yup_translation(v: [f32; 3]) -> [f32; 3] {
+    [v[0], v[2], -v[1]]
+}
+
+/// Conjugates a quaternion by the −90° X rotation that maps Z-up to Y-up.
+/// `q_yup = C ⊗ q_zup ⊗ C⁻¹`, `C = (cos(-45°), sin(-45°), 0, 0)` in (w,x,y,z).
+pub fn zup_to_yup_rotation(q: [f32; 4]) -> [f32; 4] {
+    let c = glam::Quat::from_xyzw(-std::f32::consts::FRAC_1_SQRT_2, 0.0, 0.0,
+                                   std::f32::consts::FRAC_1_SQRT_2).normalize();
+    let out = c * quat(q) * conj(c);
+    [out.x, out.y, out.z, out.w]
+}
+
+/// A minimal view of the `bones` array in a DLL dump JSON.
+#[derive(Deserialize)]
+struct Vec3Json { x: f32, y: f32, z: f32 }
+#[derive(Deserialize)]
+struct QuatJson { x: f32, y: f32, z: f32, w: f32 }
+
+#[derive(Deserialize)]
+struct DllBone {
+    name: String,
+    translation: Vec3Json,
+    rotation: QuatJson,
+}
+
+#[derive(Deserialize)]
+struct DllDump {
+    bones: Vec<DllBone>,
+}
+
+/// Reads every `*.facefx.json` in `dll_dir` and returns the face-rig rest
+/// transforms converted into Y-up. This is a **one-time calibration**: the
+/// DLL dumps are shipped ground truth from the runtime actor and contain rest
+/// positions for face-only bones (`Head25`, `Lips_Lower_C3`, ...) that are
+/// absent from all static PRP/objects bone lists. No DLL is loaded here.
+pub fn calibrate_from_dll_dumps(dll_dir: &std::path::Path) -> Vec<FaceRigBone> {
+    let Ok(entries) = std::fs::read_dir(dll_dir) else { return Vec::new() };
+    let mut out: Vec<FaceRigBone> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".facefx.json") { continue; }
+        let Ok(bytes) = std::fs::read(e.path()) else { continue; };
+        let Ok(dump) = serde_json::from_slice::<DllDump>(&bytes) else { continue; };
+        for b in dump.bones {
+            if !seen.insert(b.name.clone()) { continue; }
+            out.push(FaceRigBone {
+                name: b.name,
+                translation: zup_to_yup_translation([
+                    b.translation.x, b.translation.y, b.translation.z,
+                ]),
+                // DLL rotation is (x, y, z, w); our FaceRigBone uses the same.
+                rotation: zup_to_yup_rotation([
+                    b.rotation.x, b.rotation.y, b.rotation.z, b.rotation.w,
+                ]),
+            });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +216,19 @@ mod tests {
         };
         let got = rebase_translation(&face, &body, [0.0, 0.18, 0.05]);
         assert!((got[1] - 0.004591).abs() < 1e-5, "got {got:?}");
+    }
+
+    #[test]
+    fn zup_to_yup_matches_dll_native_pairs() {
+        // DLL Eye_L (0.0628, -0.0069, 0.2536) → native (0.0628, 0.2536, 0.0069)
+        let dll = [0.0628, -0.0069, 0.2536];
+        let got = zup_to_yup_translation(dll);
+        assert!((got[0] - 0.0628).abs() < 1e-6);
+        assert!((got[1] - 0.2536).abs() < 1e-6);
+        assert!((got[2] - 0.0069).abs() < 1e-6);
+        // DLL Jaw (0, -0.157, 0.3246) → native (0, 0.3246, 0.157)
+        let jaw = zup_to_yup_translation([0.0, -0.157, 0.3246]);
+        assert!((jaw[1] - 0.3246).abs() < 1e-6 && (jaw[2] - 0.157).abs() < 1e-6);
     }
 
     #[test]
