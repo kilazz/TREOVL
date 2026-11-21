@@ -109,19 +109,8 @@ pub fn unpack_archive_with_progress(
     let mut chunk_counter = 0;
     let root_node = parse_node(payload, 0, true, true, &mut chunk_counter, output_dir);
 
-    let manifest = ProjectManifest {
-        header,
-        has_footer,
-        footer_hash2,
-        endian,
-        game,
-        root: root_node,
-        omp_header: None,
-    };
-
-    let manifest_path = output_dir.join("project.json");
-    let manifest_file = fs::File::create(&manifest_path)?;
-    serde_json::to_writer_pretty(manifest_file, &manifest)?;
+    // The manifest is written only after smart-asset export, because the
+    // reliable game discriminator lives in the exported `.fxe` files.
 
     if let Some(cb) = progress {
         cb(
@@ -144,6 +133,40 @@ pub fn unpack_archive_with_progress(
             ));
         }
     }
+
+    // The PRP header is `6.70` in both games, so it mislabels Overlord II as
+    // Overlord I. FaceFX archive versions (1700 vs 1720) are decisive now that
+    // the smart assets have been exported; otherwise keep the header fallback.
+    let game = match GameVersion::from_extracted_dir(output_dir) {
+        GameVersion::Unknown => game,
+        detected => {
+            if detected != game {
+                log = log.replace(
+                    &format!("Game: {}", game.as_str()),
+                    &format!("Game: {}", detected.as_str()),
+                );
+                log.push_str(&format!(
+                    "[i] Game tag corrected from FaceFX archives: {} -> {}\n",
+                    game.as_str(),
+                    detected.as_str()
+                ));
+            }
+            detected
+        }
+    };
+
+    let manifest = ProjectManifest {
+        header,
+        has_footer,
+        footer_hash2,
+        endian,
+        game,
+        root: root_node,
+        omp_header: None,
+    };
+    let manifest_path = output_dir.join("project.json");
+    let manifest_file = fs::File::create(&manifest_path)?;
+    serde_json::to_writer_pretty(manifest_file, &manifest)?;
 
     if let Some(cb) = progress {
         cb(1.0, "Extraction complete!");

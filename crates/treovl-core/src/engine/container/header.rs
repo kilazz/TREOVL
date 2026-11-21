@@ -30,6 +30,46 @@ impl GameVersion {
         }
     }
 
+    /// Detects the game from FaceFX archives inside an extracted project.
+    ///
+    /// The PRP header cannot distinguish the games: every `.prp` in both
+    /// installations carries `major=6, minor=0x46`. The `.fxe` header version
+    /// is decisive — Overlord I writes `1700`, Overlord II writes `1720`
+    /// (verified on 3 O1 and 24 O2 archives). Returns `Unknown` when no FXE is
+    /// present, so callers can keep the header-derived fallback.
+    pub fn from_extracted_dir(project_dir: &std::path::Path) -> Self {
+        let dir = project_dir.join("assets").join("facefx");
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return Self::Unknown;
+        };
+        let mut o1 = false;
+        let mut o2 = false;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("fxe") {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            if bytes.len() < 8 || &bytes[0..4] != b"FACE" {
+                continue;
+            }
+            match u32::from_le_bytes(bytes[4..8].try_into().unwrap_or_default()) {
+                1700 => o1 = true,
+                1720 => o2 = true,
+                _ => {}
+            }
+        }
+        if o2 {
+            Self::Overlord2
+        } else if o1 {
+            Self::Overlord1
+        } else {
+            Self::Unknown
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Overlord1 => "overlord1",
@@ -124,6 +164,39 @@ mod tests {
         assert_eq!(GameVersion::from_header(6, 0x46), GameVersion::Overlord1);
         assert_eq!(GameVersion::from_header(6, 0x6a4), GameVersion::Overlord2);
         assert_eq!(GameVersion::from_header(6, 100), GameVersion::Unknown);
+    }
+
+    #[test]
+    fn game_detected_from_facefx_version_in_extracted_project() {
+        let base = std::env::temp_dir().join(format!(
+            "treovl_fxe_game_test_{}",
+            std::process::id()
+        ));
+        let dir = base.join("assets/facefx");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&dir).expect("facefx dir");
+
+        assert_eq!(GameVersion::from_extracted_dir(&base), GameVersion::Unknown);
+
+        let write_fxe = |name: &str, version: u32| {
+            let mut bytes = b"FACE".to_vec();
+            bytes.extend_from_slice(&version.to_le_bytes());
+            bytes.extend_from_slice(b"rest");
+            std::fs::write(dir.join(name), bytes).expect("write fxe");
+        };
+
+        write_fxe("o1.fxe", 1700);
+        assert_eq!(GameVersion::from_extracted_dir(&base), GameVersion::Overlord1);
+
+        write_fxe("o2.fxe", 1720);
+        assert_eq!(GameVersion::from_extracted_dir(&base), GameVersion::Overlord2);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn header_versions_remain_as_before() {
+        assert_eq!(GameVersion::from_header(6, 0x46), GameVersion::Overlord1);
         assert_eq!(GameVersion::Overlord1.as_str(), "overlord1");
     }
 

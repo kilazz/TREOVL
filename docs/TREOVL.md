@@ -98,9 +98,13 @@ the game instead of splitting crates:
   **Caveat (2026-11-21):** all **223** `.prp` files in `Overlord II\Resources`
   actually carry `major=6, minor=0x46` — the same as Overlord I — so this check
   tags O2 archives as `overlord1`. The `0x6A4 (1700)` value belongs to the FaceFX
-  `.fxe` header (§6.6), not the PRP container. A reliable O1/O2 discriminator
-  (probably a type-ID/template set) is still needed; do not rely on `project.json`
-  `"game"` for O2 archives.
+  `.fxe` header (§6.6), not the PRP container.
+- **Fixed:** after smart-asset export, `unpack` calls
+  `GameVersion::from_extracted_dir()`, which reads the version from
+  `assets/facefx/*.fxe` (`FACE` + u32: **1700 = Overlord I**, **1720 = Overlord II**;
+  verified on 3 O1 and 24 O2 archives). The header value remains only a fallback
+  when no FXE exists. End-to-end verified: `Char Empire - Regular.prp` →
+  `"overlord2"`, `Character Beetle.prp` → `"overlord1"`.
 - `unpack` writes `"game": "overlord1" | "overlord2" | "unknown"` into
   `project.json` (`ProjectManifest::game`, `#[serde(default)]` so old manifests
   still load) and prints the game in the extraction log.
