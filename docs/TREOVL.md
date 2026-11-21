@@ -1422,6 +1422,18 @@ from multiple curves are not yet regrouped by curve (they share a time axis).
 This affects only regenerating `facefx.json` bone poses; the static bone mapping
 (translation + rotation modifiers) is complete without it.
 
+**2026-11-22 per-clip parser COMPLETE — 389/389.** Rewrote `parse_anim_clips()`
+to scan for clip headers `[u32 clipNameIdx][u32 curveCount][curveCount ×
+{curveNameIdx, 0}]` directly (requiring `clipNameIdx` to name a clip containing
+`@`), dedupe overlapping false positives in file order, and parse clip 0 from
+the existing palette reader. Result on `minionmaster.fxe`: **389 clips** —
+`idle_minionmaster` (25 curves via palette) plus 388 named clips. Keys are
+**grouped into curves by time reset** (each curve's time axis restarts): e.g.
+`d1_main@100@20` yields 20 curves, `d1_main@100@30` 22. A 16-byte key is
+`{time, value, inTangent, outTangent}`. This completes the DLL-free data chain:
+face graph → node values → bone modifier deltas, and animation set → 389 clips
+→ per-curve weights. All 5 `facefx_graph_eval` unit tests pass.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

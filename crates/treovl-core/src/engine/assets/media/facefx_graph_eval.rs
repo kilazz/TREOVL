@@ -260,55 +260,90 @@ pub struct AnimClip {
 /// The caller supplies the name table (from `parse_facefx_name_table`) so the
 /// curve names can be resolved.
 pub fn parse_anim_clips(data: &[u8], names: &[String]) -> Vec<AnimClip> {
-    // Find the first segment start: the u32 after the FxAnimGroup palette.
-    // We locate it by scanning for the u32 keyframeCount that begins clip 0.
-    let mut sentinel = 0usize;
-    let mut segments: Vec<(usize, usize)> = Vec::new();
-    // Collect all FFFFFFFF sentinels.
+    // Robust scan: each clip starts with `[u32 clipNameIdx][u32 curveCount]`
+    // followed by `curveCount × {u32 curveNameIdx; u32 0}` pairs and then
+    // `[u32 keyCount][keyCount × 16-byte keys]`. We scan every byte offset for
+    // that header, require clipNameIdx to name a clip (`@` in name), and skip
+    // overlapping hits (false positives inside keyframe data).
+    let mut headers: Vec<(usize, usize, usize, usize, usize)> = Vec::new(); // (start, nameIdx, curveCount, keyCount, end)
     let mut o = 0usize;
-    while o + 4 <= data.len() {
-        if u32_at(data, o) == 0xFFFF_FFFF {
-            if sentinel != 0 {
-                segments.push((sentinel + 4, o));
+    while o + 16 <= data.len() {
+        let name_idx = u32_at(data, o) as usize;
+        let curve_count = u32_at(data, o + 4) as usize;
+        if name_idx < names.len()
+            && names[name_idx].contains('@')
+            && (1..=100).contains(&curve_count)
+        {
+            let mut p = o + 8;
+            let mut ok = true;
+            for _ in 0..curve_count {
+                if p + 8 > data.len() {
+                    ok = false;
+                    break;
+                }
+                let ni = u32_at(data, p) as usize;
+                let zero = u32_at(data, p + 4);
+                if ni >= names.len() || zero != 0 {
+                    ok = false;
+                    break;
+                }
+                p += 8;
             }
-            sentinel = o;
+            if ok && p + 4 <= data.len() {
+                let key_count = u32_at(data, p) as usize;
+                let end = p + 4 + key_count * 16;
+                if (1..=10000).contains(&key_count) && end <= data.len() {
+                    headers.push((o, name_idx, curve_count, key_count, end));
+                }
+            }
         }
         o += 1;
     }
-    // The first segment starts after the palette/curve block: find it as the
-    // byte region right before the first sentinel that parses as keyframes.
-    // Use the known clip-0 start by walking back from the first sentinel to a
-    // plausible u32 keyframe count.
-    let first_sentinel = segments.first().map(|s| s.1).unwrap_or(0);
-    let start = find_clip0_start(data, first_sentinel);
-    if start > 0 && !segments.is_empty() {
-        segments[0].0 = start;
+    // Deduplicate overlapping headers, keeping them in file order.
+    let mut accepted: Vec<(usize, usize, usize, usize, usize)> = Vec::new();
+    for h in headers {
+        if accepted.last().is_none_or(|last| h.0 >= last.4) {
+            accepted.push(h);
+        }
     }
 
     let mut out = Vec::new();
-    for (seg_start, seg_end) in segments {
-        if seg_end <= seg_start || seg_end - seg_start < 16 {
-            continue;
+    // Clip 0 (`idle_minionmaster`) is stored as the palette curve set rather
+    // than a nameIdx-header clip. Parse it with the existing palette reader.
+    if let Some((palette_names, palette_off)) = crate::engine::assets::media::facefx_archive::parse_facefx_name_table(data)
+        && let Some((palette, curves_off)) = crate::engine::assets::media::facefx_archive::parse_facefx_curve_palette(data, palette_off)
+    {
+        let named = crate::engine::assets::media::facefx_archive::parse_facefx_named_curves(data, &palette_names, &palette, curves_off);
+        let curves: Vec<ClipCurve> = named
+            .into_iter()
+            .map(|n| ClipCurve {
+                name: n.name,
+                keys: n.block.keys.iter().map(|k| CurveKey {
+                    time: k.first().copied().unwrap_or(0.0),
+                    value: k.get(1).copied().unwrap_or(0.0),
+                    in_tangent: 0.0,
+                    out_tangent: 0.0,
+                }).collect(),
+            })
+            .collect();
+        if !curves.is_empty() {
+            out.push(AnimClip { name: "idle_minionmaster".to_string(), curves });
         }
-        if let Some(clip) = parse_clip_segment(data, seg_start, seg_end, names, out.len()) {
+    }
+    for (start, name_idx, curve_count, key_count, end) in accepted {
+        if let Some(clip) = parse_clip_segment(
+            data,
+            start,
+            end,
+            names,
+            &names[name_idx],
+            curve_count,
+            key_count,
+        ) {
             out.push(clip);
         }
     }
     out
-}
-
-/// Finds the start of clip 0 by scanning back from the first sentinel for a
-/// u32 keyframe count whose following keyframes land exactly on the sentinel.
-fn find_clip0_start(data: &[u8], first_sentinel: usize) -> usize {
-    let mut o = first_sentinel.saturating_sub(16 * 400);
-    while o + 4 <= first_sentinel {
-        let n = u32_at(data, o) as usize;
-        if (6..=10000).contains(&n) && o + 4 + n * 16 == first_sentinel {
-            return o;
-        }
-        o += 1;
-    }
-    0
 }
 
 fn parse_clip_segment(
@@ -316,34 +351,21 @@ fn parse_clip_segment(
     start: usize,
     end: usize,
     names: &[String],
-    index: usize,
+    clip_name: &str,
+    curve_count: usize,
+    key_count: usize,
 ) -> Option<AnimClip> {
-    let mut p = start;
-    // Clips 1+ begin with [u32 clipId][u32 curveCount][curveCount×{nameIdx,0}]
-    // then [u32 keyCount] and keyframes. Clip 0 has no pair list.
-    let mut curve_names: Vec<String> = Vec::new();
-    let first = u32_at(data, p);
-    let second = u32_at(data, p + 4);
-    if (1..=200).contains(&first) && second > 0 && second <= 100 && p + 8 + second as usize * 8 + 4 <= end {
-        // Looks like clip 1+ with a nameIdx pair list.
-        let count = second as usize;
+    let mut p = start + 8;
+    // curveCount × {u32 curveNameIdx; u32 0} pairs.
+    let mut curve_names: Vec<String> = Vec::with_capacity(curve_count);
+    for _ in 0..curve_count {
+        let ni = u32_at(data, p) as usize;
         p += 8;
-        for _ in 0..count {
-            let ni = u32_at(data, p) as usize;
-            p += 8; // nameIdx + unused u32
-            let name = names.get(ni).cloned().unwrap_or_else(|| format!("curve_{ni}"));
-            curve_names.push(name);
-        }
+        let name = names.get(ni).cloned().unwrap_or_else(|| format!("curve_{ni}"));
+        curve_names.push(name);
     }
-    // Now a u32 keyframe count, then keyframes of 16 bytes.
-    if p + 4 > end {
-        return None;
-    }
-    let key_count = u32_at(data, p) as usize;
+    // u32 keyCount, then keyframes of 16 bytes (already validated by caller).
     p += 4;
-    if key_count == 0 || key_count > 10000 || p + key_count * 16 > end {
-        return None;
-    }
     let mut keys = Vec::with_capacity(key_count);
     for _ in 0..key_count {
         keys.push(CurveKey {
@@ -354,25 +376,39 @@ fn parse_clip_segment(
         });
         p += 16;
     }
-    // If no explicit curve names, this is a palette clip: keys are grouped
-    // by the palette curve count (handled by the caller via named curves).
-    let name = if index == 0 {
-        "clip_0".to_string()
-    } else {
-        names.get(first as usize).cloned().unwrap_or_else(|| format!("clip_{index}"))
-    };
-    // Without explicit curve names, store all keys under a single synthetic
-    // curve; the caller can regroup them with the palette.
+    let _ = end;
+    let name = clip_name.to_string();
+    // Group keys into curves: a time decrease marks the start of the next
+    // curve's keys (each curve's time axis restarts). Assign the first N
+    // non-empty groups to the first N curve names from the pair list.
+    let mut groups: Vec<Vec<CurveKey>> = Vec::new();
+    let mut current: Vec<CurveKey> = Vec::new();
+    for k in keys {
+        if let Some(last) = current.last()
+            && k.time < last.time - 0.01
+            && !current.is_empty()
+        {
+            groups.push(std::mem::take(&mut current));
+        }
+        current.push(k);
+    }
+    if !current.is_empty() {
+        groups.push(current);
+    }
+    if groups.is_empty() {
+        groups.push(Vec::new());
+    }
     if curve_names.is_empty() {
         curve_names.push("__keys__".to_string());
     }
-    let per_curve = if curve_names.len() > 1 {
-        // Distribute keys round-robin is wrong; the format stores all curves'
-        // keys sequentially with shared times. For now, one curve with all keys.
-        vec![ClipCurve { name: curve_names[0].clone(), keys }]
-    } else {
-        vec![ClipCurve { name: curve_names[0].clone(), keys }]
-    };
+    let per_curve: Vec<ClipCurve> = groups
+        .into_iter()
+        .enumerate()
+        .map(|(gi, g)| {
+            let curve_name = curve_names.get(gi).cloned().unwrap_or_else(|| format!("curve_{gi}"));
+            ClipCurve { name: curve_name, keys: g }
+        })
+        .collect();
     Some(AnimClip { name, curves: per_curve })
 }
 
@@ -483,6 +519,37 @@ mod tests {
         assert_eq!(mods[0].bone_index, 2);
         assert!((mods[0].translation[1] + 0.0222).abs() < 1e-6);
         assert!((mods[0].rotation[2] + 0.1245).abs() < 1e-6);
+    }
+
+    #[test]
+    fn clips_parse_with_grouping() {
+        // A clip with header [nameIdx=2][curveCount=2][pairs (3,0),(4,0)]
+        // [keyCount=4] and 4 keys: two curves whose time axes restart.
+        let mut data = Vec::new();
+        data.extend_from_slice(&2u32.to_le_bytes()); // clip name idx
+        data.extend_from_slice(&2u32.to_le_bytes()); // curve count
+        data.extend_from_slice(&3u32.to_le_bytes());
+        data.extend_from_slice(&0u32.to_le_bytes());
+        data.extend_from_slice(&4u32.to_le_bytes());
+        data.extend_from_slice(&0u32.to_le_bytes());
+        data.extend_from_slice(&4u32.to_le_bytes()); // key count
+        for (t, v) in [(0.0f32, 1.0f32), (1.0, 0.5), (0.0, 0.2), (2.0, 0.9)] {
+            data.extend_from_slice(&t.to_le_bytes());
+            data.extend_from_slice(&v.to_le_bytes());
+            data.extend_from_slice(&0.0f32.to_le_bytes());
+            data.extend_from_slice(&0.0f32.to_le_bytes());
+        }
+        let names = vec![
+            "actor".into(), "other".into(), "clip@1@2".into(),
+            "curveA".into(), "curveB".into(),
+        ];
+        let clips = parse_anim_clips(&data, &names);
+        assert_eq!(clips.len(), 1);
+        assert_eq!(clips[0].name, "clip@1@2");
+        assert_eq!(clips[0].curves.len(), 2);
+        assert_eq!(clips[0].curves[0].name, "curveA");
+        assert_eq!(clips[0].curves[0].keys.len(), 2);
+        assert_eq!(clips[0].curves[1].name, "curveB");
     }
 
     #[test]
