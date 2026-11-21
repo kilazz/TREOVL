@@ -77,6 +77,27 @@ impl AssetProcessor for EventProcessor {
 }
 
 pub struct FaceFxProcessor;
+impl FaceFxProcessor {
+    /// Writes a static `.facefx.json` dump (all clips) from the animation-set
+    /// FXE + sibling face graph, with no FaceFXDLL dependency.
+    fn write_static_facefx_dumps(
+        &self,
+        dir: &std::path::Path,
+        extracted: &crate::engine::assets::facefx::ExtractedFaceFx,
+    ) -> std::io::Result<()> {
+        let rig = extracted.metadata.actor_name.clone();
+        let set = crate::engine::project::build_static_facefx_animation_set(
+            &dir.join(&extracted.fxe_filename), &rig,
+        );
+        if let Some(set) = set {
+            let stem = std::path::Path::new(&extracted.fxe_filename)
+                .file_stem().and_then(|s| s.to_str()).unwrap_or("facefx");
+            let out = dir.join(format!("{stem}.facefx.json"));
+            fs::write(&out, serde_json::to_vec(&set).map_err(std::io::Error::other)?)?;
+        }
+        Ok(())
+    }
+}
 impl AssetProcessor for FaceFxProcessor {
     fn process(
         &self,
@@ -96,6 +117,16 @@ impl AssetProcessor for FaceFxProcessor {
         if !extracted.fxe_payload.is_empty() {
             let fxe_out_path = facefx_json_dir.join(&extracted.fxe_filename);
             fs::write(&fxe_out_path, &extracted.fxe_payload)?;
+        }
+
+        // Generate static FaceFX animation dumps (no FaceFXDLL needed): parse
+        // the 389 clips from the animation-set FXE and combine them with the
+        // bone modifiers from the sibling face-graph FXE into a FaceFxAnimationSet
+        // JSON that the editor discovers as clips.
+        if let Err(e) = self.write_static_facefx_dumps(&facefx_json_dir, &extracted) {
+            // Non-fatal: metadata is still written; the editor can discover the
+            // clips natively in memory from the FXE.
+            let _ = e;
         }
 
         let json_str = crate::engine::assets::codec::enrich_type_name(

@@ -408,28 +408,49 @@ fn parse_clip_segment(
         });
         p += 16;
     }
-    let _ = end;
-    let name = clip_name.to_string();
-    // Group keys into curves: a time decrease marks the start of the next
-    // curve's keys (each curve's time axis restarts). Assign the first N
-    // non-empty groups to the first N curve names from the pair list.
-    let mut groups: Vec<Vec<CurveKey>> = Vec::new();
-    let mut current: Vec<CurveKey> = Vec::new();
-    for k in keys {
-        if let Some(last) = current.last()
-            && k.time < last.time - 0.01
-            && !current.is_empty()
-        {
-            groups.push(std::mem::take(&mut current));
+    // Per-curve key counts are stored in the trailing area as
+    // [u32 arrayLength][arrayLength × u32 count]. Their sum equals keyCount.
+    let mut counts: Vec<usize> = Vec::new();
+    if p + 4 <= end {
+        let array_len = u32_at(data, p) as usize;
+        if array_len == curve_count && p + 4 + array_len * 4 <= end {
+            counts = (0..array_len)
+                .map(|i| u32_at(data, p + 4 + i * 4) as usize)
+                .collect();
+            if counts.iter().sum::<usize>() != key_count {
+                counts.clear(); // fall back to time-reset below
+            }
         }
-        current.push(k);
     }
-    if !current.is_empty() {
-        groups.push(current);
-    }
-    if groups.is_empty() {
-        groups.push(Vec::new());
-    }
+    let name = clip_name.to_string();
+    let groups: Vec<Vec<CurveKey>> = if !counts.is_empty() {
+        // Exact split using the serialized per-curve counts.
+        let mut out = Vec::with_capacity(counts.len());
+        let mut pos = 0usize;
+        for &n in &counts {
+            let end_pos = (pos + n).min(keys.len());
+            out.push(keys[pos..end_pos].to_vec());
+            pos = end_pos;
+        }
+        out
+    } else {
+        // Fallback: time decrease marks the next curve's start.
+        let mut out = Vec::new();
+        let mut current: Vec<CurveKey> = Vec::new();
+        for k in keys {
+            if let Some(last) = current.last()
+                && k.time < last.time - 0.01
+                && !current.is_empty()
+            {
+                out.push(std::mem::take(&mut current));
+            }
+            current.push(k);
+        }
+        if !current.is_empty() {
+            out.push(current);
+        }
+        out
+    };
     if curve_names.is_empty() {
         curve_names.push("__keys__".to_string());
     }

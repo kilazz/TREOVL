@@ -11,10 +11,10 @@ use crate::engine::assets::media::facefx_animation::{
 use crate::engine::assets::media::facefx_archive::{
     parse_facefx_curve_palette, parse_facefx_name_table, parse_facefx_named_curves,
 };
-use crate::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
 use crate::engine::assets::media::facefx_graph_eval::{
-    parse_anim_clips, parse_bone_modifiers, parse_compiled_face_graph, AnimClip, BoneModifier,
+    AnimClip, BoneModifier, parse_anim_clips, parse_bone_modifiers, parse_compiled_face_graph,
 };
+use crate::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
 use crate::engine::assets::media::facefx_type_map::{
     curve_for_type, derive_type_curve_table_for_rig, load_type_maps,
 };
@@ -77,6 +77,90 @@ pub fn discover_facefx_animations(
         }
     }
     clips
+}
+
+/// Builds a `FaceFxAnimationSet` JSON-ready value from an animation-set FXE and
+/// its sibling face graph, entirely without FaceFXDLL. Used by the unpack
+/// processor to write static `.facefx.json` dumps next to the `.fxe` files.
+pub fn build_static_facefx_animation_set(
+    fxe_path: &Path,
+    rig_name: &str,
+) -> Option<crate::engine::assets::media::facefx_animation::FaceFxAnimationSet> {
+    use crate::engine::assets::media::facefx_animation::{
+        FACEFX_ANIMATION_SET_VERSION, FaceFxAnimationSet, FaceFxBone, FaceFxClip, FaceFxKey, FaceFxTrack,
+    };
+    let data = fs::read(fxe_path).ok()?;
+    let (names, _) = parse_facefx_name_table(&data)?;
+    let clips = parse_anim_clips(&data, &names);
+    if clips.is_empty() {
+        return None;
+    }
+    // Sibling face graph for bone modifiers (ready t+q deltas).
+    let face_graph = find_sibling_face_graph(fxe_path).and_then(|p| fs::read(&p).ok())
+        .and_then(|d| parse_compiled_face_graph(&d).map(|g| (g, d)));
+    let mod_info: Vec<(String, String, BoneModifier)> = match &face_graph {
+        Some((g, d)) => parse_bone_modifiers(d, g.names.len() as u32).into_iter().filter_map(|m| {
+            let bone = g.names.get(m.bone_index as usize).cloned()?;
+            let node = g.nodes.get(m.node_index as usize)?;
+            let curve = g.names.get(node.name_idx as usize).cloned()?;
+            Some((bone, curve, m))
+        }).collect(),
+        None => Vec::new(),
+    };
+    // Rest bones from the face graph (or from modifier bone names).
+    let bones: Vec<FaceFxBone> = match &face_graph {
+        Some((g, _)) => g.names.iter().map(|n| FaceFxBone {
+            name: n.clone(),
+            translation: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+            rotation: Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+        }).collect(),
+        None => Vec::new(),
+    };
+    // Build clips with per-bone tracks from modifiers.
+    let built: Vec<FaceFxClip> = clips.iter().filter_map(|clip| {
+        if mod_info.is_empty() { return None; }
+        let mut bones_set: Vec<String> = Vec::new();
+        for (b, _, _) in &mod_info { if !bones_set.contains(b) { bones_set.push(b.clone()); } }
+        let mut times: Vec<f32> = Vec::new();
+        for c in &clip.curves { for k in &c.keys {
+            if !times.iter().any(|t| (*t - k.time).abs() < 1e-5) { times.push(k.time); }
+        }}
+        times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        if times.is_empty() { return None; }
+        let tracks = bones_set.iter().map(|bone| FaceFxTrack {
+            bone_name: bone.clone(),
+            keys: times.iter().map(|t| {
+                let (mut tx, mut ty, mut tz) = (0.0f32, 0.0f32, 0.0f32);
+                let (mut qx, mut qy, mut qz, mut qw) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                for (b, curve_name, m) in &mod_info {
+                    if b != bone { continue; }
+                    let w = clip.curves.iter().find(|c| &c.name == curve_name)
+                        .and_then(|c| interpolate_weight(c, *t)).unwrap_or(0.0);
+                    tx += m.translation[0] * w; ty += m.translation[1] * w; tz += m.translation[2] * w;
+                    qx += m.rotation[0] * w; qy += m.rotation[1] * w; qz += m.rotation[2] * w; qw += m.rotation[3] * w;
+                }
+                FaceFxKey {
+                    time_seconds: *t,
+                    translation: Vector3 { x: tx, y: ty, z: tz },
+                    rotation: Vector4 { x: qx, y: qy, z: qz, w: qw },
+                }
+            }).collect(),
+        }).collect();
+        Some(FaceFxClip {
+            name: clip.name.clone(),
+            duration_seconds: times.last().copied().unwrap_or(0.0),
+            frame_rate: 30.0,
+            tracks,
+        })
+    }).collect();
+    if built.is_empty() { return None; }
+    Some(FaceFxAnimationSet {
+        version: FACEFX_ANIMATION_SET_VERSION,
+        actor_file: fxe_path.to_string_lossy().into_owned(),
+        rig_name: rig_name.to_string(),
+        bones,
+        clips: built,
+    })
 }
 
 /// Resolves a FaceFX contribution `type` to its curve name for a rig in a project.
@@ -184,7 +268,8 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
     });
 
     // Try to find a sibling face-graph FXE and build static bone modifiers.
-    let face_graph = find_sibling_face_graph(path).and_then(|p| fs::read(&p).ok())
+    let face_graph = find_sibling_face_graph(path)
+        .and_then(|p| fs::read(&p).ok())
         .and_then(|d| parse_compiled_face_graph(&d).map(|g| (g, d)));
     let modifiers: Vec<BoneModifier> = match &face_graph {
         Some((g, d)) => parse_bone_modifiers(d, g.names.len() as u32),
@@ -192,12 +277,15 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
     };
     // Name of each modifier's bone and the curve whose weight drives it.
     let mod_info: Vec<(String, String, BoneModifier)> = match &face_graph {
-        Some((g, _)) => modifiers.into_iter().filter_map(|m| {
-            let bone = g.names.get(m.bone_index as usize).cloned()?;
-            let node = g.nodes.get(m.node_index as usize)?;
-            let curve = g.names.get(node.name_idx as usize).cloned()?;
-            Some((bone, curve, m))
-        }).collect(),
+        Some((g, _)) => modifiers
+            .into_iter()
+            .filter_map(|m| {
+                let bone = g.names.get(m.bone_index as usize).cloned()?;
+                let node = g.nodes.get(m.node_index as usize)?;
+                let curve = g.names.get(node.name_idx as usize).cloned()?;
+                Some((bone, curve, m))
+            })
+            .collect(),
         None => Vec::new(),
     };
 
@@ -262,37 +350,67 @@ fn build_clip_from_weights(
     let duration = key_times.last().copied().unwrap_or(0.0);
     let _ = names;
 
-    let bone_tracks: Vec<BoneTrack> = bone_names.iter().map(|bone| {
-        let mut translations = Vec::new();
-        let mut rotations = Vec::new();
-        for time in &key_times {
-            let mut tx = 0.0f32; let mut ty = 0.0f32; let mut tz = 0.0f32;
-            let mut qx = 0.0f32; let mut qy = 0.0f32; let mut qz = 0.0f32; let mut qw = 0.0f32;
-            for (b, curve_name, m) in mod_info {
-                if b != bone { continue; }
-                // Find the clip curve matching this modifier's curve name and
-                // interpolate its weight at `time`.
-                let weight = clip.curves.iter()
-                    .find(|c| &c.name == curve_name)
-                    .and_then(|c| interpolate_weight(c, *time))
-                    .unwrap_or(0.0);
-                tx += m.translation[0] * weight;
-                ty += m.translation[1] * weight;
-                tz += m.translation[2] * weight;
-                qx += m.rotation[0] * weight;
-                qy += m.rotation[1] * weight;
-                qz += m.rotation[2] * weight;
-                qw += m.rotation[3] * weight;
+    let bone_tracks: Vec<BoneTrack> = bone_names
+        .iter()
+        .map(|bone| {
+            let mut translations = Vec::new();
+            let mut rotations = Vec::new();
+            for time in &key_times {
+                let mut tx = 0.0f32;
+                let mut ty = 0.0f32;
+                let mut tz = 0.0f32;
+                let mut qx = 0.0f32;
+                let mut qy = 0.0f32;
+                let mut qz = 0.0f32;
+                let mut qw = 0.0f32;
+                for (b, curve_name, m) in mod_info {
+                    if b != bone {
+                        continue;
+                    }
+                    // Find the clip curve matching this modifier's curve name and
+                    // interpolate its weight at `time`.
+                    let weight = clip
+                        .curves
+                        .iter()
+                        .find(|c| &c.name == curve_name)
+                        .and_then(|c| interpolate_weight(c, *time))
+                        .unwrap_or(0.0);
+                    tx += m.translation[0] * weight;
+                    ty += m.translation[1] * weight;
+                    tz += m.translation[2] * weight;
+                    qx += m.rotation[0] * weight;
+                    qy += m.rotation[1] * weight;
+                    qz += m.rotation[2] * weight;
+                    qw += m.rotation[3] * weight;
+                }
+                translations.push(KeyframeTranslation {
+                    time_seconds: *time,
+                    position: Vector3 {
+                        x: tx,
+                        y: ty,
+                        z: tz,
+                    },
+                });
+                rotations.push(KeyframeRotation {
+                    time_seconds: *time,
+                    rotation_euler: BoneRotation::default(),
+                    rotation_quat: Vector4 {
+                        x: qx,
+                        y: qy,
+                        z: qz,
+                        w: qw,
+                    },
+                });
             }
-            translations.push(KeyframeTranslation { time_seconds: *time, position: Vector3 { x: tx, y: ty, z: tz } });
-            rotations.push(KeyframeRotation {
-                time_seconds: *time,
-                rotation_euler: BoneRotation::default(),
-                rotation_quat: Vector4 { x: qx, y: qy, z: qz, w: qw },
-            });
-        }
-        BoneTrack { bone_name: bone.clone(), translations, rotations, offset_to_rest: true }
-    }).filter(|t| !t.translations.is_empty()).collect();
+            BoneTrack {
+                bone_name: bone.clone(),
+                translations,
+                rotations,
+                offset_to_rest: true,
+            }
+        })
+        .filter(|t| !t.translations.is_empty())
+        .collect();
 
     if bone_tracks.is_empty() {
         return None;
@@ -308,15 +426,29 @@ fn build_clip_from_weights(
 }
 
 /// Linear interpolation of a clip curve's value at `time`.
-fn interpolate_weight(curve: &crate::engine::assets::media::facefx_graph_eval::ClipCurve, time: f32) -> Option<f32> {
+fn interpolate_weight(
+    curve: &crate::engine::assets::media::facefx_graph_eval::ClipCurve,
+    time: f32,
+) -> Option<f32> {
     let keys = &curve.keys;
-    if keys.is_empty() { return None; }
-    if time <= keys[0].time { return Some(keys[0].value); }
-    if time >= keys.last()?.time { return Some(keys.last()?.value); }
+    if keys.is_empty() {
+        return None;
+    }
+    if time <= keys[0].time {
+        return Some(keys[0].value);
+    }
+    if time >= keys.last()?.time {
+        return Some(keys.last()?.value);
+    }
     for i in 0..keys.len() - 1 {
         if time >= keys[i].time && time <= keys[i + 1].time {
-            let t0 = keys[i].time; let t1 = keys[i + 1].time;
-            let f = if (t1 - t0).abs() < 1e-6 { 0.0 } else { (time - t0) / (t1 - t0) };
+            let t0 = keys[i].time;
+            let t1 = keys[i + 1].time;
+            let f = if (t1 - t0).abs() < 1e-6 {
+                0.0
+            } else {
+                (time - t0) / (t1 - t0)
+            };
             return Some(keys[i].value + (keys[i + 1].value - keys[i].value) * f);
         }
     }
@@ -324,58 +456,109 @@ fn interpolate_weight(curve: &crate::engine::assets::media::facefx_graph_eval::C
 }
 
 /// Legacy fallback: the embedded bone mapping (clip 0 only, known rigs).
-fn native_facefx_clips_embedded(data: &[u8], path: &Path, names: &[String]) -> Option<AnimationClip> {
+fn native_facefx_clips_embedded(
+    data: &[u8],
+    path: &Path,
+    names: &[String],
+) -> Option<AnimationClip> {
     let (palette, curves_off) = parse_facefx_curve_palette(data, name_table_offset(data, names))?;
     let named = parse_facefx_named_curves(data, names, &palette, curves_off);
     let group_name = names.first().cloned().unwrap_or_else(|| {
-        path.file_stem().unwrap_or_default().to_string_lossy().to_string()
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string()
     });
     let rig_lower = group_name.to_lowercase();
-    let rig_mapping = FACEFX_RIG_MAPPINGS.iter().find(|m| rig_lower.contains(m.rig))?;
+    let rig_mapping = FACEFX_RIG_MAPPINGS
+        .iter()
+        .find(|m| rig_lower.contains(m.rig))?;
     let mut duration = 0.0f32;
     for n in &named {
         for key in &n.block.keys {
-            if let Some(time) = key.first() { duration = duration.max(*time); }
+            if let Some(time) = key.first() {
+                duration = duration.max(*time);
+            }
         }
     }
-    let key_times: Vec<f32> = named.first().map(|n| n.block.keys.iter().map(|k| k[0]).collect()).unwrap_or_default();
-    let bone_tracks: Vec<BoneTrack> = rig_mapping.rest_bones.iter().map(|rest| {
-        let mut translations = Vec::new();
-        let mut rotations = Vec::new();
-        for time in &key_times {
-            let mut pos = rest.translation;
-            let mut rot = rest.rotation;
-            for n in &named {
-                let Some(mapping) = rig_mapping.mappings.iter().find(|m| m.curve == n.name) else { continue };
-                for contribution in mapping.bones {
-                    if contribution.bone != rest.name { continue; }
-                    let Some(key) = n.block.keys.iter().find(|k| k[0] == *time) else { continue };
-                    let w = key.get(1).copied().unwrap_or(0.0);
-                    pos.x += contribution.translation.x * w; pos.y += contribution.translation.y * w; pos.z += contribution.translation.z * w;
-                    rot.x += contribution.rotation.x * w; rot.y += contribution.rotation.y * w; rot.z += contribution.rotation.z * w; rot.w += contribution.rotation.w * w;
+    let key_times: Vec<f32> = named
+        .first()
+        .map(|n| n.block.keys.iter().map(|k| k[0]).collect())
+        .unwrap_or_default();
+    let bone_tracks: Vec<BoneTrack> = rig_mapping
+        .rest_bones
+        .iter()
+        .map(|rest| {
+            let mut translations = Vec::new();
+            let mut rotations = Vec::new();
+            for time in &key_times {
+                let mut pos = rest.translation;
+                let mut rot = rest.rotation;
+                for n in &named {
+                    let Some(mapping) = rig_mapping.mappings.iter().find(|m| m.curve == n.name)
+                    else {
+                        continue;
+                    };
+                    for contribution in mapping.bones {
+                        if contribution.bone != rest.name {
+                            continue;
+                        }
+                        let Some(key) = n.block.keys.iter().find(|k| k[0] == *time) else {
+                            continue;
+                        };
+                        let w = key.get(1).copied().unwrap_or(0.0);
+                        pos.x += contribution.translation.x * w;
+                        pos.y += contribution.translation.y * w;
+                        pos.z += contribution.translation.z * w;
+                        rot.x += contribution.rotation.x * w;
+                        rot.y += contribution.rotation.y * w;
+                        rot.z += contribution.rotation.z * w;
+                        rot.w += contribution.rotation.w * w;
+                    }
                 }
+                translations.push(KeyframeTranslation {
+                    time_seconds: *time,
+                    position: pos,
+                });
+                rotations.push(KeyframeRotation {
+                    time_seconds: *time,
+                    rotation_euler: BoneRotation::default(),
+                    rotation_quat: rot,
+                });
             }
-            translations.push(KeyframeTranslation { time_seconds: *time, position: pos });
-            rotations.push(KeyframeRotation { time_seconds: *time, rotation_euler: BoneRotation::default(), rotation_quat: rot });
-        }
-        BoneTrack { bone_name: rest.name.to_string(), translations, rotations, offset_to_rest: false }
-    }).filter(|t| !t.translations.is_empty()).collect();
-    if bone_tracks.is_empty() { return None; }
+            BoneTrack {
+                bone_name: rest.name.to_string(),
+                translations,
+                rotations,
+                offset_to_rest: false,
+            }
+        })
+        .filter(|t| !t.translations.is_empty())
+        .collect();
+    if bone_tracks.is_empty() {
+        return None;
+    }
     Some(AnimationClip {
-        name: group_name.clone(), target_rig: group_name, frame_rate: 30.0,
-        duration_seconds: duration, bone_tracks, offsets_to_rest_pose: false,
+        name: group_name.clone(),
+        target_rig: group_name,
+        frame_rate: 30.0,
+        duration_seconds: duration,
+        bone_tracks,
+        offsets_to_rest_pose: false,
     })
 }
 
 /// Returns the offset right after the name table (needed by the palette reader).
 fn name_table_offset(data: &[u8], names: &[String]) -> usize {
-    if names.is_empty() { return 0; }
+    if names.is_empty() {
+        return 0;
+    }
     // Find the first name's length prefix.
     let first = &names[0];
     let pat = first.as_bytes();
     for i in 0..data.len().saturating_sub(pat.len() + 4) {
-        if u32::from_le_bytes(data[i..i+4].try_into().unwrap()) as usize == pat.len()
-            && &data[i+4..i+4+pat.len()] == pat
+        if u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize == pat.len()
+            && &data[i + 4..i + 4 + pat.len()] == pat
         {
             return i + 4 + pat.len();
         }

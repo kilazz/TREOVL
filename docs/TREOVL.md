@@ -1434,6 +1434,25 @@ the existing palette reader. Result on `minionmaster.fxe`: **389 clips** —
 face graph → node values → bone modifier deltas, and animation set → 389 clips
 → per-curve weights. All 5 `facefx_graph_eval` unit tests pass.
 
+**2026-11-22 per-curve grouping made EXACT (subagent RE).** The trailing u32
+area after a clip's keyframes is `[u32 arrayLength][arrayLength × u32
+perCurveKeyCount]` where `arrayLength == curveCount` and the counts sum exactly
+to `keyCount` (the earlier "sum=136≠115" error came from including the
+arrayLength word in the list). `parse_clip_segment()` now slices the flat 16-byte
+keys using those counts; verified on `minionmaster.fxe`: `d1_main@100@10` →
+15 curves / 115 keys, `d1_main@100@20` → 20 curves / 289 keys, total per clip
+matches `keyCount` exactly. The 16-byte key is `{f32 time, value, inTan, outTan}`.
+
+**2026-11-22 O2 face graphs found (subagent RE).** A whole-tree scan showed O2
+does NOT use loose `*_face.fxe`: compiled face graphs + master bone lists are
+stored as `FACE`-archive blobs inside **`.fxa` files** in `Resources\FaceFX\`
+(22 files, v1720, e.g. `minionmaster.fxa` 33,205 bytes, node count 156 @0x5254)
+and embedded at arbitrary offsets in character `.prp` files. The O1 node parser
+finds the same graph signature there; a complete walk needs per-kind parameter
+words (fixed-stride desyncs after ~node 92). Editor path fix still pending:
+O2 FXE live in `Resources/FaceFX`, not `assets/facefx`, so the project
+discoverer returns 0 clips for O2.
+
 **2026-11-22 static pipeline wired into the editor.** `native_facefx_clips()`
 in `clips.rs` now uses `parse_anim_clips()` (389 clips) + sibling face-graph
 `parse_bone_modifiers()` (ready t+q deltas) to build bone tracks entirely
@@ -1441,7 +1460,9 @@ without FaceFXDLL. The `FACEFX_RIG_MAPPINGS` requirement is gone — it is only
 a fallback when no face graph is present. Verified on the `zzzzzzzz` project:
 `discover_facefx_animations("minionmaster")` now returns **389 clips** (before:
 1), e.g. `idle_minionmaster` 55 tracks, duration 12.0s, built from static
-modifiers. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+modifiers. The unpack processor (`logic.rs::FaceFxProcessor`) additionally
+writes a static `<stem>.facefx.json` dump with all clips so they appear on disk
+right after unpack — no "Generate FaceFX dumps" button / DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
