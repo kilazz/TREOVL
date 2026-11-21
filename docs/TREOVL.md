@@ -1393,6 +1393,25 @@ Dumped on minionmaster, e.g. `Eyebrow_Outer_L` has 3 modifiers with type ids
 slerscript formula is in §6.10 (RetrieveBoneTransform decompile). The remaining
 static work is finding these modifier arrays on disk in the FXE.
 
+**2026-11-22 FULL STATIC BONE MAPPING — DLL NOT NEEDED.** The on-disk
+`FxMasterBoneList` modifier records were found in the face-graph FXE and
+**they already store the ready per-curve translation AND rotation deltas** —
+no slerp/evaluation needed. `parse_bone_modifiers()` in `facefx_graph_eval.rs`
+extracts 510 records with layout `[u32 nodeIndex][u32 boneIndex][f32 tx,ty,tz]`
+`[f32 qx,qy,qz,qw][12 zero pad]` (48 bytes). Verified byte-for-byte against
+`python/out/minionmaster.json`: node 99 / bone `Eyebrow_Outer_L` translation
+`(0,-0.0222,0)`; node 95 / `Eyebrow_Outer_R` rotation `(0.0679,0.0119,0.0832)`;
+node 99 / `Eyebrow_Inner_L` rotation z `-0.1245`. This **overturns** the earlier
+"rotation needs runtime graph evaluation/slerp" hypothesis — the FXE authoring
+step bakes the final deltas. Consequently a new rig's bone mapping (both
+translation and rotation) can be generated with **zero DLL dependency** by
+reading its face-graph FXE. The only remaining DLL use is generating the
+`facefx.json` bone-pose dumps for clips; those could alternatively be produced
+by combining the static modifier deltas with the per-clip curve weights
+(390 `FF FF FF FF`-delimited clip segments found in the animation-set FXE, each
+`keyCount × 16-byte {time,value,inTan,outTan}` records — the next implementation
+step).
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

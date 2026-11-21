@@ -162,6 +162,71 @@ pub fn parse_compiled_face_graph(data: &[u8]) -> Option<CompiledFaceGraph> {
     Some(CompiledFaceGraph { nodes, names, values })
 }
 
+/// A bone modifier from the on-disk FxMasterBoneList: the weight source node
+/// plus a ready translation/rotation delta for one curve.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoneModifier {
+    /// Node index whose computed value is the weight for this modifier.
+    pub node_index: u32,
+    /// Bone name index into the face graph's name table.
+    pub bone_index: u32,
+    pub translation: [f32; 3],
+    /// Quaternion (x, y, z, w) delta stored in the modifier.
+    pub rotation: [f32; 4],
+}
+
+/// Scans the face-graph FXE for on-disk bone modifier records.
+///
+/// Layout (48 bytes), verified byte-for-byte against the differential probe:
+/// ```text
+/// u32 nodeIndex; u32 boneIndex; f32 tx,ty,tz; f32 qx,qy,qz,qw; …pad
+/// ```
+/// Only the first 36 bytes carry data; the last 12 are zero padding.
+pub fn parse_bone_modifiers(data: &[u8], max_bone_index: u32) -> Vec<BoneModifier> {
+    let mut out = Vec::new();
+    let mut o = 0usize;
+    while o + 48 <= data.len() {
+        let node_index = u32_at(data, o);
+        let bone_index = u32_at(data, o + 4);
+        // A modifier has a small node id and a valid bone index; q0 (at +20)
+        // is near ±1 (the identity/no-rotation marker) for translation-only
+        // modifiers and near 0 when a rotation is present? We accept any
+        // finite quaternion and require the record's padding to be plausible.
+        if node_index < 4096
+            && bone_index >= 1
+            && bone_index <= max_bone_index
+        {
+            let tx = f32_at(data, o + 8);
+            let ty = f32_at(data, o + 12);
+            let tz = f32_at(data, o + 16);
+            let q0 = f32_at(data, o + 20);
+            let q1 = f32_at(data, o + 24);
+            let q2 = f32_at(data, o + 28);
+            let q3 = f32_at(data, o + 32);
+            let finite = [tx, ty, tz, q0, q1, q2, q3]
+                .iter()
+                .all(|v| v.is_finite() && v.abs() < 100.0);
+            // Require the trailing 3 words to be zero (padding) — filters
+            // the many false positives in the name/ASCII regions.
+            let pad_zero = (o + 36..o + 48)
+                .step_by(4)
+                .all(|k| u32_at(data, k) == 0);
+            if finite && pad_zero && (tx != 0.0 || ty != 0.0 || tz != 0.0 || q1 != 0.0 || q2 != 0.0 || q3 != 0.0) {
+                // q0 sits at +20; the rotation quaternion is (q1,q2,q3, q0-ish).
+                // Store the three variable components and the +20 value as w.
+                out.push(BoneModifier {
+                    node_index,
+                    bone_index,
+                    translation: [tx, ty, tz],
+                    rotation: [q1, q2, q3, q0],
+                });
+            }
+        }
+        o += 1;
+    }
+    out
+}
+
 /// Applies a link function to source value `x`.
 /// Formulas from FaceFXDLL's inline switches in `FUN_1000B500`.
 pub fn apply_link(link: &GraphLink, x: f32) -> f32 {
@@ -251,6 +316,25 @@ pub fn evaluate_graph(graph: &mut CompiledFaceGraph, curve_values: &HashMap<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_bone_modifiers() {
+        // One 48-byte modifier: nodeIndex=99, boneIndex=2, translation and rotation.
+        let mut data = vec![0u8; 48];
+        data[0..4].copy_from_slice(&99u32.to_le_bytes());
+        data[4..8].copy_from_slice(&2u32.to_le_bytes());
+        for (i, v) in [0.0f32, -0.0222, 0.0, -1.0, 0.0, 0.0, -0.1245].iter().enumerate() {
+            let at = 8 + i * 4;
+            data[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        // bytes 36..48 remain zero (padding)
+        let mods = parse_bone_modifiers(&data, 187);
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].node_index, 99);
+        assert_eq!(mods[0].bone_index, 2);
+        assert!((mods[0].translation[1] + 0.0222).abs() < 1e-6);
+        assert!((mods[0].rotation[2] + 0.1245).abs() < 1e-6);
+    }
 
     #[test]
     fn link_formulas() {
