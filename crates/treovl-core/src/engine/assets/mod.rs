@@ -60,6 +60,6 @@ pub use world::{dta, environment, map, terrain, terrain_palette};
 // use them without depending on core. Re-exported to keep all existing paths.
 pub use treovl_base::{
     ChunkElement, build_chunk_from_elements, build_chunk_from_elements_with_endian,
-    build_typed_container, build_typed_container_with_endian,
-    parse_chunk_elements, parse_typed_container,
+    build_typed_container, build_typed_container_with_endian, parse_chunk_elements,
+    parse_typed_container,
 };

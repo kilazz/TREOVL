@@ -42,8 +42,12 @@ pub fn build_chunk_from_elements_with_endian(
     if has_magic {
         table.extend_from_slice(format::magic::CONTAINER_MAGIC);
     }
-    let entries = elements.iter().map(|(id, data)| (*id, false, data.as_slice()));
-    table.extend_from_slice(&format::serialize_container_payload_with_endian(entries, endian));
+    let entries = elements
+        .iter()
+        .map(|(id, data)| (*id, false, data.as_slice()));
+    table.extend_from_slice(&format::serialize_container_payload_with_endian(
+        entries, endian,
+    ));
     table
 }
 
@@ -58,7 +62,11 @@ pub fn build_typed_container_with_endian(
 ) -> Vec<u8> {
     let mut out = Vec::new();
     let _ = endian.write_u32(&mut out, type_id);
-    let entries = elements.iter().map(|(id, data)| (*id, false, data.as_slice()));
-    out.extend_from_slice(&format::serialize_container_payload_with_endian(entries, endian));
+    let entries = elements
+        .iter()
+        .map(|(id, data)| (*id, false, data.as_slice()));
+    out.extend_from_slice(&format::serialize_container_payload_with_endian(
+        entries, endian,
+    ));
     out
 }

@@ -5,9 +5,7 @@
 //!   lipsync_build <events.json> <out.json> [end_time]
 //!
 //! events.json: [{"label":"S","time":0.1,"duration":0.4}, ...]
-use treovl_facefx::facefx_sdk::lipsync::{
-    PhonemeEvent, VisemeMap, build_viseme_curves,
-};
+use treovl_facefx::facefx_sdk::lipsync::{PhonemeEvent, VisemeMap, build_viseme_curves};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

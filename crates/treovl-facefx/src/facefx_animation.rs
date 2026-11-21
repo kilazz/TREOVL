@@ -9,9 +9,7 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use treovl_base::animation::{
-    AnimationClip, BoneTrack, KeyframeRotation, KeyframeTranslation,
-};
+use treovl_base::animation::{AnimationClip, BoneTrack, KeyframeRotation, KeyframeTranslation};
 use treovl_base::math::{BoneRotation, Vector3, Vector4};
 
 /// Version of the dump format the helper writes.

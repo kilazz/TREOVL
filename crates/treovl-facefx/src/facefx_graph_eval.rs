@@ -662,13 +662,9 @@ pub fn parse_anim_clips(data: &[u8], names: &[String]) -> Vec<AnimClip> {
     let mut out = Vec::new();
     // Clip 0 (`idle_minionmaster`) is stored as the palette curve set rather
     // than a nameIdx-header clip. Parse it with the existing palette reader.
-    if let Some((palette_names, palette_off)) =
-        crate::facefx_archive::parse_facefx_name_table(data)
+    if let Some((palette_names, palette_off)) = crate::facefx_archive::parse_facefx_name_table(data)
         && let Some((palette, curves_off)) =
-            crate::facefx_archive::parse_facefx_curve_palette(
-                data,
-                palette_off,
-            )
+            crate::facefx_archive::parse_facefx_curve_palette(data, palette_off)
     {
         let named = crate::facefx_archive::parse_facefx_named_curves(
             data,

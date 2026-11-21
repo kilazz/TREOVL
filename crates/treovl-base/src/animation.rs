@@ -5,9 +5,9 @@ use glam::Quat;
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-use crate::parse_chunk_elements;
 use crate::format::{magic, read_length_prefixed_string};
 use crate::math::{BoneRotation, Vector3, Vector4};
+use crate::parse_chunk_elements;
 
 #[inline]
 pub fn sanitize_f32(v: f32, fallback: f32) -> f32 {

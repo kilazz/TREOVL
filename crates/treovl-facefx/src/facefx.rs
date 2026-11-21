@@ -1,8 +1,8 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use treovl_base::parse_typed_container;
 use treovl_base::format::read_length_prefixed_string;
+use treovl_base::parse_typed_container;
 
 /// Marker of the object that lists the bones and the phonemes of the FaceFX rig.
 const LINK_FN_PARAMETERS: &[u8] = b"FxLinkFnParameters";

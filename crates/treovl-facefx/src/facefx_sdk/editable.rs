@@ -497,9 +497,7 @@ mod tests {
         let Ok(data) = std::fs::read(path) else {
             return;
         };
-        let original =
-            crate::facefx_graph_eval::parse_compiled_face_graph(&data)
-                .expect("graph");
+        let original = crate::facefx_graph_eval::parse_compiled_face_graph(&data).expect("graph");
         let editable = decompile(&original);
         let rebuilt = compile(&editable).expect("compile");
         assert_eq!(rebuilt.nodes.len(), original.nodes.len());
@@ -539,9 +537,7 @@ mod tests {
             let Ok(data) = std::fs::read(&path) else {
                 continue;
             };
-            let Some(original) =
-                crate::facefx_graph_eval::parse_compiled_face_graph(&data)
-            else {
+            let Some(original) = crate::facefx_graph_eval::parse_compiled_face_graph(&data) else {
                 continue;
             };
             let editable = decompile(&original);
@@ -549,10 +545,8 @@ mod tests {
                 failures.push(format!("{name}: compile failed"));
                 continue;
             };
-            let original_bytes =
-                crate::facefx_graph_eval::serialize_node_array(&original);
-            let rebuilt_bytes =
-                crate::facefx_graph_eval::serialize_node_array(&rebuilt);
+            let original_bytes = crate::facefx_graph_eval::serialize_node_array(&original);
+            let rebuilt_bytes = crate::facefx_graph_eval::serialize_node_array(&rebuilt);
             if original_bytes != rebuilt_bytes {
                 failures.push(format!("{name}: node array differs"));
             }

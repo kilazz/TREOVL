@@ -10,9 +10,7 @@
 //! buckets and name references are 0-based indices, so serialization is a
 //! pure concatenation of tagged records.
 
-use crate::facefx_container::{
-    FxClassEntry, fx_hash, write_facefx_container,
-};
+use crate::facefx_container::{FxClassEntry, fx_hash, write_facefx_container};
 use serde::{Deserialize, Serialize};
 
 /// A generic property value in an FxObject frame.

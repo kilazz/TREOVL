@@ -13,9 +13,7 @@
 //!
 //! Link function names: null linear quadratic cubic sqrt negate inverse
 //!   oneclamp constant corrective clampedlinear
-use treovl_facefx::facefx_graph_eval::{
-    parse_compiled_face_graph, patch_node_array,
-};
+use treovl_facefx::facefx_graph_eval::{parse_compiled_face_graph, patch_node_array};
 use treovl_facefx::facefx_sdk::editable::{
     EditableFaceGraph, LinkFn, NodeClass, compile, decompile, from_json, to_json,
 };
@@ -124,12 +122,11 @@ fn main() {
         }
         "add-node" if args.len() == 6 => {
             let mut g = load_json(&args[2]);
-            g.nodes.push(
-                treovl_facefx::facefx_sdk::editable::EditableNode::new(
+            g.nodes
+                .push(treovl_facefx::facefx_sdk::editable::EditableNode::new(
                     args[4].clone(),
                     parse_class(&args[5]),
-                ),
-            );
+                ));
             save_json(&args[3], &g);
             println!("added node {}", args[4]);
         }

@@ -225,8 +225,7 @@ mod tests {
             return;
         };
         let classes = minimal_animation_classes();
-        let (names, _) = crate::facefx_archive::parse_facefx_name_table(&d)
-            .expect("name table");
+        let (names, _) = crate::facefx_archive::parse_facefx_name_table(&d).expect("name table");
         let built =
             write_facefx_container(1720, "Triumph Studios", "Overlord II", &classes, &names);
         let common = built
@@ -271,13 +270,10 @@ mod tests {
             if ver != 1720 && ver != 1700 {
                 continue;
             }
-            let Some((names, _)) =
-                crate::facefx_archive::parse_facefx_name_table(&d)
-            else {
+            let Some((names, _)) = crate::facefx_archive::parse_facefx_name_table(&d) else {
                 continue;
             };
-            let clips =
-                crate::facefx_archive::parse_clip_segments(&d, names.len());
+            let clips = crate::facefx_archive::parse_clip_segments(&d, names.len());
             if clips.is_empty() {
                 continue;
             }
@@ -353,8 +349,7 @@ mod tests {
         let u32at = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap());
 
         // Parse the name table.
-        let (names, _) = crate::facefx_archive::parse_facefx_name_table(&d)
-            .expect("name table");
+        let (names, _) = crate::facefx_archive::parse_facefx_name_table(&d).expect("name table");
         // Name table ends after the count + records; locate it by walking from
         // the known nameCount position (right after the class registry).
         // Simpler: reuse the writer's own container to find the offset.

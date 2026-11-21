@@ -10,8 +10,8 @@ pub mod facefx_archive;
 pub mod facefx_container;
 pub mod facefx_graph_eval;
 pub mod facefx_mapping;
-pub mod facefx_semantics;
 pub mod facefx_sdk;
+pub mod facefx_semantics;
 pub mod facefx_type_map;
 
 /// Re-exports of the SDK submodules under a shorter path.

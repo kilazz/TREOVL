@@ -7,19 +7,13 @@
 //! serialize byte-exactness. For every animation-set .fxe checks full
 //! structured parse → reserialize byte-exactness. Also counts semantic
 //! channels (morph targets / phonemes / material params) across all graphs.
-use treovl_facefx::facefx_archive::{
-    parse_clip_segments, parse_facefx_name_table,
-};
+use treovl_facefx::facefx_archive::{parse_clip_segments, parse_facefx_name_table};
 use treovl_facefx::facefx_container::{
     FxAnim, FxKeyframe, minimal_animation_classes, write_animation_fxe, write_facefx_container,
 };
-use treovl_facefx::facefx_graph_eval::{
-    parse_compiled_face_graph, serialize_node_array,
-};
+use treovl_facefx::facefx_graph_eval::{parse_compiled_face_graph, serialize_node_array};
 use treovl_facefx::facefx_sdk::editable::{compile, decompile};
-use treovl_facefx::facefx_sdk::lipsync::{
-    PhonemeEvent, VisemeMap, build_viseme_curves,
-};
+use treovl_facefx::facefx_sdk::lipsync::{PhonemeEvent, VisemeMap, build_viseme_curves};
 use treovl_facefx::facefx_semantics::SemanticGraph;
 
 fn main() {
