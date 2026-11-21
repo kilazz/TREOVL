@@ -1290,6 +1290,25 @@ The extraction recipe above is reproducible; a future pass can dump all 507 into
 machine-readable table and correlate each name with the TLV tag by tracing the
 comparison/store code that follows the descriptor.
 
+**Machine-readable dump (2026-11-21):** `python/dump_editor_properties.py <exe> <out.json>`
+reads the PE directly (no REA) and produced
+`docs/research/editor_properties_o1.json` — **521 entries**, 276 with help text.
+It handles both `C7 04 88 imm32` and `C7 44 88 04 imm32` name-store encodings.
+
+**C++ loops for character chunks confirmed in the same pass:**
+
+- tag **117** (effect receptors): `FUN_00728090` iterates objects with class ID
+  `0x460754`, calls virtual `+0x84` to read the name, and checks `0x460764` through
+  virtual `+0x28`. This matches the Rust `parse_all_effect_receptors` arm.
+- tag **128/86** (sockets): `TAttachPointList` / `0x0046105A` (§7.8), verified on
+  real PRPs.
+- tag **88** (AI actions): dispatch `FUN_00582350` registers 43 type IDs through
+  `FUN_00443AF0`; the per-action TLV field layout is still unresolved.
+
+Not resolved by this pass: the editor-name → numeric-TLV-tag map, `raw_flags` bit
+meanings beyond the four already in Rust, the detached tags `0x3481` /
+`0x5B8D44` / `0x377BA927`, and material-class tags `0x00410624/26/36`.
+
 ---
 
 ## 7. Ghidra findings
