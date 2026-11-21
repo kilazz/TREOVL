@@ -1267,6 +1267,15 @@ now closed for practical purposes:
   probe run needed — so the map is present as soon as unpack finishes. Verified
   on `…\Overlord\Resources\zzzzzzzz`: `minionmaster.types.json` (6 bindings)
   appears automatically. Unknown rigs are left for the full probe above.
+- The probe writes its richer type map to the same canonical `<rig>.types.json`
+  (via `--types-out`), so unpack then "Generate FaceFX dumps" upgrades the
+  6-binding embedded map to the full 13-binding probed one instead of creating a
+  second `<rig>.mapping.types.json`. The old duplicate name was retired.
+- **DLL is still required for the dump/probe button itself**: `facefx_dump.exe`
+  plays the clips through FaceFXDLL to capture bone poses. DLL-free native
+  parsing only evaluates already-extracted FXE clips for rigs that have bone
+  mappings embedded in `facefx_mapping.rs` (O1: minionmaster, scarecrow,
+  expansion). New rigs still need one DLL-backed probe run.
 
 A truly universal static parser without any probe remains impossible (the
 assignment is authoring-time data), but the practical blocker is gone: shipped

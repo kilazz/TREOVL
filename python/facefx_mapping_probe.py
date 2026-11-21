@@ -159,6 +159,8 @@ def main():
     ap.add_argument("--helper", default=r"F:\Dev\Edit\TREOVL\target\i686-pc-windows-msvc\release\facefx_dump.exe")
     ap.add_argument("--dll", default=r"F:\Dev\Edit\TREOVL\bin\FaceFXDLL.dll")
     ap.add_argument("--out", required=True, help="output mapping JSON")
+    ap.add_argument("--types-out", default=None,
+                    help="output type-map JSON (default: <rig>.types.json beside --out)")
     ap.add_argument("--clip-index", type=int, default=0)
     ap.add_argument("--work", default=os.path.join(os.environ.get("TEMP", "."), "facefx_probe"))
     args = ap.parse_args()
@@ -217,7 +219,9 @@ def main():
 
     # Derive type -> curve from the face graph and the probed bone mapping.
     type_map = derive_type_map(args.actor, mapping)
-    types_path = args.out.replace(".json", ".types.json")
+    types_path = args.types_out or os.path.join(
+        os.path.dirname(args.out), f"{args.rig}.types.json"
+    )
     json.dump(
         {"rig": args.rig, "types": {str(k): v for k, v in sorted(type_map.items())}},
         open(types_path, "w"),

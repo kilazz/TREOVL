@@ -284,7 +284,10 @@ mod tests {
         assert_eq!(written, vec!["minionmaster".to_string()]);
         let text = fs::read_to_string(dir.join("minionmaster.types.json")).unwrap();
         let map = DiscoveredTypeMap::from_json(text.as_bytes()).unwrap();
-        assert_eq!(map.bindings.get(&99).map(String::as_str), Some("AU4-Brow Lowerer Right"));
+        assert_eq!(
+            map.bindings.get(&99).map(String::as_str),
+            Some("AU4-Brow Lowerer Right")
+        );
 
         // Idempotent: a second run writes nothing.
         assert!(generate_embedded_type_maps(&dir).is_empty());

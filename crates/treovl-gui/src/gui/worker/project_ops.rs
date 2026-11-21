@@ -156,6 +156,7 @@ struct ProbeArgs<'a> {
     set: &'a Path,
     rig: &'a str,
     out: &'a Path,
+    types_out: &'a Path,
 }
 
 fn generate_facefx_type_map(logger: &UiLogger, args: &ProbeArgs<'_>) {
@@ -173,6 +174,8 @@ fn generate_facefx_type_map(logger: &UiLogger, args: &ProbeArgs<'_>) {
         .arg(args.dll)
         .arg("--out")
         .arg(args.out)
+        .arg("--types-out")
+        .arg(args.types_out)
         .status();
     match status {
         Ok(s) if s.success() => logger.log(&format!("[+] probed type map for {}", args.rig)),
@@ -284,6 +287,7 @@ pub fn handle_generate_facefx_dumps(
                         .to_string_lossy()
                         .into_owned();
                     let mapping_out = face_dir.join(format!("{rig}.mapping.json"));
+                    let types_out = face_dir.join(format!("{rig}.types.json"));
                     generate_facefx_type_map(
                         logger,
                         &ProbeArgs {
@@ -295,6 +299,7 @@ pub fn handle_generate_facefx_dumps(
                             set,
                             rig: &rig,
                             out: &mapping_out,
+                            types_out: &types_out,
                         },
                     );
                 }
@@ -372,7 +377,10 @@ pub fn handle_unpack_archive(
             let face_dir = dst.join("assets").join("facefx");
             let maps = generate_embedded_type_maps(&face_dir);
             if !maps.is_empty() {
-                logger.log(&format!("[+] generated FaceFX type maps for: {}", maps.join(", ")));
+                logger.log(&format!(
+                    "[+] generated FaceFX type maps for: {}",
+                    maps.join(", ")
+                ));
             }
             let (items, cached, haystacks) = scan_project_folder(&dst);
             {
