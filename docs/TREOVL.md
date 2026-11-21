@@ -17,7 +17,10 @@
 > `🔬 DECOMPILED` — read from Ghidra pseudocode/bytes, not run ·
 > `📖 CODE` — fact about TREOVL's own Rust code ·
 > `⚠ INFERRED` — best explanation, not proven ·
-> `🧪 CONTROL` — a negative/control experiment that falsified a tempting pattern.
+> `🧪 CONTROL` — a control experiment that falsified a tempting pattern, or a bounded
+> negative result that prevents re-trying a dead end. Used as a section marker in
+> §5.3, §6.10 and §7.14; elsewhere negative results are marked by prose headings
+> (`False positives fixed:`, `Negative results:`).
 >
 > **Default by section when no marker is shown:** §1–4 `✅ VERIFIED` (reproduced on
 > real files/tests, or mechanical format facts) · §5 `📖 CODE` (TREOVL behaviour) ·
@@ -455,7 +458,7 @@ and now contains all 116 bones (the matching `*_MASTER_RIG.glb` had them all alo
 - `parse_ui_screen_table` (`validator.rs:375`) builds `TagNode`s with context
   `"ui_screen_entry"` (§7.9).
 
-**False positives fixed during the 2026-11-21 audit:**
+**🧪 CONTROL — False positives fixed during the 2026-11-21 audit:**
 
 - A short payload whose TOC parses to only empty elements is no longer classified
   `nested` (`validator.rs:classify_bytes`). `01 00 40 15` and `05 00 40 15` are both
@@ -1066,7 +1069,7 @@ None of these eight ids could be bound to a curve name **through a static
 offset exists between any id and the name-table index (negative results below).
 This does **not** contradict §6.8 — it only means the static table is still missing.
 
-Negative results (kept so they are not retried):
+🧪 CONTROL — Negative results (kept so they are not retried):
 
 - `type` is **not** an animation-set curve-palette index: `curve[0] = AU4-Brow
   Lowerer Right` ↔ `type 99`; `curve[2] = Eyebrow_Raise_Right` ↔ `type 94`;
@@ -1907,8 +1910,14 @@ operations to the coding agent — driving **Ghidra 12.1.4** on the unpacked PE 
 (`Overlord.exe.unpacked.exe`,
 `Overlord2.exe.unpacked.exe`, `FaceFXDLL.dll`). Targets are analyzed read-only;
 Ghidra P0 on Windows does not admit database mutation, so no function renaming or
-bookmarks were used. Before leaving a target, `close_binary({snapshot_path: …})`
-persists the analysis snapshot (Evidence records survive in the MCP session).
+bookmarks were used. Before leaving a target, `close_binary` persists the analysis
+snapshot, e.g.
+`close_binary({snapshot_path: "C:\\Users\\Zed\\AppData\\Local\\Temp\\opencode\\overlord1_rea_snapshot"})`
+(Evidence records survive in the MCP session; the file is the caller's chosen path).
+
+All tool names below are **REA MCP operations**, not Ghidra GUI menu items —
+Ghidra is driven only through them. Their schemas are discoverable via REA's
+`search`/`tools/list`; do not look for `search_bytes` in the Ghidra UI.
 
 **Tool chain (in the order usually needed):**
 
@@ -1941,7 +1950,7 @@ persists the analysis snapshot (Evidence records survive in the MCP session).
 9. `inspect_pe_imports({path})` — DLL imports. Only `Direct3DCreate9` comes from
    `d3d9.dll`; all other D3D calls are COM vtable calls, which is why import
    tables cannot answer rendering questions — see the shader assessment in
-   `docs/hlsl/README.md`.
+   `docs/hlsl/README.md` (listed in §10; the file exists in the repo).
 10. `inspect_pe_resources({path})` — verify that PE resources hold no shaders.
 
 **Recipes that worked well:**
