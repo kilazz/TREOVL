@@ -1301,6 +1301,11 @@ reads the PE directly (no REA) and produced
 `C7 44 88 04 imm32` name-store encodings and recognizes `MOVZX`, `MOV` and `FLD`
 displacements in the get/set arms following each descriptor. Spot checks:
 `CanTarget → 0x4C`, `Confusion → 0x08`, `Betrayal → 0x09`, `Is Big Bad Boss! → 0x08`.
+The confirmed offsets are now mirrored in Rust as
+`OVERLORD1_ACTOR_FLAG_OFFSETS` / `OVERLORD1_COMBAT_BYTE_FIELDS` in
+`field_schema.rs` (with lookup functions and tests), kept separate from the
+word-index-based `OVERLORD1_COMBAT_FIELDS` because they belong to different
+C++ classes.
 
 **C++ loops for character chunks confirmed in the same pass:**
 

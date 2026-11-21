@@ -466,6 +466,57 @@ pub const OVERLORD1_COMBAT_FIELDS: &[(&str, usize)] = &[
     ("Normal Death Effect", 0x252),
 ];
 
+/// Overlord 1 actor/Boss boolean editor flags and their **byte offsets** in the
+/// owning C++ object. Recovered 2026-11-21 from the accessor descriptors in
+/// `Overlord.exe.unpacked.exe` (see `docs/research/editor_properties_o1.json`).
+///
+/// These are structural facts, not semantics: the u32 mask bit for each flag is
+/// **not** known here. Only four bits are currently modelled in `ActorFlagsJson`;
+/// the rest of this table is ground truth for a future mapping pass. `Is Big Bad
+/// Boss!` also uses byte `0x08`, but in a different editor class.
+pub const OVERLORD1_ACTOR_FLAG_OFFSETS: &[(&str, usize)] = &[
+    ("Confusion", 0x08),
+    ("Betrayal", 0x09),
+    ("Slow", 0x0A),
+    ("Submission", 0x0B),
+    ("Legion of Terror", 0x0C),
+    ("Legion of Honor", 0x0D),
+    ("CanTarget", 0x4C),
+];
+
+/// Resolves an actor/Boss editor flag to its byte offset.
+pub fn overlord1_actor_flag_offset(name: &str) -> Option<usize> {
+    OVERLORD1_ACTOR_FLAG_OFFSETS
+        .iter()
+        .find(|(field, _)| *field == name)
+        .map(|(_, offset)| *offset)
+}
+
+/// Additional combat/AI resource fields with byte offsets, recovered by the same
+/// descriptor pass. These belong to different C++ classes than
+/// [`OVERLORD1_COMBAT_FIELDS`] (which uses 32-bit word indices), so the two tables
+/// must not be merged.
+pub const OVERLORD1_COMBAT_BYTE_FIELDS: &[(&str, usize)] = &[
+    ("Damage Pcnt [0..1]", 0x08),
+    ("Maximum Hit Points", 0x0C),
+    ("DefenseBonus (0-1)", 0x10),
+    ("HitpointsBonus (0-1)", 0x14),
+    ("Attack Start Time (%)", 0x3C),
+    ("dMaxRange (+-)", 0x48),
+    ("StopRange (m)", 0x4C),
+    ("Attack Immune Targets", 0x5C),
+    ("dMaxRange (+-)", 0x68),
+    ("Attack Immune Targets", 0x74),
+];
+
+/// Resolves a combat/AI resource field to its byte offset (first match wins).
+pub fn overlord1_combat_byte_offset(name: &str) -> Option<usize> {
+    OVERLORD1_COMBAT_BYTE_FIELDS
+        .iter()
+        .find(|(field, _)| *field == name)
+        .map(|(_, offset)| *offset)
+}
+
 /// Resolves an Overlord 1 editor field name to its struct word index.
 pub fn overlord1_combat_field_index(name: &str) -> Option<usize> {
     OVERLORD1_COMBAT_FIELDS
@@ -511,6 +562,26 @@ mod tests {
             Some(0x3e)
         );
         assert_eq!(overlord1_combat_field_index("MaxHealth"), None);
+    }
+
+    #[test]
+    fn overlord1_actor_flag_offsets_from_descriptors() {
+        assert_eq!(overlord1_actor_flag_offset("Confusion"), Some(0x08));
+        assert_eq!(overlord1_actor_flag_offset("Betrayal"), Some(0x09));
+        assert_eq!(overlord1_actor_flag_offset("Slow"), Some(0x0A));
+        assert_eq!(overlord1_actor_flag_offset("Submission"), Some(0x0B));
+        assert_eq!(overlord1_actor_flag_offset("Legion of Terror"), Some(0x0C));
+        assert_eq!(overlord1_actor_flag_offset("Legion of Honor"), Some(0x0D));
+        assert_eq!(overlord1_actor_flag_offset("CanTarget"), Some(0x4C));
+        assert_eq!(overlord1_actor_flag_offset("NoSuchFlag"), None);
+    }
+
+    #[test]
+    fn overlord1_combat_byte_fields_are_distinct_from_word_indices() {
+        // 0x48 is a byte offset in an AI resource class, not word index 0x48.
+        assert_eq!(overlord1_combat_byte_offset("dMaxRange (+-)"), Some(0x48));
+        assert_eq!(overlord1_combat_byte_offset("Maximum Hit Points"), Some(0x0C));
+        assert_eq!(overlord1_combat_byte_offset("Unknown"), None);
     }
 
     #[test]
