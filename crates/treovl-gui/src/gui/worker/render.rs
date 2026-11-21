@@ -101,16 +101,11 @@ fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
     // FaceFX motion is expressed in face-rig space and must never be applied to
     // the body: it detaches/twists the head. `Back_High_Attach` is the worst
     // offender — translation up to 2.9 and a 180-degree rotation flip.
-    const BODY_CHAIN_BONES: &[&str] = &[
-        "Back_High_Attach",
-        "Back_High",
-        "Head25",
-        "Neck",
-    ];
+    const BODY_CHAIN_BONES: &[&str] = &["Back_High_Attach", "Back_High", "Head25", "Neck"];
     for track in &mut clip.bone_tracks {
-        let body_chain = BODY_CHAIN_BONES.iter().any(|b| {
-            normalize_bone_name(&track.bone_name) == normalize_bone_name(b)
-        });
+        let body_chain = BODY_CHAIN_BONES
+            .iter()
+            .any(|b| normalize_bone_name(&track.bone_name) == normalize_bone_name(b));
         if !is_face_feature_bone(&track.bone_name) {
             for key in &mut track.translations {
                 key.position = Vector3 {
