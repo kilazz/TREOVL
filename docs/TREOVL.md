@@ -1296,8 +1296,11 @@ comparison/store code that follows the descriptor.
 
 **Machine-readable dump (2026-11-21):** `python/dump_editor_properties.py <exe> <out.json>`
 reads the PE directly (no REA) and produced
-`docs/research/editor_properties_o1.json` — **521 entries**, 276 with help text.
-It handles both `C7 04 88 imm32` and `C7 44 88 04 imm32` name-store encodings.
+`docs/research/editor_properties_o1.json` — **521 entries**, 276 with help text,
+**222 with a recovered byte offset**. It handles both `C7 04 88 imm32` and
+`C7 44 88 04 imm32` name-store encodings and recognizes `MOVZX`, `MOV` and `FLD`
+displacements in the get/set arms following each descriptor. Spot checks:
+`CanTarget → 0x4C`, `Confusion → 0x08`, `Betrayal → 0x09`, `Is Big Bad Boss! → 0x08`.
 
 **C++ loops for character chunks confirmed in the same pass:**
 
