@@ -1572,7 +1572,7 @@ trailer]` signature, with `sum(counts) == keyCount` validation) and
 splices the file). Verified on `borius.fxe` (O2): 5 clips found, clip 0
 `nordberg_sanctuary@110@10` 211 keys / 23 curves; replaced all key values with
 zero, output same size 17,188 bytes, reparsed 5 clips / 211 keys. This closes
-"записать новые keyframes в .fxe" — no DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+"write new keyframes into .fxe" — no DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
