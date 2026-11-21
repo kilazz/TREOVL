@@ -506,6 +506,33 @@ pub const OVERLORD1_MATERIAL_SERIALIZER_TAGS: &[(&str, usize, u32, &str)] = &[
     ("FUN_0048D650", 0x174, 41, "Blend Value"),
 ];
 
+/// Overlord 1 actor field byte offsets → TLV tags, recovered from the actor
+/// serializer `FUN_0065BCC0` (same vtable as the combat accessor
+/// `FUN_006590D0`). These tags (153..167) are present in real character JSONs.
+pub const OVERLORD1_ACTOR_SERIALIZER_TAGS: &[(usize, u32)] = &[
+    (0x798, 0x99),
+    (0x664, 0x9A),
+    (0x948, 0x9B),
+    (0x94C, 0x9C),
+    (0x950, 0x9D),
+    (0x954, 0x9E),
+    (0x95C, 0x9F),
+    (0x994, 0xA0),
+    (0x7C4, 0xA1),
+    (0x958, 0xA2),
+    (0x99C, 0xA5),
+    (0x684, 0xA6),
+    (0x9A0, 0xA7),
+];
+
+/// Looks up an actor TLV tag by field byte offset.
+pub fn overlord1_actor_tag(byte_offset: usize) -> Option<u32> {
+    OVERLORD1_ACTOR_SERIALIZER_TAGS
+        .iter()
+        .find(|(offset, _)| *offset == byte_offset)
+        .map(|(_, tag)| *tag)
+}
+
 /// Looks up a material TLV tag by serializer address and field byte offset.
 pub fn overlord1_material_tag(serializer: &str, byte_offset: usize) -> Option<u32> {
     OVERLORD1_MATERIAL_SERIALIZER_TAGS
@@ -592,6 +619,14 @@ mod tests {
             Some(0x3e)
         );
         assert_eq!(overlord1_combat_field_index("MaxHealth"), None);
+    }
+
+    #[test]
+    fn overlord1_actor_serializer_tags() {
+        assert_eq!(overlord1_actor_tag(0x798), Some(0x99));
+        assert_eq!(overlord1_actor_tag(0x664), Some(0x9A));
+        assert_eq!(overlord1_actor_tag(0x9A0), Some(0xA7));
+        assert_eq!(overlord1_actor_tag(0x1234), None);
     }
 
     #[test]

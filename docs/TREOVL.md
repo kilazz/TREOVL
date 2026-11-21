@@ -1409,6 +1409,18 @@ It uses byte offsets around `0x664..0x99C`, while the combat accessor
 `250..254` are not emitted by `FUN_0065BCC0`; they come from another actor class
 or a different serializer not located yet.
 
+**Rust mirror (2026-11-21):** `OVERLORD1_ACTOR_SERIALIZER_TAGS` +
+`overlord1_actor_tag()` in `field_schema.rs` contain the 13 confirmed
+`FUN_0065BCC0` pairs with tests.
+
+**Search for tags 80..93 (0x50..0x5D):** scanned all **374** procedures in the
+actor class region `0x640000..0x660000` for vtable calls ending in those tag
+immediates — **zero hits**. `FUN_0065BCC0` writes only `0x99..0xA7`. Combined
+with `scalar_preference_for_property()` (TREOVL's own heuristic, ranges
+`80..=93 | 250..=254`), this suggests those ranges came from **empirical value
+shapes in asset JSONs**, not from a located game serializer. They are not yet
+bound to editor names.
+
 **`raw_flags` attempt:** none of the 19 serializers contains the mask constants
 `0x20000000` / `0x01000000` / `0x00400000`; the u32 mask is evidently assembled
 elsewhere. The boss-flag accessors (`0x656DE4` etc.) are not present in any vtable
