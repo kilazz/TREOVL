@@ -341,10 +341,20 @@ export component AppWindow inherits Window {
                     spacing: 6px;
                     alignment: center;
 
-                    // ROW 1: PROJECT & ARCHIVE WORKFLOW (UNIVERSAL PRP / OMP)
+                    // ROW 1: GROUPED BY WORKFLOW — PROJECT / PATCH+MOD / FACEFX
                     HorizontalLayout {
                         spacing: 6px;
                         alignment: start;
+
+                        Text {
+                            text: "PROJECT";
+                            font-family: "Consolas";
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #949ba4;
+                            vertical-alignment: center;
+                            width: 56px;
+                        }
 
                         CustomButton {
                             icon: "📦";
@@ -423,6 +433,15 @@ export component AppWindow inherits Window {
                             }
                         }
 
+                        Text {
+                            text: "PATCH / MOD";
+                            font-family: "Consolas";
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #949ba4;
+                            vertical-alignment: center;
+                            width: 78px;
+                        }
                         VerticalLayout {
                             alignment: center;
                             Rectangle {
@@ -462,17 +481,6 @@ export component AppWindow inherits Window {
                                     let target = root.browse_folder();
                                     if (target != "") { root.apply_patch(target, patch); }
                                 }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Generate FaceFX dumps...";
-                            primary-color: #3e6a90;
-                            min-w: 180px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let proj = root.browse_folder();
-                                if (proj != "") { root.generate_facefx_dumps(proj); }
                             }
                         }
 
@@ -555,6 +563,27 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+
+                        Text {
+                            text: "FACEFX";
+                            font-family: "Consolas";
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #949ba4;
+                            vertical-alignment: center;
+                            width: 48px;
+                        }
+
+                        CustomButton {
+                            text: "Generate FaceFX dumps...";
+                            primary-color: #3e6a90;
+                            min-w: 180px;
+                            enabled: !root.is_busy;
+                            clicked => {
+                                let proj = root.browse_folder();
+                                if (proj != "") { root.generate_facefx_dumps(proj); }
+                            }
+                        }
 
                     // ROW 2: CATEGORY SELECTOR CHIPS
                     HorizontalLayout {
