@@ -1229,7 +1229,11 @@ Windows does not create procedures at these addresses, so no decompiler output):
 - Type codes recovered: **`0x400201` = float**, **`0x400206` = bool**,
   **`0x400207` = color**, **`0x466027` = composite/enum property**.
 - Concrete pairs with their storage offsets in the owning struct:
-  - `Specular Power (1.0-64.0)` → float (`0x400201`), struct offset **`0xd4`**.
+  - `Specular Power (1.0-64.0)` → float (`0x400201`), struct offset **`0xd4`** in
+    the class using the accessor at `0x494DC2`. Offsets are **class-dependent**:
+    the accessor at `0x489DEC` uses the same `+0xD4` for `Height (RND)`, exactly like
+    the already-known `0x98` collision between `Reflection Map` and
+    `Pulse Curve Power`.
   - `Specular Color` → color (`0x400207`), help text at `0x95b304`.
   - `Wave A/B Scale`, `Wave B Speed` → float (`0x400201`).
   - `Is Big Bad Boss!` → bool (`0x400206`), byte offset **`0x8`**, help text
