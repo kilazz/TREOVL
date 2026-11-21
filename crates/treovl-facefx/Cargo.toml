@@ -6,5 +6,6 @@ edition = "2024"
 [dependencies]
 treovl-base = { path = "../treovl-base" }
 anyhow = "1.0.104"
+glam = "0.34.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

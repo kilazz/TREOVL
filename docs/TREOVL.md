@@ -2186,6 +2186,26 @@ tuned. Tests: `clamp_quaternion_angle_preserves_axis_and_sign`,
 rig-space mismatch; a full fix would require the face rig's per-bone rest
 transforms from the FACE archive's master bone list.
 
+**2026-11-22 face-rig rest transforms implemented (and honest result).** Added
+`treovl-facefx::face_rest` with the 144-byte master-bone-record parser
+(`parse_face_rig_bones`), a name index, and `rebase_translation()` /
+`rebase_rotation()` implementing `body_delta = body_rest⁻¹ ∘ face_rest ∘ delta`.
+During dump generation `build_static_facefx_animation_set()` now loads rest
+transforms from `<rig>.facebones.json` (written from the character PRP) or,
+as fallback, from `assets/objects/<rig>*.json` in the project, stores them in
+`FaceFxAnimationSet.bones`, and writes **absolute** face-rig key positions
+(`rest + delta`) so `offset_of()` recovers the true delta. Verified on the O1
+`minionmaster` project: 187 bones with real rest (Jaw `(0, 0.324591, 0.156977)`,
+Mouth_Corner_L `(0.097286, 0.235962, 0.089706)`) and 389 clips rebuilt.
+
+**Honest outcome:** the face-rig master bone list (`Character Minion Master.prp`)
+and the body rig (`Minion master_chunk_0010_id0x0.json`) have **identical** rest
+transforms for every facial bone, so the conversion is mathematically the
+identity for all shipped rigs. The data fidelity is now correct and future rigs
+with different rest frames will be handled, but the viewer-side damping remains
+the practical fix for the too-wide mouth — the raw FaceFX deltas themselves are
+large (Jaw 0.195, lip rotations 43–81°) in the shipped clips.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

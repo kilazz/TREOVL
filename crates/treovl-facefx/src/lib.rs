@@ -13,6 +13,7 @@ pub mod facefx_mapping;
 pub mod facefx_sdk;
 pub mod facefx_semantics;
 pub mod facefx_type_map;
+pub mod face_rest;
 pub mod util;
 
 /// Re-exports of the SDK submodules under a shorter path.

@@ -4,8 +4,8 @@ pub mod audio;
 
 // FaceFX modules live in `treovl-facefx`; re-exported to preserve paths.
 pub use treovl_facefx::{
-    facefx, facefx_animation, facefx_archive, facefx_container, facefx_graph_eval, facefx_mapping,
-    facefx_sdk, facefx_semantics, facefx_type_map,
+    face_rest, facefx, facefx_animation, facefx_archive, facefx_container, facefx_graph_eval,
+    facefx_mapping, facefx_sdk, facefx_semantics, facefx_type_map,
 };
 pub mod material;
 pub mod texture;

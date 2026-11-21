@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::engine::assets::animation::{AnimationClip, parse_animation_clip};
 use crate::engine::assets::animation::{BoneTrack, KeyframeRotation, KeyframeTranslation};
+use crate::engine::assets::media::face_rest::FaceRigBone;
 use crate::engine::assets::media::facefx_animation::{
     facefx_animation_set_to_clips, parse_facefx_animation_set,
 };
@@ -79,6 +80,69 @@ pub fn discover_facefx_animations(
     clips
 }
 
+/// Loads face-rig rest transforms. Looks for `<rig>.facebones.json` (written
+/// from the character PRP's master bone list) next to the FXE, then falls back
+/// to the body rig's `assets/objects/<rig>*.json` — both give the same rest
+/// frame for shipped O1/O2 rigs.
+fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
+    let Some(parent) = fxe_path.parent() else { return Vec::new() };
+    let path = parent.join(format!("{rig_name}.facebones.json"));
+    if let Ok(d) = fs::read(&path)
+        && let Ok(v) = serde_json::from_slice::<Vec<FaceRigBone>>(&d)
+        && !v.is_empty()
+    {
+        return v;
+    }
+    let objects_dir = parent.parent().map(|p| p.join("objects"));
+    let Some(dir) = objects_dir else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
+    let mut out = Vec::new();
+    let compact = |s: &str| s.to_ascii_lowercase().chars()
+        .filter(|c| !c.is_whitespace() && *c != '_').collect::<String>();
+    let needle = compact(rig_name);
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".json") || !compact(&name).contains(&needle) {
+            continue;
+        }
+        let Ok(d) = fs::read(e.path()) else { continue };
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&d) {
+            fn walk(v: &serde_json::Value, out: &mut Vec<FaceRigBone>) {
+                match v {
+                    serde_json::Value::Object(m) => {
+                        if let (Some(n), Some(t), Some(q)) = (
+                            m.get("name").and_then(|x| x.as_str()),
+                            m.get("translation").and_then(|x| x.as_array()),
+                            m.get("rotation_quat").and_then(|x| x.as_array()),
+                        ) && t.len() == 3 && q.len() == 4
+                        {
+                            out.push(FaceRigBone {
+                                name: n.to_string(),
+                                translation: [
+                                    t[0].as_f64().unwrap_or(0.0) as f32,
+                                    t[1].as_f64().unwrap_or(0.0) as f32,
+                                    t[2].as_f64().unwrap_or(0.0) as f32,
+                                ],
+                                rotation: [
+                                    q[0].as_f64().unwrap_or(0.0) as f32,
+                                    q[1].as_f64().unwrap_or(0.0) as f32,
+                                    q[2].as_f64().unwrap_or(0.0) as f32,
+                                    q[3].as_f64().unwrap_or(1.0) as f32,
+                                ],
+                            });
+                        }
+                        for x in m.values() { walk(x, out); }
+                    }
+                    serde_json::Value::Array(a) => for x in a { walk(x, out); },
+                    _ => {}
+                }
+            }
+            walk(&v, &mut out);
+        }
+    }
+    out
+}
+
 /// Builds a `FaceFxAnimationSet` JSON-ready value from an animation-set FXE and
 /// its sibling face graph, entirely without FaceFXDLL. Used by the unpack
 /// processor to write static `.facefx.json` dumps next to the `.fxe` files.
@@ -90,6 +154,7 @@ pub fn build_static_facefx_animation_set(
         FACEFX_ANIMATION_SET_VERSION, FaceFxAnimationSet, FaceFxBone, FaceFxClip, FaceFxKey,
         FaceFxTrack,
     };
+    use crate::engine::assets::media::face_rest::rest_index;
     let data = fs::read(fxe_path).ok()?;
     let (names, _) = parse_facefx_name_table(&data)?;
     let clips = parse_anim_clips(&data, &names);
@@ -112,28 +177,39 @@ pub fn build_static_facefx_animation_set(
             .collect(),
         None => Vec::new(),
     };
-    // Rest bones from the face graph (or from modifier bone names).
-    let bones: Vec<FaceFxBone> = match &face_graph {
-        Some((g, _)) => g
-            .names
-            .iter()
-            .map(|n| FaceFxBone {
+    // Rest transforms of the face rig. The FACE archive's master bone list
+    // carries them; when unavailable we use the body rig's rest transforms
+    // from the project's objects JSON (they coincide for all shipped rigs).
+    let rest_bones = load_face_rig_rest(fxe_path, rig_name);
+    let rest_by_name = rest_index(&rest_bones);
+    let bone_names: Vec<String> = match &face_graph {
+        Some((g, _)) => g.names.clone(),
+        None => {
+            let mut v = Vec::new();
+            for (b, _, _) in &mod_info { if !v.contains(b) { v.push(b.clone()); } }
+            v
+        }
+    };
+    let bones: Vec<FaceFxBone> = bone_names
+        .iter()
+        .map(|n| {
+            let rest = rest_by_name.get(n.as_str()).copied();
+            FaceFxBone {
                 name: n.clone(),
                 translation: Vector3 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
+                    x: rest.map(|b| b.translation[0]).unwrap_or(0.0),
+                    y: rest.map(|b| b.translation[1]).unwrap_or(0.0),
+                    z: rest.map(|b| b.translation[2]).unwrap_or(0.0),
                 },
                 rotation: Vector4 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                    w: 1.0,
+                    x: rest.map(|b| b.rotation[0]).unwrap_or(0.0),
+                    y: rest.map(|b| b.rotation[1]).unwrap_or(0.0),
+                    z: rest.map(|b| b.rotation[2]).unwrap_or(0.0),
+                    w: rest.map(|b| b.rotation[3]).unwrap_or(1.0),
                 },
-            })
-            .collect(),
-        None => Vec::new(),
-    };
+            }
+        })
+        .collect();
     // Build clips with per-bone tracks from modifiers.
     let built: Vec<FaceFxClip> = clips
         .iter()
@@ -201,13 +277,19 @@ pub fn build_static_facefx_animation_set(
                                     &mut translation,
                                 );
                             }
-                            // DLL output convention: (-x, y, z, -w, -tx, ty, tz)
+                            // DLL output convention: (-x, y, z, -w, -tx, ty, tz).
+                            // Keys are ABSOLUTE face-rig transforms: add the
+                            // rig's rest translation so `offset_of()` in
+                            // `facefx_animation_set_to_clips()` recovers the
+                            // delta relative to the real rest pose.
+                            let rest_t = rest_by_name.get(bone.as_str())
+                                .map(|b| b.translation).unwrap_or([0.0; 3]);
                             FaceFxKey {
                                 time_seconds: *t,
                                 translation: Vector3 {
-                                    x: -translation[0],
-                                    y: translation[1],
-                                    z: translation[2],
+                                    x: rest_t[0] - translation[0],
+                                    y: rest_t[1] + translation[1],
+                                    z: rest_t[2] + translation[2],
                                 },
                                 rotation: Vector4 {
                                     x: -acc.x,
