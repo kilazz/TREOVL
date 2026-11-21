@@ -137,7 +137,9 @@ fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
             //   TREOVL_FACEFX_DAMP=0.5  → half the default
             //   TREOVL_FACEFX_DAMP=2    → twice the default
             let factor: f32 = std::env::var("TREOVL_FACEFX_DAMP")
-                .ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1.0);
             let max_translation = 0.035 * factor;
             let max_rotation = (12.0 * factor).to_radians();
             if factor <= 0.0 {

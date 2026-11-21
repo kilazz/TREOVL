@@ -2248,6 +2248,13 @@ for any project that has a `dll/` dump folder.
 To A/B-test whether the complete rest data makes damping unnecessary, the
 viewer reads `TREOVL_FACEFX_DAMP` at runtime: `0` disables damping (raw
 FaceFX deltas), `0.5`/`2` scale the default `0.035 / 12°`. No rebuild needed.
+A/B testing showed no visible change, pointing upstream of the damping: the
+screenshots revealed the **wrong rig selected** — `Embedded Mesh Rig (45
+bones)` instead of `Minion master (116 bones)`. `select_facefx_animation()`
+now auto-selects the rig with the largest bone-name overlap with the clip's
+tracks (ties → larger rig) and updates the UI combo. The body rig has the
+facial bones (Jaw rest `(0, 0.324591, 0.156977)`); the 45-bone mesh rig does
+not, so FaceFX tracks were largely unmapped.
 
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;

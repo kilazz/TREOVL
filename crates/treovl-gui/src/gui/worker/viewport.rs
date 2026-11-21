@@ -469,6 +469,35 @@ impl BackgroundWorker {
                 {
                     let actual_clip_idx = (clip_index - 1) as usize;
                     preview.current_facefx_clip_index = Some(actual_clip_idx);
+                    // Auto-select the rig that actually contains this clip's
+                    // bones. The mesh's embedded rig is usually a small subset
+                    // and leaves most FaceFX tracks unmapped, which looks like
+                    // a distorted face. Pick the candidate with the best name
+                    // overlap (ties → the larger rig).
+                    let track_names: std::collections::HashSet<&str> = preview
+                        .available_facefx_clips[actual_clip_idx]
+                        .bone_tracks.iter()
+                        .map(|t| t.bone_name.as_str())
+                        .collect();
+                    let best = preview.available_rigs.iter().enumerate()
+                        .map(|(i, r)| {
+                            let hits = r.bones.iter()
+                                .filter(|b| track_names.contains(b.name.as_str()))
+                                .count();
+                            (i, hits, r.bones.len())
+                        })
+                        .max_by_key(|&(_, hits, count)| (hits, count));
+                    if let Some((best_idx, hits, _)) = best
+                        && hits > 0
+                    {
+                        preview.current_rig_index = Some(best_idx);
+                        let ui_h = self.ui_handle.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_h.upgrade() {
+                                ui.set_selected_rig_idx(best_idx as i32);
+                            }
+                        });
+                    }
                     // With "FaceFX Together" on, keep the body clip so both play at once.
                     if !preview.play_facefx_with_body {
                         preview.current_clip_index = None;
