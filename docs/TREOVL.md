@@ -1097,6 +1097,26 @@ on `chunk_0063_id0x0_face.fxe` it reaches `count=156` records, but the decoded
 fields (`id=4`, `name_count=0`, `1.0/1.0/1.0`) are not yet the expected node-name
 records — further layout work is needed before `type → curve name` can be dumped.
 
+**2026-11-21 link-function-table test (definitive negative).** The
+`[u32 len][name][u0][u1][u2]` table is parsed by `parse_facefx_link_functions()`
+(150 entries in `chunk_0063_id0x0_face.fxe`, `u1` is a monotonically increasing
+file offset, `u2` is a flag). It is **not** the missing `type → curve` table:
+
+- `type=31` contributes the exact delta `(0, -0.0092086, -0.0104428)` to
+  `Lips_Lower_C`, `Lips_Lower_Inner_R` and `Lips_Lower_C1`, which is byte-for-byte
+  the `AU30-Jaw Sideways` translation in `minionmaster.json`. So the runtime
+  binding `31 → AU30-Jaw Sideways` is confirmed — but `u0(AU30-Jaw Sideways)=43`.
+- `u0=99` belongs to `AU4-Brow Lowerer Left`, while `type=99` has delta
+  `(0, -0.0221964363, 0)` = `AU4-Brow Lowerer Right`'s translation.
+- `type` is also **not an index** into the 150-entry table (`index[99]=Church`,
+  `index[31]=Char_Neck_RotPos_X`).
+
+These are two unrelated id spaces; the static `type → curve` table remains
+missing. The regression is guarded by three unit tests in `facefx_archive.rs`.
+`graph_probe.rs` was corrected to read the record count from `graph[2]`
+(`FUN_1000D740`), not `graph[1]`; the compiled-graph node names are still not
+decodable from the fields read so far.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

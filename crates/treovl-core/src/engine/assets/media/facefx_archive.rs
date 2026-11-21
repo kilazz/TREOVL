@@ -1215,4 +1215,57 @@ mod tests {
         assert_eq!(n.link14[0].name_values, vec![42]);
         assert_eq!(n.link20_count, 0);
     }
+
+    /// Builds one `[u32 len][name][u32 u0][u32 u1][u32 u2]` link-function entry.
+    fn link_entry(name: &str, u0: u32, u1: u32, u2: u32) -> Vec<u8> {
+        let mut data = Vec::new();
+        data.extend_from_slice(&(name.len() as u32).to_le_bytes());
+        data.extend_from_slice(name.as_bytes());
+        data.extend_from_slice(&u0.to_le_bytes());
+        data.extend_from_slice(&u1.to_le_bytes());
+        data.extend_from_slice(&u2.to_le_bytes());
+        data
+    }
+
+    #[test]
+    fn link_function_table_is_parsed() {
+        let mut data = link_entry("Eyebrow_Raise_Right", 95, 796, 1);
+        data.extend(link_entry("AU4-Brow Lowerer Left", 99, 805, 1));
+        let entries = parse_facefx_link_functions(&data);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "Eyebrow_Raise_Right");
+        assert_eq!(entries[0].values, [95, 796, 1]);
+        assert_eq!(entries[1].name, "AU4-Brow Lowerer Left");
+        assert_eq!(entries[1].values, [99, 805, 1]);
+    }
+
+    #[test]
+    fn link_function_table_rejects_flat_name_strings() {
+        // In the flat name table the 12 bytes after a name are the next
+        // `[len][ASCII]` pair, not small integers. Those must not be reported.
+        let mut data = link_entry("First", 10, 0x74736554, 0x646e6946);
+        data.extend(link_entry("Second", 11, 0x646e6573, 0x00));
+        let entries = parse_facefx_link_functions(&data);
+        // The first entry's u1/u2 are > 0x10000 and are rejected; the scan then
+        // continues byte-wise and may still find the second entry.
+        assert!(
+            entries
+                .iter()
+                .all(|e| e.values[1] < 0x10000 && e.values[2] < 0x10000)
+        );
+    }
+
+    #[test]
+    fn link_function_u0_is_not_the_graph_type() {
+        // Regression guard for the 2026-11-21 finding: `type` in a 24-byte
+        // contribution record is NOT `values[0]` of the link-function table.
+        // On chunk_0063 the contribution with type 31 has the exact delta
+        // (0, -0.0092086, -0.0104428) of AU30-Jaw Sideways, whose table `u0`
+        // is 43. So these are two different id spaces.
+        let data = link_entry("AU30-Jaw Sideways", 43, 1721, 1);
+        let entries = parse_facefx_link_functions(&data);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].values[0], 43);
+        assert_ne!(entries[0].values[0], 31);
+    }
 }
