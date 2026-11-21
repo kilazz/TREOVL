@@ -172,6 +172,7 @@ export component AppWindow inherits Window {
     in-out property <bool> skin_debug: false;
     in-out property <int> skin_debug_bone: -1;
     in-out property <[string]> skin_bone_names: [];
+    in-out property <[float]> skin_bone_weights: [];
     in-out property <bool> surface_wire: false;
     in-out property <float> wire_opacity: 0.7;
     in-out property <[BoneLabel]> bone_labels: [];
@@ -2200,14 +2201,52 @@ export component AppWindow inherits Window {
 
                         if root.skin_debug: VerticalLayout {
                             spacing: 4px;
-                            Text { text: "SKIN WEIGHT BONE"; font-size: 10px; font-weight: 700; color: #f0b132; }
-                            ComboBox {
-                                model: root.skin_bone_names;
-                                current-index <=> root.skin_debug_bone;
-                                selected(val) => { root.set_skin_debug_bone(root.skin_debug_bone); }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: "ALL BONES"; font-size: 10px; font-weight: 700; color: #f0b132; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: root.skin_debug_bone < 0 ? "[BLEND]" : "[ONE]";
+                                    font-size: 10px; font-weight: 700;
+                                    color: root.skin_debug_bone < 0 ? #4CAF50 : #58a6ff;
+                                }
+                            }
+                            Rectangle {
+                                background: #18191b; border-radius: 4px; clip: true;
+                                vertical-stretch: 1;
+                                ListView {
+                                    for nm[idx] in root.skin_bone_names: Rectangle {
+                                        height: 20px;
+                                        background: root.skin_debug_bone == idx ? #3e6a90 : (bone_ta.has-hover ? #2c3e50 : transparent);
+                                        HorizontalLayout {
+                                            padding-left: 4px; padding-right: 4px; spacing: 4px;
+                                            Text {
+                                                text: nm; font-family: "Consolas"; font-size: 9px;
+                                                color: #cfcfcf; overflow: elide; width: 100px;
+                                                vertical-alignment: center;
+                                            }
+                                            Rectangle {
+                                                height: 6px; horizontal-stretch: 1;
+                                                background: #2a2a2e; border-radius: 3px;
+                                                Rectangle {
+                                                    width: parent.width * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
+                                                    height: 6px; border-radius: 3px;
+                                                    background: root.skin_debug_bone == idx ? #f0b132 : #58a6ff;
+                                                }
+                                            }
+                                        }
+                                        bone_ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.skin_debug_bone = root.skin_debug_bone == idx ? -1 : idx;
+                                                root.set_skin_debug_bone(root.skin_debug_bone);
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Text {
-                                text: root.skin_debug_bone < 0 ? "Blend of all bones" : "Heatmap for selected bone";
+                                text: root.skin_debug_bone < 0 ? "Smooth blend of every bone" : "Weight heatmap for selected bone";
                                 font-size: 10px; color: #949ba4;
                             }
                         }

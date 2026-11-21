@@ -2313,6 +2313,10 @@ inspector column** (visible when SkinW is on) lists the palette bones; choosing
 one switches to a blue→cyan→green→yellow→red **weight heatmap** for that bone.
 Encoded in `SceneUniform.params.w`: 0 off, 1 smooth blend, ≥2 heatmap for slot
 `w−2`. `skin_debug_bone` flows through `ViewportCmd::SetSkinDebugBone`.
+For an all-at-once analytical view the inspector lists **every palette bone
+with a normalized influence bar** (sum of vertex weights mapped through
+`map_palette_slot`, exposed as `skin_bone_weights`); clicking a row selects its
+heatmap, clicking again returns to the smooth all-bone blend.
 
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;

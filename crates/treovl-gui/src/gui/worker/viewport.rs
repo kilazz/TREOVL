@@ -336,7 +336,8 @@ impl BackgroundWorker {
     }
 
     fn set_skin_debug_bone(&mut self, slot: i32) {
-        self.state.lock().viewport.skin_debug_bone = if slot < 0 { None } else { Some(slot as u32) };
+        self.state.lock().viewport.skin_debug_bone =
+            if slot < 0 { None } else { Some(slot as u32) };
         self.render_active_preview();
     }
 

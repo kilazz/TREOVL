@@ -180,7 +180,10 @@ impl WgpuRenderer {
                 },
                 cam.up_axis as f32,
                 if options.skin_debug {
-                    options.skin_debug_bone.map(|b| (b + 2) as f32).unwrap_or(1.0)
+                    options
+                        .skin_debug_bone
+                        .map(|b| (b + 2) as f32)
+                        .unwrap_or(1.0)
                 } else {
                     0.0
                 },

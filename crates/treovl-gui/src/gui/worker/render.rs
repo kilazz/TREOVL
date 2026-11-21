@@ -17,7 +17,7 @@ use treovl_core::engine::math::{
 };
 use treovl_render::{
     RenderOptions, SubmeshDrawData, TextureData, ViewportCamera, WgpuRenderer, look_at_rh,
-    perspective_rh_zo,
+    map_palette_slot, perspective_rh_zo,
 };
 /// Maps a mesh position into world space.
 ///
@@ -678,6 +678,26 @@ pub fn evaluate_and_render_animated_frame(
     if let Some(renderer) = gpu_renderer {
         match renderer.render(&draw_data, &debug_lines, &skin_matrices, options, cam) {
             Ok(buf) => {
+                // Per-bone influence across all submeshes, normalized to 0..1.
+                // Lets the inspector show every bone at once and click through
+                // to a per-bone weight heatmap.
+                let mut influence = vec![0.0f32; palette_bones.len().max(1)];
+                for (si, sm) in preview.submeshes.iter().enumerate() {
+                    let remap = joint_remaps.get(si).and_then(|r| r.as_deref());
+                    for (vi, w) in sm.weights.iter().enumerate() {
+                        let j = sm.joints.get(vi).copied().unwrap_or([0; 4]);
+                        let entries = [
+                            (j[0], w.x), (j[1], w.y), (j[2], w.z), (j[3], w.w),
+                        ];
+                        for (local, weight) in entries {
+                            let slot = map_palette_slot(local, remap) as usize;
+                            if let Some(v) = influence.get_mut(slot) { *v += weight; }
+                        }
+                    }
+                }
+                let peak = influence.iter().copied().fold(0.0f32, f32::max);
+                if peak > 0.0 { for v in &mut influence { *v /= peak; } }
+
                 let ui_h = ui_handle.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = ui_h.upgrade() {
@@ -686,9 +706,14 @@ pub fn evaluate_and_render_animated_frame(
                             bone_labels,
                         ))));
                         let bone_names: Vec<slint::SharedString> = palette_bones
-                            .iter().map(|b| b.name.clone().into()).collect();
+                            .iter()
+                            .map(|b| b.name.clone().into())
+                            .collect();
                         ui.set_skin_bone_names(ModelRc::from(std::rc::Rc::new(VecModel::from(
                             bone_names,
+                        ))));
+                        ui.set_skin_bone_weights(ModelRc::from(std::rc::Rc::new(VecModel::from(
+                            influence,
                         ))));
                     }
                 });

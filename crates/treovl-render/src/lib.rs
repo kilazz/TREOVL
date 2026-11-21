@@ -12,6 +12,7 @@ pub use camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
 pub use gizmo::build_gpu_gizmo_vertices;
 pub use grid::build_gpu_grid_vertices;
 pub use texture::TextureData;
+pub use upload::map_palette_slot;
 
 use anyhow::{Context, Result};
 use slint::{Rgba8Pixel, SharedPixelBuffer};

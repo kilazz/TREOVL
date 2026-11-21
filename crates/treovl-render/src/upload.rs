@@ -417,7 +417,7 @@ mod tests {
 /// rig. It must resolve to the reserved identity slot (255), not to `local`:
 /// using the raw local index binds the vertex to an unrelated bone and produces
 /// the exploded/spiky geometry seen in facial animations.
-pub(crate) fn map_palette_slot(local: u16, remap: Option<&[u16]>) -> u32 {
+pub fn map_palette_slot(local: u16, remap: Option<&[u16]>) -> u32 {
     const IDENTITY_SLOT: u32 = MAX_SKIN_BONES as u32 - 1;
     let mapped = match remap {
         Some(remap) => remap.get(local as usize).copied().unwrap_or(u16::MAX),
