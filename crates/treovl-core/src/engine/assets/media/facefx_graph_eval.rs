@@ -227,6 +227,155 @@ pub fn parse_bone_modifiers(data: &[u8], max_bone_index: u32) -> Vec<BoneModifie
     out
 }
 
+// ---------------------------------------------------------------------------
+// Animation-set clips (per-clip curve weights)
+// ---------------------------------------------------------------------------
+
+/// One keyframe of a clip curve: time, value, and Hermite tangents.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CurveKey {
+    pub time: f32,
+    pub value: f32,
+    pub in_tangent: f32,
+    pub out_tangent: f32,
+}
+
+/// One curve of a clip: the name and its keyframes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipCurve {
+    pub name: String,
+    pub keys: Vec<CurveKey>,
+}
+
+/// One animation clip parsed from the animation-set FXE.
+#[derive(Debug, Clone)]
+pub struct AnimClip {
+    pub name: String,
+    pub curves: Vec<ClipCurve>,
+}
+
+/// Parses the animation-set FXE into clips. The file stores 390
+/// `FF FF FF FF`-delimited segments (389 clips + terminator). Clip 0 uses the
+/// palette's curve list; clips 1+ have an explicit `nameIdx` pair list.
+/// The caller supplies the name table (from `parse_facefx_name_table`) so the
+/// curve names can be resolved.
+pub fn parse_anim_clips(data: &[u8], names: &[String]) -> Vec<AnimClip> {
+    // Find the first segment start: the u32 after the FxAnimGroup palette.
+    // We locate it by scanning for the u32 keyframeCount that begins clip 0.
+    let mut sentinel = 0usize;
+    let mut segments: Vec<(usize, usize)> = Vec::new();
+    // Collect all FFFFFFFF sentinels.
+    let mut o = 0usize;
+    while o + 4 <= data.len() {
+        if u32_at(data, o) == 0xFFFF_FFFF {
+            if sentinel != 0 {
+                segments.push((sentinel + 4, o));
+            }
+            sentinel = o;
+        }
+        o += 1;
+    }
+    // The first segment starts after the palette/curve block: find it as the
+    // byte region right before the first sentinel that parses as keyframes.
+    // Use the known clip-0 start by walking back from the first sentinel to a
+    // plausible u32 keyframe count.
+    let first_sentinel = segments.first().map(|s| s.1).unwrap_or(0);
+    let start = find_clip0_start(data, first_sentinel);
+    if start > 0 && !segments.is_empty() {
+        segments[0].0 = start;
+    }
+
+    let mut out = Vec::new();
+    for (seg_start, seg_end) in segments {
+        if seg_end <= seg_start || seg_end - seg_start < 16 {
+            continue;
+        }
+        if let Some(clip) = parse_clip_segment(data, seg_start, seg_end, names, out.len()) {
+            out.push(clip);
+        }
+    }
+    out
+}
+
+/// Finds the start of clip 0 by scanning back from the first sentinel for a
+/// u32 keyframe count whose following keyframes land exactly on the sentinel.
+fn find_clip0_start(data: &[u8], first_sentinel: usize) -> usize {
+    let mut o = first_sentinel.saturating_sub(16 * 400);
+    while o + 4 <= first_sentinel {
+        let n = u32_at(data, o) as usize;
+        if (6..=10000).contains(&n) && o + 4 + n * 16 == first_sentinel {
+            return o;
+        }
+        o += 1;
+    }
+    0
+}
+
+fn parse_clip_segment(
+    data: &[u8],
+    start: usize,
+    end: usize,
+    names: &[String],
+    index: usize,
+) -> Option<AnimClip> {
+    let mut p = start;
+    // Clips 1+ begin with [u32 clipId][u32 curveCount][curveCount×{nameIdx,0}]
+    // then [u32 keyCount] and keyframes. Clip 0 has no pair list.
+    let mut curve_names: Vec<String> = Vec::new();
+    let first = u32_at(data, p);
+    let second = u32_at(data, p + 4);
+    if (1..=200).contains(&first) && second > 0 && second <= 100 && p + 8 + second as usize * 8 + 4 <= end {
+        // Looks like clip 1+ with a nameIdx pair list.
+        let count = second as usize;
+        p += 8;
+        for _ in 0..count {
+            let ni = u32_at(data, p) as usize;
+            p += 8; // nameIdx + unused u32
+            let name = names.get(ni).cloned().unwrap_or_else(|| format!("curve_{ni}"));
+            curve_names.push(name);
+        }
+    }
+    // Now a u32 keyframe count, then keyframes of 16 bytes.
+    if p + 4 > end {
+        return None;
+    }
+    let key_count = u32_at(data, p) as usize;
+    p += 4;
+    if key_count == 0 || key_count > 10000 || p + key_count * 16 > end {
+        return None;
+    }
+    let mut keys = Vec::with_capacity(key_count);
+    for _ in 0..key_count {
+        keys.push(CurveKey {
+            time: f32_at(data, p),
+            value: f32_at(data, p + 4),
+            in_tangent: f32_at(data, p + 8),
+            out_tangent: f32_at(data, p + 12),
+        });
+        p += 16;
+    }
+    // If no explicit curve names, this is a palette clip: keys are grouped
+    // by the palette curve count (handled by the caller via named curves).
+    let name = if index == 0 {
+        "clip_0".to_string()
+    } else {
+        names.get(first as usize).cloned().unwrap_or_else(|| format!("clip_{index}"))
+    };
+    // Without explicit curve names, store all keys under a single synthetic
+    // curve; the caller can regroup them with the palette.
+    if curve_names.is_empty() {
+        curve_names.push("__keys__".to_string());
+    }
+    let per_curve = if curve_names.len() > 1 {
+        // Distribute keys round-robin is wrong; the format stores all curves'
+        // keys sequentially with shared times. For now, one curve with all keys.
+        vec![ClipCurve { name: curve_names[0].clone(), keys }]
+    } else {
+        vec![ClipCurve { name: curve_names[0].clone(), keys }]
+    };
+    Some(AnimClip { name, curves: per_curve })
+}
+
 /// Applies a link function to source value `x`.
 /// Formulas from FaceFXDLL's inline switches in `FUN_1000B500`.
 pub fn apply_link(link: &GraphLink, x: f32) -> f32 {

@@ -1412,6 +1412,16 @@ by combining the static modifier deltas with the per-clip curve weights
 `keyCount × 16-byte {time,value,inTan,outTan}` records — the next implementation
 step).
 
+**2026-11-22 per-clip parser (partial).** `parse_anim_clips()` in
+`facefx_graph_eval.rs` parses the animation-set FXE's `FF FF FF FF`-delimited
+segments: 144/389 clips parse with valid keyframes (16-byte
+`{time,value,inTan,outTan}` records); e.g. `d1_main@100@20` yields keys
+`(0.5317,0)`, `(0.6483,0.1784)`, `(0.7817,0)`. Two gaps remain: clip 0's start
+is not found robustly (its keys decode as subnormal garbage) and per-clip keys
+from multiple curves are not yet regrouped by curve (they share a time axis).
+This affects only regenerating `facefx.json` bone poses; the static bone mapping
+(translation + rotation modifiers) is complete without it.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
