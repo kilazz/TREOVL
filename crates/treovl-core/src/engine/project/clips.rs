@@ -210,7 +210,12 @@ fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
         return Vec::new();
     }
 
-    let mut clips = Vec::new();
+    // Collect names of animation-set FXE that already have a `.facefx.json`
+    // dump (written at unpack or by the DLL helper). Those clips are read from
+    // the dump, so parsing the .fxe too would duplicate every animation.
+    let mut dumped_stems: Vec<String> = Vec::new();
+    let mut json_paths: Vec<std::path::PathBuf> = Vec::new();
+    let mut fxe_paths: Vec<std::path::PathBuf> = Vec::new();
     for entry in fs::read_dir(&facefx_dir)
         .ok()
         .into_iter()
@@ -223,23 +228,41 @@ fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
         }
         match path.extension().and_then(|e| e.to_str()) {
             Some("json") => {
-                let Ok(bytes) = fs::read(&path) else {
-                    continue;
-                };
-                // Dumps written by the FaceFX helper.
-                let Ok(set) = parse_facefx_animation_set(&bytes) else {
-                    continue;
-                };
-                clips.extend(facefx_animation_set_to_clips(&set));
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                if name.ends_with(".facefx.json") || name.ends_with(".full") {
+                    // Derive the animation-set stem from the dump filename:
+                    // `<stem>.facefx.json` or `<stem>__NNN_<clip>.facefx.json`.
+                    let base = name.strip_suffix(".facefx.json").unwrap_or(name);
+                    let stem = base.split("__").next().unwrap_or(base);
+                    if !dumped_stems.iter().any(|s| s == stem) {
+                        dumped_stems.push(stem.to_string());
+                    }
+                    json_paths.push(path);
+                }
             }
-            Some("fxe") => {
-                let Ok(bytes) = fs::read(&path) else {
-                    continue;
-                };
-                clips.extend(native_facefx_clips(&bytes, &path));
-            }
+            Some("fxe") => fxe_paths.push(path),
             _ => {}
         }
+    }
+
+    let mut clips = Vec::new();
+    for path in json_paths {
+        let Ok(bytes) = fs::read(&path) else { continue };
+        let Ok(set) = parse_facefx_animation_set(&bytes) else { continue };
+        clips.extend(facefx_animation_set_to_clips(&set));
+    }
+    // Only parse .fxe natively when no dump exists for that animation set.
+    for path in fxe_paths {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        if name.contains("_face") {
+            continue; // face-graph, not an animation set
+        }
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        if dumped_stems.iter().any(|s| s == stem) {
+            continue; // dump already provided these clips
+        }
+        let Ok(bytes) = fs::read(&path) else { continue };
+        clips.extend(native_facefx_clips(&bytes, &path));
     }
     clips
 }

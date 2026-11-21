@@ -1463,7 +1463,12 @@ a fallback when no face graph is present. Verified on the `zzzzzzzz` project:
 modifiers. The unpack processor (`logic.rs::FaceFxProcessor`) additionally
 writes static per-clip dumps via `split_animation_set`: one
 `<stem>__NNN_<clip>.facefx.json` file per clip (389 files), exactly like the old
-DLL helper — no "Generate FaceFX dumps" button / DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+DLL helper — no "Generate FaceFX dumps" button / DLL needed. `discover_facefx_clips()`
+skips native `.fxe` parsing when a dump already exists, so the clip list is
+exactly 389 (not 389×2 + REST as when both sources were active). A visual issue
+remains: head/twisted pose during playback — the static pipeline currently sums
+modifier rotation components linearly; the correct DLL behavior is a weighted
+slerp of base vs modifier quaternion (under RE). O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
