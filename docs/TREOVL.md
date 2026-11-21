@@ -2204,7 +2204,10 @@ transforms for every facial bone, so the conversion is mathematically the
 identity for all shipped rigs. The data fidelity is now correct and future rigs
 with different rest frames will be handled, but the viewer-side damping remains
 the practical fix for the too-wide mouth — the raw FaceFX deltas themselves are
-large (Jaw 0.195, lip rotations 43–81°) in the shipped clips.
+large (Jaw 0.195, lip rotations 43–81°) in the shipped clips. Follow-up
+screenshots (side + front views) still showed an over-wide jaw, so the
+damping was tightened from `0.06 / 25°` to `0.035 / 12°`; constants are at the
+top of `sanitize_facefx_clip()` and can be tuned further.
 
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;

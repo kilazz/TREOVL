@@ -131,8 +131,8 @@ fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
             // rotations and 0.14-unit mouth-corner offsets blow the mouth wide
             // open in the viewer. Damp them to a plausible range; the direction of
             // every expression is preserved.
-            const MAX_FACIAL_TRANSLATION: f32 = 0.06;
-            const MAX_FACIAL_ROTATION_DEG: f32 = 25.0;
+            const MAX_FACIAL_TRANSLATION: f32 = 0.035;
+            const MAX_FACIAL_ROTATION_DEG: f32 = 12.0;
             for key in &mut track.translations {
                 let p = &mut key.position;
                 let m = p.x.abs().max(p.y.abs()).max(p.z.abs());
@@ -769,10 +769,10 @@ mod tests {
         });
         let clean = sanitize_facefx_clip(face);
         let t = &clean.bone_tracks[0];
-        assert!(t.translations[0].position.y <= 0.0601, "lip offset damped");
+        assert!(t.translations[0].position.y <= 0.0351, "lip offset damped");
         let ang = 2.0 * t.rotations[0].rotation_quat.w.acos();
         assert!(
-            ang <= (25f32).to_radians() + 1e-4,
+            ang <= (12f32).to_radians() + 1e-4,
             "lip rotation damped: {ang:?}"
         );
     }
@@ -820,7 +820,7 @@ mod tests {
             .find(|t| t.bone_name == "Jaw")
             .unwrap();
         assert!(
-            (jaw.translations[0].position.x - 0.06).abs() < 1e-6,
+            (jaw.translations[0].position.x - 0.035).abs() < 1e-6,
             "facial translation damped but retained: {:?}",
             jaw.translations[0].position
         );
