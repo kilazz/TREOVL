@@ -2171,6 +2171,21 @@ now also resets rotations to identity `(0,0,0,1)` for a small explicit
 facial rotations are preserved. Cross-check: only `Back_High_Attach` among the
 109 body-rig bones has an out-of-range FaceFX value (rotDev 1.414, maxT 2.895).
 
+**2026-11-22 mouth amplitude damping.** Next screenshot showed the mouth gaping
+too wide. Analysis of `d1_main@100@20`: lip rotations are 43–81° (`Lips_Lower_C1`
+43°, `Lips_Lower_Inner_R` 81°, Jaw ~60°) and mouth-corner translations ~0.14 per
+side — on a head ~0.4 units that is a 70% width increase. These deltas are in
+the face rig's local space but `compute_skinning_matrices()` applies them as
+`rest_q * facefx_q` / `rest_translation + offset` on body bones with different
+rest transforms, so the raw values distort the mesh. `sanitize_facefx_clip()`
+now damps **facial** channels: translations clamped to 0.06 units and rotation
+angles clamped to 25° (axis and expression direction preserved) via
+`clamp_quaternion_angle()`. Constants are named in `render.rs` so they can be
+tuned. Tests: `clamp_quaternion_angle_preserves_axis_and_sign`,
+`sanitize_damps_facial_amplitude`. This is a viewer-side compensation for the
+rig-space mismatch; a full fix would require the face rig's per-bone rest
+transforms from the FACE archive's master bone list.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

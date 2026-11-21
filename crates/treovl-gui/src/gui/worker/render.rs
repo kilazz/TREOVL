@@ -124,9 +124,61 @@ fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
                     w: 1.0,
                 };
             }
+        } else if is_face_feature_bone(&track.bone_name) {
+            // FaceFX facial deltas are expressed in the face rig's local space and
+            // are applied on top of the body bone's rest orientation/position. The
+            // two rigs do not share rest transforms, so raw 45-80 degree lip
+            // rotations and 0.14-unit mouth-corner offsets blow the mouth wide
+            // open in the viewer. Damp them to a plausible range; the direction of
+            // every expression is preserved.
+            const MAX_FACIAL_TRANSLATION: f32 = 0.06;
+            const MAX_FACIAL_ROTATION_DEG: f32 = 25.0;
+            for key in &mut track.translations {
+                let p = &mut key.position;
+                let m = p.x.abs().max(p.y.abs()).max(p.z.abs());
+                if m > MAX_FACIAL_TRANSLATION {
+                    let s = MAX_FACIAL_TRANSLATION / m;
+                    p.x *= s;
+                    p.y *= s;
+                    p.z *= s;
+                }
+            }
+            for key in &mut track.rotations {
+                key.rotation_quat = clamp_quaternion_angle(
+                    key.rotation_quat, MAX_FACIAL_ROTATION_DEG.to_radians());
+            }
         }
     }
     clip
+}
+
+/// Scales a quaternion's rotation angle down to `max_angle` while preserving
+/// its axis. Input may use either quaternion sign convention.
+fn clamp_quaternion_angle(q: Vector4, max_angle: f32) -> Vector4 {
+    let mut w = q.w;
+    let mut v = [q.x, q.y, q.z];
+    let n = (w * w + v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if n < 1e-8 {
+        return Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+    }
+    w /= n;
+    for x in &mut v { *x /= n; }
+    if w < 0.0 {
+        w = -w;
+        for x in &mut v { *x = -*x; }
+    }
+    let angle = 2.0 * w.clamp(-1.0, 1.0).acos();
+    if angle <= max_angle || angle < 1e-6 {
+        return Vector4 { x: v[0], y: v[1], z: v[2], w };
+    }
+    let target = angle.min(max_angle);
+    let s = (target * 0.5).sin() / (angle * 0.5).sin();
+    Vector4 {
+        x: v[0] * s,
+        y: v[1] * s,
+        z: v[2] * s,
+        w: (target * 0.5).cos(),
+    }
 }
 
 /// Merges a body clip and a FaceFX clip into one clip so both play at once.
@@ -644,6 +696,44 @@ mod tests {
     }
 
     #[test]
+    fn clamp_quaternion_angle_preserves_axis_and_sign() {
+        // 180-degree flip about Z.
+        let q = Vector4 { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
+        let c = clamp_quaternion_angle(q, (30f32).to_radians());
+        let angle = 2.0 * c.w.acos();
+        assert!((angle - (30f32).to_radians()).abs() < 1e-5, "angle {angle:?}");
+        let axis_len = (c.x * c.x + c.y * c.y + c.z * c.z).sqrt();
+        assert!(axis_len > 1e-6 && c.z / axis_len > 0.99,
+            "axis must stay Z: {c:?}");
+        // Identity stays identity; same quaternion with negative sign also works.
+        let i = clamp_quaternion_angle(Vector4 { x: 0.0, y: 0.0, z: 0.0, w: -1.0 }, 0.5);
+        assert!((i.w - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn sanitize_damps_facial_amplitude() {
+        let mut face = clip("face", true);
+        face.bone_tracks.push(BoneTrack {
+            bone_name: "Lips_Lower_Inner_R".into(),
+            rotations: vec![KeyframeRotation {
+                time_seconds: 0.0,
+                rotation_euler: BoneRotation::default(),
+                rotation_quat: Vector4 { x: 0.2, y: 0.0, z: 0.6, w: -0.77 },
+            }],
+            translations: vec![KeyframeTranslation {
+                time_seconds: 0.0,
+                position: Vector3 { x: 0.0, y: 0.14, z: 0.0 },
+            }],
+            offset_to_rest: true,
+        });
+        let clean = sanitize_facefx_clip(face);
+        let t = &clean.bone_tracks[0];
+        assert!(t.translations[0].position.y <= 0.0601, "lip offset damped");
+        let ang = 2.0 * t.rotations[0].rotation_quat.w.acos();
+        assert!(ang <= (25f32).to_radians() + 1e-4, "lip rotation damped: {ang:?}");
+    }
+
+    #[test]
     fn sanitize_drops_body_chain_translations_but_keeps_expressions() {
         let mut face = clip("face", true);
         face.bone_tracks.push(BoneTrack {
@@ -685,9 +775,10 @@ mod tests {
             .iter()
             .find(|t| t.bone_name == "Jaw")
             .unwrap();
-        assert_eq!(
-            jaw.translations[0].position.x, 0.19,
-            "facial expression translation must be preserved"
+        assert!(
+            (jaw.translations[0].position.x - 0.06).abs() < 1e-6,
+            "facial translation damped but retained: {:?}",
+            jaw.translations[0].position
         );
     }
 
