@@ -53,6 +53,12 @@ fn main() {
         type Init = unsafe extern "C" fn() -> i32;
         type Load = unsafe extern "system" fn(*const i8, *mut *mut c_void) -> i32;
         type GetName = unsafe extern "system" fn(*mut c_void, i32) -> *const i8;
+        // dump prologue bytes of candidate hook targets
+        for rva in [0x15c90u32, 0x16460, 0x15e30] {
+            let p = (lib as *const u8).add(rva as usize);
+            let b = std::slice::from_raw_parts(p, 16);
+            println!("prologue {rva:#x} @ {p:p}: {}", b.iter().map(|v| format!("{v:02X}")).collect::<Vec<_>>().join(" "));
+        }
         let init: Init = resolve(lib, "FFXInitialize").unwrap();
         let load: Load = resolve(lib, "FFXActorLoadFromFile").unwrap();
         let get_name: GetName = resolve(lib, "FFXActorGetBoneName").unwrap();

@@ -1144,6 +1144,25 @@ the path contributes no names either. `type` also fails every tested name hash
 a runtime hook on the point that binds FxName to a graph node — not more static
 structure decoding.
 
+**2026-11-21 working detour hook (`src/bin/fx_hook.rs`).** The chosen tool is a
+custom in-process detour (Frida/x64dbg are not installed). The tool loads
+FaceFXDLL, patches `FUN_10015C90` (FxName-from-string, cdecl) with a 5-byte
+`E9 rel32` jump to a generated stub that saves all registers, logs the second
+stack argument as ASCII, and jumps through a trampoline running the original
+7-byte prologue. `VirtualProtect` must be restored to `PAGE_EXECUTE_READWRITE`
+after patching or returning to the target faults. The hook fires 281 times on
+`chunk_0063_id0x0_face.fxe`.
+
+`FUN_10016460` (FxName interning) was decompiled: it is **djb2** (seed `0x1505`,
+multiplier `0x21`) masked to a 4096-bucket table. The hook confirms the buckets
+(e.g. `AU30-Jaw Sideways = 1718`, `AU4-Brow Lowerer Right = 3828`). The
+interning order is exactly the `u0`-sorted order of the link-function table
+(`u0 = intern_index − 124` for all six known curves), so `u0` is the load-order
+index. `type` is **not** the djb2 bucket, **not** the intern index, and **not**
+`u0` or its neighbour. The `type → curve` association is therefore not made by
+FaceFXDLL's FxName machinery; it must be resolved by the game EXE or by a point
+further into graph compilation that this hook does not reach.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
