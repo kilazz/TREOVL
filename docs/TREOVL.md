@@ -1061,6 +1061,18 @@ and multiplies the bone delta by that value. A 36-byte link-node table starts at
 `0x4E1D` in minionmaster (verified ids `31, 43, 79, 94, 95, 99, 100, 111`); entries
 look like `[u32 id][u32...8]`, e.g. id 99 = `[99, 0, 1, 1, 1, 0, 0, 0, 4]`.
 `parse_facefx_link_nodes()` finds the longest run. The table has no curve names.
+**2026-11-21 extra pass:** the FXE name table was decoded mechanically — 452
+flat `[u32 len][ASCII]` records starting at `0xD9`; curve names begin at index 3
+(`minionmaster`, `NewActor`, `idle_minionmaster` are the first three). The known
+runtime bindings then read `99 → name[3]`, `95 → name[4]`, `94 → name[5]`,
+`79 → name[12]`, `31 → name[9]`, i.e. **curve index = name index − 3**, but the
+`type` values themselves are not a linear function of either index. A second
+static path was tested: `find_facefx_graph_start()` on `chunk_0063_id0x0_face.fxe`
+finds a graph at `0x1305` (22 records, 11 `Contribution` records with
+`type → bone_index`), but only with a small `name_count` (10); with the real
+count (452) the classifier finds no run, so its `second` field is not the FXE
+name index in real files. The static `type → curve name` table remains open.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
