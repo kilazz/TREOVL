@@ -2087,7 +2087,7 @@ no modern SDK. It closes the four remaining SDK gaps:
 - `lipsync_build` produced 2 viseme curves from 2 phoneme events.
 
 CLIs: `fxgraph_author {decompile,compile,list,set-link,add-node,remove-node,validate}`,
-`facefx_play`, `lipsync_build`. 11 new unit tests (tables, compile ordering,
+`facefx_play`, `lipsync_build`. 10 new unit tests (tables, compile ordering,
 compile/decompile roundtrip, JSON roundtrip, Hermite, state-machine blending,
 registry read, object write, phoneme mapping, trapezoid curves) pass under
 `cargo test --workspace`; `cargo clippy --workspace --all-targets -- -D warnings`
