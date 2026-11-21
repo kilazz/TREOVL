@@ -119,20 +119,16 @@ fn main() {
                     named += 1;
                 }
                 if !name.is_empty() || i < 3 {
-                    // Dump the nested 0x14-array link words for correlation with type.
-                    let mut links = Vec::new();
-                    let n14 = u32::from_le_bytes(b[0x20..0x24].try_into().unwrap()) as usize;
-                    if n14 <= 8 {
-                        for k in 0..n14 {
-                            let lo = 0x28 + k * 0x14;
-                            if lo + 8 <= 0x48 {
-                                let w0 = u32::from_le_bytes(b[lo..lo+4].try_into().unwrap());
-                                let w1 = u32::from_le_bytes(b[lo+4..lo+8].try_into().unwrap());
-                                links.push(format!("{w0}/{w1}"));
-                            }
+                    // Dump all small-int words in the record (offset:value) for
+                    // correlation with `type` and the name-table index.
+                    let mut smalls = Vec::new();
+                    for k in (0..0x48).step_by(4) {
+                        let w = u32::from_le_bytes(b[k..k+4].try_into().unwrap());
+                        if w < 500 {
+                            smalls.push(format!("+{k:X}={w}"));
                         }
                     }
-                    println!("  rec {i:3}: id={id:3} name={name:?} n14={n14} links={:?}", links);
+                    println!("  rec {i:3}: id={id:3} name={name:?} smalls={:?}", smalls);
                 }
             }
             println!("  named records: {named}/{count}");
@@ -158,6 +154,30 @@ fn main() {
             }
         }
 
+        // Search for a table indexed by `type` that stores pointers to the
+        // 0x48 node records (records + u0*0x48). Known: type 99->u0 100,
+        // 95->99, 94->95, 79->28, 31->43, 15->111.
+        if !records.is_null() {
+            let known: &[(usize, usize)] = &[(99,100),(95,99),(94,95),(79,28),(31,43),(15,111)];
+            println!("--- type->node pointer table scan ---");
+            // Scan the actor object and the graph object region (0x6100 + records span).
+            let scan_base = base;
+            let scan_len = 0x6100usize;
+            let scan = std::slice::from_raw_parts(scan_base, scan_len);
+            for off in (0..scan_len - 4).step_by(4) {
+                let mut ok = 0;
+                for (t, u0) in known {
+                    let cell = off + t * 4;
+                    if cell + 4 > scan_len { continue; }
+                    let v = u32::from_le_bytes(scan[cell..cell+4].try_into().unwrap()) as usize;
+                    let expect = records as usize + u0 * 0x48;
+                    if v == expect { ok += 1; }
+                }
+                if ok >= 3 {
+                    println!("  candidate table base actor+{off:#x} matches {ok}/6");
+                }
+            }
+        }
         for i in 0..5 {
             println!("  bone {i}: {}", read_string(get_name(actor, i), 64));
         }

@@ -1191,6 +1191,21 @@ structure (the `0x14`-byte array inside each node; all nodes here have `n14=0`,
 so the links are encoded elsewhere in this build). The `u0 → name` half is now
 solved; only `type → u0` is unresolved.
 
+**2026-11-21 Overlord2.exe investigation.** The game statically links FaceFX
+(source paths `d:\overlord2source\thirdparty\facefx\fxsdk\...`), with the same
+djb2 FxName machinery (`FUN_00a53370`, seed `0x1505`, 4096 buckets) as the DLL.
+The 0x48-record reader is `FUN_00a5cc90` and the per-record parser is
+`FUN_00a5a2a0`; the compiled-graph string `FxCompiledFaceGraph` is xref'd at
+`0xa51521`. No curve-name strings exist in either EXE (only `FxCompiledFaceGraph`),
+so the `type → curve` mapping is not hardcoded there either. Attempts to find a
+`type → u0` permutation array in the FXE (150 u32 values) or a `type`-indexed
+pointer table in the actor's memory (checking `element[type] == records +
+u0*0x48` for 6 known pairs) both failed. Delta-exact matching now yields 13
+`type → curve` bindings, which expand to 13 `type → u0` pairs — all irregular.
+The missing hop needs the link-function graph structure that the runtime builds
+between node records; that is the single remaining unknown for a universal
+static parser.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
