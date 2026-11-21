@@ -2150,6 +2150,21 @@ with `to_output()` for the flip, so they cannot drift again. Byte helpers
 `find_subslice` (2 copies) and `u32_le`/`f32_le` (duplicated in `graph_eval`)
 were consolidated into `treovl-facefx::util`.
 
+**2026-11-22 flying-head root cause found and fixed.** The FaceFX clip
+`d1_main@100@20` (and other `d1_main@*` clips) contains a `Back_High_Attach`
+bone track whose rig-space translation swings up to **±2.9 units** (samples:
+`y=1.09, -2.49, 1.05, 0.0`), an order of magnitude above every facial channel
+(Jaw 0.19, mouth corners 0.14). `Back_High_Attach` is a FaceFX attach point that
+also lives in the body skeleton; with `Together: OFF` the FaceFX clip is used
+verbatim (no `merge_clips`), so that offset detaches the head in the viewport.
+Added `render.rs::sanitize_facefx_clip()` — applied to every selected FaceFX
+clip before merge/direct use — which zeroes translations on all non-facial
+bones (`is_face_feature_bone()` is the source of truth) while preserving
+expression channels. Regression test
+`sanitize_drops_body_chain_translations_but_keeps_expressions` verifies
+`Back_High_Attach.y → 0` and `Jaw.x` unchanged. Rotations are intentionally
+left alone (the `w≈−1` values are FaceFX's identity representation).
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,
