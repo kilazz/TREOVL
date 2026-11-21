@@ -1468,7 +1468,21 @@ skips native `.fxe` parsing when a dump already exists, so the clip list is
 exactly 389 (not 389×2 + REST as when both sources were active). A visual issue
 remains: head/twisted pose during playback — the static pipeline currently sums
 modifier rotation components linearly; the correct DLL behavior is a weighted
-slerp of base vs modifier quaternion (under RE). O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+slerp of base vs modifier quaternion (under RE).
+
+**2026-11-22 exact modifier math implemented (subagent disassembly).**
+`FFXActorInstanceRetrieveBoneTransform` (`0x100017A0`) math reproduced in
+`clips.rs::apply_facefx_modifier()`: FaceFX left-handed quaternion product,
+sign selection (`|B+q|<|B-q|` → negate base), lerp when `dot>0.55` else slerp
+with `_CIacos`/`_CIsin`, two quaternion multiplies (`r ⊗ C ⊗ acc`), weighted
+translation, normalization, and the `(-x,y,z,-w, -tx,ty,tz)` output flip.
+FaceFX internal identity quaternion is `(-1,0,0,0)` (modifier quats carry
+qw≈-1 for translation-only entries). Verified numerically against the DLL dump
+on `idle_minionmaster` frame 0: translation matches exactly (`Eyebrow_Outer_L`
+y=-0.0222) and `Eyebrow_Outer_L` rotation w=-1.0 matches. The base quaternion C
+is taken as identity in rig space (DLL dump bones are all identity-rotation);
+bones with non-identity rest rotations may still need the on-disk bone record's
+C quaternion. Two unit tests for the quaternion math pass. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
