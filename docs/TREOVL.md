@@ -1884,6 +1884,78 @@ re-encoding bug in the importer, not parser loss. This was subsequently fixed
 - Compression/endian variants for non-PC packages.
 - C++ TLV loop dispatching character tags 88 / 128 / 117 and the UI-screen data.
 
+### 7.14 REA/Ghidra cookbook — how the findings were obtained
+
+All decompilation in this document came from **REA MCP** (rea-agents 6.9.0) driving
+**Ghidra 12.1.4** on the unpacked PE files (`Overlord.exe.unpacked.exe`,
+`Overlord2.exe.unpacked.exe`, `FaceFXDLL.dll`). Targets are analyzed read-only;
+Ghidra P0 on Windows does not admit database mutation, so no function renaming or
+bookmarks were used. Before leaving a target, `close_binary({snapshot_path: …})`
+persists the analysis snapshot (Evidence records survive in the MCP session).
+
+**Tool chain (in the order usually needed):**
+
+1. `open_binary({path})` → bind target; `binary_session()` → check which operations
+   the selected provider exposes and why any are unavailable.
+2. `search_strings({pattern, mode:"literal"|"regex", detail:"complete"})` — find an
+   editor label/magic/RTTI name. `detail:"complete"` returns actual addresses;
+   `"summary"` only counts and is useless for navigation.
+3. `xrefs({address})` → `resolve_containing_procedure({address})` →
+   `procedure_pseudo_code({procedure, detail:"complete"})`. This is the main path
+   from a string to the code that uses it (e.g. shader properties §6.14.4).
+4. `search_bytes({pattern:"AA BB CC DD", start, end, limit})` — for **binary magics
+   and instruction encodings** that string search cannot see (e.g. `5A 10 46 00` =
+   `0x0046105A` in §7.8, `C7 44 88 08` = the descriptor store in §6.14.1).
+   `limit` defaults truncate at 100–400 hits — narrow with `start`/`end` when a
+   pattern is common.
+5. `inspect_native_instruction({address})` — decode one instruction. When Ghidra
+   did not create a function, it returns `not-instruction-boundary` plus the
+   containing instruction; walking address += length recovers a full instruction
+   stream. This is how the property descriptors, the IID tables (§6.x) and the
+   link-function factories (§6.9) were decoded.
+6. `list_procedures({detail:"complete"})` — enumerate functions when searching by
+   region (e.g. the 374-procedure scan for TLV tags §6.14.3).
+7. `procedure_callers({procedure})` — find all callers of a shared helper. This is
+   how the **19 serializers** were found from `FUN_0044CAD0` (§6.14.2).
+8. `read_bytes({address, length})` — raw `.rdata`/`.text` window; combine with
+   PE section mapping (VA → file offset) to reproduce the same extraction in a
+   standalone script (`python/dump_editor_properties.py`).
+9. `inspect_pe_imports({path})` — DLL imports. Only `Direct3DCreate9` comes from
+   `d3d9.dll`; all other D3D calls are COM vtable calls, which is why import
+   tables cannot answer rendering questions (§6.x shader assessment).
+10. `inspect_pe_resources({path})` — verify that PE resources hold no shaders.
+
+**Recipes that worked well:**
+
+- **String → tag bridge:** search editor label → xrefs → procedure → look for
+  `MOV [array + i*0xC + 0/4/8], …` (name/help/type) and the adjacent
+  `in_ECX + 0xXX` get/set arms → byte offset. Then find the serializer via
+  `procedure_callers(FUN_0044CAD0)` → parse `vtable(in_ECX + 0xXX, …, TAG)` →
+  join by offset **inside one vtable** (§6.14.2).
+- **Magic-as-class-ID:** a 4-byte value absent from strings is often present as an
+  immediate. Byte search found `0x0046105A` in three places; the surrounding code
+  showed it was a class ID passed to `FUN_00443AF0`, not a container magic (§7.8).
+- **Negative-result hygiene:** when a search yields nothing, record the exact query
+  and boundary (e.g. "374 procedures in `0x640000..0x660000`, zero hits"). An
+  unresolved lookup is not proof of absence, but a bounded one is reusable.
+- **Control experiments:** when a byte scan produced "662 shader hits", scanning a
+  random control pattern (`02 00 42 00`) gave 625 — the hits were coincidental
+  (§6.x). Always run a control before claiming a pattern is meaningful.
+- **Cross-check with real files:** decompilation says *what code does*; a real PRP
+  or FXE says *what the game writes*. Every major claim in §6–§7 was confirmed on
+  a file where possible (65/173 PRPs with sockets, 5 sockets in Beetle.prp, 3 O1
+  + 24 O2 FXE versions, 248/248 + 103/103 roundtrips).
+
+**Pitfalls:**
+
+- `detail:"summary"` hides addresses; always request `"complete"` when navigating.
+- Ghidra often skips function boundaries in data-heavy regions — fall back to
+  `inspect_native_instruction` walking instead of assuming no code exists.
+- Repeated type IDs in a dispatch table are not duplicates; the map key is the
+  full `(type_id, parser_ptr)` descriptor (§7.4).
+- Editor names repeat in register/get arms, offsets repeat in get/set arms — a
+  naive set-based join produces a cross-product; parse the arm structure.
+
 ---
 
 ## 8. Status and roadmap
