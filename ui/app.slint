@@ -1,4 +1,10 @@
-import { TextEdit, LineEdit, ListView, Slider, ComboBox } from "std-widgets.slint";
+import {
+    TextEdit,
+    LineEdit,
+    ListView,
+    Slider,
+    ComboBox,
+} from "std-widgets.slint";
 import { TabButton, CustomButton } from "./components/buttons.slint";
 import { SectionTitle, SplitterBar } from "./components/common.slint";
 import { Viewport3DView, BoneLabel } from "./views/viewport_3d.slint";
@@ -46,7 +52,11 @@ component MenuTrigger inherits Rectangle {
         vertical-alignment: center;
         horizontal-alignment: center;
     }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 component MenuRow inherits Rectangle {
@@ -65,7 +75,11 @@ component MenuRow inherits Rectangle {
             horizontal-stretch: 1;
         }
     }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 export component AppWindow inherits Window {
@@ -326,106 +340,216 @@ export component AppWindow inherits Window {
         HorizontalLayout {
             height: 26px;
             spacing: 2px;
-            MenuTrigger { label: "File"; clicked => { file_menu.show(); } }
-            MenuTrigger { label: "Project"; clicked => { project_menu.show(); } }
-            MenuTrigger { label: "Mods"; clicked => { mods_menu.show(); } }
-            MenuTrigger { label: "Tools"; clicked => { tools_menu.show(); } }
-            Rectangle { horizontal-stretch: 1; }
+            MenuTrigger {
+                label: "File";
+                clicked => { file_menu.show(); }
+            }
+
+            MenuTrigger {
+                label: "Project";
+                clicked => { project_menu.show(); }
+            }
+
+            MenuTrigger {
+                label: "Mods";
+                clicked => { mods_menu.show(); }
+            }
+
+            MenuTrigger {
+                label: "Tools";
+                clicked => { tools_menu.show(); }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
         }
 
         file_menu := PopupWindow {
-            x: 12px; y: 34px;
+            x: 12px;
+            y: 34px;
             Rectangle {
-                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
-                VerticalLayout { padding: 4px;
-                    MenuRow { label: "Open Project..."; clicked => {
-                        let path = root.browse_folder();
-                        if (path != "") { root.load_project(path); }
-                        else { let f = root.browse_file(); if (f != "") { root.load_project(f); } }
-                    }}
-                    MenuRow { label: "Open Assets Folder"; clicked => {
-                        if (root.active_project_dir != "") { root.open_assets_folder(root.active_project_dir); }
-                        else { let p = root.browse_folder(); if (p != "") { root.open_assets_folder(p); } }
-                    }}
-                    MenuRow { label: "Pack Project"; clicked => {
-                        if (root.active_project_dir != "") { root.pack_prp(root.active_project_dir); }
-                        else { let p = root.browse_folder(); if (p != "") { root.pack_prp(p); } }
-                    }}
-                    MenuRow { label: "Clean Rebuild"; clicked => {
-                        if (root.active_project_dir != "") { root.clean_rebuild(root.active_project_dir); }
-                        else { let p = root.browse_folder(); if (p != "") { root.clean_rebuild(p); } }
-                    }}
+                background: #2b2d31;
+                border-color: #3f4248;
+                border-width: 1px;
+                border-radius: 4px;
+                VerticalLayout {
+                    padding: 4px;
+                    MenuRow {
+                        label: "Open Project...";
+                        clicked => {
+                            let path = root.browse_folder();
+                            if (path != "") { root.load_project(path); }
+                            else { let f = root.browse_file(); if (f != "") { root.load_project(f); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Open Assets Folder";
+                        clicked => {
+                            if (root.active_project_dir != "") { root.open_assets_folder(root.active_project_dir); }
+                            else { let p = root.browse_folder(); if (p != "") { root.open_assets_folder(p); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Pack Project";
+                        clicked => {
+                            if (root.active_project_dir != "") { root.pack_prp(root.active_project_dir); }
+                            else { let p = root.browse_folder(); if (p != "") { root.pack_prp(p); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Clean Rebuild";
+                        clicked => {
+                            if (root.active_project_dir != "") { root.clean_rebuild(root.active_project_dir); }
+                            else { let p = root.browse_folder(); if (p != "") { root.clean_rebuild(p); } }
+                        }
+                    }
                 }
             }
         }
+
         project_menu := PopupWindow {
-            x: 64px; y: 34px;
+            x: 64px;
+            y: 34px;
             Rectangle {
-                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
-                VerticalLayout { padding: 4px;
-                    MenuRow { label: "Unpack (PRP / OMP)..."; clicked => {
-                        let src = root.browse_file();
-                        if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_prp(src, dst); } }
-                    }}
-                    MenuRow { label: "Mass Unpack (folder)..."; clicked => {
-                        let src = root.browse_folder();
-                        if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_all_prp(src, dst); } }
-                    }}
+                background: #2b2d31;
+                border-color: #3f4248;
+                border-width: 1px;
+                border-radius: 4px;
+                VerticalLayout {
+                    padding: 4px;
+                    MenuRow {
+                        label: "Unpack (PRP / OMP)...";
+                        clicked => {
+                            let src = root.browse_file();
+                            if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_prp(src, dst); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Mass Unpack (folder)...";
+                        clicked => {
+                            let src = root.browse_folder();
+                            if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_all_prp(src, dst); } }
+                        }
+                    }
                 }
             }
         }
+
         mods_menu := PopupWindow {
-            x: 128px; y: 34px;
+            x: 128px;
+            y: 34px;
             Rectangle {
-                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
-                VerticalLayout { padding: 4px;
-                    MenuRow { label: "Create Patch..."; clicked => {
-                        let base = root.browse_folder();
-                        if (base != "") { let m = root.browse_folder(); if (m != "") {
-                            let out = root.save_file(); if (out != "") { root.create_patch(base, m, out); }
-                        }}
-                    }}
-                    MenuRow { label: "Apply Patch..."; clicked => {
-                        let patch = root.browse_file();
-                        if (patch != "") { let t = root.browse_folder(); if (t != "") { root.apply_patch(t, patch); } }
-                    }}
-                    MenuRow { label: "Apply Mod..."; clicked => {
-                        let mods = root.browse_folder();
-                        if (mods != "") { let p = root.browse_folder(); if (p != "") {
-                            let id = root.browse_folder(); if (id != "") { root.apply_mod(mods, p, id); }
-                        }}
-                    }}
-                    MenuRow { label: "Apply Mod Profile..."; clicked => {
-                        let mods = root.browse_folder();
-                        if (mods != "") { let p = root.browse_folder(); if (p != "") {
-                            let prof = root.browse_file(); if (prof != "") { root.apply_mod_profile(mods, p, prof); }
-                        }}
-                    }}
-                    MenuRow { label: "Revert Mod..."; clicked => {
-                        let mods = root.browse_folder();
-                        if (mods != "") { let p = root.browse_folder(); if (p != "") {
-                            let id = root.browse_folder(); if (id != "") { root.revert_mod(mods, p, id); }
-                        }}
-                    }}
-                    MenuRow { label: "Package Mod..."; clicked => {
-                        let m = root.browse_folder();
-                        if (m != "") { let out = root.save_file(); if (out != "") { root.package_mod(m, out); } }
-                    }}
-                    MenuRow { label: "Install Mod Package..."; clicked => {
-                        let p = root.browse_folder();
-                        if (p != "") { let a = root.browse_file(); if (a != "") { root.install_mod_package(p, a); } }
-                    }}
+                background: #2b2d31;
+                border-color: #3f4248;
+                border-width: 1px;
+                border-radius: 4px;
+                VerticalLayout {
+                    padding: 4px;
+                    MenuRow {
+                        label: "Create Patch...";
+                        clicked => {
+                            let base = root.browse_folder();
+                            if (base != "") {
+                                let m = root.browse_folder();
+                                if (m != "") {
+                                    let out = root.save_file();
+                                    if (out != "") { root.create_patch(base, m, out); }
+                                }
+                            }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Apply Patch...";
+                        clicked => {
+                            let patch = root.browse_file();
+                            if (patch != "") { let t = root.browse_folder(); if (t != "") { root.apply_patch(t, patch); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Apply Mod...";
+                        clicked => {
+                            let mods = root.browse_folder();
+                            if (mods != "") {
+                                let p = root.browse_folder();
+                                if (p != "") {
+                                    let id = root.browse_folder();
+                                    if (id != "") { root.apply_mod(mods, p, id); }
+                                }
+                            }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Apply Mod Profile...";
+                        clicked => {
+                            let mods = root.browse_folder();
+                            if (mods != "") {
+                                let p = root.browse_folder();
+                                if (p != "") {
+                                    let prof = root.browse_file();
+                                    if (prof != "") { root.apply_mod_profile(mods, p, prof); }
+                                }
+                            }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Revert Mod...";
+                        clicked => {
+                            let mods = root.browse_folder();
+                            if (mods != "") {
+                                let p = root.browse_folder();
+                                if (p != "") {
+                                    let id = root.browse_folder();
+                                    if (id != "") { root.revert_mod(mods, p, id); }
+                                }
+                            }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Package Mod...";
+                        clicked => {
+                            let m = root.browse_folder();
+                            if (m != "") { let out = root.save_file(); if (out != "") { root.package_mod(m, out); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Install Mod Package...";
+                        clicked => {
+                            let p = root.browse_folder();
+                            if (p != "") { let a = root.browse_file(); if (a != "") { root.install_mod_package(p, a); } }
+                        }
+                    }
                 }
             }
         }
+
         tools_menu := PopupWindow {
-            x: 186px; y: 34px;
+            x: 186px;
+            y: 34px;
             Rectangle {
-                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
-                VerticalLayout { padding: 4px;
-                    MenuRow { label: "Generate FaceFX dumps..."; clicked => {
-                        let p = root.browse_folder(); if (p != "") { root.generate_facefx_dumps(p); }
-                    }}
+                background: #2b2d31;
+                border-color: #3f4248;
+                border-width: 1px;
+                border-radius: 4px;
+                VerticalLayout {
+                    padding: 4px;
+                    MenuRow {
+                        label: "Generate FaceFX dumps...";
+                        clicked => {
+                            let p = root.browse_folder();
+                            if (p != "") { root.generate_facefx_dumps(p); }
+                        }
+                    }
                 }
             }
         }
@@ -1071,1247 +1195,1330 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 0px;
 
-                Rectangle {
-                    horizontal-stretch: 1;
-                    background: #18191b;
-                    border-color: #1f2023;
-                    border-width: 1px;
-                    border-radius: 4px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: #18191b;
+                        border-color: #1f2023;
+                        border-width: 1px;
+                        border-radius: 4px;
 
-                    VerticalLayout {
-                        padding: 14px;
-                        spacing: 10px;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
 
-                        HorizontalLayout {
-                            alignment: space-between;
-                            VerticalLayout {
-                                spacing: 2px;
-                                Text {
-                                    text: root.selected_index >= 0 && root.selected_index < root.asset_list.length ? root.asset_list[root.selected_index].display_name : "No Resource Selected";
-                                    font-size: 15px;
-                                    font-weight: 700;
-                                    color: #f0b132;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text {
+                                        text: root.selected_index >= 0 && root.selected_index < root.asset_list.length ? root.asset_list[root.selected_index].display_name : "No Resource Selected";
+                                        font-size: 15px;
+                                        font-weight: 700;
+                                        color: #f0b132;
+                                    }
+
+                                    Text {
+                                        text: root.active_file_path != "" ? root.active_file_path : "Select any item from the left resource explorer to inspect and edit.";
+                                        font-family: "Consolas";
+                                        font-size: 11px;
+                                        color: #949ba4;
+                                    }
                                 }
 
-                                Text {
-                                    text: root.active_file_path != "" ? root.active_file_path : "Select any item from the left resource explorer to inspect and edit.";
-                                    font-family: "Consolas";
-                                    font-size: 11px;
-                                    color: #949ba4;
+                                if root.active_file_path != "": CustomButton {
+                                    icon: "🔄";
+                                    text: "Reset to Vanilla";
+                                    primary-color: #8b3a3a;
+                                    min-w: 135px;
+                                    enabled: !root.is_busy;
+                                    clicked => { root.revert_asset(root.active_file_path); }
                                 }
                             }
 
-                            if root.active_file_path != "": CustomButton {
-                                icon: "🔄";
-                                text: "Reset to Vanilla";
-                                primary-color: #8b3a3a;
-                                min-w: 135px;
-                                enabled: !root.is_busy;
-                                clicked => { root.revert_asset(root.active_file_path); }
-                            }
-                        }
-
-                        // INTERACTIVE ASSET LINKS BAR
+                            // INTERACTIVE ASSET LINKS BAR
                         if root.active_asset_links.length > 0: Rectangle {
-                            background: #1e222a;
-                            border-radius: 5px;
-                            border-width: 1px;
-                            border-color: #2c323b;
-                            height: 38px;
+                                background: #1e222a;
+                                border-radius: 5px;
+                                border-width: 1px;
+                                border-color: #2c323b;
+                                height: 38px;
 
-                            HorizontalLayout {
-                                padding-left: 10px;
-                                padding-right: 10px;
-                                spacing: 8px;
-                                alignment: start;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    alignment: start;
 
-                                Text {
-                                    text: "🔗 Linked:";
-                                    font-size: 11px;
-                                    font-weight: 700;
-                                    color: #949ba4;
-                                    vertical-alignment: center;
-                                }
-
-                                for link in root.active_asset_links: Rectangle {
-                                    height: 24px;
-                                    background: link_ta.has-hover ? #3e6a90 : #2a313d;
-                                    border-radius: 3px;
-                                    border-width: 1px;
-                                    border-color: link_ta.has-hover ? #58a6ff : #3d4655;
-                                    y: (parent.height - self.height) / 2;
-
-                                    HorizontalLayout {
-                                        padding-left: 8px;
-                                        padding-right: 8px;
-                                        spacing: 5px;
-                                        Text {
-                                            text: link.icon;
-                                            font-size: 11px;
-                                            vertical-alignment: center;
-                                        }
-
-                                        Text {
-                                            text: link.label;
-                                            font-family: "Consolas";
-                                            font-size: 10.5px;
-                                            font-weight: 700;
-                                            color: #ffffff;
-                                            vertical-alignment: center;
-                                        }
+                                    Text {
+                                        text: "🔗 Linked:";
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        color: #949ba4;
+                                        vertical-alignment: center;
                                     }
 
-                                    link_ta := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.navigate_to_asset(link.target_name); }
+                                    for link in root.active_asset_links: Rectangle {
+                                        height: 24px;
+                                        background: link_ta.has-hover ? #3e6a90 : #2a313d;
+                                        border-radius: 3px;
+                                        border-width: 1px;
+                                        border-color: link_ta.has-hover ? #58a6ff : #3d4655;
+                                        y: (parent.height - self.height) / 2;
+
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 5px;
+                                            Text {
+                                                text: link.icon;
+                                                font-size: 11px;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Text {
+                                                text: link.label;
+                                                font-family: "Consolas";
+                                                font-size: 10.5px;
+                                                font-weight: 700;
+                                                color: #ffffff;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        link_ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.navigate_to_asset(link.target_name); }
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        Rectangle {
-                            height: 1px;
-                            background: #353535;
-                        }
+                            Rectangle {
+                                height: 1px;
+                                background: #353535;
+                            }
 
-                        // Structural validation / raw tag dump for the selected chunk
+                            // Structural validation / raw tag dump for the selected chunk
                         HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            height: 32px;
-
-                            CustomButton {
-                                icon: "?";
-                                text: "Validate Chunk";
-                                primary-color: #b07a20;
-                                min-w: 130px;
-                                clicked => { root.validate_chunk(root.active_file_path); }
-                            }
-
-                            CustomButton {
-                                icon: "??";
-                                text: "Dump Tag Tree";
-                                primary-color: #3e6a90;
-                                min-w: 130px;
-                                clicked => { let out = root.save_file(); if (out != "") { root.dump_tag_tree(root.active_file_path, out); } }
-                            }
-                        }
-
-                        // Context 0: Textures
-                        if root.active_kind_id == 0: TextureInspectorView {
-                            preview_image: root.tex_preview;
-                            info_text: root.tex_info;
-                            export_clicked => { let out = root.save_file(); if (out != "") { root.export_dds(root.active_file_path, out); } }
-                            import_clicked => { let inp = root.browse_file(); if (inp != "") { root.import_dds(root.active_file_path, inp); } }
-                        }
-
-                        // Context 1: Audio
-                        if root.active_kind_id == 1: AudioInspectorView {
-                            export_clicked => { let out = root.save_file(); if (out != "") { root.export_wav(root.active_file_path, out); } }
-                            import_clicked => { let inp = root.browse_file(); if (inp != "") { root.import_wav(root.active_file_path, inp); } }
-                        }
-
-                        // Context 2: Materials
-                        if root.active_kind_id == 2: JsonEditorView {
-                            title_text: "MATERIAL PROPERTIES EDITOR (SHADERS & TEXTURES)";
-                            title_color: #f0b132;
-                            save_btn_text: "Save Changes to Material";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_material(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 3, 7, 8: 3D Viewport
-                        if root.active_kind_id == 3 || root.active_kind_id == 7 || root.active_kind_id == 8: VerticalLayout {
-                            spacing: 8px;
-                            vertical-stretch: 1;
-
-                            SectionTitle {
-                                text: "3D GEOMETRY, PERSPECTIVE VIEWPORT & SHADING";
-                                text-color: #f0b132;
-                            }
-
-                            // ROW 1: FILE & MESH OPERATIONS
-                            HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
                                 height: 32px;
 
                                 CustomButton {
-                                    icon: "🗿";
-                                    text: "Export 3D";
-                                    primary-color: #3e6a90;
-                                    min-w: 120px;
-                                    clicked => { let out = root.save_file(); if (out != "") { root.export_mesh_obj(root.active_file_path, out); } }
-                                }
-
-                                CustomButton {
-                                    icon: "📤";
-                                    text: "Replace 3D";
-                                    primary-color: #23a55a;
-                                    min-w: 125px;
-                                    clicked => { let inp = root.browse_file(); if (inp != "") { root.import_mesh_obj(root.active_file_path, inp); } }
-                                }
-
-                                CustomButton {
-                                    icon: "⛰️";
-                                    text: "Terrain 3D";
-                                    primary-color: #4e5058;
-                                    min-w: 120px;
-                                    clicked => { let out = root.save_file(); if (out != "") { root.export_terrain_obj(root.active_file_path, out); } }
-                                }
-
-                                if root.has_composite_available: CustomButton {
-                                    icon: "👥";
-                                    text: root.is_composite_active ? "Composite ON" : "Composite Full";
-                                    primary-color: root.is_composite_active ? #23a55a : #3e6a90;
-                                    min-w: 140px;
-                                    clicked => { root.toggle_composite_view(); }
-                                }
-
-                                if root.has_facefx_animations: CustomButton {
-                                    text: "Gen FaceFX dumps";
-                                    primary-color: #8b5a2b;
-                                    min-w: 140px;
-                                    enabled: !root.is_busy;
-                                    clicked => { root.generate_facefx_dumps_active(); }
-                                }
-                            }
-
-                            // ROW 2: VIEWPORT DEBUG VISIBILITY TOGGLES
-                            if root.has_animations: HorizontalLayout {
-                                spacing: 6px;
-                                alignment: start;
-                                height: 28px;
-
-                                CustomButton {
-                                    icon: "🦴";
-                                    text: root.is_skinning_enabled ? "Skinning: ON" : "Skinning: OFF";
-                                    primary-color: root.is_skinning_enabled ? #23a55a : #4e5058;
+                                    icon: "?";
+                                    text: "Validate Chunk";
+                                    primary-color: #b07a20;
                                     min-w: 130px;
-                                    clicked => { root.toggle_skinning(); }
+                                    clicked => { root.validate_chunk(root.active_file_path); }
                                 }
 
                                 CustomButton {
-                                    icon: "🌐";
-                                    text: root.is_root_motion_enabled ? "Root Motion: ON" : "Root Motion: OFF";
-                                    primary-color: root.is_root_motion_enabled ? #23a55a : #4e5058;
-                                    min-w: 145px;
-                                    clicked => { root.toggle_root_motion(); }
-                                }
-
-                                CustomButton {
-                                    icon: "📦";
-                                    text: root.show_mesh ? "Mesh: ON" : "Mesh: OFF";
-                                    primary-color: root.show_mesh ? #23a55a : #4e5058;
-                                    min-w: 105px;
-                                    clicked => { root.toggle_mesh_vis(); }
-                                }
-
-                                CustomButton {
-                                    icon: "🦴";
-                                    text: root.show_skeleton ? "Skeleton: ON" : "Skeleton: OFF";
-                                    primary-color: root.show_skeleton ? #3e6a90 : #4e5058;
-                                    min-w: 125px;
-                                    clicked => { root.toggle_skeleton_vis(); }
-                                }
-
-                                CustomButton {
-                                    icon: "👁️";
-                                    text: root.show_xray ? "X-Ray: ON" : "X-Ray: OFF";
-                                    primary-color: root.show_xray ? #d28e1b : #4e5058;
-                                    min-w: 110px;
-                                    clicked => { root.toggle_xray(); }
-                                }
-
-                                CustomButton {
-                                    icon: "🏷️";
-                                    text: root.show_bone_names ? "Names: ON" : "Names: OFF";
-                                    primary-color: root.show_bone_names ? #d28e1b : #4e5058;
-                                    min-w: 110px;
-                                    clicked => { root.toggle_bone_names(); }
-                                }
-
-                                CustomButton {
-                                    icon: "🕸️";
-                                    text: root.show_wireframe ? "Wire: ON" : "Wire: OFF";
-                                    primary-color: root.show_wireframe ? #5865f2 : #4e5058;
-                                    min-w: 105px;
-                                    clicked => { root.toggle_wireframe(); }
-                                }
-                                CustomButton {
-                                    icon: "🎨";
-                                    text: root.skin_debug ? "SkinW: ON" : "SkinW: OFF";
-                                    primary-color: root.skin_debug ? #d29922 : #4e5058;
-                                    min-w: 110px;
-                                    clicked => { root.toggle_skin_debug(); }
-                                }
-
-                                CustomButton {
-                                    icon: "▦";
-                                    text: root.surface_wire ? "SurfWire: ON" : "SurfWire: OFF";
-                                    primary-color: root.surface_wire ? #5865f2 : #4e5058;
-                                    min-w: 115px;
-                                    clicked => { root.toggle_surface_wire(); }
-                                }
-
-                                CustomButton {
-                                    icon: "🔲";
-                                    text: root.show_grid ? "Grid: ON" : "Grid: OFF";
-                                    primary-color: root.show_grid ? #4e5058 : #2b303c;
-                                    min-w: 95px;
-                                    clicked => { root.toggle_grid(); }
+                                    icon: "??";
+                                    text: "Dump Tag Tree";
+                                    primary-color: #3e6a90;
+                                    min-w: 130px;
+                                    clicked => { let out = root.save_file(); if (out != "") { root.dump_tag_tree(root.active_file_path, out); } }
                                 }
                             }
 
-                            // ROW 3: CAMERA & SHADING TOOLBAR
-                            Rectangle {
-                                background: #20242c;
-                                border-radius: 6px;
-                                border-width: 1px;
-                                border-color: #353535;
-                                height: 40px;
-
-                                HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    spacing: 12px;
-                                    alignment: space-between;
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: center;
-                                        height: 40px;
-
-                                        Rectangle {
-                                            width: 58px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: fit_ta.has-hover ? #3e6a90 : #2b303c;
-                                            border-radius: 4px;
-                                            border-width: 1px;
-                                            border-color: #3e4450;
-                                            Text {
-                                                text: "🎯 Fit";
-                                                font-size: 11px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            fit_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.reset_viewport_camera(); }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            width: 28px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: zin_ta.has-hover ? #3e6a90 : #2b303c;
-                                            border-radius: 4px;
-                                            border-width: 1px;
-                                            border-color: #3e4450;
-                                            Text {
-                                                text: "+";
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            zin_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.zoom_mesh_viewport(1.0); }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            width: 28px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: zout_ta.has-hover ? #3e6a90 : #2b303c;
-                                            border-radius: 4px;
-                                            border-width: 1px;
-                                            border-color: #3e4450;
-                                            Text {
-                                                text: "–";
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            zout_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.zoom_mesh_viewport(-1.0); }
-                                            }
-                                        }
-
-                                        // 6-Mode Viewport Axis Switcher
-                                        Rectangle {
-                                            width: 168px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: root.viewport_up_axis == 0 ? #23a55a : (root.viewport_up_axis == 1 ? #d28e1b : (root.viewport_up_axis == 2 ? #5865f2 : #2b303c));
-                                            border-radius: 4px;
-                                            border-width: 1px;
-                                            border-color: root.viewport_up_axis == 0 ? #57f287 : (root.viewport_up_axis == 1 ? #f0b132 : (root.viewport_up_axis == 2 ? #7983f5 : #3e4450));
-                                            Text {
-                                                text: root.viewport_up_axis == 0 ? "📐 Ground (Default)" : (root.viewport_up_axis == 1 ? "📐 Pitch Up (+90°)" : (root.viewport_up_axis == 2 ? "📐 Pitch Down (-90°)" : (root.viewport_up_axis == 3 ? "📐 Invert (180°)" : (root.viewport_up_axis == 4 ? "📐 Roll Left (+90°)" : "📐 Roll Right (-90°)"))));
-                                                font-size: 10.5px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            up_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    if (root.viewport_up_axis == 0) {
-                                                        root.viewport_up_axis = 1;
-                                                    } else if (root.viewport_up_axis == 1) {
-                                                        root.viewport_up_axis = 2;
-                                                    } else if (root.viewport_up_axis == 2) {
-                                                        root.viewport_up_axis = 3;
-                                                    } else if (root.viewport_up_axis == 3) {
-                                                        root.viewport_up_axis = 4;
-                                                    } else if (root.viewport_up_axis == 4) {
-                                                        root.viewport_up_axis = 5;
-                                                    } else {
-                                                        root.viewport_up_axis = 0;
-                                                    }
-                                                    root.set_viewport_up_axis(root.viewport_up_axis);
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        alignment: center;
-                                        height: 40px;
-
-                                        Text {
-                                            text: "FOV:";
-                                            font-family: "Consolas";
-                                            font-size: 11px;
-                                            color: #cfcfcf;
-                                            vertical-alignment: center;
-                                        }
-
-                                        Text {
-                                            text: Math.round(root.viewport_fov) + "°";
-                                            font-family: "Consolas";
-                                            font-size: 11px;
-                                            font-weight: 700;
-                                            color: #f0b132;
-                                            vertical-alignment: center;
-                                            width: 32px;
-                                        }
-
-                                        VerticalLayout {
-                                            alignment: center;
-                                            height: 40px;
-                                            width: 110px;
-                                            Slider {
-                                                minimum: 25.0;
-                                                maximum: 85.0;
-                                                value <=> root.viewport_fov;
-                                                changed(val) => { root.set_viewport_fov(val); }
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        Text {
-                                            text: "Wire α:";
-                                            font-size: 11px;
-                                            color: #b5bac1;
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            height: 40px;
-                                            width: 110px;
-                                            Slider {
-                                                minimum: 0.0;
-                                                maximum: 1.0;
-                                                value <=> root.wire_opacity;
-                                                changed(val) => { root.set_wire_opacity(val); }
-                                            }
-                                        }
-                                        Text {
-                                            text: Math.round(root.wire_opacity * 100) + "%";
-                                            font-size: 11px;
-                                            color: #b5bac1;
-                                            width: 36px;
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: center;
-                                        height: 40px;
-
-                                        Rectangle {
-                                            width: 76px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: root.viewport_lighting == 0 ? #23a55a : (l0_ta.has-hover ? #3e4450 : #2b303c);
-                                            border-radius: 4px;
-                                            Text {
-                                                text: "☀️ Studio";
-                                                font-size: 11px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            l0_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    root.viewport_lighting = 0;
-                                                    root.set_viewport_lighting(0);
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            width: 70px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: root.viewport_lighting == 1 ? #d28e1b : (l1_ta.has-hover ? #3e4450 : #2b303c);
-                                            border-radius: 4px;
-                                            Text {
-                                                text: "💡 Bright";
-                                                font-size: 11px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            l1_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    root.viewport_lighting = 1;
-                                                    root.set_viewport_lighting(1);
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            width: 65px;
-                                            height: 26px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: root.viewport_lighting == 2 ? #5865f2 : (l2_ta.has-hover ? #3e4450 : #2b303c);
-                                            border-radius: 4px;
-                                            Text {
-                                                text: "🎨 Unlit";
-                                                font-size: 11px;
-                                                font-weight: 700;
-                                                color: #ffffff;
-                                                vertical-alignment: center;
-                                                horizontal-alignment: center;
-                                            }
-
-                                            l2_ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    root.viewport_lighting = 2;
-                                                    root.set_viewport_lighting(2);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                            // Context 0: Textures
+                        if root.active_kind_id == 0: TextureInspectorView {
+                                preview_image: root.tex_preview;
+                                info_text: root.tex_info;
+                                export_clicked => { let out = root.save_file(); if (out != "") { root.export_dds(root.active_file_path, out); } }
+                                import_clicked => { let inp = root.browse_file(); if (inp != "") { root.import_dds(root.active_file_path, inp); } }
                             }
 
-                            // 3D VIEWPORT WITH RENDER TARGET & BONE PINS
-                            Rectangle {
-                                background: #111214;
-                                border-radius: 4px;
-                                border-width: 1px;
-                                border-color: #353535;
-                                clip: true;
+                            // Context 1: Audio
+                        if root.active_kind_id == 1: AudioInspectorView {
+                                export_clicked => { let out = root.save_file(); if (out != "") { root.export_wav(root.active_file_path, out); } }
+                                import_clicked => { let inp = root.browse_file(); if (inp != "") { root.import_wav(root.active_file_path, inp); } }
+                            }
+
+                            // Context 2: Materials
+                        if root.active_kind_id == 2: JsonEditorView {
+                                title_text: "MATERIAL PROPERTIES EDITOR (SHADERS & TEXTURES)";
+                                title_color: #f0b132;
+                                save_btn_text: "Save Changes to Material";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_material(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 3, 7, 8: 3D Viewport
+                        if root.active_kind_id == 3 || root.active_kind_id == 7 || root.active_kind_id == 8: VerticalLayout {
+                                spacing: 8px;
                                 vertical-stretch: 1;
 
-                                Viewport3DView {
-                                    preview_image: root.mesh_preview;
-                                    has_mesh: root.has_mesh;
-                                    stats_lines: root.mesh_stats_lines;
-                                    bone_labels: root.bone_labels;
-                                    has_rigs: root.has_rigs;
-                                    available_rigs: root.available_rigs;
-                                    selected_rig_idx: root.selected_rig_idx;
-                                    has_animations: root.has_animations;
-                                    has_facefx_animations: root.has_facefx_animations;
-                                    available_animations: root.available_animations;
-                                    available_facefx_animations: root.available_facefx_animations;
-                                    selected_anim_idx: root.selected_anim_idx;
-                                    selected_facefx_anim_idx: root.selected_facefx_anim_idx;
-                                    play_facefx_with_body: root.play_facefx_with_body;
-                                    rotate_viewport(dyaw, dpitch) => { root.rotate_mesh_viewport(dyaw, dpitch); }
-                                    zoom_viewport(delta) => { root.zoom_mesh_viewport(delta); }
-                                    set_interacting(is_active) => { root.set_viewport_interacting(is_active); }
-                                    select_rig(idx) => {
-                                        root.selected_rig_idx = idx;
-                                        root.select_active_rig(idx);
-                                    }
-                                    select_animation(idx) => {
-                                        root.selected_anim_idx = idx;
-                                        root.select_active_animation(idx);
-                                    }
-                                    select_facefx_animation(idx) => {
-                                        root.selected_facefx_anim_idx = idx;
-                                        root.select_active_facefx_animation(idx);
-                                    }
-                                    toggle_facefx_with_body() => { root.toggle_facefx_with_body(); }
+                                SectionTitle {
+                                    text: "3D GEOMETRY, PERSPECTIVE VIEWPORT & SHADING";
+                                    text-color: #f0b132;
                                 }
-                            }
 
-                            // ANIMATION TIMELINE BAR
-                            if root.has_animations: Rectangle {
-                                height: 56px;
-                                background: #1b1e24;
-                                border-radius: 6px;
-                                border-width: 1px;
-                                border-color: #2c323b;
+                                // ROW 1: FILE & MESH OPERATIONS
+                            HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    height: 32px;
 
-                                VerticalLayout {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
-                                    padding-top: 5px;
-                                    padding-bottom: 5px;
-                                    spacing: 4px;
+                                    CustomButton {
+                                        icon: "🗿";
+                                        text: "Export 3D";
+                                        primary-color: #3e6a90;
+                                        min-w: 120px;
+                                        clicked => { let out = root.save_file(); if (out != "") { root.export_mesh_obj(root.active_file_path, out); } }
+                                    }
+
+                                    CustomButton {
+                                        icon: "📤";
+                                        text: "Replace 3D";
+                                        primary-color: #23a55a;
+                                        min-w: 125px;
+                                        clicked => { let inp = root.browse_file(); if (inp != "") { root.import_mesh_obj(root.active_file_path, inp); } }
+                                    }
+
+                                    CustomButton {
+                                        icon: "⛰️";
+                                        text: "Terrain 3D";
+                                        primary-color: #4e5058;
+                                        min-w: 120px;
+                                        clicked => { let out = root.save_file(); if (out != "") { root.export_terrain_obj(root.active_file_path, out); } }
+                                    }
+
+                                    if root.has_composite_available: CustomButton {
+                                        icon: "👥";
+                                        text: root.is_composite_active ? "Composite ON" : "Composite Full";
+                                        primary-color: root.is_composite_active ? #23a55a : #3e6a90;
+                                        min-w: 140px;
+                                        clicked => { root.toggle_composite_view(); }
+                                    }
+
+                                    if root.has_facefx_animations: CustomButton {
+                                        text: "Gen FaceFX dumps";
+                                        primary-color: #8b5a2b;
+                                        min-w: 140px;
+                                        enabled: !root.is_busy;
+                                        clicked => { root.generate_facefx_dumps_active(); }
+                                    }
+                                }
+
+                                // ROW 2: VIEWPORT DEBUG VISIBILITY TOGGLES
+                            if root.has_animations: HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    height: 28px;
+
+                                    CustomButton {
+                                        icon: "🦴";
+                                        text: root.is_skinning_enabled ? "Skinning: ON" : "Skinning: OFF";
+                                        primary-color: root.is_skinning_enabled ? #23a55a : #4e5058;
+                                        min-w: 130px;
+                                        clicked => { root.toggle_skinning(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "🌐";
+                                        text: root.is_root_motion_enabled ? "Root Motion: ON" : "Root Motion: OFF";
+                                        primary-color: root.is_root_motion_enabled ? #23a55a : #4e5058;
+                                        min-w: 145px;
+                                        clicked => { root.toggle_root_motion(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "📦";
+                                        text: root.show_mesh ? "Mesh: ON" : "Mesh: OFF";
+                                        primary-color: root.show_mesh ? #23a55a : #4e5058;
+                                        min-w: 105px;
+                                        clicked => { root.toggle_mesh_vis(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "🦴";
+                                        text: root.show_skeleton ? "Skeleton: ON" : "Skeleton: OFF";
+                                        primary-color: root.show_skeleton ? #3e6a90 : #4e5058;
+                                        min-w: 125px;
+                                        clicked => { root.toggle_skeleton_vis(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "👁️";
+                                        text: root.show_xray ? "X-Ray: ON" : "X-Ray: OFF";
+                                        primary-color: root.show_xray ? #d28e1b : #4e5058;
+                                        min-w: 110px;
+                                        clicked => { root.toggle_xray(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "🏷️";
+                                        text: root.show_bone_names ? "Names: ON" : "Names: OFF";
+                                        primary-color: root.show_bone_names ? #d28e1b : #4e5058;
+                                        min-w: 110px;
+                                        clicked => { root.toggle_bone_names(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "🕸️";
+                                        text: root.show_wireframe ? "Wire: ON" : "Wire: OFF";
+                                        primary-color: root.show_wireframe ? #5865f2 : #4e5058;
+                                        min-w: 105px;
+                                        clicked => { root.toggle_wireframe(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "🎨";
+                                        text: root.skin_debug ? "SkinW: ON" : "SkinW: OFF";
+                                        primary-color: root.skin_debug ? #d29922 : #4e5058;
+                                        min-w: 110px;
+                                        clicked => { root.toggle_skin_debug(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "▦";
+                                        text: root.surface_wire ? "SurfWire: ON" : "SurfWire: OFF";
+                                        primary-color: root.surface_wire ? #5865f2 : #4e5058;
+                                        min-w: 115px;
+                                        clicked => { root.toggle_surface_wire(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "🔲";
+                                        text: root.show_grid ? "Grid: ON" : "Grid: OFF";
+                                        primary-color: root.show_grid ? #4e5058 : #2b303c;
+                                        min-w: 95px;
+                                        clicked => { root.toggle_grid(); }
+                                    }
+                                }
+
+                                // ROW 3: CAMERA & SHADING TOOLBAR
+                            Rectangle {
+                                    background: #20242c;
+                                    border-radius: 6px;
+                                    border-width: 1px;
+                                    border-color: #353535;
+                                    height: 40px;
 
                                     HorizontalLayout {
-                                        spacing: 8px;
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 12px;
                                         alignment: space-between;
 
                                         HorizontalLayout {
-                                            spacing: 4px;
-                                            alignment: start;
+                                            spacing: 6px;
+                                            alignment: center;
+                                            height: 40px;
 
                                             Rectangle {
-                                                width: 28px;
-                                                height: 22px;
-                                                background: f0_ta.has-hover ? #3e4450 : #242932;
-                                                border-radius: 3px;
+                                                width: 58px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: fit_ta.has-hover ? #3e6a90 : #2b303c;
+                                                border-radius: 4px;
                                                 border-width: 1px;
-                                                border-color: #343a46;
+                                                border-color: #3e4450;
                                                 Text {
-                                                    text: "⏮";
+                                                    text: "🎯 Fit";
                                                     font-size: 11px;
+                                                    font-weight: 700;
                                                     color: #ffffff;
-                                                    horizontal-alignment: center;
                                                     vertical-alignment: center;
+                                                    horizontal-alignment: center;
                                                 }
 
-                                                f0_ta := TouchArea {
+                                                fit_ta := TouchArea {
                                                     mouse-cursor: pointer;
-                                                    clicked => { root.scrub_animation_timeline(0.0); }
+                                                    clicked => { root.reset_viewport_camera(); }
                                                 }
                                             }
 
                                             Rectangle {
                                                 width: 28px;
-                                                height: 22px;
-                                                background: pb_ta.has-hover ? #3e4450 : #242932;
-                                                border-radius: 3px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: zin_ta.has-hover ? #3e6a90 : #2b303c;
+                                                border-radius: 4px;
                                                 border-width: 1px;
-                                                border-color: #343a46;
+                                                border-color: #3e4450;
                                                 Text {
-                                                    text: "◀";
-                                                    font-size: 10px;
+                                                    text: "+";
+                                                    font-size: 14px;
+                                                    font-weight: 700;
                                                     color: #ffffff;
-                                                    horizontal-alignment: center;
                                                     vertical-alignment: center;
+                                                    horizontal-alignment: center;
                                                 }
 
-                                                pb_ta := TouchArea {
+                                                zin_ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.zoom_mesh_viewport(1.0); }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                width: 28px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: zout_ta.has-hover ? #3e6a90 : #2b303c;
+                                                border-radius: 4px;
+                                                border-width: 1px;
+                                                border-color: #3e4450;
+                                                Text {
+                                                    text: "–";
+                                                    font-size: 14px;
+                                                    font-weight: 700;
+                                                    color: #ffffff;
+                                                    vertical-alignment: center;
+                                                    horizontal-alignment: center;
+                                                }
+
+                                                zout_ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.zoom_mesh_viewport(-1.0); }
+                                                }
+                                            }
+
+                                            // 6-Mode Viewport Axis Switcher
+                                        Rectangle {
+                                                width: 168px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: root.viewport_up_axis == 0 ? #23a55a : (root.viewport_up_axis == 1 ? #d28e1b : (root.viewport_up_axis == 2 ? #5865f2 : #2b303c));
+                                                border-radius: 4px;
+                                                border-width: 1px;
+                                                border-color: root.viewport_up_axis == 0 ? #57f287 : (root.viewport_up_axis == 1 ? #f0b132 : (root.viewport_up_axis == 2 ? #7983f5 : #3e4450));
+                                                Text {
+                                                    text: root.viewport_up_axis == 0 ? "📐 Ground (Default)" : (root.viewport_up_axis == 1 ? "📐 Pitch Up (+90°)" : (root.viewport_up_axis == 2 ? "📐 Pitch Down (-90°)" : (root.viewport_up_axis == 3 ? "📐 Invert (180°)" : (root.viewport_up_axis == 4 ? "📐 Roll Left (+90°)" : "📐 Roll Right (-90°)"))));
+                                                    font-size: 10.5px;
+                                                    font-weight: 700;
+                                                    color: #ffffff;
+                                                    vertical-alignment: center;
+                                                    horizontal-alignment: center;
+                                                }
+
+                                                up_ta := TouchArea {
                                                     mouse-cursor: pointer;
                                                     clicked => {
-                                                        let new_t = Math.max(0.0, root.anim_current_time - (1.0 / root.anim_fps));
-                                                        root.scrub_animation_timeline(new_t);
+                                                        if (root.viewport_up_axis == 0) {
+                                                            root.viewport_up_axis = 1;
+                                                        } else if (root.viewport_up_axis == 1) {
+                                                            root.viewport_up_axis = 2;
+                                                        } else if (root.viewport_up_axis == 2) {
+                                                            root.viewport_up_axis = 3;
+                                                        } else if (root.viewport_up_axis == 3) {
+                                                            root.viewport_up_axis = 4;
+                                                        } else if (root.viewport_up_axis == 4) {
+                                                            root.viewport_up_axis = 5;
+                                                        } else {
+                                                            root.viewport_up_axis = 0;
+                                                        }
+                                                        root.set_viewport_up_axis(root.viewport_up_axis);
                                                     }
                                                 }
                                             }
+                                        }
 
-                                            Rectangle {
-                                                width: 65px;
-                                                height: 22px;
-                                                background: root.is_anim_playing ? #d28e1b : #23a55a;
-                                                border-radius: 3px;
-                                                HorizontalLayout {
-                                                    alignment: center;
-                                                    spacing: 4px;
-                                                    Text {
-                                                        text: root.is_anim_playing ? "⏸ Pause" : "▶ Play";
-                                                        font-size: 10.5px;
-                                                        font-weight: 700;
-                                                        color: #ffffff;
-                                                        vertical-alignment: center;
-                                                    }
-                                                }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: center;
+                                            height: 40px;
 
-                                                TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.is_anim_playing = !root.is_anim_playing; }
-                                                }
+                                            Text {
+                                                text: "FOV:";
+                                                font-family: "Consolas";
+                                                font-size: 11px;
+                                                color: #cfcfcf;
+                                                vertical-alignment: center;
                                             }
 
-                                            Rectangle {
-                                                width: 28px;
-                                                height: 22px;
-                                                background: pf_ta.has-hover ? #3e4450 : #242932;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: #343a46;
-                                                Text {
-                                                    text: "▶";
-                                                    font-size: 10px;
-                                                    color: #ffffff;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
-
-                                                pf_ta := TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => {
-                                                        let new_t = Math.min(root.anim_duration, root.anim_current_time + (1.0 / root.anim_fps));
-                                                        root.scrub_animation_timeline(new_t);
-                                                    }
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                width: 28px;
-                                                height: 22px;
-                                                background: fe_ta.has-hover ? #3e4450 : #242932;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: #343a46;
-                                                Text {
-                                                    text: "⏭";
-                                                    font-size: 11px;
-                                                    color: #ffffff;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
-
-                                                fe_ta := TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.scrub_animation_timeline(root.anim_duration); }
-                                                }
-                                            }
-
-                                            Rectangle {
+                                            Text {
+                                                text: Math.round(root.viewport_fov) + "°";
+                                                font-family: "Consolas";
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                color: #f0b132;
+                                                vertical-alignment: center;
                                                 width: 32px;
-                                                height: 22px;
-                                                background: root.is_anim_looping ? #3e6a90 : #242932;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: root.is_anim_looping ? #58a6ff : #343a46;
-                                                Text {
-                                                    text: "🔁";
-                                                    font-size: 11px;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                }
+                                            }
 
-                                                TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.is_anim_looping = !root.is_anim_looping; }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                height: 40px;
+                                                width: 110px;
+                                                Slider {
+                                                    minimum: 25.0;
+                                                    maximum: 85.0;
+                                                    value <=> root.viewport_fov;
+                                                    changed(val) => { root.set_viewport_fov(val); }
                                                 }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            Text {
+                                                text: "Wire α:";
+                                                font-size: 11px;
+                                                color: #b5bac1;
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                height: 40px;
+                                                width: 110px;
+                                                Slider {
+                                                    minimum: 0.0;
+                                                    maximum: 1.0;
+                                                    value <=> root.wire_opacity;
+                                                    changed(val) => { root.set_wire_opacity(val); }
+                                                }
+                                            }
+
+                                            Text {
+                                                text: Math.round(root.wire_opacity * 100) + "%";
+                                                font-size: 11px;
+                                                color: #b5bac1;
+                                                width: 36px;
                                             }
                                         }
 
                                         HorizontalLayout {
                                             spacing: 6px;
                                             alignment: center;
+                                            height: 40px;
 
                                             Rectangle {
-                                                background: #111317;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: #2c323b;
-                                                HorizontalLayout {
-                                                    padding-left: 8px;
-                                                    padding-right: 8px;
-                                                    spacing: 6px;
+                                                width: 76px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: root.viewport_lighting == 0 ? #23a55a : (l0_ta.has-hover ? #3e4450 : #2b303c);
+                                                border-radius: 4px;
+                                                Text {
+                                                    text: "☀️ Studio";
+                                                    font-size: 11px;
+                                                    font-weight: 700;
+                                                    color: #ffffff;
+                                                    vertical-alignment: center;
+                                                    horizontal-alignment: center;
+                                                }
 
-                                                    Text {
-                                                        text: "Frame " + Math.round(root.anim_current_time * root.anim_fps) + " / " + Math.round(root.anim_duration * root.anim_fps);
-                                                        font-family: "Consolas";
-                                                        font-size: 11px;
-                                                        font-weight: 700;
-                                                        color: #58a6ff;
-                                                        vertical-alignment: center;
-                                                    }
-
-                                                    Text {
-                                                        text: "•";
-                                                        font-size: 10px;
-                                                        color: #4a505b;
-                                                        vertical-alignment: center;
-                                                    }
-
-                                                    Text {
-                                                        text: Math.round(root.anim_current_time * 100.0) / 100.0 + "s / " + Math.round(root.anim_duration * 100.0) / 100.0 + "s";
-                                                        font-family: "Consolas";
-                                                        font-size: 11px;
-                                                        color: #f0b132;
-                                                        vertical-alignment: center;
+                                                l0_ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => {
+                                                        root.viewport_lighting = 0;
+                                                        root.set_viewport_lighting(0);
                                                     }
                                                 }
                                             }
-                                        }
-
-                                        HorizontalLayout {
-                                            spacing: 4px;
-                                            alignment: end;
-
-                                            Text {
-                                                text: "Speed:";
-                                                font-size: 10px;
-                                                color: #8b929e;
-                                                vertical-alignment: center;
-                                            }
 
                                             Rectangle {
-                                                width: 38px;
-                                                height: 20px;
-                                                background: root.playback_speed == 0.5 ? #3e6a90 : #242932;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: root.playback_speed == 0.5 ? #58a6ff : #343a46;
+                                                width: 70px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: root.viewport_lighting == 1 ? #d28e1b : (l1_ta.has-hover ? #3e4450 : #2b303c);
+                                                border-radius: 4px;
                                                 Text {
-                                                    text: "0.5x";
-                                                    font-size: 10px;
+                                                    text: "💡 Bright";
+                                                    font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
-                                                    horizontal-alignment: center;
                                                     vertical-alignment: center;
+                                                    horizontal-alignment: center;
                                                 }
 
-                                                TouchArea {
+                                                l1_ta := TouchArea {
                                                     mouse-cursor: pointer;
-                                                    clicked => { root.playback_speed = 0.5; }
+                                                    clicked => {
+                                                        root.viewport_lighting = 1;
+                                                        root.set_viewport_lighting(1);
+                                                    }
                                                 }
                                             }
 
                                             Rectangle {
-                                                width: 34px;
-                                                height: 20px;
-                                                background: root.playback_speed == 1.0 ? #3e6a90 : #242932;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: root.playback_speed == 1.0 ? #58a6ff : #343a46;
+                                                width: 65px;
+                                                height: 26px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: root.viewport_lighting == 2 ? #5865f2 : (l2_ta.has-hover ? #3e4450 : #2b303c);
+                                                border-radius: 4px;
                                                 Text {
-                                                    text: "1.0x";
-                                                    font-size: 10px;
+                                                    text: "🎨 Unlit";
+                                                    font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
-                                                    horizontal-alignment: center;
                                                     vertical-alignment: center;
-                                                }
-
-                                                TouchArea {
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.playback_speed = 1.0; }
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                width: 38px;
-                                                height: 20px;
-                                                background: root.playback_speed == 2.0 ? #3e6a90 : #242932;
-                                                border-radius: 3px;
-                                                border-width: 1px;
-                                                border-color: root.playback_speed == 2.0 ? #58a6ff : #343a46;
-                                                Text {
-                                                    text: "2.0x";
-                                                    font-size: 10px;
-                                                    font-weight: 700;
-                                                    color: #ffffff;
                                                     horizontal-alignment: center;
-                                                    vertical-alignment: center;
                                                 }
 
-                                                TouchArea {
+                                                l2_ta := TouchArea {
                                                     mouse-cursor: pointer;
-                                                    clicked => { root.playback_speed = 2.0; }
+                                                    clicked => {
+                                                        root.viewport_lighting = 2;
+                                                        root.set_viewport_lighting(2);
+                                                    }
                                                 }
                                             }
                                         }
                                     }
+                                }
 
-                                    Rectangle {
-                                        height: 18px;
-                                        background: #111317;
-                                        border-radius: 3px;
-                                        border-width: 1px;
-                                        border-color: #242932;
-                                        clip: true;
+                                // 3D VIEWPORT WITH RENDER TARGET & BONE PINS
+                            Rectangle {
+                                    background: #111214;
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: #353535;
+                                    clip: true;
+                                    vertical-stretch: 1;
 
-                                        Rectangle {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: (parent.width * (root.anim_current_time / Math.max(0.001, root.anim_duration)));
-                                            height: parent.height;
-                                            background: #3e6a9040;
+                                    Viewport3DView {
+                                        preview_image: root.mesh_preview;
+                                        has_mesh: root.has_mesh;
+                                        stats_lines: root.mesh_stats_lines;
+                                        bone_labels: root.bone_labels;
+                                        has_rigs: root.has_rigs;
+                                        available_rigs: root.available_rigs;
+                                        selected_rig_idx: root.selected_rig_idx;
+                                        has_animations: root.has_animations;
+                                        has_facefx_animations: root.has_facefx_animations;
+                                        available_animations: root.available_animations;
+                                        available_facefx_animations: root.available_facefx_animations;
+                                        selected_anim_idx: root.selected_anim_idx;
+                                        selected_facefx_anim_idx: root.selected_facefx_anim_idx;
+                                        play_facefx_with_body: root.play_facefx_with_body;
+                                        rotate_viewport(dyaw, dpitch) => { root.rotate_mesh_viewport(dyaw, dpitch); }
+                                        zoom_viewport(delta) => { root.zoom_mesh_viewport(delta); }
+                                        set_interacting(is_active) => { root.set_viewport_interacting(is_active); }
+                                        select_rig(idx) => {
+                                            root.selected_rig_idx = idx;
+                                            root.select_active_rig(idx);
+                                        }
+                                        select_animation(idx) => {
+                                            root.selected_anim_idx = idx;
+                                            root.select_active_animation(idx);
+                                        }
+                                        select_facefx_animation(idx) => {
+                                            root.selected_facefx_anim_idx = idx;
+                                            root.select_active_facefx_animation(idx);
+                                        }
+                                        toggle_facefx_with_body() => { root.toggle_facefx_with_body(); }
+                                    }
+                                }
+
+                                // ANIMATION TIMELINE BAR
+                            if root.has_animations: Rectangle {
+                                    height: 56px;
+                                    background: #1b1e24;
+                                    border-radius: 6px;
+                                    border-width: 1px;
+                                    border-color: #2c323b;
+
+                                    VerticalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        padding-top: 5px;
+                                        padding-bottom: 5px;
+                                        spacing: 4px;
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: space-between;
+
+                                            HorizontalLayout {
+                                                spacing: 4px;
+                                                alignment: start;
+
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 22px;
+                                                    background: f0_ta.has-hover ? #3e4450 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: #343a46;
+                                                    Text {
+                                                        text: "⏮";
+                                                        font-size: 11px;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    f0_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.scrub_animation_timeline(0.0); }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 22px;
+                                                    background: pb_ta.has-hover ? #3e4450 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: #343a46;
+                                                    Text {
+                                                        text: "◀";
+                                                        font-size: 10px;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    pb_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => {
+                                                            let new_t = Math.max(0.0, root.anim_current_time - (1.0 / root.anim_fps));
+                                                            root.scrub_animation_timeline(new_t);
+                                                        }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 65px;
+                                                    height: 22px;
+                                                    background: root.is_anim_playing ? #d28e1b : #23a55a;
+                                                    border-radius: 3px;
+                                                    HorizontalLayout {
+                                                        alignment: center;
+                                                        spacing: 4px;
+                                                        Text {
+                                                            text: root.is_anim_playing ? "⏸ Pause" : "▶ Play";
+                                                            font-size: 10.5px;
+                                                            font-weight: 700;
+                                                            color: #ffffff;
+                                                            vertical-alignment: center;
+                                                        }
+                                                    }
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.is_anim_playing = !root.is_anim_playing; }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 22px;
+                                                    background: pf_ta.has-hover ? #3e4450 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: #343a46;
+                                                    Text {
+                                                        text: "▶";
+                                                        font-size: 10px;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    pf_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => {
+                                                            let new_t = Math.min(root.anim_duration, root.anim_current_time + (1.0 / root.anim_fps));
+                                                            root.scrub_animation_timeline(new_t);
+                                                        }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 22px;
+                                                    background: fe_ta.has-hover ? #3e4450 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: #343a46;
+                                                    Text {
+                                                        text: "⏭";
+                                                        font-size: 11px;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    fe_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.scrub_animation_timeline(root.anim_duration); }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 32px;
+                                                    height: 22px;
+                                                    background: root.is_anim_looping ? #3e6a90 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: root.is_anim_looping ? #58a6ff : #343a46;
+                                                    Text {
+                                                        text: "🔁";
+                                                        font-size: 11px;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.is_anim_looping = !root.is_anim_looping; }
+                                                    }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                alignment: center;
+
+                                                Rectangle {
+                                                    background: #111317;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: #2c323b;
+                                                    HorizontalLayout {
+                                                        padding-left: 8px;
+                                                        padding-right: 8px;
+                                                        spacing: 6px;
+
+                                                        Text {
+                                                            text: "Frame " + Math.round(root.anim_current_time * root.anim_fps) + " / " + Math.round(root.anim_duration * root.anim_fps);
+                                                            font-family: "Consolas";
+                                                            font-size: 11px;
+                                                            font-weight: 700;
+                                                            color: #58a6ff;
+                                                            vertical-alignment: center;
+                                                        }
+
+                                                        Text {
+                                                            text: "•";
+                                                            font-size: 10px;
+                                                            color: #4a505b;
+                                                            vertical-alignment: center;
+                                                        }
+
+                                                        Text {
+                                                            text: Math.round(root.anim_current_time * 100.0) / 100.0 + "s / " + Math.round(root.anim_duration * 100.0) / 100.0 + "s";
+                                                            font-family: "Consolas";
+                                                            font-size: 11px;
+                                                            color: #f0b132;
+                                                            vertical-alignment: center;
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 4px;
+                                                alignment: end;
+
+                                                Text {
+                                                    text: "Speed:";
+                                                    font-size: 10px;
+                                                    color: #8b929e;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                Rectangle {
+                                                    width: 38px;
+                                                    height: 20px;
+                                                    background: root.playback_speed == 0.5 ? #3e6a90 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: root.playback_speed == 0.5 ? #58a6ff : #343a46;
+                                                    Text {
+                                                        text: "0.5x";
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.playback_speed = 0.5; }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 34px;
+                                                    height: 20px;
+                                                    background: root.playback_speed == 1.0 ? #3e6a90 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: root.playback_speed == 1.0 ? #58a6ff : #343a46;
+                                                    Text {
+                                                        text: "1.0x";
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.playback_speed = 1.0; }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 38px;
+                                                    height: 20px;
+                                                    background: root.playback_speed == 2.0 ? #3e6a90 : #242932;
+                                                    border-radius: 3px;
+                                                    border-width: 1px;
+                                                    border-color: root.playback_speed == 2.0 ? #58a6ff : #343a46;
+                                                    Text {
+                                                        text: "2.0x";
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        color: #ffffff;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.playback_speed = 2.0; }
+                                                    }
+                                                }
+                                            }
                                         }
 
-                                        Slider {
-                                            width: parent.width;
-                                            height: parent.height;
-                                            minimum: 0.0;
-                                            maximum: root.anim_duration;
-                                            value <=> root.anim_current_time;
-                                            changed(val) => { root.scrub_animation_timeline(val); }
+                                        Rectangle {
+                                            height: 18px;
+                                            background: #111317;
+                                            border-radius: 3px;
+                                            border-width: 1px;
+                                            border-color: #242932;
+                                            clip: true;
+
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                width: (parent.width * (root.anim_current_time / Math.max(0.001, root.anim_duration)));
+                                                height: parent.height;
+                                                background: #3e6a9040;
+                                            }
+
+                                            Slider {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                minimum: 0.0;
+                                                maximum: root.anim_duration;
+                                                value <=> root.anim_current_time;
+                                                changed(val) => { root.scrub_animation_timeline(val); }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        // Context 4: Lua Script
+                            // Context 4: Lua Script
                         if root.active_kind_id == 4: VerticalLayout {
-                            spacing: 12px;
-                            alignment: start;
+                                spacing: 12px;
+                                alignment: start;
+                                SectionTitle {
+                                    text: "COMPILED SCRIPT (LUA 5.0.2)";
+                                    text-color: #f0b132;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    CustomButton {
+                                        icon: "📥";
+                                        text: "Export to .luac";
+                                        primary-color: #3e6a90;
+                                        min-w: 125px;
+                                        clicked => { let out = root.save_file(); if (out != "") { root.export_lua(root.active_file_path, out); } }
+                                    }
+
+                                    CustomButton {
+                                        icon: "📤";
+                                        text: "Replace from .luac";
+                                        primary-color: #23a55a;
+                                        min-w: 135px;
+                                        clicked => { let inp = root.browse_file(); if (inp != "") { root.import_lua(root.active_file_path, inp); } }
+                                    }
+                                }
+                            }
+
+                            // Context 5: Generic Raw
+                        if root.active_kind_id == 5: VerticalLayout {
+                                alignment: center;
+                                Text {
+                                    text: root.selected_index >= 0 ? "Generic data chunk. Raw binary operations only." : "No resource selected. Click an item in the left explorer.";
+                                    color: #808080;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                }
+                            }
+
+                            // Context 6: UI Layout
+                        if root.active_kind_id == 6: JsonEditorView {
+                                title_text: "UI LAYOUT EDITOR (MENU & HUD)";
+                                title_color: #63d297;
+                                save_btn_text: "Save Changes to UI Layout";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_ui(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 7: 3D Object Entity
+                        if root.active_kind_id == 7: JsonEditorView {
+                                title_text: "3D OBJECT ENTITY EDITOR (SCENE GRAPH & PREFABS)";
+                                title_color: #3e6a90;
+                                save_btn_text: "Save Changes to Object Entity";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_object(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 8: Animation Clip
+                        if root.active_kind_id == 8: AnimationInspectorView {
+                                info_text: root.mesh_info;
+                                json_text: root.mat_json_text;
+                                export_glb_clicked => { let out = root.save_file(); if (out != "") { root.export_anim_glb(root.active_file_path, out); } }
+                                export_json_clicked => { let out = root.save_file(); if (out != "") { root.export_anim_json(root.active_file_path, out); } }
+                            }
+
+                            // Context 9: Terrain Palette
+                        if root.active_kind_id == 9: JsonEditorView {
+                                title_text: "TERRAIN TEXTURE PALETTE & BIOME EDITOR";
+                                title_color: #f0b132;
+                                save_btn_text: "Save Changes to Terrain Palette";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_terrain_palette(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 10: 3D Collision (.clb)
+                        if root.active_kind_id == 10: CollisionInspectorView {
+                                content <=> root.mat_json_text;
+                                export_glb_clicked => { let out = root.save_file(); if (out != "") { root.export_collision_glb(root.active_file_path, out); } }
+                                import_glb_clicked => { let inp = root.browse_file(); if (inp != "") { root.import_collision_glb(root.active_file_path, inp); } }
+                            }
+
+                            // Context 11: Environment (.env)
+                        if root.active_kind_id == 11: JsonEditorView {
+                                title_text: "ENVIRONMENT, SKY & POST-PROCESSING PROFILE (.ENV)";
+                                title_color: #63d297;
+                                save_btn_text: "Save Changes to Environment Profile";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_environment(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 12: M8LD Map XML
+                        if root.active_kind_id == 12: JsonEditorView {
+                                title_text: "LEVEL LOGIC, DIALOGUES & STRINGS LAYER (.XML / .8LD)";
+                                title_color: #d28e1b;
+                                save_btn_text: "Save Changes to Map Strings (.8LD)";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_m8ld(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 13: UI Sprite Collection
+                        if root.active_kind_id == 13: JsonEditorView {
+                                title_text: "UI SPRITE COLLECTION EDITOR (ATLAS MAP)";
+                                title_color: #63d297;
+                                save_btn_text: "Save Changes to Sprite Collection";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_ui_sprite(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 14: Lighting Set (.dta)
+                        if root.active_kind_id == 14: JsonEditorView {
+                                title_text: "LIGHTING SET & BINARY DATA (.DTA)";
+                                title_color: #f0b132;
+                                save_btn_text: "Save Changes to Lighting Set";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_dta(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 15: Voice Package (.debug-vpk)
+                        if root.active_kind_id == 15: JsonEditorView {
+                                title_text: "VOICE PACKAGE DESCRIPTOR (.DEBUG-VPK / SPEECH MAPPING)";
+                                title_color: #58a6ff;
+                                save_btn_text: "Save Changes to Voice Package";
+                                content <=> root.mat_json_text;
+                                save_clicked => { root.save_vpk(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 16: Items & Attachments (Dedicated Visual Property Grid)
+                        if root.active_kind_id == 16: PropertyGridView {
+                                title_text: "ITEM & WEAPON ATTACHMENT (TREITEMRESOURCE)";
+                                title_color: #58a6ff;
+                                is_character: false;
+                                raw_json_text <=> root.mat_json_text;
+                                item_name <=> root.form_item_name;
+                                item_mesh_pkg <=> root.form_item_mesh_pkg;
+                                item_submesh <=> root.form_item_submesh;
+                                item_sound_bank <=> root.form_item_sound_bank;
+                                item_mount_point <=> root.form_item_mount_point;
+                                item_damage_mult <=> root.form_item_damage;
+                                item_attack_range <=> root.form_item_range;
+                                item_speed_mod <=> root.form_item_speed_mod;
+                                item_pickable <=> root.form_item_pickable;
+                                item_shadows <=> root.form_item_shadows;
+                                item_drop_physics <=> root.form_item_physics;
+                                save_form_clicked => { root.save_attachment_form(); }
+                                save_json_clicked => { root.save_attachment(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 17: FaceFX rig / animation set (read only JSON)
+                        if root.active_kind_id == 17: JsonEditorView {
+                                title_text: "FACEFX RIG / ANIMATION SET";
+                                title_color: #58a6ff;
+                                read_only: true;
+                                content <=> root.mat_json_text;
+                            }
+
+                            // Context 18: Character Actor (Dedicated Visual Property Grid)
+                        if root.active_kind_id == 18: PropertyGridView {
+                                title_text: "CHARACTER & NPC CONTROLLER (TREACTOR)";
+                                title_color: #f0b132;
+                                is_character: true;
+                                raw_json_text <=> root.mat_json_text;
+                                char_name <=> root.form_char_name;
+                                char_tag <=> root.form_char_tag;
+                                char_health <=> root.form_char_health;
+                                char_speed <=> root.form_char_speed;
+                                char_aggro_range <=> root.form_char_aggro;
+                                char_perception <=> root.form_char_perception;
+                                char_damage_mult <=> root.form_char_damage_mult;
+                                char_faction_id <=> root.form_char_faction_id;
+                                char_casts_shadows <=> root.form_char_shadows;
+                                char_targetable <=> root.form_char_targetable;
+                                char_ragdoll <=> root.form_char_ragdoll;
+                                char_can_swim <=> root.form_char_can_swim;
+                                model_object_path <=> root.form_model_object_path;
+                                model_name <=> root.form_model_name;
+                                socket_name <=> root.form_socket_name;
+                                socket_tx <=> root.form_socket_tx;
+                                socket_ty <=> root.form_socket_ty;
+                                socket_tz <=> root.form_socket_tz;
+                                socket_qx <=> root.form_socket_qx;
+                                socket_qy <=> root.form_socket_qy;
+                                socket_qz <=> root.form_socket_qz;
+                                socket_qw <=> root.form_socket_qw;
+                                apply_semantic_edits => { root.apply_semantic_edits(); }
+                                save_form_clicked => { root.save_character_form(); }
+                                save_json_clicked => { root.save_character(root.active_file_path, root.mat_json_text); }
+                            }
+
+                            // Context 26: generic typed container
+                        if root.active_kind_id == 26: JsonEditorView {
+                                title_text: "TYPED CONTAINER";
+                                title_color: #949ba4;
+                                read_only: true;
+                                content <=> root.mat_json_text;
+                            }
+                        }
+                    }
+
+                    SplitterBar {
+                        target-width <=> root.inspector_width;
+                        invert: true;
+                        min-limit: 220px;
+                        max-limit: 480px;
+                    }
+
+                    // THIRD COLUMN: ASSET INSPECTOR (TowerHeart-style)
+                Rectangle {
+                        width: root.inspector_width;
+                        background: #202225;
+                        border-color: #1f2023;
+                        border-width: 1px;
+                        border-radius: 4px;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 8px;
                             SectionTitle {
-                                text: "COMPILED SCRIPT (LUA 5.0.2)";
+                                text: "INSPECTOR";
                                 text-color: #f0b132;
                             }
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                CustomButton {
-                                    icon: "📥";
-                                    text: "Export to .luac";
-                                    primary-color: #3e6a90;
-                                    min-w: 125px;
-                                    clicked => { let out = root.save_file(); if (out != "") { root.export_lua(root.active_file_path, out); } }
+                            if root.skin_debug: VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "ALL BONES";
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: #f0b132;
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    Text {
+                                        text: root.skin_debug_bone < 0 ? "[BLEND]" : "[ONE]";
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: root.skin_debug_bone < 0 ? #4CAF50 : #58a6ff;
+                                    }
                                 }
 
-                                CustomButton {
-                                    icon: "📤";
-                                    text: "Replace from .luac";
-                                    primary-color: #23a55a;
-                                    min-w: 135px;
-                                    clicked => { let inp = root.browse_file(); if (inp != "") { root.import_lua(root.active_file_path, inp); } }
-                                }
-                            }
-                        }
+                                Rectangle {
+                                    background: #18191b;
+                                    border-radius: 4px;
+                                    clip: true;
+                                    vertical-stretch: 1;
+                                    ListView {
+                                        for nm[idx] in root.skin_bone_names: Rectangle {
+                                            height: 20px;
+                                            background: root.skin_debug_bone == idx ? #3e6a90 : (bone_ta.has-hover ? #2c3e50 : transparent);
+                                            HorizontalLayout {
+                                                padding-left: 4px;
+                                                padding-right: 4px;
+                                                spacing: 4px;
+                                                Text {
+                                                    text: nm;
+                                                    font-family: "Consolas";
+                                                    font-size: 9px;
+                                                    color: #cfcfcf;
+                                                    overflow: elide;
+                                                    width: 100px;
+                                                    vertical-alignment: center;
+                                                }
 
-                        // Context 5: Generic Raw
-                        if root.active_kind_id == 5: VerticalLayout {
-                            alignment: center;
-                            Text {
-                                text: root.selected_index >= 0 ? "Generic data chunk. Raw binary operations only." : "No resource selected. Click an item in the left explorer.";
-                                color: #808080;
-                                font-size: 12px;
-                                horizontal-alignment: center;
-                            }
-                        }
-
-                        // Context 6: UI Layout
-                        if root.active_kind_id == 6: JsonEditorView {
-                            title_text: "UI LAYOUT EDITOR (MENU & HUD)";
-                            title_color: #63d297;
-                            save_btn_text: "Save Changes to UI Layout";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_ui(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 7: 3D Object Entity
-                        if root.active_kind_id == 7: JsonEditorView {
-                            title_text: "3D OBJECT ENTITY EDITOR (SCENE GRAPH & PREFABS)";
-                            title_color: #3e6a90;
-                            save_btn_text: "Save Changes to Object Entity";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_object(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 8: Animation Clip
-                        if root.active_kind_id == 8: AnimationInspectorView {
-                            info_text: root.mesh_info;
-                            json_text: root.mat_json_text;
-                            export_glb_clicked => { let out = root.save_file(); if (out != "") { root.export_anim_glb(root.active_file_path, out); } }
-                            export_json_clicked => { let out = root.save_file(); if (out != "") { root.export_anim_json(root.active_file_path, out); } }
-                        }
-
-                        // Context 9: Terrain Palette
-                        if root.active_kind_id == 9: JsonEditorView {
-                            title_text: "TERRAIN TEXTURE PALETTE & BIOME EDITOR";
-                            title_color: #f0b132;
-                            save_btn_text: "Save Changes to Terrain Palette";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_terrain_palette(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 10: 3D Collision (.clb)
-                        if root.active_kind_id == 10: CollisionInspectorView {
-                            content <=> root.mat_json_text;
-                            export_glb_clicked => { let out = root.save_file(); if (out != "") { root.export_collision_glb(root.active_file_path, out); } }
-                            import_glb_clicked => { let inp = root.browse_file(); if (inp != "") { root.import_collision_glb(root.active_file_path, inp); } }
-                        }
-
-                        // Context 11: Environment (.env)
-                        if root.active_kind_id == 11: JsonEditorView {
-                            title_text: "ENVIRONMENT, SKY & POST-PROCESSING PROFILE (.ENV)";
-                            title_color: #63d297;
-                            save_btn_text: "Save Changes to Environment Profile";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_environment(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 12: M8LD Map XML
-                        if root.active_kind_id == 12: JsonEditorView {
-                            title_text: "LEVEL LOGIC, DIALOGUES & STRINGS LAYER (.XML / .8LD)";
-                            title_color: #d28e1b;
-                            save_btn_text: "Save Changes to Map Strings (.8LD)";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_m8ld(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 13: UI Sprite Collection
-                        if root.active_kind_id == 13: JsonEditorView {
-                            title_text: "UI SPRITE COLLECTION EDITOR (ATLAS MAP)";
-                            title_color: #63d297;
-                            save_btn_text: "Save Changes to Sprite Collection";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_ui_sprite(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 14: Lighting Set (.dta)
-                        if root.active_kind_id == 14: JsonEditorView {
-                            title_text: "LIGHTING SET & BINARY DATA (.DTA)";
-                            title_color: #f0b132;
-                            save_btn_text: "Save Changes to Lighting Set";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_dta(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 15: Voice Package (.debug-vpk)
-                        if root.active_kind_id == 15: JsonEditorView {
-                            title_text: "VOICE PACKAGE DESCRIPTOR (.DEBUG-VPK / SPEECH MAPPING)";
-                            title_color: #58a6ff;
-                            save_btn_text: "Save Changes to Voice Package";
-                            content <=> root.mat_json_text;
-                            save_clicked => { root.save_vpk(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 16: Items & Attachments (Dedicated Visual Property Grid)
-                        if root.active_kind_id == 16: PropertyGridView {
-                            title_text: "ITEM & WEAPON ATTACHMENT (TREITEMRESOURCE)";
-                            title_color: #58a6ff;
-                            is_character: false;
-                            raw_json_text <=> root.mat_json_text;
-                            item_name <=> root.form_item_name;
-                            item_mesh_pkg <=> root.form_item_mesh_pkg;
-                            item_submesh <=> root.form_item_submesh;
-                            item_sound_bank <=> root.form_item_sound_bank;
-                            item_mount_point <=> root.form_item_mount_point;
-                            item_damage_mult <=> root.form_item_damage;
-                            item_attack_range <=> root.form_item_range;
-                            item_speed_mod <=> root.form_item_speed_mod;
-                            item_pickable <=> root.form_item_pickable;
-                            item_shadows <=> root.form_item_shadows;
-                            item_drop_physics <=> root.form_item_physics;
-                            save_form_clicked => { root.save_attachment_form(); }
-                            save_json_clicked => { root.save_attachment(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 17: FaceFX rig / animation set (read only JSON)
-                        if root.active_kind_id == 17: JsonEditorView {
-                            title_text: "FACEFX RIG / ANIMATION SET";
-                            title_color: #58a6ff;
-                            read_only: true;
-                            content <=> root.mat_json_text;
-                        }
-
-                        // Context 18: Character Actor (Dedicated Visual Property Grid)
-                        if root.active_kind_id == 18: PropertyGridView {
-                            title_text: "CHARACTER & NPC CONTROLLER (TREACTOR)";
-                            title_color: #f0b132;
-                            is_character: true;
-                            raw_json_text <=> root.mat_json_text;
-                            char_name <=> root.form_char_name;
-                            char_tag <=> root.form_char_tag;
-                            char_health <=> root.form_char_health;
-                            char_speed <=> root.form_char_speed;
-                            char_aggro_range <=> root.form_char_aggro;
-                            char_perception <=> root.form_char_perception;
-                            char_damage_mult <=> root.form_char_damage_mult;
-                            char_faction_id <=> root.form_char_faction_id;
-                            char_casts_shadows <=> root.form_char_shadows;
-                            char_targetable <=> root.form_char_targetable;
-                            char_ragdoll <=> root.form_char_ragdoll;
-                            char_can_swim <=> root.form_char_can_swim;
-                            model_object_path <=> root.form_model_object_path;
-                            model_name <=> root.form_model_name;
-                            socket_name <=> root.form_socket_name;
-                            socket_tx <=> root.form_socket_tx;
-                            socket_ty <=> root.form_socket_ty;
-                            socket_tz <=> root.form_socket_tz;
-                            socket_qx <=> root.form_socket_qx;
-                            socket_qy <=> root.form_socket_qy;
-                            socket_qz <=> root.form_socket_qz;
-                            socket_qw <=> root.form_socket_qw;
-                            apply_semantic_edits => { root.apply_semantic_edits(); }
-                            save_form_clicked => { root.save_character_form(); }
-                            save_json_clicked => { root.save_character(root.active_file_path, root.mat_json_text); }
-                        }
-
-                        // Context 26: generic typed container
-                        if root.active_kind_id == 26: JsonEditorView {
-                            title_text: "TYPED CONTAINER";
-                            title_color: #949ba4;
-                            read_only: true;
-                            content <=> root.mat_json_text;
-                        }
-                    }
-                }
-
-                SplitterBar {
-                    target-width <=> root.inspector_width;
-                    invert: true;
-                    min-limit: 220px;
-                    max-limit: 480px;
-                }
-
-                // THIRD COLUMN: ASSET INSPECTOR (TowerHeart-style)
-                Rectangle {
-                    width: root.inspector_width;
-                    background: #202225;
-                    border-color: #1f2023;
-                    border-width: 1px;
-                    border-radius: 4px;
-                    VerticalLayout {
-                        padding: 10px;
-                        spacing: 8px;
-                        SectionTitle { text: "INSPECTOR"; text-color: #f0b132; }
-
-                        if root.skin_debug: VerticalLayout {
-                            spacing: 4px;
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Text { text: "ALL BONES"; font-size: 10px; font-weight: 700; color: #f0b132; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text {
-                                    text: root.skin_debug_bone < 0 ? "[BLEND]" : "[ONE]";
-                                    font-size: 10px; font-weight: 700;
-                                    color: root.skin_debug_bone < 0 ? #4CAF50 : #58a6ff;
-                                }
-                            }
-                            Rectangle {
-                                background: #18191b; border-radius: 4px; clip: true;
-                                vertical-stretch: 1;
-                                ListView {
-                                    for nm[idx] in root.skin_bone_names: Rectangle {
-                                        height: 20px;
-                                        background: root.skin_debug_bone == idx ? #3e6a90 : (bone_ta.has-hover ? #2c3e50 : transparent);
-                                        HorizontalLayout {
-                                            padding-left: 4px; padding-right: 4px; spacing: 4px;
-                                            Text {
-                                                text: nm; font-family: "Consolas"; font-size: 9px;
-                                                color: #cfcfcf; overflow: elide; width: 100px;
-                                                vertical-alignment: center;
-                                            }
-                                            Rectangle {
-                                                height: 6px; horizontal-stretch: 1;
-                                                background: #2a2a2e; border-radius: 3px;
                                                 Rectangle {
-                                                    x: 0px; y: 0px;
-                                                    width: parent.width * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
-                                                    height: 6px; border-radius: 3px;
-                                                    background: root.skin_debug_bone == idx ? #f0b132 : #58a6ff;
+                                                    height: 6px;
+                                                    horizontal-stretch: 1;
+                                                    background: #2a2a2e;
+                                                    border-radius: 3px;
+                                                    Rectangle {
+                                                        x: 0px;
+                                                        y: 0px;
+                                                        width: parent.width * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
+                                                        height: 6px;
+                                                        border-radius: 3px;
+                                                        background: root.skin_debug_bone == idx ? #f0b132 : #58a6ff;
+                                                    }
                                                 }
                                             }
-                                        }
-                                        bone_ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => {
-                                                root.skin_debug_bone = root.skin_debug_bone == idx ? -1 : idx;
-                                                root.set_skin_debug_bone(root.skin_debug_bone);
+
+                                            bone_ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.skin_debug_bone = root.skin_debug_bone == idx ? -1 : idx;
+                                                    root.set_skin_debug_bone(root.skin_debug_bone);
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            Text {
-                                text: root.skin_debug_bone < 0 ? "Smooth blend of every bone" : "Weight heatmap for selected bone";
-                                font-size: 10px; color: #949ba4;
-                            }
-                        }
 
-                        Text {
-                            text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
-                                ? root.asset_list[root.selected_index].display_name : "No selection";
-                            font-family: "Consolas";
-                            font-size: 13px;
-                            font-weight: 700;
-                            color: #ffffff;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
-                                ? root.asset_list[root.selected_index].kind_name : "";
-                            font-size: 11px;
-                            color: #949ba4;
-                        }
-                        Rectangle { height: 1px; background: #353535; }
-                        Text { text: "PROPERTIES"; font-size: 10px; font-weight: 700; color: #949ba4; }
-                        Text {
-                            text: "Kind: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
-                                ? root.asset_list[root.selected_index].kind_id : 0);
-                            font-family: "Consolas"; font-size: 11px; color: #cfcfcf;
-                        }
-                        Text {
-                            text: "Size: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
-                                ? root.asset_list[root.selected_index].size_str : "");
-                            font-family: "Consolas"; font-size: 11px; color: #cfcfcf;
-                        }
-                        Text {
-                            text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
-                                  && root.asset_list[root.selected_index].is_modified ? "[MODIFIED]" : "[CLEAN]";
-                            font-family: "Consolas"; font-size: 11px;
-                            color: root.selected_index >= 0 && root.selected_index < root.asset_list.length
-                                   && root.asset_list[root.selected_index].is_modified ? #f0b132 : #4CAF50;
-                        }
-                        Rectangle { height: 1px; background: #353535; }
-                        Text { text: "PATH"; font-size: 10px; font-weight: 700; color: #949ba4; }
-                        Text {
-                            text: root.active_file_path;
-                            font-family: "Consolas"; font-size: 10px; color: #b5bac1;
-                            wrap: word-wrap; overflow: elide;
-                        }
-                        Rectangle { height: 1px; background: #353535; }
-                        Text { text: "LINKS"; font-size: 10px; font-weight: 700; color: #949ba4; }
-                        Rectangle {
-                            background: #18191b; border-radius: 4px; clip: true;
-                            vertical-stretch: 1;
-                            ListView {
-                                for link in root.active_asset_links: Text {
-                                    text: link.icon + " " + link.label;
-                                    font-size: 10px; color: #b5bac1;
-                                    overflow: elide;
+                                Text {
+                                    text: root.skin_debug_bone < 0 ? "Smooth blend of every bone" : "Weight heatmap for selected bone";
+                                    font-size: 10px;
+                                    color: #949ba4;
                                 }
                             }
-                        }
-                        Text {
-                            text: "FaceFX clips: " + root.available_facefx_animations.length;
-                            font-family: "Consolas"; font-size: 10px; color: #949ba4;
+
+                            Text {
+                                text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                    ? root.asset_list[root.selected_index].display_name : "No selection";
+                                font-family: "Consolas";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: #ffffff;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                    ? root.asset_list[root.selected_index].kind_name : "";
+                                font-size: 11px;
+                                color: #949ba4;
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: #353535;
+                            }
+
+                            Text {
+                                text: "PROPERTIES";
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: #949ba4;
+                            }
+
+                            Text {
+                                text: "Kind: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                    ? root.asset_list[root.selected_index].kind_id : 0);
+                                font-family: "Consolas";
+                                font-size: 11px;
+                                color: #cfcfcf;
+                            }
+
+                            Text {
+                                text: "Size: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                    ? root.asset_list[root.selected_index].size_str : "");
+                                font-family: "Consolas";
+                                font-size: 11px;
+                                color: #cfcfcf;
+                            }
+
+                            Text {
+                                text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                    && root.asset_list[root.selected_index].is_modified ? "[MODIFIED]" : "[CLEAN]";
+                                font-family: "Consolas";
+                                font-size: 11px;
+                                color: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                    && root.asset_list[root.selected_index].is_modified ? #f0b132 : #4CAF50;
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: #353535;
+                            }
+
+                            Text {
+                                text: "PATH";
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: #949ba4;
+                            }
+
+                            Text {
+                                text: root.active_file_path;
+                                font-family: "Consolas";
+                                font-size: 10px;
+                                color: #b5bac1;
+                                wrap: word-wrap;
+                                overflow: elide;
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: #353535;
+                            }
+
+                            Text {
+                                text: "LINKS";
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: #949ba4;
+                            }
+
+                            Rectangle {
+                                background: #18191b;
+                                border-radius: 4px;
+                                clip: true;
+                                vertical-stretch: 1;
+                                ListView {
+                                    for link in root.active_asset_links: Text {
+                                        text: link.icon + " " + link.label;
+                                        font-size: 10px;
+                                        color: #b5bac1;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "FaceFX clips: " + root.available_facefx_animations.length;
+                                font-family: "Consolas";
+                                font-size: 10px;
+                                color: #949ba4;
+                            }
                         }
                     }
-                }
                 }
             }
         }
