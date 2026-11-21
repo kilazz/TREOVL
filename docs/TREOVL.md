@@ -1333,6 +1333,21 @@ with the `.types.json` removed: types 99/31/94/15 still resolve. This closes the
 practical "why is the DLL needed" question for all rigs with an embedded bone
 mapping; generating that bone mapping for a *new* rig still needs one probe.
 
+**2026-11-22 graph interpreter — ground truth captured.** `src/bin/curve_dump.rs`
+loads the runtime, mounts actor+set, plays a clip, ticks one frame and dumps the
+computed frame-state curve array at `*(instance+8)+0x3c`, values at
+`+0x20 + type*0x48`. For `chunk_0063` + `minionmaster.fxe`, clip
+`idle_minionmaster`, frame 0 (31 nonzero curves): `99=0.9999143`,
+`100=1.0`, `31=0.011628`, `15=0.202908`, `16=0.5809768`, `25=0.145418`,
+`43=0.0048638`, `111=0.0868185`, `126=-0.9021770`, `128=-0.4999990`,
+`134=0.9021770`, `135=0.4999990`, plus small ±0.00277/0.00166/0.00968 groups.
+This is the target output a static graph interpreter must reproduce. The link
+function compute methods live in vtables registered by `FUN_10011AA0`
+(globals `DAT_10020B60..`, vtable[3] = Compute); formulas from constructors:
+linear `y=m*x+b` (m=1,b=0), quadratic `a*x²`, cubic `a*x³`, sqrt `a*sqrt(x)`,
+negate `-x`, inverse `1/x`, oneclamp, constant, corrective, custom, perlin noise,
+clamped linear. Full graph-format RE is in progress.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
