@@ -174,14 +174,19 @@ impl WgpuRenderer {
                         if is_skinning_enabled && !skin_matrices.is_empty() && sm.has_skin_data {
                             let j = sm.joints.get(idx).copied().unwrap_or([0, 0, 0, 0]);
                             let w = sm.weights.get(idx).copied().unwrap_or(Vector4 {
-                                x: 1.0, y: 0.0, z: 0.0, w: 0.0,
+                                x: 1.0,
+                                y: 0.0,
+                                z: 0.0,
+                                w: 0.0,
                             });
                             let get_m = |joint_id: u16| -> Mat4 {
                                 let j_idx = palette_slot(joint_id) as usize;
                                 skin_matrices.get(j_idx).copied().unwrap_or(Mat4::IDENTITY)
                             };
-                            let blended_m = get_m(j[0]) * w.x + get_m(j[1]) * w.y
-                                + get_m(j[2]) * w.z + get_m(j[3]) * w.w;
+                            let blended_m = get_m(j[0]) * w.x
+                                + get_m(j[1]) * w.y
+                                + get_m(j[2]) * w.z
+                                + get_m(j[3]) * w.w;
                             world = blended_m.transform_point3(world);
                             normal = blended_m.transform_vector3(normal);
                         }
