@@ -236,10 +236,7 @@ pub fn curve_for_type(
 // Static reconstruction from the on-disk face graph
 // ---------------------------------------------------------------------------
 
-
-use crate::engine::assets::media::facefx_mapping::{
-    FACEFX_RIG_MAPPINGS, FaceFxRigMapping,
-};
+use crate::engine::assets::media::facefx_mapping::{FACEFX_RIG_MAPPINGS, FaceFxRigMapping};
 
 /// Rounds a translation component to 5 decimals for exact float matching
 /// between the on-disk deltas and the probed bone contributions.
@@ -268,10 +265,7 @@ pub fn derive_type_curve_table_static(
     for track in mapping.mappings {
         for contribution in track.bones {
             let t = contribution.translation;
-            let key = (
-                contribution.bone,
-                (quant(t.x), quant(t.y), quant(t.z)),
-            );
+            let key = (contribution.bone, (quant(t.x), quant(t.y), quant(t.z)));
             lookup.entry(key).or_insert(track.curve);
         }
     }
@@ -328,7 +322,9 @@ pub fn derive_type_curve_table_static(
     let mut out: Vec<(u32, String)> = votes
         .into_iter()
         .filter_map(|(t, c)| {
-            c.into_iter().max_by_key(|(_, n)| *n).map(|(curve, _)| (t, curve))
+            c.into_iter()
+                .max_by_key(|(_, n)| *n)
+                .map(|(curve, _)| (t, curve))
         })
         .collect();
     out.sort_by_key(|(t, _)| *t);
@@ -399,16 +395,38 @@ mod tests {
             curve: "TestCurve",
             bones: &[FaceFxBoneContribution {
                 bone: "TestBone",
-                translation: Vector3 { x: 0.0, y: -0.0222, z: 0.0 },
-                rotation: Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+                translation: Vector3 {
+                    x: 0.0,
+                    y: -0.0222,
+                    z: 0.0,
+                },
+                rotation: Vector4 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    w: 0.0,
+                },
             }],
         }];
         const BONES: &[FaceFxRestBone] = &[FaceFxRestBone {
             name: "TestBone",
-            translation: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
-            rotation: Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+            translation: Vector3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            rotation: Vector4 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            },
         }];
-        let mapping = FaceFxRigMapping { rig: "test", rest_bones: BONES, mappings: TRACK };
+        let mapping = FaceFxRigMapping {
+            rig: "test",
+            rest_bones: BONES,
+            mappings: TRACK,
+        };
 
         // One contribution record at an unaligned offset: type 99, bone 1
         // (1-based), delta (0,-0.0222,0), w=-1.

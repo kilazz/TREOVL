@@ -291,7 +291,10 @@ fn main() {
         // pointer to an array whose first u32 is the `type` used to index the
         // frame-state curves array (curves[0x20 + type*0x48]).
         let hdr: Vec<u32> = (0..16).map(|k| *(actor as *const u32).add(k)).collect();
-        println!("actor words[0..16]: {:?}", hdr.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>());
+        println!(
+            "actor words[0..16]: {:?}",
+            hdr.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>()
+        );
         {
             let master = *(base.add(0x10) as *const *const u8);
             println!("master bone list = {master:p}");
@@ -302,18 +305,31 @@ fn main() {
                     let mcnt = *(br.add(0x54) as *const u32) as usize;
                     // base quat at +0x10..+0x1c, translation at +0x8,+0xc,+0x48
                     let base_q = [
-                        *(br.add(0x10) as *const f32), *(br.add(0x14) as *const f32),
-                        *(br.add(0x18) as *const f32), *(br.add(0x1c) as *const f32),
+                        *(br.add(0x10) as *const f32),
+                        *(br.add(0x14) as *const f32),
+                        *(br.add(0x18) as *const f32),
+                        *(br.add(0x1c) as *const f32),
                     ];
                     let bname = read_string(get_name(actor, i as i32), 64);
-                    if i < 34 && mcnt > 0 && mcnt <= 16 && !lp.is_null() && (lp as usize) > 0x10000 {
-                        println!("BONEREC {i:2} {bname:<20} mcnt={mcnt} baseq={:?} modptr={lp:p}",
-                            base_q.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>());
+                    if i < 34 && mcnt > 0 && mcnt <= 16 && !lp.is_null() && (lp as usize) > 0x10000
+                    {
+                        println!(
+                            "BONEREC {i:2} {bname:<20} mcnt={mcnt} baseq={:?} modptr={lp:p}",
+                            base_q.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>()
+                        );
                         for k in 0..mcnt {
                             let mr = lp.add(k * 0x34);
-                            let words: Vec<u32> = (0..0x34).step_by(4)
-                                .map(|o| *(mr.add(o) as *const u32)).collect();
-                            println!("  MOD {k} {:?}", words.iter().map(|w| format!("{:#x}", w)).collect::<Vec<_>>());
+                            let words: Vec<u32> = (0..0x34)
+                                .step_by(4)
+                                .map(|o| *(mr.add(o) as *const u32))
+                                .collect();
+                            println!(
+                                "  MOD {k} {:?}",
+                                words
+                                    .iter()
+                                    .map(|w| format!("{:#x}", w))
+                                    .collect::<Vec<_>>()
+                            );
                         }
                     }
                 }

@@ -135,7 +135,11 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
                 return None;
             }
             let params = (0..n).map(|k| f32_at(data, p + 12 + k * 4)).collect();
-            links.push(GraphLink { src, link_type, params });
+            links.push(GraphLink {
+                src,
+                link_type,
+                params,
+            });
             p += 12 + n * 4;
         }
         if p + 4 > data.len() {
@@ -148,7 +152,12 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
         if p > data.len() {
             return None;
         }
-        nodes.push(GraphNode { kind, name_idx, floats, links });
+        nodes.push(GraphNode {
+            kind,
+            name_idx,
+            floats,
+            links,
+        });
         o = p;
     }
     Some((o, nodes))
@@ -159,7 +168,11 @@ pub fn parse_compiled_face_graph(data: &[u8]) -> Option<CompiledFaceGraph> {
     let (_, names) = find_name_table(data);
     let (_, _, nodes) = find_node_array(data)?;
     let values = vec![0.0f32; nodes.len()];
-    Some(CompiledFaceGraph { nodes, names, values })
+    Some(CompiledFaceGraph {
+        nodes,
+        names,
+        values,
+    })
 }
 
 /// A bone modifier from the on-disk FxMasterBoneList: the weight source node
@@ -192,10 +205,7 @@ pub fn parse_bone_modifiers(data: &[u8], max_bone_index: u32) -> Vec<BoneModifie
         // is near ±1 (the identity/no-rotation marker) for translation-only
         // modifiers and near 0 when a rotation is present? We accept any
         // finite quaternion and require the record's padding to be plausible.
-        if node_index < 4096
-            && bone_index >= 1
-            && bone_index <= max_bone_index
-        {
+        if node_index < 4096 && bone_index >= 1 && bone_index <= max_bone_index {
             let tx = f32_at(data, o + 8);
             let ty = f32_at(data, o + 12);
             let tz = f32_at(data, o + 16);
@@ -208,10 +218,11 @@ pub fn parse_bone_modifiers(data: &[u8], max_bone_index: u32) -> Vec<BoneModifie
                 .all(|v| v.is_finite() && v.abs() < 100.0);
             // Require the trailing 3 words to be zero (padding) — filters
             // the many false positives in the name/ASCII regions.
-            let pad_zero = (o + 36..o + 48)
-                .step_by(4)
-                .all(|k| u32_at(data, k) == 0);
-            if finite && pad_zero && (tx != 0.0 || ty != 0.0 || tz != 0.0 || q1 != 0.0 || q2 != 0.0 || q3 != 0.0) {
+            let pad_zero = (o + 36..o + 48).step_by(4).all(|k| u32_at(data, k) == 0);
+            if finite
+                && pad_zero
+                && (tx != 0.0 || ty != 0.0 || tz != 0.0 || q1 != 0.0 || q2 != 0.0 || q3 != 0.0)
+            {
                 // q0 sits at +20; the rotation quaternion is (q1,q2,q3, q0-ish).
                 // Store the three variable components and the +20 value as w.
                 out.push(BoneModifier {
@@ -310,24 +321,42 @@ pub fn parse_anim_clips(data: &[u8], names: &[String]) -> Vec<AnimClip> {
     let mut out = Vec::new();
     // Clip 0 (`idle_minionmaster`) is stored as the palette curve set rather
     // than a nameIdx-header clip. Parse it with the existing palette reader.
-    if let Some((palette_names, palette_off)) = crate::engine::assets::media::facefx_archive::parse_facefx_name_table(data)
-        && let Some((palette, curves_off)) = crate::engine::assets::media::facefx_archive::parse_facefx_curve_palette(data, palette_off)
+    if let Some((palette_names, palette_off)) =
+        crate::engine::assets::media::facefx_archive::parse_facefx_name_table(data)
+        && let Some((palette, curves_off)) =
+            crate::engine::assets::media::facefx_archive::parse_facefx_curve_palette(
+                data,
+                palette_off,
+            )
     {
-        let named = crate::engine::assets::media::facefx_archive::parse_facefx_named_curves(data, &palette_names, &palette, curves_off);
+        let named = crate::engine::assets::media::facefx_archive::parse_facefx_named_curves(
+            data,
+            &palette_names,
+            &palette,
+            curves_off,
+        );
         let curves: Vec<ClipCurve> = named
             .into_iter()
             .map(|n| ClipCurve {
                 name: n.name,
-                keys: n.block.keys.iter().map(|k| CurveKey {
-                    time: k.first().copied().unwrap_or(0.0),
-                    value: k.get(1).copied().unwrap_or(0.0),
-                    in_tangent: 0.0,
-                    out_tangent: 0.0,
-                }).collect(),
+                keys: n
+                    .block
+                    .keys
+                    .iter()
+                    .map(|k| CurveKey {
+                        time: k.first().copied().unwrap_or(0.0),
+                        value: k.get(1).copied().unwrap_or(0.0),
+                        in_tangent: 0.0,
+                        out_tangent: 0.0,
+                    })
+                    .collect(),
             })
             .collect();
         if !curves.is_empty() {
-            out.push(AnimClip { name: "idle_minionmaster".to_string(), curves });
+            out.push(AnimClip {
+                name: "idle_minionmaster".to_string(),
+                curves,
+            });
         }
     }
     for (start, name_idx, curve_count, key_count, end) in accepted {
@@ -361,7 +390,10 @@ fn parse_clip_segment(
     for _ in 0..curve_count {
         let ni = u32_at(data, p) as usize;
         p += 8;
-        let name = names.get(ni).cloned().unwrap_or_else(|| format!("curve_{ni}"));
+        let name = names
+            .get(ni)
+            .cloned()
+            .unwrap_or_else(|| format!("curve_{ni}"));
         curve_names.push(name);
     }
     // u32 keyCount, then keyframes of 16 bytes (already validated by caller).
@@ -405,11 +437,20 @@ fn parse_clip_segment(
         .into_iter()
         .enumerate()
         .map(|(gi, g)| {
-            let curve_name = curve_names.get(gi).cloned().unwrap_or_else(|| format!("curve_{gi}"));
-            ClipCurve { name: curve_name, keys: g }
+            let curve_name = curve_names
+                .get(gi)
+                .cloned()
+                .unwrap_or_else(|| format!("curve_{gi}"));
+            ClipCurve {
+                name: curve_name,
+                keys: g,
+            }
         })
         .collect();
-    Some(AnimClip { name, curves: per_curve })
+    Some(AnimClip {
+        name,
+        curves: per_curve,
+    })
 }
 
 /// Applies a link function to source value `x`.
@@ -419,9 +460,13 @@ pub fn apply_link(link: &GraphLink, x: f32) -> f32 {
     match link.link_type {
         0 => x, // null / identity
         1 => {
-            if p.len() >= 2 { x * p[0] + p[1] }
-            else if p.len() == 1 { p[0] * x }
-            else { x }
+            if p.len() >= 2 {
+                x * p[0] + p[1]
+            } else if p.len() == 1 {
+                p[0] * x
+            } else {
+                x
+            }
         }
         2 => {
             let m = if p.is_empty() { 1.0 } else { p[0] };
@@ -432,28 +477,54 @@ pub fn apply_link(link: &GraphLink, x: f32) -> f32 {
             x * x * x * m
         }
         4 => {
-            if x == 0.0 { return 0.0; }
+            if x == 0.0 {
+                return 0.0;
+            }
             let m = if p.is_empty() { 1.0 } else { p[0] };
             x.signum() * x.abs().sqrt() * m
         }
         5 => -x,
         6 => {
-            if x.abs() >= 1.1920929e-7 { 1.0 / x } else { 0.0 }
+            if x.abs() >= 1.1920929e-7 {
+                1.0 / x
+            } else {
+                0.0
+            }
         }
         7 => {
-            if x > 1.0 { 1.0 / x } else { 1.0 }
+            if x > 1.0 {
+                1.0 / x
+            } else {
+                1.0
+            }
         }
-        8 => if p.is_empty() { 1.0 } else { p[0] },
-        9 => if p.is_empty() { 0.0 } else { p[0] }, // corrective (simplified)
+        8 => {
+            if p.is_empty() {
+                1.0
+            } else {
+                p[0]
+            }
+        }
+        9 => {
+            if p.is_empty() {
+                0.0
+            } else {
+                p[0]
+            }
+        } // corrective (simplified)
         10 => {
             if p.len() >= 4 {
                 let (m, cx, cy, dir) = (p[0], p[1], p[2], p[3]);
                 if (dir > 0.0 && x > cx) || (dir <= 0.0 && x < cx) {
                     cy + m * (x - cx)
-                } else { cy }
+                } else {
+                    cy
+                }
             } else if p.len() == 1 {
                 if x <= 0.0 { 0.0 } else { x * p[0] }
-            } else { x }
+            } else {
+                x
+            }
         }
         _ => 0.0,
     }
@@ -471,7 +542,11 @@ pub fn evaluate_graph(graph: &mut CompiledFaceGraph, curve_values: &HashMap<Stri
         let mut v;
         if node.links.is_empty() {
             // Source node: its value comes from the named curve.
-            let name = graph.names.get(node.name_idx as usize).map(String::as_str).unwrap_or("");
+            let name = graph
+                .names
+                .get(node.name_idx as usize)
+                .map(String::as_str)
+                .unwrap_or("");
             v = curve_values.get(name).copied().unwrap_or(0.0);
         } else if node.kind == 1 {
             // Single-link value node.
@@ -508,7 +583,10 @@ mod tests {
         let mut data = vec![0u8; 48];
         data[0..4].copy_from_slice(&99u32.to_le_bytes());
         data[4..8].copy_from_slice(&2u32.to_le_bytes());
-        for (i, v) in [0.0f32, -0.0222, 0.0, -1.0, 0.0, 0.0, -0.1245].iter().enumerate() {
+        for (i, v) in [0.0f32, -0.0222, 0.0, -1.0, 0.0, 0.0, -0.1245]
+            .iter()
+            .enumerate()
+        {
             let at = 8 + i * 4;
             data[at..at + 4].copy_from_slice(&v.to_le_bytes());
         }
@@ -540,8 +618,11 @@ mod tests {
             data.extend_from_slice(&0.0f32.to_le_bytes());
         }
         let names = vec![
-            "actor".into(), "other".into(), "clip@1@2".into(),
-            "curveA".into(), "curveB".into(),
+            "actor".into(),
+            "other".into(),
+            "clip@1@2".into(),
+            "curveA".into(),
+            "curveB".into(),
         ];
         let clips = parse_anim_clips(&data, &names);
         assert_eq!(clips.len(), 1);
@@ -554,11 +635,61 @@ mod tests {
 
     #[test]
     fn link_formulas() {
-        assert_eq!(apply_link(&GraphLink { src: 0, link_type: 1, params: vec![1.0, 0.0] }, 2.0), 2.0);
-        assert_eq!(apply_link(&GraphLink { src: 0, link_type: 1, params: vec![2.0, 1.0] }, 3.0), 7.0);
-        assert_eq!(apply_link(&GraphLink { src: 0, link_type: 5, params: vec![] }, 2.5), -2.5);
-        assert_eq!(apply_link(&GraphLink { src: 0, link_type: 8, params: vec![4.0] }, 2.0), 4.0);
-        assert_eq!(apply_link(&GraphLink { src: 0, link_type: 6, params: vec![] }, 4.0), 0.25);
+        assert_eq!(
+            apply_link(
+                &GraphLink {
+                    src: 0,
+                    link_type: 1,
+                    params: vec![1.0, 0.0]
+                },
+                2.0
+            ),
+            2.0
+        );
+        assert_eq!(
+            apply_link(
+                &GraphLink {
+                    src: 0,
+                    link_type: 1,
+                    params: vec![2.0, 1.0]
+                },
+                3.0
+            ),
+            7.0
+        );
+        assert_eq!(
+            apply_link(
+                &GraphLink {
+                    src: 0,
+                    link_type: 5,
+                    params: vec![]
+                },
+                2.5
+            ),
+            -2.5
+        );
+        assert_eq!(
+            apply_link(
+                &GraphLink {
+                    src: 0,
+                    link_type: 8,
+                    params: vec![4.0]
+                },
+                2.0
+            ),
+            4.0
+        );
+        assert_eq!(
+            apply_link(
+                &GraphLink {
+                    src: 0,
+                    link_type: 6,
+                    params: vec![]
+                },
+                4.0
+            ),
+            0.25
+        );
     }
 
     #[test]
@@ -568,20 +699,26 @@ mod tests {
         // node 0: source, no links
         data.extend_from_slice(&0u32.to_le_bytes()); // kind
         data.extend_from_slice(&0u32.to_le_bytes()); // nameIdx
-        for v in [0.0f32, 1.0, 1.0, 1.0] { data.extend_from_slice(&v.to_le_bytes()); }
+        for v in [0.0f32, 1.0, 1.0, 1.0] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
         data.extend_from_slice(&0u32.to_le_bytes()); // flags
         data.extend_from_slice(&0u32.to_le_bytes()); // linkCount
         data.extend_from_slice(&0u32.to_le_bytes()); // propCount
         // node 1: one linear link from node 0; clamp range [0, 10]
         data.extend_from_slice(&1u32.to_le_bytes()); // kind
         data.extend_from_slice(&1u32.to_le_bytes()); // nameIdx
-        for v in [0.0f32, 0.0, 10.0, 0.0] { data.extend_from_slice(&v.to_le_bytes()); }
+        for v in [0.0f32, 0.0, 10.0, 0.0] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
         data.extend_from_slice(&0u32.to_le_bytes()); // flags
         data.extend_from_slice(&1u32.to_le_bytes()); // linkCount
         data.extend_from_slice(&0u32.to_le_bytes()); // src
         data.extend_from_slice(&1u32.to_le_bytes()); // type linear
         data.extend_from_slice(&2u32.to_le_bytes()); // N
-        for v in [2.0f32, 1.0] { data.extend_from_slice(&v.to_le_bytes()); }
+        for v in [2.0f32, 1.0] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
         data.extend_from_slice(&0u32.to_le_bytes()); // propCount
 
         let mut g = parse_compiled_face_graph(&data).expect("graph");

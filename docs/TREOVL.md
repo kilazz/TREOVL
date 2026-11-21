@@ -1434,6 +1434,17 @@ the existing palette reader. Result on `minionmaster.fxe`: **389 clips** —
 face graph → node values → bone modifier deltas, and animation set → 389 clips
 → per-curve weights. All 5 `facefx_graph_eval` unit tests pass.
 
+**2026-11-22 static pipeline wired into the editor.** `native_facefx_clips()`
+in `clips.rs` now uses `parse_anim_clips()` (389 clips) + sibling face-graph
+`parse_bone_modifiers()` (ready t+q deltas) to build bone tracks entirely
+without FaceFXDLL. The `FACEFX_RIG_MAPPINGS` requirement is gone — it is only
+a fallback when no face graph is present. Verified on the `zzzzzzzz` project:
+`discover_facefx_animations("minionmaster")` now returns **389 clips** (before:
+1), e.g. `idle_minionmaster` 55 tracks, duration 12.0s, built from static
+modifiers. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+the project-layout discoverer still needs a path fix for O2 — that and O2's
+face-graph storage are under investigation.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

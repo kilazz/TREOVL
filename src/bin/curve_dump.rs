@@ -15,18 +15,24 @@ unsafe fn resolve<T: Copy>(lib: *mut c_void, name: &str) -> Result<T, String> {
     let c = CString::new(name).unwrap();
     // SAFETY: lib is a live module handle.
     let p = unsafe { GetProcAddress(lib, c.as_ptr()) };
-    if p.is_null() { return Err(format!("missing export {name}")); }
+    if p.is_null() {
+        return Err(format!("missing export {name}"));
+    }
     // SAFETY: caller picks T to match the export signature.
     Ok(unsafe { std::mem::transmute_copy(&p) })
 }
 
 fn read_string(p: *const i8, max: usize) -> String {
-    if p.is_null() { return String::new(); }
+    if p.is_null() {
+        return String::new();
+    }
     let mut out = Vec::new();
     unsafe {
         for i in 0..max {
             let b = *p.add(i);
-            if b == 0 { break; }
+            if b == 0 {
+                break;
+            }
             out.push(b as u8);
         }
     }
@@ -50,7 +56,10 @@ fn main() {
     }
     unsafe {
         let lib = LoadLibraryA(CString::new(a[1].as_str()).unwrap().as_ptr());
-        if lib.is_null() { eprintln!("loadlib failed"); std::process::exit(1); }
+        if lib.is_null() {
+            eprintln!("loadlib failed");
+            std::process::exit(1);
+        }
         let init: FnInit = resolve(lib, "FFXInitialize").unwrap();
         let load: FnLoad = resolve(lib, "FFXActorLoadFromFile").unwrap();
         let setload: FnLoad = resolve(lib, "FFXAnimationSetLoadFromFile").unwrap();
@@ -67,7 +76,8 @@ fn main() {
         let mut actor: *mut c_void = std::ptr::null_mut();
         let mut set: *mut c_void = std::ptr::null_mut();
         if load(ap.as_ptr(), &mut actor) != 0 || setload(sp.as_ptr(), &mut set) != 0 {
-            eprintln!("load failed"); std::process::exit(1);
+            eprintln!("load failed");
+            std::process::exit(1);
         }
         mount(actor, set);
         let mut inst: *mut c_void = std::ptr::null_mut();
@@ -93,7 +103,10 @@ fn main() {
             let graph = (actor as *const u8).add(0x3c) as *const *const u8;
             let nodes = *graph;
             let hdr: Vec<u32> = (0..4).map(|k| *(graph as *const u32).add(k)).collect();
-            println!("GRAPH HDR {:?}", hdr.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>());
+            println!(
+                "GRAPH HDR {:?}",
+                hdr.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>()
+            );
             let count = *graph.add(2) as usize;
             println!("NODES ptr={nodes:p} count={count}");
             if !nodes.is_null() {
@@ -104,13 +117,18 @@ fn main() {
                     let lc = *(nb.add(0x38) as *const u32) as usize;
                     if !la.is_null() && lc > 0 && lc <= 16 {
                         for k in 0..lc {
-                            let lw = std::slice::from_raw_parts(la.add(k*0x14) as *const u32, 5);
+                            let lw = std::slice::from_raw_parts(la.add(k * 0x14) as *const u32, 5);
                             let pp = lw[2] as usize;
                             let mut params = Vec::new();
                             if pp > 0x10000 && lw[3] <= 8 {
-                                for q in 0..lw[3] as usize { params.push(*(pp as *const f32).add(q)); }
+                                for q in 0..lw[3] as usize {
+                                    params.push(*(pp as *const f32).add(q));
+                                }
                             }
-                            println!("EVLINK\t{i}\t{k}\tsrc={} type={} pcount={} params={:?} val={val:.6}", lw[0], lw[1], lw[3], params);
+                            println!(
+                                "EVLINK\t{i}\t{k}\tsrc={} type={} pcount={} params={:?} val={val:.6}",
+                                lw[0], lw[1], lw[3], params
+                            );
                         }
                     }
                 }
