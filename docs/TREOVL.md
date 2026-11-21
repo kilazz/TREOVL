@@ -5,6 +5,9 @@
 > `raw_hex.md` and `python/FACEFX_MAPPING.md`. Facts are separated from inferences;
 > negative results are kept explicitly so the same dead ends are not retried.
 >
+> **Tooling shorthand:** **REA** = Reverse Engineering Agent, an MCP wrapper around
+> Ghidra used read-only for decompilation; first use in §3.5, full cookbook in §7.14.
+>
 > **Document revision:** 2026-11-21 · code state pinned to commit **`107e275`**.
 > Line-number references to source files are relative to that commit; function
 > names are stable across refactors, line numbers are not.
@@ -13,7 +16,8 @@
 > `✅ VERIFIED` — reproduced on real files/tests ·
 > `🔬 DECOMPILED` — read from Ghidra pseudocode/bytes, not run ·
 > `📖 CODE` — fact about TREOVL's own Rust code ·
-> `⚠ INFERRED` — best explanation, not proven.
+> `⚠ INFERRED` — best explanation, not proven ·
+> `🧪 CONTROL` — a negative/control experiment that falsified a tempting pattern.
 >
 > **Default by section when no marker is shown:** §1–4 `✅ VERIFIED` (reproduced on
 > real files/tests, or mechanical format facts) · §5 `📖 CODE` (TREOVL behaviour) ·
@@ -1436,9 +1440,14 @@ It uses byte offsets around `0x664..0x99C`, while the combat accessor
 `250..254` are not emitted by `FUN_0065BCC0`; they come from another actor class
 or a different serializer not located yet.
 
-**Rust mirror (2026-11-21):** `OVERLORD1_ACTOR_SERIALIZER_TAGS` +
-`overlord1_actor_tag()` in `field_schema.rs` contain the 13 confirmed
-`FUN_0065BCC0` pairs with tests.
+**Rust mirror (2026-11-21):** `field_schema.rs` now carries two tables with tests:
+
+- `OVERLORD1_MATERIAL_SERIALIZER_TAGS` + `overlord1_material_tag()` — **14** of the
+  122 dumped material pairs (common classes: `FUN_00486500`, `FUN_00488290`,
+  `FUN_0048D650`). The other 108 remain only in `offset_to_tag_o1.json` because
+  they are class-specific and not yet assigned editor names.
+- `OVERLORD1_ACTOR_SERIALIZER_TAGS` + `overlord1_actor_tag()` — the 13 confirmed
+  `FUN_0065BCC0` pairs.
 
 **Search for tags 80..93 (0x50..0x5D):** scanned all **374** procedures in the
 actor class region `0x640000..0x660000` for vtable calls ending in those tag
@@ -1892,8 +1901,10 @@ re-encoding bug in the importer, not parser loss. This was subsequently fixed
 
 ### 7.14 REA/Ghidra cookbook — how the findings were obtained
 
-All decompilation in this document came from **REA MCP** (rea-agents 6.9.0) driving
-**Ghidra 12.1.4** on the unpacked PE files (`Overlord.exe.unpacked.exe`,
+All decompilation in this document came from **REA** (Reverse Engineering Agent) —
+an MCP server (rea-agents 6.9.0) that wraps Ghidra and exposes read-only analysis
+operations to the coding agent — driving **Ghidra 12.1.4** on the unpacked PE files
+(`Overlord.exe.unpacked.exe`,
 `Overlord2.exe.unpacked.exe`, `FaceFXDLL.dll`). Targets are analyzed read-only;
 Ghidra P0 on Windows does not admit database mutation, so no function renaming or
 bookmarks were used. Before leaving a target, `close_binary({snapshot_path: …})`
@@ -1908,7 +1919,7 @@ persists the analysis snapshot (Evidence records survive in the MCP session).
    `"summary"` only counts and is useless for navigation.
 3. `xrefs({address})` → `resolve_containing_procedure({address})` →
    `procedure_pseudo_code({procedure, detail:"complete"})`. This is the main path
-   from a string to the code that uses it (e.g. shader properties §6.14.4).
+   from a string to the code that uses it (e.g. material shader properties §6.14.1).
 4. `search_bytes({pattern:"AA BB CC DD", start, end, limit})` — for **binary magics
    and instruction encodings** that string search cannot see (e.g. `5A 10 46 00` =
    `0x0046105A` in §7.8, `C7 44 88 08` = the descriptor store in §6.14.1).
@@ -1917,7 +1928,8 @@ persists the analysis snapshot (Evidence records survive in the MCP session).
 5. `inspect_native_instruction({address})` — decode one instruction. When Ghidra
    did not create a function, it returns `not-instruction-boundary` plus the
    containing instruction; walking address += length recovers a full instruction
-   stream. This is how the property descriptors, the IID tables (§6.x) and the
+   stream. This is how the property descriptors, the COM IID/capability tables in
+   `.rdata` (recovered via `read_bytes`, not documented separately) and the
    link-function factories (§6.9) were decoded.
 6. `list_procedures({detail:"complete"})` — enumerate functions when searching by
    region (e.g. the 374-procedure scan for TLV tags §6.14.3).
@@ -1928,7 +1940,8 @@ persists the analysis snapshot (Evidence records survive in the MCP session).
    standalone script (`python/dump_editor_properties.py`).
 9. `inspect_pe_imports({path})` — DLL imports. Only `Direct3DCreate9` comes from
    `d3d9.dll`; all other D3D calls are COM vtable calls, which is why import
-   tables cannot answer rendering questions (§6.x shader assessment).
+   tables cannot answer rendering questions — see the shader assessment in
+   `docs/hlsl/README.md`.
 10. `inspect_pe_resources({path})` — verify that PE resources hold no shaders.
 
 **Recipes that worked well:**
@@ -1941,16 +1954,22 @@ persists the analysis snapshot (Evidence records survive in the MCP session).
 - **Magic-as-class-ID:** a 4-byte value absent from strings is often present as an
   immediate. Byte search found `0x0046105A` in three places; the surrounding code
   showed it was a class ID passed to `FUN_00443AF0`, not a container magic (§7.8).
-- **Negative-result hygiene:** when a search yields nothing, record the exact query
+
+#### Negative-result hygiene and controls 🧪 CONTROL
+
+- **Control experiments:** when a byte scan produced "662 shader hits", scanning a
+  random control pattern (`02 00 42 00`) gave 625 — the hits were coincidental,
+  which retracted an earlier claim about shader containers in PRPs. Always run a
+  control before claiming a pattern is meaningful.
+- **Bounded negative results:** when a search yields nothing, record the exact query
   and boundary (e.g. "374 procedures in `0x640000..0x660000`, zero hits"). An
   unresolved lookup is not proof of absence, but a bounded one is reusable.
-- **Control experiments:** when a byte scan produced "662 shader hits", scanning a
-  random control pattern (`02 00 42 00`) gave 625 — the hits were coincidental
-  (§6.x). Always run a control before claiming a pattern is meaningful.
-- **Cross-check with real files:** decompilation says *what code does*; a real PRP
-  or FXE says *what the game writes*. Every major claim in §6–§7 was confirmed on
-  a file where possible (65/173 PRPs with sockets, 5 sockets in Beetle.prp, 3 O1
-  + 24 O2 FXE versions, 248/248 + 103/103 roundtrips).
+
+**Our cross-check policy:** decompilation says *what code does*; a real PRP or FXE
+says *what the game writes*. Major claims in §6–§7 were confirmed on files where
+possible (65/173 PRPs with sockets, 5 sockets in Beetle.prp, 3 O1 + 24 O2 FXE
+versions, 248/248 + 103/103 roundtrips) — this is the policy applied, not an audit
+that every statement in those sections was independently reproduced.
 
 **Pitfalls:**
 
