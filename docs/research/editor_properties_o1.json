@@ -1,0 +1,3132 @@
+{
+ "source": "E:\\Games\\SteamLibrary\\steamapps\\common\\Overlord\\Overlord.exe.unpacked.exe",
+ "count": 521,
+ "properties": [
+  {
+   "address": "0x455DE4",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x4863F6",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x4880A6",
+   "name": "Reflection Mask",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x488118",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x48824D",
+   "name": "Reflection Map",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x4894F9",
+   "name": "FresnelMin",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x489593",
+   "name": "FresnelMax",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x4899D6",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x489B0B",
+   "name": "Speed",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x489BA5",
+   "name": "Amplitude",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x489C3F",
+   "name": "Angle (RND)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x489CD9",
+   "name": "Height (RND)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x489D73",
+   "name": "Normal Amp.",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x489E0D",
+   "name": "OffsetMul",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48A856",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x48A98B",
+   "name": "FillColorR",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48AA25",
+   "name": "FillColorG",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48AABF",
+   "name": "FillColorB",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48B146",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x48B27B",
+   "name": "GlowColorR",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48B315",
+   "name": "GlowColorG",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48B3AF",
+   "name": "GlowColorB",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48D826",
+   "name": "NormalMap",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x48D898",
+   "name": "Specular Color",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x48D90A",
+   "name": "Mask (Alpha/Spec/Relief)",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x48D97C",
+   "name": "Specular Size",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48DA16",
+   "name": "Relief Strength",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48DAB0",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x48DBE5",
+   "name": "Material Fade Start",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48DC92",
+   "name": "Material Fade Range",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48EAD6",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x48EC0B",
+   "name": "Shade Strength",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48ECA5",
+   "name": "Shade StrengthVar",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48ED3F",
+   "name": "Pulse Curve Power (1.0-32.0)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x48FA56",
+   "name": "Blend Mode",
+   "type": "0x00410804",
+   "help": null
+  },
+  {
+   "address": "0x48FB8B",
+   "name": "Pulse Curve Power (1.0-32.0)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x4913D9",
+   "name": "Bump Weight",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x491D41",
+   "name": "Frequency",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x491DDB",
+   "name": "Speed",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x49CDD4",
+   "name": "Mask",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x49CE45",
+   "name": "Default Material",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x49CEB6",
+   "name": "Cull Faces",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x4AC514",
+   "name": "Cast Shadow",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x4AC5A7",
+   "name": "Receive Shadow",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x4AC63A",
+   "name": "Receive Shadow Bias",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x4D5414",
+   "name": "Reverb Time (0.0-8.0 Sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x4F6F54",
+   "name": "Alias",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x50A23C",
+   "name": "Avatar Light Effect Speed",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x50AC64",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x510F44",
+   "name": "Bottom Forward Direction",
+   "type": "0x00400210",
+   "help": null
+  },
+  {
+   "address": "0x512B44",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x5205B4",
+   "name": "Texture Index (0-27)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x5206E2",
+   "name": "SoilCover Probability (%)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x552C04",
+   "name": "MaxSimultaneous",
+   "type": "0x00400200",
+   "help": "Maximum number of sounds from this group that can be plated at once"
+  },
+  {
+   "address": "0x552C93",
+   "name": "NextDelay (s)",
+   "type": "0x00400201",
+   "help": "Minimum time that must pass before another sound from this group can be played"
+  },
+  {
+   "address": "0x558821",
+   "name": "Time (+-)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x568874",
+   "name": "Light Ambient",
+   "type": "0x00400207",
+   "help": null
+  },
+  {
+   "address": "0x568903",
+   "name": "Light 0 Color",
+   "type": "0x00400207",
+   "help": null
+  },
+  {
+   "address": "0x568992",
+   "name": "Light 0 DX",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x568BCE",
+   "name": "Light 1 DX0",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5748E9",
+   "name": "Animation",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x57495B",
+   "name": "Angle X",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x574A01",
+   "name": "Angle Y",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x574AA7",
+   "name": "Angle Z",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x574B4D",
+   "name": "Scale (>=0.0)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x57CA6B",
+   "name": "AutoScroll",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x57CB0E",
+   "name": "ScrollTime",
+   "type": "0x00400201",
+   "help": "Time for a line to scroll completely across the screen"
+  },
+  {
+   "address": "0x5B35E6",
+   "name": "Screen Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x5B3686",
+   "name": "Screen Name (Localized)",
+   "type": "0x00400215",
+   "help": "Localized creature name."
+  },
+  {
+   "address": "0x5B36F5",
+   "name": "Enabled (At Startup)",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x5B382F",
+   "name": "Max Spawns (>=1)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x5B38D1",
+   "name": "Entry Point Alias",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x5BFFD1",
+   "name": "DistanceMax (-1=none)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5C0760",
+   "name": "Use original position instead",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x5C086F",
+   "name": "Snap back to original position",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x5C0902",
+   "name": "Duration (s)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5C2965",
+   "name": "Required Points (>=0)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x5C2A05",
+   "name": "Move Speed Bonus (%)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x5C2C54",
+   "name": "Damage Pcnt [0..1]",
+   "type": "0x00400201",
+   "help": "Percentage of Max HitPoints [0..1]"
+  },
+  {
+   "address": "0x5C2FD4",
+   "name": "Alpha for Friendly Observers [0.0 .. 1.0]",
+   "type": "0x00400201",
+   "help": "The transparency level for friendly observers (0.0 = completely transparent, 1.0 = solid)."
+  },
+  {
+   "address": "0x5C493E",
+   "name": "Red Minion Attack Task Spawn Radius (>= 0.0) (m)",
+   "type": "0x00400201",
+   "help": "The distance at wich an attack task for the red minion should be spawned."
+  },
+  {
+   "address": "0x5C4BBD",
+   "name": "Minion Stealth Level #02",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #02."
+  },
+  {
+   "address": "0x5C4C2F",
+   "name": "Minion Stealth Level #03",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #03."
+  },
+  {
+   "address": "0x5C4CA1",
+   "name": "Minion Stealth Level #04",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #04."
+  },
+  {
+   "address": "0x5C4D13",
+   "name": "Minion Stealth Level #05",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #05."
+  },
+  {
+   "address": "0x5C4D85",
+   "name": "Minion Stealth Level #06",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #06."
+  },
+  {
+   "address": "0x5C4DF7",
+   "name": "Minion Stealth Level #07",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #07."
+  },
+  {
+   "address": "0x5C4E69",
+   "name": "Minion Stealth Level #08",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #08."
+  },
+  {
+   "address": "0x5C4EDB",
+   "name": "Minion Stealth Level #09",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #09."
+  },
+  {
+   "address": "0x5C4F4D",
+   "name": "Minion Stealth Level #10",
+   "type": "0x00400203",
+   "help": "The stealthing attributes for minions at level #10."
+  },
+  {
+   "address": "0x5C513F",
+   "name": "Follow Fail Guard Time",
+   "type": "0x00400201",
+   "help": "When a minion cannot follow the overlord for this time period is will start guarding"
+  },
+  {
+   "address": "0x5C5414",
+   "name": "Death Fade Moment (>=0.0 Sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5C5A94",
+   "name": "Field of View (degr)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5C5CE5",
+   "name": "Shake - Collide",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x5C5D53",
+   "name": "Shake - Explosion",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x5CF396",
+   "name": "Type",
+   "type": "0x004600C1",
+   "help": "Type of buyable"
+  },
+  {
+   "address": "0x5CF49F",
+   "name": "Cost",
+   "type": "0x00400200",
+   "help": "Cost in gold"
+  },
+  {
+   "address": "0x5CF5A8",
+   "name": "Script OnSelected",
+   "type": "0x00466008",
+   "help": "Script called when the Buyable is selected in the interface"
+  },
+  {
+   "address": "0x5D3484",
+   "name": "Target Priorities",
+   "type": "0x00400212",
+   "help": null
+  },
+  {
+   "address": "0x5D34F2",
+   "name": "NPCAvoidBlockDistance (m)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5D35EF",
+   "name": "StatusDelay-EnemyBurned (s)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5D5D34",
+   "name": "Speed",
+   "type": "0x00400201",
+   "help": "Speed when following"
+  },
+  {
+   "address": "0x5D5F61",
+   "name": "ViewPoint - Low",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x5D5FCF",
+   "name": "ViewPoint - Mid",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x5D603D",
+   "name": "ViewPoint - High",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x5DB6F4",
+   "name": "Gate spawn safe range",
+   "type": "0x00400201",
+   "help": "If no other overlord is within this range of an overlord gate, the gate is a 'safe' gate, meaning an overlord can respawn there."
+  },
+  {
+   "address": "0x5DB7F1",
+   "name": "Min Plunder Score Limit",
+   "type": "0x00400200",
+   "help": "Minimum gold score limit in a plunderer game"
+  },
+  {
+   "address": "0x5DB880",
+   "name": "Max Plunder Score Limit",
+   "type": "0x00400200",
+   "help": "Maximum gold score limit in a plunderer game"
+  },
+  {
+   "address": "0x5DB90F",
+   "name": "Plunder Score Limit Step",
+   "type": "0x00400200",
+   "help": "Amount that plunder score limit is changed by when user changes it"
+  },
+  {
+   "address": "0x5DB99E",
+   "name": "Min Death Match Score Limit",
+   "type": "0x00400200",
+   "help": "Minimum gold score limit in a DeathMatch game"
+  },
+  {
+   "address": "0x5DBA2D",
+   "name": "Max Death Match Score Limit",
+   "type": "0x00400200",
+   "help": "Maximum gold score limit in a DeathMatch game"
+  },
+  {
+   "address": "0x5DBABC",
+   "name": "Death Match Score Limit Step",
+   "type": "0x00400200",
+   "help": "Amount that DeathMatch score limit is changed by when user changes it"
+  },
+  {
+   "address": "0x5DBB4B",
+   "name": "Player Colors",
+   "type": "0x00400203",
+   "help": "The available player colors."
+  },
+  {
+   "address": "0x5DBE04",
+   "name": "Collapsed Objects Fade Time (>=0.0 Sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x5DCCE4",
+   "name": "Default Fade gradient",
+   "type": "0x00400203",
+   "help": "The default fade threshold distances and fade strength. These can be override per resource."
+  },
+  {
+   "address": "0x5DCD52",
+   "name": "Distance Scan-line Step Size (> 0.0) (m)",
+   "type": "0x00400201",
+   "help": "The interpolation step size of points on an imaginary scan-line extending from the view camera long which we measure distances to the look-at target. Smaller step-sizes will improve the fade smoothness but at much greater computational cost."
+  },
+  {
+   "address": "0x5DCE34",
+   "name": "Alerted Duration (>= 0.0) (s)",
+   "type": "0x00400201",
+   "help": "How long the module will stay alerted when a minion reports that it can't do damage."
+  },
+  {
+   "address": "0x61CCE4",
+   "name": "Mode",
+   "type": "0x0046430C",
+   "help": null
+  },
+  {
+   "address": "0x61CD73",
+   "name": "Model",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x61CDE1",
+   "name": "Radius (Sphere)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x61CFE0",
+   "name": "Friendly Modifier",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x61D118",
+   "name": "Enabled Until Death-Fade (%)",
+   "type": "0x00400201",
+   "help": "Only used when enabled mode is set to 'Until Death-fade %'."
+  },
+  {
+   "address": "0x61DBC4",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x61DC61",
+   "name": "Bone",
+   "type": "0x00460079",
+   "help": null
+  },
+  {
+   "address": "0x61DCCF",
+   "name": "Radius",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x61DFA4",
+   "name": "Mode",
+   "type": "0x00466031",
+   "help": "How to construct aim targets."
+  },
+  {
+   "address": "0x61E033",
+   "name": "Pivot Offset",
+   "type": "0x00400210",
+   "help": "The pivot offset (only used in certain modes)."
+  },
+  {
+   "address": "0x61E504",
+   "name": "Mode",
+   "type": "0x0046430D",
+   "help": null
+  },
+  {
+   "address": "0x61E593",
+   "name": "Model",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x61E601",
+   "name": "Capsule - Radius",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6216B6",
+   "name": "Radius",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62174A",
+   "name": "CanCollapse",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x621E3B",
+   "name": "MaxChance (0-1)",
+   "type": "0x00400201",
+   "help": "Chance of success at Character's Max Hitpoints = 0"
+  },
+  {
+   "address": "0x621ECF",
+   "name": "MinimumWalkDistance",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x621F63",
+   "name": "MaximumWalkDistance",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6231FB",
+   "name": "DefenseBonus (0-1)",
+   "type": "0x00400201",
+   "help": "Multiplier given to the character's Defense"
+  },
+  {
+   "address": "0x62328F",
+   "name": "HitpointsBonus (0-1)",
+   "type": "0x00400201",
+   "help": "Multiplier given to the character's Hitpoints"
+  },
+  {
+   "address": "0x625D8C",
+   "name": "Attached Model Start Time (%)",
+   "type": "0x00400201",
+   "help": "The time at which we start to rendered the model as if attached to a bone (relative to the duration of the action animation."
+  },
+  {
+   "address": "0x626C41",
+   "name": "RangeMax",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62757B",
+   "name": "Animation (Middle)",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x6275ED",
+   "name": "Animation (End - Optional)",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x62765F",
+   "name": "Media (Start)",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x6276D1",
+   "name": "Media (Middle)",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x627743",
+   "name": "Media (End)",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x62A3B1",
+   "name": "Duration (s)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62A571",
+   "name": "Damage Multiplier",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62A721",
+   "name": "Effects",
+   "type": "0x0046B00B",
+   "help": null
+  },
+  {
+   "address": "0x62AA54",
+   "name": "Capsule vector",
+   "type": "0x00400210",
+   "help": "Vector defining the length of the capsule (excluding the radius) (meters)."
+  },
+  {
+   "address": "0x62AD88",
+   "name": "Damage characters only",
+   "type": "0x00400206",
+   "help": "True, if only characters can be damaged by this capsule."
+  },
+  {
+   "address": "0x62B199",
+   "name": "Radius",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62B233",
+   "name": "Mana (MP)",
+   "type": "0x00400200",
+   "help": "Mana cost per second in MultiPlayer"
+  },
+  {
+   "address": "0x62B36E",
+   "name": "TargetMM",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x62B3E0",
+   "name": "Anti Projectile Collider",
+   "type": "0x00400206",
+   "help": "If enabled then the effect will activate a special collider that only blocks incoming projectiles."
+  },
+  {
+   "address": "0x62BAC1",
+   "name": "DefenseBonus% (0-1)",
+   "type": "0x00400201",
+   "help": "Multiplier given to the character's Defense"
+  },
+  {
+   "address": "0x62BB5B",
+   "name": "HPBonus% (0-1)",
+   "type": "0x00400201",
+   "help": "Multiplier given to the character's Hitpoints"
+  },
+  {
+   "address": "0x62BED1",
+   "name": "Mana/MaxHP",
+   "type": "0x00400201",
+   "help": "Percentage of mana the spell costs, being relative to the health of a target."
+  },
+  {
+   "address": "0x62C389",
+   "name": "MinimumWalkDistance",
+   "type": "0x00400201",
+   "help": "Minimum distance a confused character will search a new target to walk to (m)"
+  },
+  {
+   "address": "0x62C423",
+   "name": "MaximumWalkDistance",
+   "type": "0x00400201",
+   "help": "Maximum distance a confused character will search a new target to walk to (m)"
+  },
+  {
+   "address": "0x62CEA1",
+   "name": "Damage",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x62CF13",
+   "name": "AttachStart (0-1)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62CFAD",
+   "name": "AttachEnd (0-1)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62D047",
+   "name": "Hit Friendlies",
+   "type": "0x00400206",
+   "help": "Sets whether the attack hits friendly characters"
+  },
+  {
+   "address": "0x62D157",
+   "name": "Level",
+   "type": "0x00400200",
+   "help": "Exact level required to use skill (0 = All)"
+  },
+  {
+   "address": "0x62E7E9",
+   "name": "Duration (s)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x62EB69",
+   "name": "Radius",
+   "type": "0x00400201",
+   "help": "Radius of the force field."
+  },
+  {
+   "address": "0x62EC03",
+   "name": "TargetMM",
+   "type": "0x00460753",
+   "help": "Multimedia that is started when a target is damaged."
+  },
+  {
+   "address": "0x62EC75",
+   "name": "Duration",
+   "type": "0x00400201",
+   "help": "Duration of the shield, in seconds. <= 0 for a field that doesn't automatically end."
+  },
+  {
+   "address": "0x62ED0F",
+   "name": "Anti Projectile Collider",
+   "type": "0x00400206",
+   "help": "If enabled then the effect will activate a special collider that only blocks incoming projectiles."
+  },
+  {
+   "address": "0x637F24",
+   "name": "Activation Radius (>= 0.0) (m)",
+   "type": "0x00400201",
+   "help": "The victim needs to be within this distance in order for the trap to spring."
+  },
+  {
+   "address": "0x638EB4",
+   "name": "Enabled",
+   "type": "0x00400206",
+   "help": "Indicates if this lure is used or not."
+  },
+  {
+   "address": "0x638F47",
+   "name": "Trigger Constraints",
+   "type": "0x00400203",
+   "help": "Constraints that define how and when the trap will be triggered."
+  },
+  {
+   "address": "0x638FB5",
+   "name": "Victim Control Animation",
+   "type": "0x00410801",
+   "help": "The position and orientation of the victim that has sprung the trap is defined by this animation. The first frame of this animation is also used to determine the location of the trap."
+  },
+  {
+   "address": "0x639023",
+   "name": "Victim Control Animation Attach Bone Name",
+   "type": "0x00400202",
+   "help": "The victim will be attached to this bone in the control animation while the trap is being sprung. This bone also indicates the location and orientation of the trap."
+  },
+  {
+   "address": "0x6390C0",
+   "name": "Victim Trapped Animation",
+   "type": "0x00410801",
+   "help": "This animation will be played on the victim when it has fallen into the trap (the animation will be looped)."
+  },
+  {
+   "address": "0x63912E",
+   "name": "Victim Trapped Attach Mode",
+   "type": "0x00466032",
+   "help": "How the victim should be attached to the control animation."
+  },
+  {
+   "address": "0x6391C3",
+   "name": "Victim Trapped Attach Bone",
+   "type": "0x00466030",
+   "help": "Which victim bone to use to attach with the victim control animation."
+  },
+  {
+   "address": "0x639258",
+   "name": "Attach To Animation Bone Duration (> 0.0f) (s)",
+   "type": "0x00400201",
+   "help": "How long it will take to synchronize the start pose of the victim with the animation bone to which it will be attached (the synchronization starts as soon as the animations start)."
+  },
+  {
+   "address": "0x639AB4",
+   "name": "Cheese Number (-1 if none)",
+   "type": "0x00400200",
+   "help": "The number of the cheese/bait that should be previewed."
+  },
+  {
+   "address": "0x639D64",
+   "name": "Mode",
+   "type": "0x00466035",
+   "help": "How a cheese bait should reset itself once activated."
+  },
+  {
+   "address": "0x639DF3",
+   "name": "Min. Delay (>= 0.0f) (s)",
+   "type": "0x00400201",
+   "help": "The minimum delay duration before the bait will be able to trap a new victim."
+  },
+  {
+   "address": "0x639FD4",
+   "name": "Priority Mode",
+   "type": "0x00466036",
+   "help": "The priority of the slave behavior (use this to override less important behaviors that might currently be running on the victim."
+  },
+  {
+   "address": "0x63A063",
+   "name": "Max. Start Duration",
+   "type": "0x00400201",
+   "help": "The maximum amount of time it may take for the slave behavior to start running on the victim. If it fails to do so then the victim will be rejected for a whileduring which it will not trigger the trap."
+  },
+  {
+   "address": "0x63D96A",
+   "name": "Home Marker Radius (>= 0.0) (m)",
+   "type": "0x00400201",
+   "help": "The radius around the home way-point marker that defines the 'home area'."
+  },
+  {
+   "address": "0x653344",
+   "name": "Model Forward Direction",
+   "type": "0x00400206",
+   "help": "Toggle showing the model forward direction."
+  },
+  {
+   "address": "0x6533D7",
+   "name": "Attach Weak-Spot",
+   "type": "0x00400206",
+   "help": "Toggle showing the attach weak-spot."
+  },
+  {
+   "address": "0x65346A",
+   "name": "Override Encirclement Radius",
+   "type": "0x00400206",
+   "help": "Toggle showing the override encirclement radius"
+  },
+  {
+   "address": "0x6534FD",
+   "name": "Single-player Color",
+   "type": "0x0046602A",
+   "help": "The ID of the single-player color that is to be shown (banners)."
+  },
+  {
+   "address": "0x65358C",
+   "name": "Multi-player Color",
+   "type": "0x00466029",
+   "help": "The ID of the multi-player color that is to be shown ('none' will just show single player)."
+  },
+  {
+   "address": "0x65361B",
+   "name": "Multi-player Other Client Appearance",
+   "type": "0x00400206",
+   "help": "If set to true then the appearance will be rendered asif the character belongs to 'the other client'."
+  },
+  {
+   "address": "0x6536AE",
+   "name": "Visible Area",
+   "type": "0x00400206",
+   "help": "Toggle the rendering of the visible area."
+  },
+  {
+   "address": "0x653741",
+   "name": "Cancel Task Sphere (Hot-Fix Wizard)",
+   "type": "0x00400206",
+   "help": "Toggle the rendering of the visible area."
+  },
+  {
+   "address": "0x653924",
+   "name": "Slippery Delay Time (seconds)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x653D54",
+   "name": "Enabled",
+   "type": "0x00400206",
+   "help": "If set to true then the multiplayer attribute override is enabled."
+  },
+  {
+   "address": "0x653DE7",
+   "name": "Maximum Hit Points",
+   "type": "0x00400201",
+   "help": "The maximum amount of hit points the entity can have."
+  },
+  {
+   "address": "0x6540A4",
+   "name": "Enabled",
+   "type": "0x00400206",
+   "help": "If set to true then the multiplayer attribute override is enabled."
+  },
+  {
+   "address": "0x654137",
+   "name": "Info",
+   "type": "0x00400203",
+   "help": "The slippery detach override information."
+  },
+  {
+   "address": "0x6543C4",
+   "name": "Score Value",
+   "type": "0x00400200",
+   "help": "Points awared to the player when he kills the character"
+  },
+  {
+   "address": "0x654453",
+   "name": "Overrides",
+   "type": "0x00400203",
+   "help": "Character attribute overrides."
+  },
+  {
+   "address": "0x654514",
+   "name": "Characters: Friendly",
+   "type": "0x00400206",
+   "help": "The observer can see through friendly characters."
+  },
+  {
+   "address": "0x6545A7",
+   "name": "Characters: Neutral",
+   "type": "0x00400206",
+   "help": "The observer can see through neutral characters."
+  },
+  {
+   "address": "0x65463A",
+   "name": "Characters: Hostile",
+   "type": "0x00400206",
+   "help": "The observer can see through hostile characters."
+  },
+  {
+   "address": "0x6546CD",
+   "name": "Damage Blocks",
+   "type": "0x00400206",
+   "help": "The observer can see through damage blocks."
+  },
+  {
+   "address": "0x654760",
+   "name": "Other",
+   "type": "0x00400206",
+   "help": "The observer can see through other entities."
+  },
+  {
+   "address": "0x654984",
+   "name": "Radius (0.0f = disabled) (m)",
+   "type": "0x00400201",
+   "help": "The radius of the knowledge sphere."
+  },
+  {
+   "address": "0x654ABB",
+   "name": "Knowledge: Food Items",
+   "type": "0x00400206",
+   "help": "If set to true then the character knows about the location of food items."
+  },
+  {
+   "address": "0x654B4E",
+   "name": "Knowledge: Potion Items",
+   "type": "0x00400206",
+   "help": "If set to true then the character knows about the location of potion items."
+  },
+  {
+   "address": "0x654BE1",
+   "name": "Knowledge: Friendly Characters",
+   "type": "0x00400206",
+   "help": "If set to true then the character knows about the location of friendly characters."
+  },
+  {
+   "address": "0x656294",
+   "name": "Visibility Volume Mode",
+   "type": "0x004600B3",
+   "help": "How to obtain the visibility volume."
+  },
+  {
+   "address": "0x656323",
+   "name": "Volume: Fixed Sphere Radius (>= 0.0f) (m)",
+   "type": "0x00400201",
+   "help": "The radius of the fixed visibility volume sphere."
+  },
+  {
+   "address": "0x6564F7",
+   "name": "Primary Fixed Line-Of-Sight Core",
+   "type": "0x00400210",
+   "help": "The position of the primary fixed line-of-sight core (ray-cast will be fired at this position)."
+  },
+  {
+   "address": "0x6568F4",
+   "name": "Confusion",
+   "type": "0x00400206",
+   "help": "If set to true then the character is immune to confusion spells."
+  },
+  {
+   "address": "0x656987",
+   "name": "Betrayal",
+   "type": "0x00400206",
+   "help": "If set to true then the character is immune to betrayal spells."
+  },
+  {
+   "address": "0x656A1A",
+   "name": "Slow",
+   "type": "0x00400206",
+   "help": "If set to true then the character is immune to slow spells."
+  },
+  {
+   "address": "0x656AAD",
+   "name": "Submission",
+   "type": "0x00400206",
+   "help": "If set to true then the character is immune to submission spells."
+  },
+  {
+   "address": "0x656B40",
+   "name": "Legion of Terror",
+   "type": "0x00400206",
+   "help": "If set to true then the character is immune to Legion of Terror spells."
+  },
+  {
+   "address": "0x656BD3",
+   "name": "Legion of Honor",
+   "type": "0x00400206",
+   "help": "If set to true then the character is immune to Legion of Honor spells."
+  },
+  {
+   "address": "0x656DE4",
+   "name": "Is Big Bad Boss!",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x656E77",
+   "name": "Path-Finder Search-Space",
+   "type": "0x00466027",
+   "help": "The area that the path-finder searches through in order to reach a target."
+  },
+  {
+   "address": "0x656F06",
+   "name": "Spell Immunities",
+   "type": "0x00400203",
+   "help": "Spell immunities."
+  },
+  {
+   "address": "0x656F74",
+   "name": "Task Cancel Sphere",
+   "type": "0x00400203",
+   "help": "All characters in this sphere will have their tasks cancelled (controlled through scripting also)."
+  },
+  {
+   "address": "0x661094",
+   "name": "Valid",
+   "type": "0x00400206",
+   "help": "Only if this flag is set will the color be used (otherwise the final color will be constructed using interpolation between the previous and netx valid color."
+  },
+  {
+   "address": "0x661127",
+   "name": "Color",
+   "type": "0x00400207",
+   "help": "The color."
+  },
+  {
+   "address": "0x662364",
+   "name": "Banner 01 broken",
+   "type": "0x00400207",
+   "help": "AKA: Banner 01 broken."
+  },
+  {
+   "address": "0x6623F3",
+   "name": "Banner 02 R01",
+   "type": "0x00400207",
+   "help": "AKA: Banner 02 R01."
+  },
+  {
+   "address": "0x662482",
+   "name": "Banner 03 R02",
+   "type": "0x00400207",
+   "help": "AKA: Banner 03 R02."
+  },
+  {
+   "address": "0x662511",
+   "name": "Banner 04 R03",
+   "type": "0x00400207",
+   "help": "AKA: Banner 04 R03."
+  },
+  {
+   "address": "0x6625A0",
+   "name": "Banner 05 V01",
+   "type": "0x00400207",
+   "help": "AKA: Banner 05 V01."
+  },
+  {
+   "address": "0x66262F",
+   "name": "Banner 06 V02",
+   "type": "0x00400207",
+   "help": "AKA: Banner 06 V02."
+  },
+  {
+   "address": "0x6626BE",
+   "name": "Banner 07 V03",
+   "type": "0x00400207",
+   "help": "AKA: Banner 07 V03."
+  },
+  {
+   "address": "0x662D33",
+   "name": "Single Player Banner Colors",
+   "type": "0x00400203",
+   "help": "All the banner colors for a single player game."
+  },
+  {
+   "address": "0x662DA5",
+   "name": "Respawn Invulnerability",
+   "type": "0x00400201",
+   "help": "Period in seconds that overlord is invulnerable for after respawning\n"
+  },
+  {
+   "address": "0x662E3F",
+   "name": "Idle - Initial Time",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x662ED9",
+   "name": "Idle - Initial Time +/-",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x662F73",
+   "name": "Idle - Repeat Delay",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x66300D",
+   "name": "Idle - Repeat Delay +/-",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x681AC6",
+   "name": "Task",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x681BB6",
+   "name": "Model",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x681C29",
+   "name": "Multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x681C9C",
+   "name": "Drop Media",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x681D0F",
+   "name": "Glitter Media",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x681D82",
+   "name": "Pickup Media",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x681DF5",
+   "name": "Spawn Media",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x681E68",
+   "name": "Life Span",
+   "type": "0x00400201",
+   "help": "Number of seconds the item will stick around for before vanishing (<=0.0 = permanent)"
+  },
+  {
+   "address": "0x681F03",
+   "name": "Forgeable",
+   "type": "0x00400206",
+   "help": "Toggle if this item can be forged by a player."
+  },
+  {
+   "address": "0x682E71",
+   "name": "Can Dismember",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x682FA9",
+   "name": "Trail Color",
+   "type": "0x00400207",
+   "help": null
+  },
+  {
+   "address": "0x6830E7",
+   "name": "Effects",
+   "type": "0x0046B00B",
+   "help": null
+  },
+  {
+   "address": "0x685379",
+   "name": "Bonus - Red Multiplier",
+   "type": "0x00400201",
+   "help": "Forge bonus multiplier per Red minion."
+  },
+  {
+   "address": "0x685413",
+   "name": "Bonus - Green Multiplier",
+   "type": "0x00400201",
+   "help": "Forge bonus multiplier per Green minion."
+  },
+  {
+   "address": "0x6854AD",
+   "name": "Bonus - Blue Multiplier",
+   "type": "0x00400201",
+   "help": "Forge bonus multiplier per Blue minion."
+  },
+  {
+   "address": "0x687629",
+   "name": "Small Gold Value Min (>=0)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x69AC44",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x69ACDF",
+   "name": "Description",
+   "type": "0x00400202",
+   "help": "Description of what this event does. For humans. Doesn't get used by code."
+  },
+  {
+   "address": "0x6A08D9",
+   "name": "Visibility Range",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6A1C14",
+   "name": "Walkplane Mesh Link",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x6A1C82",
+   "name": "Extra Hit-volume Model",
+   "type": "0x00410801",
+   "help": "An additional hit-volume that will be activated (is needed for Tasks)."
+  },
+  {
+   "address": "0x6A1CF0",
+   "name": "Animation Sync (%)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6A1E1A",
+   "name": "Global Script OnAniSync",
+   "type": "0x00466008",
+   "help": null
+  },
+  {
+   "address": "0x6A707B",
+   "name": "Is Locked",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x6BA863",
+   "name": "Rotate Animation Acceleration (>= 0.0)",
+   "type": "0x00400201",
+   "help": "The item rack animation speed acceleration factor."
+  },
+  {
+   "address": "0x6C8DA4",
+   "name": "Drop Chance (>0)",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x6CB052",
+   "name": "By-pass Immunities Script Override",
+   "type": "0x0046603C",
+   "help": "You can use this setting to override the resource setting."
+  },
+  {
+   "address": "0x6D33C4",
+   "name": "Mode",
+   "type": "0x00464671",
+   "help": null
+  },
+  {
+   "address": "0x6D3453",
+   "name": "Model",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x6D34C1",
+   "name": "Radius (Sphere)",
+   "type": "0x00400201",
+   "help": "This value isn't scaled by the object scale! (requires to many changes)"
+  },
+  {
+   "address": "0x6D5BEB",
+   "name": "Ghost Model",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x6D5D9A",
+   "name": "Shadow Visibility Range",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6D5E48",
+   "name": "Scale Min",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6D6033",
+   "name": "Multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x6D60A6",
+   "name": "Spawn Multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x6DBF59",
+   "name": "Spawn Radius (m)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6DC0A8",
+   "name": "Spawn Capacity",
+   "type": "0x00400200",
+   "help": "The maximum amount of spawned items or sets active in the world."
+  },
+  {
+   "address": "0x6DC1DC",
+   "name": "Spawn Delay",
+   "type": "0x00400201",
+   "help": "Time between subsequent spawns."
+  },
+  {
+   "address": "0x6DC276",
+   "name": "Spawn Mode",
+   "type": "0x0046009E",
+   "help": null
+  },
+  {
+   "address": "0x6E07E6",
+   "name": "Fade Distance LOD 2-3",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6E08F5",
+   "name": "Fade Distance LOD 3-4",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6E0A04",
+   "name": "Fade Range",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6E0B13",
+   "name": "Max. Tilting",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6E7C4F",
+   "name": "Resync Timer After (Re-)enable",
+   "type": "0x00400206",
+   "help": "If set to true then the damage spawn timer will be synchronized each time the entity is (re-)enabled. This will make the damage spawner generate immediate damage."
+  },
+  {
+   "address": "0x6E9417",
+   "name": "Description (localized)",
+   "type": "0x00400215",
+   "help": null
+  },
+  {
+   "address": "0x6E9489",
+   "name": "Bonus Value",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x6E964A",
+   "name": "Animation",
+   "type": "0x00410801",
+   "help": "An idle animation."
+  },
+  {
+   "address": "0x6E96BC",
+   "name": "Randomize Animation Start",
+   "type": "0x00400206",
+   "help": "If set to true then the idle animation start position will be randomized."
+  },
+  {
+   "address": "0x6EF356",
+   "name": "Rotation Deceleration Factor (>= 0.0) (0.0 = no friction)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6EF7EC",
+   "name": "Velocity Threshold for Boost (m/s)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6EFAD0",
+   "name": "Use Flat-bottom Placer Physics",
+   "type": "0x00400206",
+   "help": "True = flat-bottom placer is used (= synchronize with terrain), false = movement is restricted to a 2D plane."
+  },
+  {
+   "address": "0x6EFB69",
+   "name": "Flat-bottom Placer Physics",
+   "type": "0x00400203",
+   "help": "For making the entity synchronize with the contours of the local terrain."
+  },
+  {
+   "address": "0x6EFBDA",
+   "name": "Global Script OnStartCommitting (1-way)",
+   "type": "0x00466008",
+   "help": "Will be triggered when the auto-push auto-commit starts."
+  },
+  {
+   "address": "0x6EFC4B",
+   "name": "Global Script OnCommit (1-way)",
+   "type": "0x00466008",
+   "help": "Will be triggered when the auto-push has completed (1-way mode)."
+  },
+  {
+   "address": "0x6EFCBC",
+   "name": "Drive-Back Value [0.0 .. 1.0]",
+   "type": "0x00400201",
+   "help": "This value defines how 'strong' the pushable is when it comes to pushing back entities."
+  },
+  {
+   "address": "0x6EFF33",
+   "name": "Global Script OnStartReached (2-way)",
+   "type": "0x00466008",
+   "help": "Will be triggered when in auto-push mode the start of the rail was reached (2-way mode)."
+  },
+  {
+   "address": "0x6EFFA4",
+   "name": "Tail End Reached Multimedia",
+   "type": "0x00460753",
+   "help": "Will be played when in auto-push mode the end of the rail was reached (2-way mode)."
+  },
+  {
+   "address": "0x6F0015",
+   "name": "Tail Start Reached Multimedia",
+   "type": "0x00460753",
+   "help": "Will be played when in auto-push mode the start of the rail was reached (2-way mode)."
+  },
+  {
+   "address": "0x6F0086",
+   "name": "Commit Sinking Y Offset (m)",
+   "type": "0x00400201",
+   "help": "The offset in the Y direction after the pushable is commited."
+  },
+  {
+   "address": "0x6F0236",
+   "name": "Fixed Orientation On Commit",
+   "type": "0x00400206",
+   "help": "If set to true then the orientation of the pushable will remain fixed during and after a commit."
+  },
+  {
+   "address": "0x6F02CF",
+   "name": "Character Animation Type: Forward",
+   "type": "0x0046602D",
+   "help": "Which push action animation type the attached characters should play when the object is moving forwards."
+  },
+  {
+   "address": "0x6F0364",
+   "name": "Character Animation Type: Backwards",
+   "type": "0x0046602D",
+   "help": "Which push action animation type the attached characters should play when the object is moving backwards."
+  },
+  {
+   "address": "0x6F03F9",
+   "name": "Character Animation Hand Orientation",
+   "type": "0x0046602E",
+   "help": "The orientation of the hands of the attached characters when pushing or pulling."
+  },
+  {
+   "address": "0x6F048E",
+   "name": "Scare Footprint Node Radius (>= 0) (0 = disabled)",
+   "type": "0x00400200",
+   "help": "The node radius that is used to generate an outline of nodes around the footprint that is used to 'scare away' characters a bit while the object is moving."
+  },
+  {
+   "address": "0x6F0533",
+   "name": "Stick Control Rotation",
+   "type": "0x0046603D",
+   "help": "Use this setting to for example use move the pushable with left/right and to rotate it with up/down."
+  },
+  {
+   "address": "0x6F05C8",
+   "name": "Merrijn Hack: Ignore Block Nodes",
+   "type": "0x00400206",
+   "help": "Enable ignoring of block nodes (HAZARDOUS!)"
+  },
+  {
+   "address": "0x6F0661",
+   "name": "Merrijn Hack: Ignore Terrain Nodes",
+   "type": "0x00400206",
+   "help": "Enable ignoring of terrain nodes (HAZARDOUS!)"
+  },
+  {
+   "address": "0x6F06FA",
+   "name": "Merrijn Hack: Speed-Up",
+   "type": "0x00400206",
+   "help": "Ignore bocks and characters during moving (HAZARDOUS!)"
+  },
+  {
+   "address": "0x6FBAA0",
+   "name": "Rotation Step Size (> 0.0) (m)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x6FC1EF",
+   "name": "Attach Points",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x6FC2E1",
+   "name": "Transportable Type",
+   "type": "0x00466017",
+   "help": null
+  },
+  {
+   "address": "0x6FC376",
+   "name": "Commit MM",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x6FC3E7",
+   "name": "Moving MM",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x6FC458",
+   "name": "Drop MM",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x6FC4C9",
+   "name": "Global Script OnPickUp",
+   "type": "0x00466008",
+   "help": null
+  },
+  {
+   "address": "0x6FC53A",
+   "name": "Global Script OnPutDown",
+   "type": "0x00466008",
+   "help": null
+  },
+  {
+   "address": "0x6FC5AB",
+   "name": "Global Script OnCommit",
+   "type": "0x00466008",
+   "help": null
+  },
+  {
+   "address": "0x6FC61C",
+   "name": "Auto-commit",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x6FC6B5",
+   "name": "Tower Description, Short",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x6FC75C",
+   "name": "Tower Description, Long",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x6FC803",
+   "name": "Commit Message",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x6FCFFF",
+   "name": "Forward vector",
+   "type": "0x00400210",
+   "help": "The forward direction vector (in the XZ plane). This vector is used to aim the transportable forwards while it is being carried."
+  },
+  {
+   "address": "0x707E29",
+   "name": "Disable Filter",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x720624",
+   "name": "Link",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x720692",
+   "name": "Speed",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x720E84",
+   "name": "XYZ",
+   "type": "0x00400210",
+   "help": null
+  },
+  {
+   "address": "0x721014",
+   "name": "Generic",
+   "type": "0x00400206",
+   "help": "Accept generic transportables."
+  },
+  {
+   "address": "0x7210A7",
+   "name": "Tower Part",
+   "type": "0x00400206",
+   "help": "Accept tower part transportables."
+  },
+  {
+   "address": "0x72113A",
+   "name": "Food",
+   "type": "0x00400206",
+   "help": "Accept food transportables."
+  },
+  {
+   "address": "0x7211CD",
+   "name": "Wheel Spoke",
+   "type": "0x00400206",
+   "help": "Accept wheel spoke transportables."
+  },
+  {
+   "address": "0x722964",
+   "name": "Icon Height",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x722B7F",
+   "name": "Sweep Enabled",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x72BF6B",
+   "name": "Max. Repeat Delay",
+   "type": "0x00400201",
+   "help": "Effect's repeatdelay will scale between min and max repeatdelay."
+  },
+  {
+   "address": "0x72C005",
+   "name": "Min required Minion Amount",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x72C09F",
+   "name": "Max required Minion Amount",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x72C636",
+   "name": "Loop Sample",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x72CD51",
+   "name": "Shake",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x72D3E6",
+   "name": "Duration",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x72D480",
+   "name": "FadeInTime",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x72D51A",
+   "name": "FadeOutTime",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x72F4F4",
+   "name": "Type",
+   "type": "0x0046105C",
+   "help": null
+  },
+  {
+   "address": "0x72F583",
+   "name": "Priority Level",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x72F994",
+   "name": "Global Script OnAttach",
+   "type": "0x00466008",
+   "help": "Will be called when an entity attaches to me."
+  },
+  {
+   "address": "0x72FA02",
+   "name": "Global Script OnDetach",
+   "type": "0x00466008",
+   "help": "Will be called when an entity detaches from me."
+  },
+  {
+   "address": "0x72FA70",
+   "name": "Max. Attach Point Hate Time (s)",
+   "type": "0x00400201",
+   "help": "When entities are unable to reach an attach point for whatever reason then they will hate the attach point for a short while. This way we force them to try other attach points before retrying."
+  },
+  {
+   "address": "0x733E04",
+   "name": "Message Name",
+   "type": "0x00400202",
+   "help": "Name of this Tutorial Message"
+  },
+  {
+   "address": "0x733F1C",
+   "name": "The old hardcoded text of this Tutorial Message",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x737694",
+   "name": "Brown",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x737727",
+   "name": "Red",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x7377BA",
+   "name": "Blue",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x73784D",
+   "name": "Green",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x7378E0",
+   "name": "MustBeNaked",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x738A7B",
+   "name": "Fade - Color",
+   "type": "0x00400207",
+   "help": null
+  },
+  {
+   "address": "0x739DB6",
+   "name": "Roll",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x739E4A",
+   "name": "Speed",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x739EDE",
+   "name": "FOV",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x73A276",
+   "name": "Character",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x73A317",
+   "name": "FadeInTime(sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x73A3C4",
+   "name": "FadeOutTime(sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x73A47E",
+   "name": "Duration(sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x73A518",
+   "name": "Loop",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x7409E4",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x740A81",
+   "name": "ActivateDelay (s)",
+   "type": "0x00400201",
+   "help": "When the Mode is started, this is the delay (in seconds) before the Behavior can be picked"
+  },
+  {
+   "address": "0x740D4C",
+   "name": "Condition",
+   "type": "0x00460767",
+   "help": "Optional condition that must be true for the Behavior to be picked"
+  },
+  {
+   "address": "0x740DDB",
+   "name": "ConditionValue",
+   "type": "0x00400201",
+   "help": "Some Conditions require a Value to test against"
+  },
+  {
+   "address": "0x7410A4",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x741141",
+   "name": "Mode",
+   "type": "0x00464307",
+   "help": null
+  },
+  {
+   "address": "0x7411D0",
+   "name": "Idle Animation",
+   "type": "0x00464079",
+   "help": null
+  },
+  {
+   "address": "0x74372B",
+   "name": "dMaxRange (+-)",
+   "type": "0x00400201",
+   "help": "Random +- to add to MaxRange"
+  },
+  {
+   "address": "0x7437BF",
+   "name": "StopRange (m)",
+   "type": "0x00400201",
+   "help": "How far from the target to stop moving"
+  },
+  {
+   "address": "0x743853",
+   "name": "Target Priorities",
+   "type": "0x00400213",
+   "help": "Target priorities to use when picking targets"
+  },
+  {
+   "address": "0x7438C2",
+   "name": "Attack Immune Targets",
+   "type": "0x00400206",
+   "help": "If set to true then candidates that are actually immune to the damage that will be inflicted will still be targeted."
+  },
+  {
+   "address": "0x744916",
+   "name": "Skill Level",
+   "type": "0x00400200",
+   "help": "If >0, links directly to the skill with the matching Level"
+  },
+  {
+   "address": "0x7452AB",
+   "name": "dAnimTime (+-)",
+   "type": "0x00400201",
+   "help": "Random +- (in seconds) added to AnimTime"
+  },
+  {
+   "address": "0x74533F",
+   "name": "Action",
+   "type": "0x00464079",
+   "help": "Idle Action to play (required)"
+  },
+  {
+   "address": "0x7459C3",
+   "name": "dWalkDistance (+-)",
+   "type": "0x00400201",
+   "help": "Random +- to add to WalkDistance"
+  },
+  {
+   "address": "0x745A57",
+   "name": "DestinationTime (s)",
+   "type": "0x00400201",
+   "help": "How long to spend at the destination before ending the Behavior"
+  },
+  {
+   "address": "0x745AEB",
+   "name": "dDestinationTime (+-)",
+   "type": "0x00400201",
+   "help": "Random +- to add to DestinationTime"
+  },
+  {
+   "address": "0x745B7F",
+   "name": "Action",
+   "type": "0x00464079",
+   "help": "Idle Action to play at the destination (optional)"
+  },
+  {
+   "address": "0x747E6B",
+   "name": "TotalShots (mod)",
+   "type": "0x00400200",
+   "help": "Value added to the skill's TotalShots"
+  },
+  {
+   "address": "0x748F56",
+   "name": "Attack Immune Targets",
+   "type": "0x00400206",
+   "help": "If set to true then candidates that are actually immune to the damage that will be inflicted will still be targeted."
+  },
+  {
+   "address": "0x74B53B",
+   "name": "dPeeDelay (+-)",
+   "type": "0x00400201",
+   "help": "Random +- to add to PeeDelay"
+  },
+  {
+   "address": "0x7509EB",
+   "name": "Terminate after charge",
+   "type": "0x00400206",
+   "help": "True, if the behavior needs to terminate after charge, thus overriding the 'one behavior'-principle of the target behavior."
+  },
+  {
+   "address": "0x750AF2",
+   "name": "Spawn sweep tasks while charging",
+   "type": "0x00400206",
+   "help": "True, if sweep tasks can be spawned while charging."
+  },
+  {
+   "address": "0x750C1E",
+   "name": "dMaxRange (+-)",
+   "type": "0x00400201",
+   "help": "Maximum deviation for FMaxRange."
+  },
+  {
+   "address": "0x750CB2",
+   "name": "Max angle to turn",
+   "type": "0x00400201",
+   "help": "Maximum angle to turn while in turn mode, to prevent endless turning. (Radians, -1 to turn off)."
+  },
+  {
+   "address": "0x750D46",
+   "name": "Attack Immune Targets",
+   "type": "0x00400206",
+   "help": "If set to true then candidates that are actually immune to the damage that will be inflicted will still be targeted."
+  },
+  {
+   "address": "0x75239B",
+   "name": "Sleep On Kill",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x7524C7",
+   "name": "dSleep Time",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x75255B",
+   "name": "Attack Immune Targets",
+   "type": "0x00400206",
+   "help": "If set to true then candidates that are actually immune to the damage that will be inflicted will still be targeted."
+  },
+  {
+   "address": "0x752CBB",
+   "name": "dDelay(sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x752D4F",
+   "name": "CanTarget",
+   "type": "0x00400206",
+   "help": "Determines if the character can be targeted (locked-on) when sleeping."
+  },
+  {
+   "address": "0x7531C4",
+   "name": "Attack Type",
+   "type": "0x0046601C",
+   "help": "The type of attack"
+  },
+  {
+   "address": "0x753253",
+   "name": "Damage values",
+   "type": "0x00400203",
+   "help": "Type and amount of damage that will be dealt."
+  },
+  {
+   "address": "0x7532C1",
+   "name": "Attack Start Time (%)",
+   "type": "0x00400201",
+   "help": "The moment at which to start the attacks during the animation: 0.0 = start of animation, 100.0 = end of animation). This will be assumed to be 0.0 if no animation is selected."
+  },
+  {
+   "address": "0x753496",
+   "name": "Area Damage Sphere Position",
+   "type": "0x00400210",
+   "help": "The offset from the entity where the area damage sphere for the attack is located."
+  },
+  {
+   "address": "0x753A0A",
+   "name": "Jump: Show Horizontal Anticipation Animation",
+   "type": "0x00400206",
+   "help": "Enable/disable the showing of the horizontal anticipation animation on the jump action (if any). This feature can be used to create fast 'hopping' entities for example."
+  },
+  {
+   "address": "0x753CAE",
+   "name": "Hover: Height (>= 0.0) (m)",
+   "type": "0x00400201",
+   "help": "How far the entity should hover from the ground (will only be applied to the start and end position, not on any intermediate points)."
+  },
+  {
+   "address": "0x753DDA",
+   "name": "Flight State",
+   "type": "0x00400203",
+   "help": "Take-off attributes."
+  },
+  {
+   "address": "0x753E4C",
+   "name": "Landing State",
+   "type": "0x00400203",
+   "help": "Landing attributes."
+  },
+  {
+   "address": "0x755C46",
+   "name": "Show Horizontal Anticipation Animation",
+   "type": "0x00400206",
+   "help": "Enable/disable the showing of the horizontal anticipation animation (if any). This feature can be used to create fast 'hopping' entities for example."
+  },
+  {
+   "address": "0x757C96",
+   "name": "Phase #4: Min. Carry Up Duration (>= 0.0) (s)",
+   "type": "0x00400201",
+   "help": "This is a safety feature in case the kidnap target is very close to the character. It will ensure that the animation is visibile for atleast a minimum amount of time."
+  },
+  {
+   "address": "0x757DBB",
+   "name": "Phase #5: Hover to Kill-spot Velocity (>= 0.01) (m/s)",
+   "type": "0x00400201",
+   "help": "How fast the succubus can hover towards the kill-spot while carrying the grabbed object."
+  },
+  {
+   "address": "0x758508",
+   "name": "Way-Point: Bind Radus (>= 0.0) (m)",
+   "type": "0x00400201",
+   "help": "If the succubus is within this radius around a way-point then she is assumed to be at that way-point. The radius is also used to find accessible nodes around way-points."
+  },
+  {
+   "address": "0x758908",
+   "name": "Do Damage Start Grab",
+   "type": "0x00400206",
+   "help": "At the start of the grab state: if set to true then the damage values will be used or otherwise only a knock-back will be performed."
+  },
+  {
+   "address": "0x7589A1",
+   "name": "Do Damage Start Fly Away",
+   "type": "0x00400206",
+   "help": "At the start of the flying away when being interrupted during mutilation: if set to true then the damage values will be used or otherwise only a knock-back will be performed."
+  },
+  {
+   "address": "0x758A3A",
+   "name": "Knock-Back Damage",
+   "type": "0x00400203",
+   "help": "Alternative damage that will be inflicted when performing a knock-back."
+  },
+  {
+   "address": "0x75EFD4",
+   "name": "Morph Time",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7606AB",
+   "name": "Sleep On Kill",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x7607D7",
+   "name": "dSleep Time",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x76086B",
+   "name": "Tremor Time",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7608FF",
+   "name": "Tremor Radius",
+   "type": "0x00400201",
+   "help": "Camera shake distance (overlord to camera)"
+  },
+  {
+   "address": "0x760993",
+   "name": "Tremor Shake",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x760A02",
+   "name": "Tremor Multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x763084",
+   "name": "Side: Friendly",
+   "type": "0x00400206",
+   "help": "If set to true then friendly entities will be targeted."
+  },
+  {
+   "address": "0x763117",
+   "name": "Side: Neutral",
+   "type": "0x00400206",
+   "help": "If set to true then neutral entities will be targeted."
+  },
+  {
+   "address": "0x7631AA",
+   "name": "Side: Hostile",
+   "type": "0x00400206",
+   "help": "If set to true then hostile entities will be targeted."
+  },
+  {
+   "address": "0x76323D",
+   "name": "Type: Avatar",
+   "type": "0x00400206",
+   "help": "If set to true then avatar entities will be targeted."
+  },
+  {
+   "address": "0x7632D0",
+   "name": "Type: Minion",
+   "type": "0x00400206",
+   "help": "If set to true then minion entities will be targeted."
+  },
+  {
+   "address": "0x763363",
+   "name": "Type: Character",
+   "type": "0x00400206",
+   "help": "If set to true then normal character entities will be targeted."
+  },
+  {
+   "address": "0x7633F6",
+   "name": "State: Corpse",
+   "type": "0x00400206",
+   "help": "If set to true then corpses will be targeted."
+  },
+  {
+   "address": "0x763489",
+   "name": "State: Alive",
+   "type": "0x00400206",
+   "help": "If set to true then living entities will be targeted."
+  },
+  {
+   "address": "0x7637A4",
+   "name": "Enabled",
+   "type": "0x00400206",
+   "help": "If set to true then a response behavior will be started on victims."
+  },
+  {
+   "address": "0x763837",
+   "name": "Response Delay (>= 0.0f) (s)",
+   "type": "0x00400201",
+   "help": "How long to delay before a response is provoked."
+  },
+  {
+   "address": "0x763973",
+   "name": "Max. Start Duration (>= 0.0) (s)",
+   "type": "0x00400201",
+   "help": "The maximum amount of time it may take for the response behavior to start up."
+  },
+  {
+   "address": "0x763E96",
+   "name": "Max. Walk Duration (>= 0.0) (s)",
+   "type": "0x00400201",
+   "help": "The maximum amount of time it may take to each a target."
+  },
+  {
+   "address": "0x764144",
+   "name": "Entity Ignore Duration (>= 0.0) (s)",
+   "type": "0x00400201",
+   "help": "How long entities should be ignored when they were rejected during target selection."
+  },
+  {
+   "address": "0x776B04",
+   "name": "FaceFX File",
+   "type": "0x0046601B",
+   "help": null
+  },
+  {
+   "address": "0x778694",
+   "name": "Name (optional)",
+   "type": "0x00400202",
+   "help": "An optional name."
+  },
+  {
+   "address": "0x778731",
+   "name": "Type",
+   "type": "0x00466033",
+   "help": "The volume type."
+  },
+  {
+   "address": "0x7787C0",
+   "name": "Sphere Center",
+   "type": "0x00400210",
+   "help": "The center position of the sphere volume."
+  },
+  {
+   "address": "0x7789C4",
+   "name": "Strongest Fade Alpha [0.0 .. 1.0]",
+   "type": "0x00400201",
+   "help": "The alpha value that should be used when the occlusion fade is at its 'strongest'."
+  },
+  {
+   "address": "0x778F14",
+   "name": "Enabled",
+   "type": "0x00400206",
+   "help": "Set to true if occlusion fading should be enabled."
+  },
+  {
+   "address": "0x778FA7",
+   "name": "Use Hit Volumes",
+   "type": "0x00400206",
+   "help": "Use the entity's hit volumes for occlusion fading."
+  },
+  {
+   "address": "0x77903A",
+   "name": "Override Fade Gradient Enabled",
+   "type": "0x00400206",
+   "help": "If set to true then the local fade gradient properties are used."
+  },
+  {
+   "address": "0x7790CD",
+   "name": "Override Fade Gradient",
+   "type": "0x00400203",
+   "help": "The override occlusion fade gradient properties."
+  },
+  {
+   "address": "0x77AC54",
+   "name": "Primary Fixed Line-Of-Sight Core",
+   "type": "0x00400210",
+   "help": "The position of the primary fixed line-of-sight core (ray-cast will be fired at this position)."
+  },
+  {
+   "address": "0x77AD84",
+   "name": "Line-of-sight Mode Override (Minion)",
+   "type": "0x004600B8",
+   "help": "Use this to override the line-of-sight testing modes of the observer (for minions)."
+  },
+  {
+   "address": "0x77B004",
+   "name": "Player Visibility Test Participation",
+   "type": "0x00466024",
+   "help": "How the entity will participate when the player wants to determine if other entities are visible to him."
+  },
+  {
+   "address": "0x77B093",
+   "name": "Always show icon",
+   "type": "0x00400206",
+   "help": "If true, this local entity should always show its icon."
+  },
+  {
+   "address": "0x77B544",
+   "name": "Screen Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x77B5E1",
+   "name": "Localized Screen Name",
+   "type": "0x00400215",
+   "help": null
+  },
+  {
+   "address": "0x77B64F",
+   "name": "Impact Material Type",
+   "type": "0x00466020",
+   "help": "Material type used for impacts"
+  },
+  {
+   "address": "0x77B6DE",
+   "name": "Global",
+   "type": "0x00400203",
+   "help": "Additional global resources."
+  },
+  {
+   "address": "0x785275",
+   "name": "Physical",
+   "type": "0x00400206",
+   "help": null
+  },
+  {
+   "address": "0x7990A9",
+   "name": "AnimationUp",
+   "type": "0x00410801",
+   "help": null
+  },
+  {
+   "address": "0x79911B",
+   "name": "AnimationUpperBody",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x79918D",
+   "name": "Speed (m/period)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x799221",
+   "name": "Mode",
+   "type": "0x00464303",
+   "help": null
+  },
+  {
+   "address": "0x79EFE9",
+   "name": "Shake animation",
+   "type": "0x00400203",
+   "help": "Animation played while shaking."
+  },
+  {
+   "address": "0x79F05B",
+   "name": "Roll out animation",
+   "type": "0x00400203",
+   "help": "Animation used to return to the normal posture."
+  },
+  {
+   "address": "0x79F0CD",
+   "name": "Shake speed (rad/s)",
+   "type": "0x00400201",
+   "help": "Maximum angle speed while in shake state."
+  },
+  {
+   "address": "0x79F167",
+   "name": "Roll in multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x79F1D9",
+   "name": "Roll out multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x79F24B",
+   "name": "Shake multimedia",
+   "type": "0x00460753",
+   "help": null
+  },
+  {
+   "address": "0x79FFCB",
+   "name": "Bounce multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is started when bouncing."
+  },
+  {
+   "address": "0x7A0BC9",
+   "name": "Shake off animation",
+   "type": "0x00400203",
+   "help": "Animation used while shaking off attached or impaled enemies."
+  },
+  {
+   "address": "0x7A0C3B",
+   "name": "Impale multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia active in impale state."
+  },
+  {
+   "address": "0x7A0CAD",
+   "name": "Shake off multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia active in shake off state."
+  },
+  {
+   "address": "0x7A0D1F",
+   "name": "Minimum shake off duration",
+   "type": "0x00400201",
+   "help": "Minimum duration of the shakeoff sequence, in which all minions attached are shaked off."
+  },
+  {
+   "address": "0x7A0DB9",
+   "name": "Maximum shake off duration",
+   "type": "0x00400201",
+   "help": "Maximum duration of the shakeoff sequence, in which all minions attached are shaked off."
+  },
+  {
+   "address": "0x7A0E53",
+   "name": "Shake off tumble distance",
+   "type": "0x00400201",
+   "help": "Distance over which the impaled character will tumble when shaken off."
+  },
+  {
+   "address": "0x7A0EED",
+   "name": "Shake off impale damage percentage",
+   "type": "0x00400201",
+   "help": "Percentage of health that will be dealt in physical damage when an impaled minion is shaken off and hits the ground. [0..1]"
+  },
+  {
+   "address": "0x7A1556",
+   "name": "Animation Right",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7A15C8",
+   "name": "Speed (rad/sec)",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7A9861",
+   "name": "Type",
+   "type": "0x00464309",
+   "help": null
+  },
+  {
+   "address": "0x7ACD6E",
+   "name": "Max. Arc Scale (>= 0.0)",
+   "type": "0x00400201",
+   "help": "The maximum jump arc scale factor. This factor will simply be multiplied by the  total jump distance in order to obtain the jump height."
+  },
+  {
+   "address": "0x7AFE84",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x7AFF21",
+   "name": "Handover Animation",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7AFF92",
+   "name": "Handover Moment [0..1]",
+   "type": "0x00400201",
+   "help": "Time character will wait after giving the item."
+  },
+  {
+   "address": "0x7B0098",
+   "name": "Give Distance",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7B019B",
+   "name": "Lift Distance Start",
+   "type": "0x00400201",
+   "help": "Start of lift animation distance"
+  },
+  {
+   "address": "0x7B35F1",
+   "name": "Discard Moment",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7B92C1",
+   "name": "Damage radius",
+   "type": "0x00400201",
+   "help": "Radius, in which damage is dealt (Meters)."
+  },
+  {
+   "address": "0x7B935B",
+   "name": "Damage angle",
+   "type": "0x00400201",
+   "help": "Total angle within the radius in which the damage will be dealt (Radians)."
+  },
+  {
+   "address": "0x7B93F5",
+   "name": "Damage moment",
+   "type": "0x00400201",
+   "help": "Moment at which the damage is dealt, starting from the startup of the animation (Seconds)."
+  },
+  {
+   "address": "0x7B948F",
+   "name": "Damage",
+   "type": "0x00400203",
+   "help": "Damage dealt to blocking entities each damage interval."
+  },
+  {
+   "address": "0x7BE176",
+   "name": "Normal Flight Multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is played while the entity is in normal flight."
+  },
+  {
+   "address": "0x7BE1E8",
+   "name": "Carrying Flight Animation",
+   "type": "0x00400203",
+   "help": "The animation that is played during the flight while carrying an object (looped)."
+  },
+  {
+   "address": "0x7BE25A",
+   "name": "Normal Flight Multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is played while the entity is in flight and carrying an object."
+  },
+  {
+   "address": "0x7BE2CC",
+   "name": "In-flight Orientation Rotate Duration",
+   "type": "0x00400201",
+   "help": "How long it will take to rotate the character into the in-flight forward orientation."
+  },
+  {
+   "address": "0x7C0C06",
+   "name": "Being Enchanted Multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is played while being enchanted by the succubus."
+  },
+  {
+   "address": "0x7C0C78",
+   "name": "Turn Speed (>= 0.0f) (radians / second)",
+   "type": "0x00400201",
+   "help": "How fast the character can rotate towards its look-at target."
+  },
+  {
+   "address": "0x7C14C3",
+   "name": "Hurting Toe Multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is played each time the character should say 'auch'!."
+  },
+  {
+   "address": "0x7C1538",
+   "name": "Min. Animation Hops (> 0)",
+   "type": "0x00400200",
+   "help": "The minimum amount of hop animations the character should perform."
+  },
+  {
+   "address": "0x7C15FC",
+   "name": "Max. Animation Hops (> 0)",
+   "type": "0x00400200",
+   "help": "The maximum amount of hop animations the character should perform."
+  },
+  {
+   "address": "0x7C16C0",
+   "name": "Turn Speed (>= 0.0f) (radians / second)",
+   "type": "0x00400201",
+   "help": "How fast the character can rotate."
+  },
+  {
+   "address": "0x7C20E1",
+   "name": "Grasp Bone",
+   "type": "0x00460079",
+   "help": null
+  },
+  {
+   "address": "0x7C2153",
+   "name": "Grasp Damage",
+   "type": "0x00400203",
+   "help": "Damage done when grasping"
+  },
+  {
+   "address": "0x7C21C5",
+   "name": "Grasp Start Moment",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7C225F",
+   "name": "Grasp Stop Moment",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7C22F9",
+   "name": "Devour Moment",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x7C3086",
+   "name": "Being Stealthed Animation",
+   "type": "0x00400203",
+   "help": "The animation that is played while being stealthed."
+  },
+  {
+   "address": "0x7C30F8",
+   "name": "Going Into Stealth Multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is while playing the going into stealth animation."
+  },
+  {
+   "address": "0x7C316A",
+   "name": "Being Stealthed Multimedia",
+   "type": "0x00460753",
+   "help": "Multimedia that is played while being stealthed."
+  },
+  {
+   "address": "0x7C31DC",
+   "name": "Fade-out Duration (>= 0.0) (s)",
+   "type": "0x00400201",
+   "help": "How long it takes to fade-out."
+  },
+  {
+   "address": "0x7C3A6E",
+   "name": "Randomized Selection Weight (>= 0.0f)",
+   "type": "0x00400201",
+   "help": "A weight factor that will be used when more than 1 actions match a given state."
+  },
+  {
+   "address": "0x7C3BBD",
+   "name": "Strafe Movement Distance (m)",
+   "type": "0x00400201",
+   "help": "Rightward movement: > 0.0, Leftward: < 0.0"
+  },
+  {
+   "address": "0x7C3C57",
+   "name": "Terminate While Fading-out Animation",
+   "type": "0x00400206",
+   "help": "If this flag is set then the action will terminate while fading out its animation. Use this to smoothly link successive actions."
+  },
+  {
+   "address": "0x7C45C6",
+   "name": "Animation Rightwards",
+   "type": "0x00400203",
+   "help": "The step right animation."
+  },
+  {
+   "address": "0x7C4638",
+   "name": "Multimedia Leftwards",
+   "type": "0x00460753",
+   "help": "The multimedia that is to be played when stepping leftwards."
+  },
+  {
+   "address": "0x7C46AA",
+   "name": "Multimedia Rightwards",
+   "type": "0x00460753",
+   "help": "The multimedia that is to be played when stepping rightwards."
+  },
+  {
+   "address": "0x7C471C",
+   "name": "Min. Step Distance (>= 0.0) (m)",
+   "type": "0x00400201",
+   "help": "The minimum step distance."
+  },
+  {
+   "address": "0x7C5574",
+   "name": "Animation",
+   "type": "0x00400203",
+   "help": "The animation (if no animation is specified but the attack type is not disabled in the corresponding behavior then it will be exectuted immediately)."
+  },
+  {
+   "address": "0x7C55E2",
+   "name": "Start of State Media",
+   "type": "0x00460753",
+   "help": "This multimedia effect will be played at the very start of the state."
+  },
+  {
+   "address": "0x7C5650",
+   "name": "End of State Media",
+   "type": "0x00460753",
+   "help": "This multimedia effect will be played at the very end of the state."
+  },
+  {
+   "address": "0x7C56BE",
+   "name": "Attack Media",
+   "type": "0x00460753",
+   "help": "This multimedia effect will be played each time an attack is executed."
+  },
+  {
+   "address": "0x7C572F",
+   "name": "Fade Start Time (%)",
+   "type": "0x00400201",
+   "help": "The start of the transparency fade (expressed as a percentage of the duration of the state."
+  },
+  {
+   "address": "0x7C6586",
+   "name": "Animation: Spinning and Moving",
+   "type": "0x00400203",
+   "help": "The character is spinning and moving."
+  },
+  {
+   "address": "0x7C65F8",
+   "name": "Animation: Slowing down",
+   "type": "0x00400203",
+   "help": "The character is spinning and slowing down."
+  },
+  {
+   "address": "0x7C666A",
+   "name": "Multimedia: Speeding-up",
+   "type": "0x00460753",
+   "help": "The character is spinning and speeding-up."
+  },
+  {
+   "address": "0x7C66DC",
+   "name": "Multimedia: Spinning and Moving",
+   "type": "0x00460753",
+   "help": "The character is spinning and moving."
+  },
+  {
+   "address": "0x7C674E",
+   "name": "Multimedia: Slowing Down",
+   "type": "0x00460753",
+   "help": "The character is spinning and slowing down."
+  },
+  {
+   "address": "0x7C67C0",
+   "name": "Movement Velocity (> 0) (m/s)",
+   "type": "0x00400201",
+   "help": "How fast the character should move while following the path."
+  },
+  {
+   "address": "0x7D7D54",
+   "name": "Name",
+   "type": "0x00400202",
+   "help": null
+  },
+  {
+   "address": "0x7F9BB4",
+   "name": "Default State Index",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x7F9CDD",
+   "name": "State Links #1",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7F9D4E",
+   "name": "State Links #2",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7F9DBF",
+   "name": "State Links #3",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7F9E30",
+   "name": "State Links #4",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7F9EA1",
+   "name": "State Links #5",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7F9F12",
+   "name": "State Links #6",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x7F9F83",
+   "name": "State Links #7",
+   "type": "0x00400203",
+   "help": null
+  },
+  {
+   "address": "0x8364E2",
+   "name": "Delay [0.0 - 1.0]",
+   "type": "0x00400201",
+   "help": null
+  },
+  {
+   "address": "0x836762",
+   "name": "Index",
+   "type": "0x00400200",
+   "help": null
+  },
+  {
+   "address": "0x8367F1",
+   "name": "Offset",
+   "type": "0x00400210",
+   "help": null
+  }
+ ]
+}
