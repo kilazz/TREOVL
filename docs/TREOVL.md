@@ -1300,6 +1300,21 @@ into an actor, so a static parser must still read the from-disk contribution
 records; this finding explains where `type` is stored but does not remove the
 need for one authoring-time assignment table.
 
+**2026-11-22 last DLL dependency — bone mapping for a new rig.**
+`derive_type_curve_table_static()` gives `type → curve` and the raw 24-byte
+contribution deltas give the **translation** part of a bone mapping. But
+`FaceFxBoneContribution` also stores a rotation delta for 24/43 contributions on
+minionmaster, and that rotation is **not** stored as a ready number in the FXE —
+it is computed by the runtime when it evaluates the compiled face graph
+(link-function math on quaternions, mostly type 4 = sqrt, plus bone-pose nodes).
+On minionmaster only 15/25 curves are translation-only. So for a rig whose bone
+mapping is **not** already embedded, a fully static export would require a
+FaceFX graph interpreter (evaluate `FxFaceGraphNodeLink` chains + quaternion
+math from the 0x48-node / 0x24-link records). That is a separate, larger project;
+the single DLL-backed differential probe remains the practical way to produce
+the rotation deltas. The embedded rigs (minionmaster, scarecrow, expansion) need
+no DLL; O2's 24 character rigs still do.
+
 **2026-11-22 STATIC type→curve SOLVED (no DLL, no probe).** The 24-byte
 contribution records in the face-graph FXE already contain everything needed:
 `[u32 type][u32 bone_index][f32 dx][f32 dy][f32 dz][f32 w]`. `bone_index` is
