@@ -78,8 +78,9 @@ impl AssetProcessor for EventProcessor {
 
 pub struct FaceFxProcessor;
 impl FaceFxProcessor {
-    /// Writes a static `.facefx.json` dump (all clips) from the animation-set
-    /// FXE + sibling face graph, with no FaceFXDLL dependency.
+    /// Writes static per-clip `.facefx.json` dumps from the animation-set FXE
+    /// and sibling face graph, with no FaceFXDLL dependency. Mirrors the old
+    /// DLL dump pipeline: one `<stem>__NNN_<clip>.facefx.json` file per clip.
     fn write_static_facefx_dumps(
         &self,
         dir: &std::path::Path,
@@ -92,8 +93,9 @@ impl FaceFxProcessor {
         if let Some(set) = set {
             let stem = std::path::Path::new(&extracted.fxe_filename)
                 .file_stem().and_then(|s| s.to_str()).unwrap_or("facefx");
-            let out = dir.join(format!("{stem}.facefx.json"));
-            fs::write(&out, serde_json::to_vec(&set).map_err(std::io::Error::other)?)?;
+            // Split into one JSON per clip, exactly like the DLL helper did.
+            let _paths = crate::engine::assets::media::facefx_animation::split_animation_set(&set, dir, stem)
+                .map_err(std::io::Error::other)?;
         }
         Ok(())
     }

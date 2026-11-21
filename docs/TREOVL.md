@@ -1461,8 +1461,9 @@ a fallback when no face graph is present. Verified on the `zzzzzzzz` project:
 `discover_facefx_animations("minionmaster")` now returns **389 clips** (before:
 1), e.g. `idle_minionmaster` 55 tracks, duration 12.0s, built from static
 modifiers. The unpack processor (`logic.rs::FaceFxProcessor`) additionally
-writes a static `<stem>.facefx.json` dump with all clips so they appear on disk
-right after unpack — no "Generate FaceFX dumps" button / DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+writes static per-clip dumps via `split_animation_set`: one
+`<stem>__NNN_<clip>.facefx.json` file per clip (389 files), exactly like the old
+DLL helper — no "Generate FaceFX dumps" button / DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
