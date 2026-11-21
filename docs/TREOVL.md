@@ -1206,6 +1206,21 @@ The missing hop needs the link-function graph structure that the runtime builds
 between node records; that is the single remaining unknown for a universal
 static parser.
 
+**2026-11-21 link structure decoded (graph_probe.rs).** The 0x48 node records do
+have nested link arrays: the pointer at `+0x30`, count at `+0x34`, capacity at
+`+0x38` (62 of 156 nodes have them). Each link is a 0x24-byte object built by
+`FUN_100101C0` (`FxFaceGraphNodeLink`); per `FUN_100103B0` it holds two 0x14-byte
+sub-records `[u32 id][u32 flag][FxName node*][u32 2][u32 2]`, each naming a
+source/target node via FxName, plus a link-function type (`FUN_10011AA0`, 1..12).
+Raw dumps show `w0 = node_id - 1` on the source sub-record (e.g. node 111 → 110,
+node 100 → 98), i.e. the links encode **node ids**, not the 24-byte record's
+`type`. Correlating all 13 delta-exact `type → curve` bindings against their
+node link ids gives no consistent `type → node_id` function (type 99 and 95
+both land on node id 98; type 94 → 93). The link graph is name/id based while
+`type` is a separate per-curve source id whose assignment is still not
+recovered. The `u0 → name` half stays solved; `type → u0` remains the single
+open hop.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

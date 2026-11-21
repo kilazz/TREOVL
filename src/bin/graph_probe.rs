@@ -129,6 +129,25 @@ fn main() {
                         }
                     }
                     println!("  rec {i:3}: id={id:3} name={name:?} smalls={:?}", smalls);
+                    // Raw dump of the link array (+0x30 ptr, +0x34 count): each
+                    // link object is 0x24 bytes. No pointer chasing here —
+                    // analyse the raw words offline.
+                    let words: Vec<u32> = (0..0x48).step_by(4)
+                        .map(|k| u32::from_le_bytes(b[k..k+4].try_into().unwrap())).collect();
+                    let la = words[0x30/4] as usize;
+                    let lc = words[0x34/4] as usize;
+                    if la > 0x10000 && la.is_multiple_of(4) && lc > 0 && lc <= 16 {
+                        for k in 0..lc {
+                            let lw = std::slice::from_raw_parts((la + k*0x24) as *const u32, 9);
+                            // words[2] is an FxName list-node pointer; decode its string safely.
+                            println!("LINKRAW\t{i}\t{k}\tw0={:#x} w5={:#x}\t{}",
+                                lw[0], lw[5],
+                                lw.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>().join(","));
+                        }
+                    }
+                    if !name.is_empty() {
+                        println!("NAMEMAP\t{i}\t{name}");
+                    }
                 }
             }
             println!("  named records: {named}/{count}");
