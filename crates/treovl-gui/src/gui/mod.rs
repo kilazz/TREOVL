@@ -62,6 +62,9 @@ pub struct ViewportState {
     pub show_bone_names: bool,
     pub show_wireframe: bool,
     pub show_grid: bool,
+    pub skin_debug: bool,
+    pub wire_grid: bool,
+    pub wire_opacity: f32,
     pub is_interacting: bool,
 }
 
@@ -89,6 +92,9 @@ impl AppState {
                 show_bone_names: false,
                 show_wireframe: false,
                 show_grid: true,
+                skin_debug: false,
+                wire_grid: false,
+                wire_opacity: 0.7,
                 is_interacting: false,
                 ..Default::default()
             },

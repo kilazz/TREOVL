@@ -56,6 +56,9 @@ impl ViewportCmd {
             ViewportCmd::ToggleBoneNames => worker.toggle_bone_names(),
             ViewportCmd::ToggleWireframe => worker.toggle_wireframe(),
             ViewportCmd::ToggleGrid => worker.toggle_grid(),
+            ViewportCmd::ToggleSkinDebug => worker.toggle_skin_debug(),
+            ViewportCmd::ToggleWireGrid => worker.toggle_wire_grid(),
+            ViewportCmd::SetWireOpacity { value } => worker.set_wire_opacity(value),
             ViewportCmd::SelectRig { rig_index } => worker.select_rig(rig_index),
             ViewportCmd::SelectAnimation { clip_index } => worker.select_animation(clip_index),
             ViewportCmd::SelectFaceFxAnimation { clip_index } => {
@@ -318,6 +321,31 @@ impl BackgroundWorker {
             st.viewport.show_grid
         };
         self.push_toggle_to_ui(val, |ui, v| ui.set_show_grid(v));
+        self.render_active_preview();
+    }
+
+    fn toggle_skin_debug(&mut self) {
+        let val = {
+            let mut st = self.state.lock();
+            st.viewport.skin_debug = !st.viewport.skin_debug;
+            st.viewport.skin_debug
+        };
+        self.push_toggle_to_ui(val, |ui, v| ui.set_skin_debug(v));
+        self.render_active_preview();
+    }
+
+    fn toggle_wire_grid(&mut self) {
+        let val = {
+            let mut st = self.state.lock();
+            st.viewport.wire_grid = !st.viewport.wire_grid;
+            st.viewport.wire_grid
+        };
+        self.push_toggle_to_ui(val, |ui, v| ui.set_wire_grid(v));
+        self.render_active_preview();
+    }
+
+    fn set_wire_opacity(&mut self, value: f32) {
+        self.state.lock().viewport.wire_opacity = value.clamp(0.0, 1.0);
         self.render_active_preview();
     }
 

@@ -20,6 +20,7 @@ impl WgpuRenderer {
         skin_matrices: &[Mat4],
         cam: &ViewportCamera,
         show_wire: bool,
+        wire_opacity: f32,
         is_skinning_enabled: bool,
     ) -> Vec<super::PreparedDrawCall> {
         while self.submesh_buffers.len() < submeshes.len() {
@@ -195,7 +196,7 @@ impl WgpuRenderer {
                         let p0 = transform_pos_bounds(get_skinned_pos(tri[0] as usize));
                         let p1 = transform_pos_bounds(get_skinned_pos(tri[1] as usize));
                         let p2 = transform_pos_bounds(get_skinned_pos(tri[2] as usize));
-                        let color = [0.85, 0.9, 1.0, 0.85];
+                        let color = wire_color(wire_opacity);
                         wire_vertices.push(GridVertex {
                             position: p0,
                             color,
@@ -395,5 +396,23 @@ impl WgpuRenderer {
         }
 
         draw_calls
+    }
+}
+
+
+/// Color of the surface wire overlay: fixed pale blue, alpha from the slider.
+pub(crate) fn wire_color(opacity: f32) -> [f32; 4] {
+    [0.85, 0.9, 1.0, opacity.clamp(0.0, 1.0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_color_uses_opacity_as_alpha() {
+        assert_eq!(wire_color(0.25), [0.85, 0.9, 1.0, 0.25]);
+        assert_eq!(wire_color(2.0)[3], 1.0);
+        assert_eq!(wire_color(-1.0)[3], 0.0);
     }
 }

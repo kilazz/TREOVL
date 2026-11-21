@@ -28,6 +28,12 @@ pub struct RenderOptions {
     pub show_grid: bool,
     pub show_wire: bool,
     pub show_xray: bool,
+    /// Color the mesh by vertex joint weights (skin-binding debug view).
+    pub skin_debug: bool,
+    /// Draw a translucent wire grid ON the solid surface (not a hollow shell).
+    pub wire_grid: bool,
+    /// Alpha of the surface wire overlay, 0..1.
+    pub wire_opacity: f32,
     pub size: (u32, u32),
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],
@@ -85,6 +91,9 @@ struct RenderStateKey {
     show_grid: bool,
     show_wire: bool,
     show_xray: bool,
+    skin_debug: bool,
+    wire_grid: bool,
+    wire_opacity_bits: u32,
     is_skinning_enabled: bool,
     debug_lines_len: usize,
     submesh_count: usize,

@@ -277,6 +277,9 @@ pub fn evaluate_and_render_animated_frame(
         show_grid,
         show_xray,
         is_interacting,
+        skin_debug,
+        wire_grid,
+        wire_opacity,
     ) = {
         let st = state.lock();
         (
@@ -289,6 +292,9 @@ pub fn evaluate_and_render_animated_frame(
             st.viewport.show_grid,
             st.viewport.show_xray,
             st.viewport.is_interacting || preview.is_playing,
+            st.viewport.skin_debug,
+            st.viewport.wire_grid,
+            st.viewport.wire_opacity,
         )
     };
 
@@ -648,6 +654,9 @@ pub fn evaluate_and_render_animated_frame(
         show_grid,
         show_wire,
         show_xray,
+        skin_debug,
+        wire_grid,
+        wire_opacity,
         size: render_size,
         bounds_min: if rest_min.x.is_finite() {
             rest_min

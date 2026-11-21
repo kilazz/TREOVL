@@ -22,7 +22,7 @@ struct VertexInput {
     @location(1) normal: vec3<f32>,
     @location(2) tangent: vec4<f32>,
     @location(3) tex_coords: vec2<f32>,
-    @location(4) joints: vec4<u32>,
+    @location(4) @interpolate(flat) joints: vec4<u32>,
     @location(5) weights: vec4<f32>,
 };
 
@@ -32,6 +32,8 @@ struct VertexOutput {
     @location(1) world_tangent: vec4<f32>,
     @location(2) tex_coords: vec2<f32>,
     @location(3) world_pos: vec3<f32>,
+    @location(4) @interpolate(flat) joints: vec4<u32>,
+    @location(5) weights: vec4<f32>,
 };
 
 @vertex
@@ -102,6 +104,8 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     out.world_tangent = world_tan;
     out.tex_coords = model.tex_coords;
     out.world_pos = world_pos;
+    out.joints = model.joints;
+    out.weights = model.weights;
     return out;
 }
 
@@ -116,6 +120,23 @@ var s_normal: sampler;
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    // Skin-binding debug: color each vertex by its dominant joint. `params.w`
+    // carries the SKIN_DEBUG flag from the scene uniform.
+    if (scene.params.w > 0.5) {
+        let w = in.weights;
+        var wmax: f32 = w.x;
+        var bidx: u32 = in.joints.x;
+        if (w.y > wmax) { wmax = w.y; bidx = in.joints.y; }
+        if (w.z > wmax) { wmax = w.z; bidx = in.joints.z; }
+        if (w.w > wmax) { wmax = w.w; bidx = in.joints.w; }
+        let f = f32(bidx);
+        let base = vec3<f32>(
+            fract(sin(f * 12.9898) * 43758.5453),
+            fract(sin(f * 78.2330) * 12345.6789),
+            fract(sin(f * 39.4250) * 23421.6312),
+        );
+        return vec4<f32>(base * (0.45 + 0.55 * clamp(wmax, 0.0, 1.0)), 1.0);
+    }
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let mode = u32(scene.params.x);
 

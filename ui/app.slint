@@ -131,6 +131,9 @@ export component AppWindow inherits Window {
     in-out property <bool> show_bone_names: false;
     in-out property <bool> show_wireframe: false;
     in-out property <bool> show_grid: true;
+    in-out property <bool> skin_debug: false;
+    in-out property <bool> wire_grid: false;
+    in-out property <float> wire_opacity: 0.7;
     in-out property <[BoneLabel]> bone_labels: [];
 
     // Real-Time Viewport Animation Playback States
@@ -199,6 +202,9 @@ export component AppWindow inherits Window {
     callback toggle_bone_names();
     callback toggle_wireframe();
     callback toggle_grid();
+    callback toggle_skin_debug();
+    callback toggle_wire_grid();
+    callback set_wire_opacity(float);
 
     // Real-Time Viewport Animation Playback Callbacks
     callback select_active_animation(int);
@@ -1394,6 +1400,21 @@ export component AppWindow inherits Window {
                                     min-w: 105px;
                                     clicked => { root.toggle_wireframe(); }
                                 }
+                                CustomButton {
+                                    icon: "🎨";
+                                    text: root.skin_debug ? "SkinW: ON" : "SkinW: OFF";
+                                    primary-color: root.skin_debug ? #d29922 : #4e5058;
+                                    min-w: 110px;
+                                    clicked => { root.toggle_skin_debug(); }
+                                }
+
+                                CustomButton {
+                                    icon: "▦";
+                                    text: root.wire_grid ? "WireGrid: ON" : "WireGrid: OFF";
+                                    primary-color: root.wire_grid ? #5865f2 : #4e5058;
+                                    min-w: 115px;
+                                    clicked => { root.toggle_wire_grid(); }
+                                }
 
                                 CustomButton {
                                     icon: "🔲";
@@ -1565,6 +1586,31 @@ export component AppWindow inherits Window {
                                                 value <=> root.viewport_fov;
                                                 changed(val) => { root.set_viewport_fov(val); }
                                             }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        Text {
+                                            text: "Wire α:";
+                                            font-size: 11px;
+                                            color: #b5bac1;
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            height: 40px;
+                                            width: 110px;
+                                            Slider {
+                                                minimum: 0.0;
+                                                maximum: 1.0;
+                                                value <=> root.wire_opacity;
+                                                changed(val) => { root.set_wire_opacity(val); }
+                                            }
+                                        }
+                                        Text {
+                                            text: Math.round(root.wire_opacity * 100) + "%";
+                                            font-size: 11px;
+                                            color: #b5bac1;
+                                            width: 36px;
                                         }
                                     }
 

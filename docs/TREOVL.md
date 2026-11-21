@@ -2256,6 +2256,29 @@ tracks (ties → larger rig) and updates the UI combo. The body rig has the
 facial bones (Jaw rest `(0, 0.324591, 0.156977)`); the 45-bone mesh rig does
 not, so FaceFX tracks were largely unmapped.
 
+**2026-11-22 two new viewport visualization modes.**
+- **SkinW** (`Skin Weights`) — colors every vertex by its dominant joint and
+  shades by the dominant weight. Implemented entirely in the shader: `joints`
+  and `weights` are forwarded from `VertexInput` to `VertexOutput` (integer
+  varying uses `@interpolate(flat)`), and `fs_main` early-returns a hashed
+  per-bone color when `SceneUniform.params.w` (formerly padding) is set. This
+  makes vertex→bone binding directly visible — useful for debugging the FaceFX
+  rig mismatch above.
+- **WireGrid** — replaces the hollow `Wire: ON` shell with a translucent wire
+  grid drawn **on the solid surface**. New `surface_wire_pipeline` (LineList,
+  alpha blending, `depth_write=false`, `CompareFunction::Always` — depth bias
+  is illegal for line topology). `pass.rs` now always draws the solid mesh
+  first (unless the classic hollow mode is active) and overlays the wire.
+  A **Wire α** slider (0–100%) controls the overlay alpha end-to-end
+  (`RenderOptions.wire_opacity` → `upload_submeshes` → `wire_color()`).
+
+Both flow through the standard path: `app.slint` property/callback/button →
+`assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
+`render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame
+cache invalidates. `wire_color()` has a unit test; the existing
+`test_wgpu_renderer_creation_safe` verifies both new pipelines build (caught
+and fixed the WGSL integer-interpolation and depth-bias validation errors).
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

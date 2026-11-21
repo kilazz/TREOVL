@@ -179,6 +179,21 @@ pub fn register(
         let _ = tx_grid.send(WorkerCommand::Viewport(ViewportCmd::ToggleGrid));
     });
 
+    let tx_skin_dbg = tx.clone();
+    ui.on_toggle_skin_debug(move || {
+        let _ = tx_skin_dbg.send(WorkerCommand::Viewport(ViewportCmd::ToggleSkinDebug));
+    });
+
+    let tx_wire_grid = tx.clone();
+    ui.on_toggle_wire_grid(move || {
+        let _ = tx_wire_grid.send(WorkerCommand::Viewport(ViewportCmd::ToggleWireGrid));
+    });
+
+    let tx_wire_op = tx.clone();
+    ui.on_set_wire_opacity(move |value| {
+        let _ = tx_wire_op.send(WorkerCommand::Viewport(ViewportCmd::SetWireOpacity { value }));
+    });
+
     let tx_anim_sel = tx.clone();
     ui.on_select_active_animation(move |clip_idx| {
         let _ = tx_anim_sel.send(WorkerCommand::Viewport(ViewportCmd::SelectAnimation {
