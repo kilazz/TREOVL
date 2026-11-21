@@ -1,5 +1,5 @@
 use super::types::*;
-use crate::engine::assets::{build_chunk_from_elements_with_endian, parse_chunk_elements};
+use crate::engine::assets::build_chunk_from_elements_with_endian;
 pub use crate::engine::format::parse_f32_safe;
 use crate::engine::format::{Endian, read_length_prefixed_string};
 
@@ -67,17 +67,42 @@ pub fn rebuild_lua_component(original_bytes: &[u8], new_lua: &str) -> Vec<u8> {
 }
 
 pub fn extract_embedded_facefx(data: &[u8]) -> Option<Vec<u8>> {
-    if let Ok((_, sub_elems)) = parse_chunk_elements(data) {
-        for (sub_id, face_data) in sub_elems {
-            if sub_id == 11 && face_data.starts_with(b"FACE") {
-                return Some(face_data);
-            }
-            if sub_id == 11 && face_data.len() > 4 && &face_data[4..8] == b"FACE" {
-                return Some(face_data[4..].to_vec());
+    extract_all_embedded_facefx(data).into_iter().next()
+}
+
+/// Extracts **every** embedded FACE archive from the given chunk data.
+///
+/// A single character chunk (type 166) can carry several FACE blobs: a scan of
+/// all 223 O2 `.prp` files found 19 files containing 57 blobs total, and every
+/// one of those files has 2–7 blobs. The old `extract_embedded_facefx` returned
+/// only the first, silently losing the rest. This scans for each `FACE` magic
+/// followed by a valid version (1700 / 1720) and slices up to the next magic,
+/// so all blobs are preserved. Downstream parsers are signature-based, so the
+/// few chunk-bookkeeping bytes at the tail of each slice are harmless.
+pub fn extract_all_embedded_facefx(data: &[u8]) -> Vec<Vec<u8>> {
+    let mut positions = Vec::new();
+    let mut search = 0usize;
+    while search + 4 <= data.len() {
+        let Some(rel) = data[search..].windows(4).position(|w| w == b"FACE") else {
+            break;
+        };
+        let i = search + rel;
+        search = i + 4;
+        if i + 8 <= data.len() {
+            let version = u32::from_le_bytes(data[i + 4..i + 8].try_into().unwrap());
+            if version == 1700 || version == 1720 {
+                positions.push(i);
             }
         }
     }
-    None
+    positions
+        .iter()
+        .enumerate()
+        .map(|(n, &start)| {
+            let end = positions.get(n + 1).copied().unwrap_or(data.len());
+            data[start..end].to_vec()
+        })
+        .collect()
 }
 
 pub fn rebuild_embedded_facefx(
@@ -185,4 +210,32 @@ pub fn update_lifeforce_color(data: &[u8], new_color: &str) -> Vec<u8> {
         }
     }
     data.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_all_face_blobs_not_just_first() {
+        let a = b"FACE".to_vec().into_iter()
+            .chain(1720u32.to_le_bytes())
+            .chain(vec![0xAA; 20]).collect::<Vec<_>>();
+        let b = b"FACE".to_vec().into_iter()
+            .chain(1720u32.to_le_bytes())
+            .chain(vec![0xBB; 30]).collect::<Vec<_>>();
+        let mut chunk = vec![0x11; 4]; // leading bookkeeping
+        chunk.extend_from_slice(&a);
+        chunk.extend_from_slice(&[0x22; 6]); // inter-blob bookkeeping
+        chunk.extend_from_slice(&b);
+        chunk.extend_from_slice(&[0x33; 3]); // trailing bookkeeping
+        let blobs = extract_all_embedded_facefx(&chunk);
+        assert_eq!(blobs.len(), 2, "both blobs must be extracted");
+        assert!(blobs[0].starts_with(b"FACE") && blobs[0].contains(&0xAA));
+        assert!(blobs[1].starts_with(b"FACE") && blobs[1].contains(&0xBB));
+        // Concatenation reproduces the payload region (bookkeeping tails kept).
+        let mut joined = Vec::new();
+        for blob in &blobs { joined.extend_from_slice(blob); }
+        assert_eq!(joined.as_slice(), &chunk[4..]);
+    }
 }

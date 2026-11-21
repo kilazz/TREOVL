@@ -52,8 +52,11 @@ pub(super) fn apply(out: &mut CharacterExport, _ctx: &ExportContext, id: u32, ch
         }
 
         166 => {
-            if let Some(fxe_bytes) = extract_embedded_facefx(chunk) {
-                out.embedded_facefx_bytes = Some(fxe_bytes);
+            // A character chunk may carry several FACE archives (57 blobs in
+            // 19 O2 .prp files). Preserve all of them, not just the first.
+            let blobs = extract_all_embedded_facefx(chunk);
+            if !blobs.is_empty() {
+                out.embedded_facefx_bytes = blobs;
             }
         }
         _ => {}

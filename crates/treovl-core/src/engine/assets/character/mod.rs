@@ -11,5 +11,5 @@ pub use breakable::*;
 pub use export::{ExtractedCharacter, export_character, export_character_to_json};
 pub use import::{
     import_character_from_json, import_character_from_json_files,
-    import_character_from_json_with_externals,
+    import_character_from_json_with_externals, import_character_from_json_with_external_blobs,
 };

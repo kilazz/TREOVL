@@ -22,7 +22,8 @@ pub struct ExtractedCharacter {
     pub character: CharacterActorJson,
     pub embedded_lua_source: Option<String>,
     pub embedded_lua_bytecode: Vec<u8>,
-    pub embedded_facefx: Option<Vec<u8>>,
+    /// Every FACE archive embedded in the character chunk (2-7 per file in O2).
+    pub embedded_facefx: Vec<Vec<u8>>,
 }
 use crate::engine::assets::parse_typed_container;
 
@@ -35,7 +36,7 @@ pub(super) struct CharacterExport {
     pub is_baby: Option<bool>,
     pub collapse_target_model: Option<String>,
     pub facefx_actor: Option<String>,
-    pub embedded_facefx_bytes: Option<Vec<u8>>,
+    pub embedded_facefx_bytes: Vec<Vec<u8>>,
     pub lifeforce_color: Option<String>,
     pub embedded_lua_script: Option<String>,
     pub embedded_lua_bytecode: Vec<u8>,
@@ -80,7 +81,7 @@ impl CharacterExport {
             is_baby: None,
             collapse_target_model: None,
             facefx_actor: None,
-            embedded_facefx_bytes: None,
+            embedded_facefx_bytes: Vec::new(),
             lifeforce_color: None,
             embedded_lua_script: None,
             embedded_lua_bytecode: Vec::new(),
@@ -257,6 +258,7 @@ pub fn export_character(data: &[u8], _stem: &str) -> Result<ExtractedCharacter> 
         equipment_loadout: out.equipment_loadout,
         facefx_actor: out.facefx_actor,
         embedded_facefx_file: None,
+        embedded_facefx_files: Vec::new(),
         lifeforce_color: out.lifeforce_color,
         lua_script_file: None,
         embedded_lua_script: out.embedded_lua_script,

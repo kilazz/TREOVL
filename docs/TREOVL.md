@@ -1592,7 +1592,23 @@ reserialize of `borius.fxe` is **byte-for-byte identical** (17,188 bytes) —
 test `full_animation_fxe_roundtrip_is_byte_exact`. `src/bin/fxe_create.rs`
 creates a new v1720 FXE from nothing (437 B, 1 clip, 2 curves, 5 keys), and
 the existing `parse_clip_segments` reads it back correctly. This closes the
-"FXE container writer from scratch" gap.")}
+"FXE container writer from scratch" gap.
+
+**2026-11-22 all embedded FACE blobs extracted (O2 .prp).** A scan of all 223
+O2 `.prp` files found **19 files containing 57 FACE archives** (valid version
+1700/1720) — every one of those 19 files has 2-7 blobs. The old
+`extract_embedded_facefx` returned only the first, silently losing the rest.
+Added `extract_all_embedded_facefx()` (actor/embedded.rs), changed
+`ExtractedCharacter.embedded_facefx` / `CharacterExport.embedded_facefx_bytes`
+from `Option<Vec<u8>>` to `Vec<Vec<u8>>`, and wired the unpack processor to
+write `<stem>_face.fxe`, `<stem>_face_1.fxe`, … plus the JSON field
+`embedded_facefx_files`. Import was extended with
+`import_character_from_json_with_external_blobs()` so re-import concatenates
+all blobs back into element 166 (roundtrip preserved). `src/bin/facefx_blobs.rs`
+extracts every blob from any binary: on `Character Minion FaceFX.prp` it found
+**5 blobs** — 3 face graphs (88 nodes each) + 2 animation sets (9 and 5 clips),
+i.e. 14 clips previously missed. Unit test `extracts_all_face_blobs_not_just_first`
+covers the extraction/roundtrip invariant.")}
 
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes

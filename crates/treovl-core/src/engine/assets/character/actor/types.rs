@@ -36,6 +36,10 @@ pub struct CharacterActorJson {
     pub facefx_actor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embedded_facefx_file: Option<String>,
+    /// All embedded FACE archive files (the first is also in
+    /// `embedded_facefx_file`). A character can carry 2-7 of them.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub embedded_facefx_files: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lifeforce_color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

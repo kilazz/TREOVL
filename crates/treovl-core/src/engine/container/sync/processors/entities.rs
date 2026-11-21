@@ -39,13 +39,24 @@ impl AssetProcessor for CharacterProcessor {
             extracted.character.lua_script_file = Some(format!("assets/scripts/{}.lua", file_base));
         }
 
-        if let Some(ref fxe_bytes) = extracted.embedded_facefx {
+        if !extracted.embedded_facefx.is_empty() {
             let face_dir = workspace.assets_dir.join("facefx");
             fs::create_dir_all(&face_dir)?;
-            let fxe_name = format!("{}_face.fxe", stem);
-            let fxe_path = face_dir.join(&fxe_name);
-            let _ = fs::write(fxe_path, fxe_bytes);
-            extracted.character.embedded_facefx_file = Some(format!("assets/facefx/{}", fxe_name));
+            for (i, fxe_bytes) in extracted.embedded_facefx.iter().enumerate() {
+                let fxe_name = if i == 0 {
+                    format!("{}_face.fxe", stem)
+                } else {
+                    format!("{}_face_{}.fxe", stem, i)
+                };
+                let fxe_path = face_dir.join(&fxe_name);
+                let _ = fs::write(fxe_path, fxe_bytes);
+                extracted.character.embedded_facefx_files
+                    .push(format!("assets/facefx/{}", fxe_name));
+                if i == 0 {
+                    extracted.character.embedded_facefx_file =
+                        Some(format!("assets/facefx/{}", fxe_name));
+                }
+            }
         }
 
         let json_str = crate::engine::assets::codec::enrich_with_schema(

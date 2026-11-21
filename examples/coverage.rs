@@ -35,12 +35,23 @@ fn export_asset(
             // like the sync does it.
             let mut extracted =
                 TREOVL::engine::assets::character::export_character(data, stem).ok()?;
-            if let Some(ref fxe) = extracted.embedded_facefx {
+            if !extracted.embedded_facefx.is_empty() {
                 let dir = workspace.join("assets/facefx");
                 std::fs::create_dir_all(&dir).ok()?;
-                let name = format!("{stem}_face.fxe");
-                std::fs::write(dir.join(&name), fxe).ok()?;
-                extracted.character.embedded_facefx_file = Some(format!("assets/facefx/{name}"));
+                for (i, fxe) in extracted.embedded_facefx.iter().enumerate() {
+                    let name = if i == 0 {
+                        format!("{stem}_face.fxe")
+                    } else {
+                        format!("{stem}_face_{i}.fxe")
+                    };
+                    std::fs::write(dir.join(&name), fxe).ok()?;
+                    extracted.character.embedded_facefx_files
+                        .push(format!("assets/facefx/{name}"));
+                    if i == 0 {
+                        extracted.character.embedded_facefx_file =
+                            Some(format!("assets/facefx/{name}"));
+                    }
+                }
             }
             if let Some(ref lua) = extracted.embedded_lua_source {
                 let dir = workspace.join("assets/scripts");
