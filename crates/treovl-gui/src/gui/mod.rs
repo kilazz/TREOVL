@@ -64,6 +64,7 @@ pub struct ViewportState {
     pub show_grid: bool,
     pub skin_debug: bool,
     pub skin_debug_bone: Option<u32>,
+    pub smooth_weights: bool,
     pub surface_wire: bool,
     pub wire_opacity: f32,
     pub is_interacting: bool,

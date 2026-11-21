@@ -2349,6 +2349,15 @@ any runtime blur/smoothing pass over vertex weights. Result: **no evidence**.
 Conclusion: the engine skins with the on-disk weights as-is. The spiky
 gradients are authored data, not a filter we failed to replicate.
 
+**2026-11-22 experimental SmoothW toggle.** To test how the crude shipped
+weights would behave if smoothed at authoring time, added a `SmoothW: ON/OFF`
+viewport button. When on, `smooth_weights_laplacian()` averages each vertex's
+`(joint, weight)` entries with its edge-neighbors (strength 0.6), keeps the
+four strongest joints and renormalizes to 1; the resulting slices feed
+`SubmeshDrawData` instead of the raw weights. Pure helper with tests for
+normalization, neighbor leakage and strength=0 no-op. This changes the actual
+skinning result (not just the debug view) and is intentionally opt-in.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

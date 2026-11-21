@@ -184,6 +184,7 @@ export component AppWindow inherits Window {
     in-out property <bool> show_wireframe: false;
     in-out property <bool> show_grid: true;
     in-out property <bool> skin_debug: false;
+    in-out property <bool> smooth_weights: false;
     in-out property <int> skin_debug_bone: -1;
     in-out property <[string]> skin_bone_names: [];
     in-out property <[float]> skin_bone_weights: [];
@@ -259,6 +260,7 @@ export component AppWindow inherits Window {
     callback toggle_wireframe();
     callback toggle_grid();
     callback toggle_skin_debug();
+    callback toggle_smooth_weights();
     callback set_skin_debug_bone(int);
     callback toggle_surface_wire();
     callback set_wire_opacity(float);
@@ -1462,6 +1464,14 @@ export component AppWindow inherits Window {
                                         primary-color: root.show_wireframe ? #5865f2 : #4e5058;
                                         min-w: 105px;
                                         clicked => { root.toggle_wireframe(); }
+                                    }
+
+                                    CustomButton {
+                                        icon: "〰";
+                                        text: root.smooth_weights ? "SmoothW: ON" : "SmoothW: OFF";
+                                        primary-color: root.smooth_weights ? #d29922 : #4e5058;
+                                        min-w: 115px;
+                                        clicked => { root.toggle_smooth_weights(); }
                                     }
 
                                     CustomButton {

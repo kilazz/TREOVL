@@ -81,6 +81,7 @@ pub enum ViewportCmd {
     ToggleWireframe,
     ToggleGrid,
     ToggleSkinDebug,
+    ToggleSmoothWeights,
     SetSkinDebugBone { slot: i32 },
     ToggleSurfaceWire,
     SetWireOpacity { value: f32 },

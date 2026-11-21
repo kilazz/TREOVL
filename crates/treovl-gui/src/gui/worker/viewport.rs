@@ -57,6 +57,7 @@ impl ViewportCmd {
             ViewportCmd::ToggleWireframe => worker.toggle_wireframe(),
             ViewportCmd::ToggleGrid => worker.toggle_grid(),
             ViewportCmd::ToggleSkinDebug => worker.toggle_skin_debug(),
+            ViewportCmd::ToggleSmoothWeights => worker.toggle_smooth_weights(),
             ViewportCmd::SetSkinDebugBone { slot } => worker.set_skin_debug_bone(slot),
             ViewportCmd::ToggleSurfaceWire => worker.toggle_surface_wire(),
             ViewportCmd::SetWireOpacity { value } => worker.set_wire_opacity(value),
@@ -332,6 +333,16 @@ impl BackgroundWorker {
             st.viewport.skin_debug
         };
         self.push_toggle_to_ui(val, |ui, v| ui.set_skin_debug(v));
+        self.render_active_preview();
+    }
+
+    fn toggle_smooth_weights(&mut self) {
+        let val = {
+            let mut st = self.state.lock();
+            st.viewport.smooth_weights = !st.viewport.smooth_weights;
+            st.viewport.smooth_weights
+        };
+        self.push_toggle_to_ui(val, |ui, v| ui.set_smooth_weights(v));
         self.render_active_preview();
     }
 

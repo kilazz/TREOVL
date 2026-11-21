@@ -189,6 +189,11 @@ pub fn register(
         let _ = tx_surface_wire.send(WorkerCommand::Viewport(ViewportCmd::ToggleSurfaceWire));
     });
 
+    let tx_smooth_w = tx.clone();
+    ui.on_toggle_smooth_weights(move || {
+        let _ = tx_smooth_w.send(WorkerCommand::Viewport(ViewportCmd::ToggleSmoothWeights));
+    });
+
     let tx_skin_bone = tx.clone();
     ui.on_set_skin_debug_bone(move |slot| {
         let _ = tx_skin_bone.send(WorkerCommand::Viewport(ViewportCmd::SetSkinDebugBone {

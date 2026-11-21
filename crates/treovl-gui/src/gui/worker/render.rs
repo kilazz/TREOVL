@@ -206,6 +206,70 @@ fn clamp_quaternion_angle(q: Vector4, max_angle: f32) -> Vector4 {
     }
 }
 
+/// Laplacian smoothing of skin weights over mesh adjacency.
+///
+/// Averages each vertex's `(joint, weight)` entries with those of its
+/// edge-neighbors, keeps the strongest four joints and renormalizes to 1.
+/// Used as an experimental toggle to see how the shipped crude weights would
+/// behave if they had been smoothed at authoring time.
+pub(crate) fn smooth_weights_laplacian(
+    indices: &[u32],
+    joints: &[[u16; 4]],
+    weights: &[Vector4],
+    strength: f32,
+) -> (Vec<[u16; 4]>, Vec<Vector4>) {
+    let n = joints.len().min(weights.len());
+    let mut adjacency: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for tri in indices.as_chunks::<3>().0 {
+        let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        for &(x, y) in &[(a, b), (b, c), (c, a)] {
+            if x >= n || y >= n { continue; }
+            if !adjacency[x].contains(&y) { adjacency[x].push(y); }
+            if !adjacency[y].contains(&x) { adjacency[y].push(x); }
+        }
+    }
+    let s = strength.clamp(0.0, 1.0);
+    let mut out_j = joints[..n].to_vec();
+    let mut out_w = weights[..n].to_vec();
+    for v in 0..n {
+        let neighbors = &adjacency[v];
+        if neighbors.is_empty() { continue; }
+        // Gather joint -> weight: own contribution + neighbor average.
+        let mut acc: std::collections::HashMap<u16, f32> = std::collections::HashMap::new();
+        let own = [weights[v].x, weights[v].y, weights[v].z, weights[v].w];
+        for k in 0..4 {
+            if own[k] > 1e-6 { *acc.entry(joints[v][k]).or_default() += own[k] * (1.0 - s); }
+        }
+        let share = s / neighbors.len() as f32;
+        for &nb in neighbors {
+            let w = weights[nb];
+            for k in 0..4 {
+                let val = [w.x, w.y, w.z, w.w][k];
+                let contribution = val * share;
+                if contribution > 1e-6 {
+                    *acc.entry(joints[nb][k]).or_default() += contribution;
+                }
+            }
+        }
+        let mut top: Vec<(u16, f32)> = acc.into_iter().collect();
+        top.sort_by(|a, b| b.1.total_cmp(&a.1));
+        top.truncate(4);
+        let sum: f32 = top.iter().map(|(_, w)| *w).sum();
+        let mut nw = [0.0f32; 4];
+        for k in 0..4 {
+            if let Some(&(j, w)) = top.get(k) {
+                out_j[v][k] = j;
+                nw[k] = if sum > 1e-6 { w / sum } else { 0.0 };
+            } else {
+                out_j[v][k] = joints[v][k];
+                nw[k] = 0.0;
+            }
+        }
+        out_w[v] = Vector4 { x: nw[0], y: nw[1], z: nw[2], w: nw[3] };
+    }
+    (out_j, out_w)
+}
+
 /// Merges a body clip and a FaceFX clip into one clip so both play at once.
 fn merge_clips(body: &AnimationClip, face: Option<&AnimationClip>) -> AnimationClip {
     let Some(face) = face else {
@@ -279,6 +343,7 @@ pub fn evaluate_and_render_animated_frame(
         is_interacting,
         skin_debug,
         skin_debug_bone,
+        smooth_weights,
         surface_wire,
         wire_opacity,
     ) = {
@@ -295,6 +360,7 @@ pub fn evaluate_and_render_animated_frame(
             st.viewport.is_interacting || preview.is_playing,
             st.viewport.skin_debug,
             st.viewport.skin_debug_bone,
+            st.viewport.smooth_weights,
             st.viewport.surface_wire,
             st.viewport.wire_opacity,
         )
@@ -601,6 +667,26 @@ pub fn evaluate_and_render_animated_frame(
         }
     }
 
+    // Optional experimental Laplacian smoothing of the shipped skin weights.
+    type SmoothedSkin = (Vec<[u16; 4]>, Vec<Vector4>);
+    let smoothed: Vec<Option<SmoothedSkin>> = if smooth_weights {
+        preview
+            .submeshes
+            .iter()
+            .map(|sm| {
+                if sm.has_skin_data {
+                    Some(smooth_weights_laplacian(
+                        &sm.indices, &sm.joints, &sm.weights, 0.6,
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    } else {
+        (0..preview.submeshes.len()).map(|_| None).collect()
+    };
+
     let draw_data: Vec<SubmeshDrawData> = if show_mesh {
         preview
             .submeshes
@@ -612,8 +698,10 @@ pub fn evaluate_and_render_animated_frame(
                 normals: &sm.rest_normals,
                 tangents: &sm.rest_tangents,
                 uvs: &sm.uvs,
-                joints: &sm.joints,
-                weights: &sm.weights,
+                joints: smoothed.get(index).and_then(|s| s.as_ref())
+                    .map(|s| s.0.as_slice()).unwrap_or(&sm.joints),
+                weights: smoothed.get(index).and_then(|s| s.as_ref())
+                    .map(|s| s.1.as_slice()).unwrap_or(&sm.weights),
                 has_skin_data: sm.has_skin_data,
                 joint_remap: joint_remaps.get(index).and_then(|r| r.as_deref()),
                 texture: sm.texture.as_ref().map(|t| TextureData {
@@ -771,6 +859,30 @@ mod tests {
             time_seconds: 0.0,
             position: Vector3 { x, y: 0.0, z: 0.0 },
         }
+    }
+
+    #[test]
+    fn laplacian_smoothing_normalizes_and_spreads_weight() {
+        // Two triangles sharing an edge: v0 bound 100% to joint 1,
+        // v1/v2 bound 100% to joint 2. After smoothing v0 must share some
+        // weight with joint 2 and all sums must stay 1.
+        let joints = [[1u16, 0, 0, 0], [2, 0, 0, 0], [2, 0, 0, 0]];
+        let weights = [
+            Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
+            Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
+            Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
+        ];
+        let (j, w) = smooth_weights_laplacian(&[0, 1, 2], &joints, &weights, 0.5);
+        assert!(j[0].contains(&1) && j[0].contains(&2), "joints {:?}", j[0]);
+        assert!(w[0].x > 0.1 && w[0].y > 0.1, "own+neighbor weights {:?}", w[0]);
+        for row in &w {
+            let sum = row.x + row.y + row.z + row.w;
+            assert!((sum - 1.0).abs() < 1e-5, "sum {sum}");
+        }
+        // strength 0 is a no-op
+        let (j0, w0) = smooth_weights_laplacian(&[0, 1, 2], &joints, &weights, 0.0);
+        assert_eq!(j0, joints.to_vec());
+        assert_eq!(w0[0].x, 1.0);
     }
 
     #[test]
