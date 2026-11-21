@@ -2316,7 +2316,19 @@ Encoded in `SceneUniform.params.w`: 0 off, 1 smooth blend, ≥2 heatmap for slot
 For an all-at-once analytical view the inspector lists **every palette bone
 with a normalized influence bar** (sum of vertex weights mapped through
 `map_palette_slot`, exposed as `skin_bone_weights`); clicking a row selects its
-heatmap, clicking again returns to the smooth all-bone blend.
+heatmap, clicking again returns to the smooth all-bone blend. Bone order is the
+rig's own tree order (not sorted by influence).
+
+**2026-11-22 the "spiky" weight gradient is original data, not a parser bug.**
+Numerical check of `chunk_0019_id0x9.bin` (`Master_Minion_Body1`, 1410 verts):
+all vertex weight sums are exactly 1.0000, nonzero-influence distribution
+`[0, 285, 78, 1047, 0]` (max 3 bones per vertex, normal for a game mesh), joint
+indices 0..42. But on the *center column* of the waist, vertices at the same
+height carry radically different Root weights — e.g. `y=0.003 → 0.498` and
+`y=0.008 → 1.000`. Those abrupt per-vertex jumps, interpolated across long thin
+low-poly triangles, are exactly the needle-shaped gradients seen in the
+heatmap. So the shipped skin weights are crude/old-school; SkinW renders them
+faithfully.
 
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
