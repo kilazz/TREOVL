@@ -1482,7 +1482,23 @@ on `idle_minionmaster` frame 0: translation matches exactly (`Eyebrow_Outer_L`
 y=-0.0222) and `Eyebrow_Outer_L` rotation w=-1.0 matches. The base quaternion C
 is taken as identity in rig space (DLL dump bones are all identity-rotation);
 bones with non-identity rest rotations may still need the on-disk bone record's
-C quaternion. Two unit tests for the quaternion math pass. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+C quaternion. Two unit tests for the quaternion math pass.
+
+**2026-11-22 O2 compiled-graph support (subagent RE + fix).** The O2 face graph
+format is IDENTICAL to O1 — no v1720 layout change. Three parser bugs were
+fixed in `facefx_graph_eval.rs`: (1) prefer the largest valid node run in
+`find_node_array` (small `u32=2` false positives used to win); (2) accept
+nonzero `flags` at node+0x24 (O2 borius node 85 has flags=1); (3) read `N` per
+link from the file (never infer from linkType/node index). Result: **all 22
+O2 `.fxa` files parse** (node counts 80, 87, 88, 92, 96, 156) with names and
+links — e.g. `minionmaster.fxa` 156 nodes / 187 names / 40 links. Bone modifier
+layout is byte-identical to O1 (no change). `FxFaceGraph::Compile` is NOT
+needed: FaceFXDLL is runtime-only, the editable `FxFaceGraph` is absent from
+all shipped files, and all Compile outputs are already on disk. `discover_facefx_clips()`
+now falls back to `Resources/FaceFX` for O2 project roots and pairs each
+`<name>.fxe` with its same-named `<name>.fxa`. Verified: base_dir = `Overlord II`
+→ 71 O2 `minionmaster` clips (37 from .fxe + 34 from embedded .prp FACE blobs),
+`elf_florian` 22 clips. Some duplicate clip names remain across sources. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 

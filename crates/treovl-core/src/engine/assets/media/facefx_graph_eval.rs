@@ -86,18 +86,21 @@ fn find_name_table(data: &[u8]) -> (usize, Vec<String>) {
 fn find_node_array(data: &[u8]) -> Option<(usize, usize, Vec<GraphNode>)> {
     let limit = data.len().saturating_sub(36);
     let mut o = 0usize;
+    let mut best: Option<(usize, usize, Vec<GraphNode>)> = None;
     while o <= limit {
         let count = u32_at(data, o) as usize;
-        if (1..=4096).contains(&count)
+        // Prefer the largest valid graph: small `u32` values (e.g. 2) occur
+        // everywhere in binary data and would otherwise win with a false run.
+        if (2..=4096).contains(&count)
+            && best.as_ref().is_none_or(|b| count > b.2.len())
             && let Some((end, nodes)) = parse_nodes(data, o + 4, count)
             && nodes.len() == count
-            && count >= 2
         {
-            return Some((o, end, nodes));
+            best = Some((o, end, nodes));
         }
         o += 1; // nodeCount is not 4-byte aligned in the FXE
     }
-    None
+    best
 }
 
 /// Parses `count` node records starting at `start`, returning the end offset.
@@ -116,10 +119,10 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
             f32_at(data, o + 16),
             f32_at(data, o + 20),
         ];
-        // +24 flags (0), +28 linkCount
-        let flags = u32_at(data, o + 24);
+        // +24 flags (0 in O1, occasionally nonzero in O2), +28 linkCount.
+        // The flags field does not affect the record layout, so accept any value.
         let link_count = u32_at(data, o + 28) as usize;
-        if flags != 0 || link_count > 64 || !floats.iter().all(|v| v.is_finite()) {
+        if link_count > 64 || !floats.iter().all(|v| v.is_finite()) {
             return None;
         }
         let mut p = o + 32;

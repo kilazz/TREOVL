@@ -88,14 +88,19 @@ impl FaceFxProcessor {
     ) -> std::io::Result<()> {
         let rig = extracted.metadata.actor_name.clone();
         let set = crate::engine::project::build_static_facefx_animation_set(
-            &dir.join(&extracted.fxe_filename), &rig,
+            &dir.join(&extracted.fxe_filename),
+            &rig,
         );
         if let Some(set) = set {
             let stem = std::path::Path::new(&extracted.fxe_filename)
-                .file_stem().and_then(|s| s.to_str()).unwrap_or("facefx");
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("facefx");
             // Split into one JSON per clip, exactly like the DLL helper did.
-            let _paths = crate::engine::assets::media::facefx_animation::split_animation_set(&set, dir, stem)
-                .map_err(std::io::Error::other)?;
+            let _paths = crate::engine::assets::media::facefx_animation::split_animation_set(
+                &set, dir, stem,
+            )
+            .map_err(std::io::Error::other)?;
         }
         Ok(())
     }

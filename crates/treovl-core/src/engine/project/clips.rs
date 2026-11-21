@@ -87,7 +87,8 @@ pub fn build_static_facefx_animation_set(
     rig_name: &str,
 ) -> Option<crate::engine::assets::media::facefx_animation::FaceFxAnimationSet> {
     use crate::engine::assets::media::facefx_animation::{
-        FACEFX_ANIMATION_SET_VERSION, FaceFxAnimationSet, FaceFxBone, FaceFxClip, FaceFxKey, FaceFxTrack,
+        FACEFX_ANIMATION_SET_VERSION, FaceFxAnimationSet, FaceFxBone, FaceFxClip, FaceFxKey,
+        FaceFxTrack,
     };
     let data = fs::read(fxe_path).ok()?;
     let (names, _) = parse_facefx_name_table(&data)?;
@@ -96,69 +97,140 @@ pub fn build_static_facefx_animation_set(
         return None;
     }
     // Sibling face graph for bone modifiers (ready t+q deltas).
-    let face_graph = find_sibling_face_graph(fxe_path).and_then(|p| fs::read(&p).ok())
+    let face_graph = find_sibling_face_graph(fxe_path)
+        .and_then(|p| fs::read(&p).ok())
         .and_then(|d| parse_compiled_face_graph(&d).map(|g| (g, d)));
     let mod_info: Vec<(String, String, BoneModifier)> = match &face_graph {
-        Some((g, d)) => parse_bone_modifiers(d, g.names.len() as u32).into_iter().filter_map(|m| {
-            let bone = g.names.get(m.bone_index as usize).cloned()?;
-            let node = g.nodes.get(m.node_index as usize)?;
-            let curve = g.names.get(node.name_idx as usize).cloned()?;
-            Some((bone, curve, m))
-        }).collect(),
+        Some((g, d)) => parse_bone_modifiers(d, g.names.len() as u32)
+            .into_iter()
+            .filter_map(|m| {
+                let bone = g.names.get(m.bone_index as usize).cloned()?;
+                let node = g.nodes.get(m.node_index as usize)?;
+                let curve = g.names.get(node.name_idx as usize).cloned()?;
+                Some((bone, curve, m))
+            })
+            .collect(),
         None => Vec::new(),
     };
     // Rest bones from the face graph (or from modifier bone names).
     let bones: Vec<FaceFxBone> = match &face_graph {
-        Some((g, _)) => g.names.iter().map(|n| FaceFxBone {
-            name: n.clone(),
-            translation: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
-            rotation: Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
-        }).collect(),
+        Some((g, _)) => g
+            .names
+            .iter()
+            .map(|n| FaceFxBone {
+                name: n.clone(),
+                translation: Vector3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+                rotation: Vector4 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    w: 1.0,
+                },
+            })
+            .collect(),
         None => Vec::new(),
     };
     // Build clips with per-bone tracks from modifiers.
-    let built: Vec<FaceFxClip> = clips.iter().filter_map(|clip| {
-        if mod_info.is_empty() { return None; }
-        let mut bones_set: Vec<String> = Vec::new();
-        for (b, _, _) in &mod_info { if !bones_set.contains(b) { bones_set.push(b.clone()); } }
-        let mut times: Vec<f32> = Vec::new();
-        for c in &clip.curves { for k in &c.keys {
-            if !times.iter().any(|t| (*t - k.time).abs() < 1e-5) { times.push(k.time); }
-        }}
-        times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        if times.is_empty() { return None; }
-        let tracks = bones_set.iter().map(|bone| FaceFxTrack {
-            bone_name: bone.clone(),
-            keys: times.iter().map(|t| {
-                let mut translation = [0.0f32, 0.0f32, 0.0f32];
-                let mut acc = FfxQuat { w: -1.0, x: 0.0, y: 0.0, z: 0.0 };
-                for (b, curve_name, m) in &mod_info {
-                    if b != bone { continue; }
-                    let w = clip.curves.iter().find(|c| &c.name == curve_name)
-                        .and_then(|c| interpolate_weight(c, *t)).unwrap_or(0.0);
-                    // FaceFX's internal "identity" quaternion is (-1,0,0,0):
-                    // modifier quats carry qw≈-1 for translation-only entries.
-                    const FACEFX_IDENTITY: FfxQuat = FfxQuat { w: -1.0, x: 0.0, y: 0.0, z: 0.0 };
-                    acc = apply_facefx_modifier(
-                        FACEFX_IDENTITY, FfxQuat::IDENTITY, m.rotation, w, m.translation, acc, &mut translation,
-                    );
+    let built: Vec<FaceFxClip> = clips
+        .iter()
+        .filter_map(|clip| {
+            if mod_info.is_empty() {
+                return None;
+            }
+            let mut bones_set: Vec<String> = Vec::new();
+            for (b, _, _) in &mod_info {
+                if !bones_set.contains(b) {
+                    bones_set.push(b.clone());
                 }
-                // DLL output convention: (-x, y, z, -w, -tx, ty, tz)
-                FaceFxKey {
-                    time_seconds: *t,
-                    translation: Vector3 { x: -translation[0], y: translation[1], z: translation[2] },
-                    rotation: Vector4 { x: -acc.x, y: acc.y, z: acc.z, w: -acc.w },
+            }
+            let mut times: Vec<f32> = Vec::new();
+            for c in &clip.curves {
+                for k in &c.keys {
+                    if !times.iter().any(|t| (*t - k.time).abs() < 1e-5) {
+                        times.push(k.time);
+                    }
                 }
-            }).collect(),
-        }).collect();
-        Some(FaceFxClip {
-            name: clip.name.clone(),
-            duration_seconds: times.last().copied().unwrap_or(0.0),
-            frame_rate: 30.0,
-            tracks,
+            }
+            times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            if times.is_empty() {
+                return None;
+            }
+            let tracks = bones_set
+                .iter()
+                .map(|bone| FaceFxTrack {
+                    bone_name: bone.clone(),
+                    keys: times
+                        .iter()
+                        .map(|t| {
+                            let mut translation = [0.0f32, 0.0f32, 0.0f32];
+                            let mut acc = FfxQuat {
+                                w: -1.0,
+                                x: 0.0,
+                                y: 0.0,
+                                z: 0.0,
+                            };
+                            for (b, curve_name, m) in &mod_info {
+                                if b != bone {
+                                    continue;
+                                }
+                                let w = clip
+                                    .curves
+                                    .iter()
+                                    .find(|c| &c.name == curve_name)
+                                    .and_then(|c| interpolate_weight(c, *t))
+                                    .unwrap_or(0.0);
+                                // FaceFX's internal "identity" quaternion is (-1,0,0,0):
+                                // modifier quats carry qw≈-1 for translation-only entries.
+                                const FACEFX_IDENTITY: FfxQuat = FfxQuat {
+                                    w: -1.0,
+                                    x: 0.0,
+                                    y: 0.0,
+                                    z: 0.0,
+                                };
+                                acc = apply_facefx_modifier(
+                                    FACEFX_IDENTITY,
+                                    FfxQuat::IDENTITY,
+                                    m.rotation,
+                                    w,
+                                    m.translation,
+                                    acc,
+                                    &mut translation,
+                                );
+                            }
+                            // DLL output convention: (-x, y, z, -w, -tx, ty, tz)
+                            FaceFxKey {
+                                time_seconds: *t,
+                                translation: Vector3 {
+                                    x: -translation[0],
+                                    y: translation[1],
+                                    z: translation[2],
+                                },
+                                rotation: Vector4 {
+                                    x: -acc.x,
+                                    y: acc.y,
+                                    z: acc.z,
+                                    w: -acc.w,
+                                },
+                            }
+                        })
+                        .collect(),
+                })
+                .collect();
+            Some(FaceFxClip {
+                name: clip.name.clone(),
+                duration_seconds: times.last().copied().unwrap_or(0.0),
+                frame_rate: 30.0,
+                tracks,
+            })
         })
-    }).collect();
-    if built.is_empty() { return None; }
+        .collect();
+    if built.is_empty() {
+        return None;
+    }
     Some(FaceFxAnimationSet {
         version: FACEFX_ANIMATION_SET_VERSION,
         actor_file: fxe_path.to_string_lossy().into_owned(),
@@ -210,9 +282,16 @@ pub fn facefx_curve_name_for_type(project_dir: &Path, rig: &str, type_id: u32) -
 /// The sets are the files the FaceFX helper writes next to the `.fxe` files: the lip
 /// sync of the characters is not part of the animation chunks of the game.
 fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
-    let facefx_dir = base_dir.join("assets").join("facefx");
-    if !facefx_dir.exists() {
-        return Vec::new();
+    let mut facefx_dir = base_dir.join("assets").join("facefx");
+    if !facefx_dir.exists() || fs::read_dir(&facefx_dir).ok().and_then(|mut i| i.next()).is_none() {
+        // O2 keeps FaceFX data in Resources/FaceFX (loose .fxe/.fxa animation
+        // sets) rather than the extracted-project assets/facefx layout.
+        let alt = base_dir.join("Resources").join("FaceFX");
+        if alt.exists() {
+            facefx_dir = alt;
+        } else if !facefx_dir.exists() {
+            return Vec::new();
+        }
     }
 
     // Collect names of animation-set FXE that already have a `.facefx.json`
@@ -233,7 +312,10 @@ fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
         }
         match path.extension().and_then(|e| e.to_str()) {
             Some("json") => {
-                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
                 if name.ends_with(".facefx.json") || name.ends_with(".full") {
                     // Derive the animation-set stem from the dump filename:
                     // `<stem>.facefx.json` or `<stem>__NNN_<clip>.facefx.json`.
@@ -253,16 +335,24 @@ fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
     let mut clips = Vec::new();
     for path in json_paths {
         let Ok(bytes) = fs::read(&path) else { continue };
-        let Ok(set) = parse_facefx_animation_set(&bytes) else { continue };
+        let Ok(set) = parse_facefx_animation_set(&bytes) else {
+            continue;
+        };
         clips.extend(facefx_animation_set_to_clips(&set));
     }
     // Only parse .fxe natively when no dump exists for that animation set.
     for path in fxe_paths {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
         if name.contains("_face") {
             continue; // face-graph, not an animation set
         }
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
         if dumped_stems.iter().any(|s| s == stem) {
             continue; // dump already provided these clips
         }
@@ -335,15 +425,27 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
 /// Finds a sibling `*_face.fxe` next to an animation-set FXE.
 fn find_sibling_face_graph(path: &Path) -> Option<std::path::PathBuf> {
     let dir = path.parent()?;
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
     let entries = fs::read_dir(dir).ok()?;
+    let mut fallback = None;
     for e in entries.flatten() {
         let p = e.path();
         let n = p.file_name().and_then(|x| x.to_str()).unwrap_or_default();
+        // O1: chunk_*_face.fxe. O2: <character>.fxa (the face graph/actor file).
         if n.contains("_face") && n.ends_with(".fxe") {
             return Some(p);
         }
+        if n.ends_with(".fxa") {
+            // Prefer an exact stem match; the folder holds one .fxa per rig.
+            if p.file_stem().and_then(|s| s.to_str()) == Some(stem) {
+                return Some(p);
+            }
+            if fallback.is_none() {
+                fallback = Some(p);
+            }
+        }
     }
-    None
+    fallback
 }
 
 /// Builds one AnimationClip from a parsed clip's curve weights + static modifiers.
@@ -464,7 +566,12 @@ struct FfxQuat {
 }
 
 impl FfxQuat {
-    const IDENTITY: Self = Self { w: 1.0, x: 0.0, y: 0.0, z: 0.0 };
+    const IDENTITY: Self = Self {
+        w: 1.0,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
 
     /// FaceFX left-handed Hamilton product (cross term negated).
     fn mul(self, b: Self) -> Self {
@@ -481,7 +588,12 @@ impl FfxQuat {
     }
 
     fn neg(self) -> Self {
-        Self { w: -self.w, x: -self.x, y: -self.y, z: -self.z }
+        Self {
+            w: -self.w,
+            x: -self.x,
+            y: -self.y,
+            z: -self.z,
+        }
     }
 
     fn norm(self) -> Self {
@@ -491,7 +603,12 @@ impl FfxQuat {
         }
         let n = n2.sqrt();
         if n >= 1.1920929e-7 {
-            Self { w: self.w / n, x: self.x / n, y: self.y / n, z: self.z / n }
+            Self {
+                w: self.w / n,
+                x: self.x / n,
+                y: self.y / n,
+                z: self.z / n,
+            }
         } else {
             Self::IDENTITY
         }
@@ -514,11 +631,38 @@ fn apply_facefx_modifier(
     if !(weight >= eps || weight <= -eps) {
         return acc;
     }
-    let mq = FfxQuat { x: modifier_rot[0], y: modifier_rot[1], z: modifier_rot[2], w: modifier_rot[3] };
+    let mq = FfxQuat {
+        x: modifier_rot[0],
+        y: modifier_rot[1],
+        z: modifier_rot[2],
+        w: modifier_rot[3],
+    };
     // Sign selection: negate the BASE COPY when |B+q| < |B-q|.
     let mut b = base;
-    let add2 = FfxQuat { w: b.w + mq.w, x: b.x + mq.x, y: b.y + mq.y, z: b.z + mq.z }.dot(FfxQuat { w: b.w + mq.w, x: b.x + mq.x, y: b.y + mq.y, z: b.z + mq.z });
-    let sub2 = FfxQuat { w: b.w - mq.w, x: b.x - mq.x, y: b.y - mq.y, z: b.z - mq.z }.dot(FfxQuat { w: b.w - mq.w, x: b.x - mq.x, y: b.y - mq.y, z: b.z - mq.z });
+    let add2 = FfxQuat {
+        w: b.w + mq.w,
+        x: b.x + mq.x,
+        y: b.y + mq.y,
+        z: b.z + mq.z,
+    }
+    .dot(FfxQuat {
+        w: b.w + mq.w,
+        x: b.x + mq.x,
+        y: b.y + mq.y,
+        z: b.z + mq.z,
+    });
+    let sub2 = FfxQuat {
+        w: b.w - mq.w,
+        x: b.x - mq.x,
+        y: b.y - mq.y,
+        z: b.z - mq.z,
+    }
+    .dot(FfxQuat {
+        w: b.w - mq.w,
+        x: b.x - mq.x,
+        y: b.y - mq.y,
+        z: b.z - mq.z,
+    });
     if add2 < sub2 {
         b = b.neg();
     }
@@ -789,7 +933,12 @@ mod quat_tests {
 
     #[test]
     fn facefx_quat_left_handed_mul() {
-        let a = FfxQuat { w: 0.5, x: 0.5, y: 0.5, z: 0.5 };
+        let a = FfxQuat {
+            w: 0.5,
+            x: 0.5,
+            y: 0.5,
+            z: 0.5,
+        };
         let i = FfxQuat::IDENTITY;
         let r = a.mul(i);
         assert!((r.w - a.w).abs() < 1e-6 && (r.x - a.x).abs() < 1e-6);
@@ -797,11 +946,21 @@ mod quat_tests {
 
     #[test]
     fn slerp_translation_modifier_scales_weight() {
-        let base = FfxQuat { w: -1.0, x: 0.0, y: 0.0, z: 0.0 };
+        let base = FfxQuat {
+            w: -1.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
         let mut t = [0.0f32; 3];
         let _acc = apply_facefx_modifier(
-            base, FfxQuat::IDENTITY, [0.0, 0.0, 0.0, -1.0], 0.5,
-            [0.0, -0.0222, 0.0], base, &mut t,
+            base,
+            FfxQuat::IDENTITY,
+            [0.0, 0.0, 0.0, -1.0],
+            0.5,
+            [0.0, -0.0222, 0.0],
+            base,
+            &mut t,
         );
         assert!((t[1] + 0.0111).abs() < 1e-6); // weight * translation
     }
