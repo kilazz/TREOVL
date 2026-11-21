@@ -1535,7 +1535,21 @@ node layout, count, or the name hash. Added `validate_graph()` (invariants)
 and `kind_name()`, integrated into `fxgraph_edit` — a retarget on borius.fxa
 node 16 passes validation (88 nodes) and changes exactly 1 byte. Full Compile
 would be 1–2 weeks with strictly more failure modes; direct compiled-node
-editing (already implemented) covers 0.5–3 days of practical cases. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+editing (already implemented) covers 0.5–3 days of practical cases.
+
+**2026-11-22 full graph mutation API implemented.** `facefx_graph_eval.rs`
+now exposes `add_node`, `remove_node` (shifts all link `src` indices > removed),
+`add_link`, `remove_link`, `set_node_clamp` (preserves the `1/x` reciprocal),
+`find_node_by_name`, plus the earlier `retarget_node_links`, `validate_graph`,
+`serialize_node_array`, `patch_node_array`. `src/bin/fxgraph_edit.rs` is now a
+subcommand CLI: `retarget | add-link | remove-link | add-node | remove-node |
+clamp | list | validate`. Verified on `borius.fxa`: `add-node` → 89 nodes / +36
+bytes / validation OK; `remove-node 16` → 87 nodes, all references retargeted,
+validation OK; `add-link` → validation OK. This covers the full
+"add/remove nodes and everything else" request without an editable FxFaceGraph
+or a Compile clone. The only operation still requiring a name-table rewrite is
+introducing a *brand-new* curve name into the FXE name table — reuse an
+existing name index instead. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 

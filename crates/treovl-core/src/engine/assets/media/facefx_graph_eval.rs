@@ -308,6 +308,106 @@ pub fn retarget_node_links(graph: &mut CompiledFaceGraph, node: usize, old_src: 
     n
 }
 
+// ---------------------------------------------------------------------------
+// Graph mutation API (direct compiled-node editing, no editable graph needed)
+// ---------------------------------------------------------------------------
+
+/// Appends a new node at the end of the compiled node array. Because sources
+/// are appended, all existing indices stay valid — no retargeting needed.
+/// `name_idx` indexes the FXE name table; pass an existing name's index.
+/// Returns the new node's index.
+pub fn add_node(
+    graph: &mut CompiledFaceGraph,
+    kind: u32,
+    name_idx: u32,
+    floats: [f32; 4],
+    flags: u32,
+) -> usize {
+    let index = graph.nodes.len();
+    graph.nodes.push(GraphNode {
+        kind,
+        name_idx,
+        floats,
+        flags,
+        links: Vec::new(),
+        props_raw: Vec::new(),
+    });
+    graph.values.push(0.0);
+    index
+}
+
+/// Removes a node and shifts every link source index greater than `index`
+/// down by one, keeping all references valid. Returns the removed node.
+pub fn remove_node(graph: &mut CompiledFaceGraph, index: usize) -> Option<GraphNode> {
+    if index >= graph.nodes.len() {
+        return None;
+    }
+    let removed = graph.nodes.remove(index);
+    if index < graph.values.len() {
+        graph.values.remove(index);
+    }
+    for node in &mut graph.nodes {
+        for link in &mut node.links {
+            let s = link.src as usize;
+            if s == index {
+                // A link to the removed node becomes a self-loop sentinel;
+                // validation will report it. Callers should retarget first.
+                link.src = u32::MAX;
+            } else if s > index {
+                link.src -= 1;
+            }
+        }
+    }
+    Some(removed)
+}
+
+/// Adds a link to a node. `src` must be a valid node index (< nodeCount) and
+/// `link_type` a valid LFT id (0..10). Returns the link's index in the node.
+pub fn add_link(
+    graph: &mut CompiledFaceGraph,
+    node: usize,
+    src: u32,
+    link_type: u32,
+    params: Vec<f32>,
+) -> Option<usize> {
+    let nd = graph.nodes.get_mut(node)?;
+    nd.links.push(GraphLink { src, link_type, params });
+    Some(nd.links.len() - 1)
+}
+
+/// Removes a link from a node by its index within that node.
+pub fn remove_link(graph: &mut CompiledFaceGraph, node: usize, link: usize) -> Option<GraphLink> {
+    let nd = graph.nodes.get_mut(node)?;
+    if link < nd.links.len() {
+        Some(nd.links.remove(link))
+    } else {
+        None
+    }
+}
+
+/// Sets one of a node's four floats while preserving the `[min,1/min,max,1/max]`
+/// reciprocal invariant: setting slot 0 (min) recomputes slot 1, setting slot 2
+/// (max) recomputes slot 3. Slots 1/3 are derived and should not be set directly.
+pub fn set_node_clamp(graph: &mut CompiledFaceGraph, node: usize, min_or_max: f32, is_min: bool) -> bool {
+    let Some(nd) = graph.nodes.get_mut(node) else { return false };
+    let r = if min_or_max == 0.0 { 1.0 } else { 1.0 / min_or_max };
+    if is_min {
+        nd.floats[0] = min_or_max;
+        nd.floats[1] = r;
+    } else {
+        nd.floats[2] = min_or_max;
+        nd.floats[3] = r;
+    }
+    true
+}
+
+/// Finds the first node whose name (via the FXE name table) equals `name`.
+pub fn find_node_by_name(graph: &CompiledFaceGraph, name: &str) -> Option<usize> {
+    graph.nodes.iter().position(|n| {
+        graph.names.get(n.name_idx as usize).map(String::as_str) == Some(name)
+    })
+}
+
 /// A bone modifier from the on-disk FxMasterBoneList: the weight source node
 /// plus a ready translation/rotation delta for one curve.
 #[derive(Debug, Clone, PartialEq)]
