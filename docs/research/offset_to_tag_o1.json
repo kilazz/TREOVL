@@ -1,0 +1,1041 @@
+{
+ "count": 122,
+ "links": [
+  {
+   "serializer": "0x47cc20",
+   "byte_offset": "0x48",
+   "tag": "0x3d",
+   "tag_dec": 61,
+   "editor_names": [
+    "Max Death Match Score Limit",
+    "Friendly Modifier",
+    "dMaxRange (+-)",
+    "dAnimTime (+-)",
+    "Terminate after charge",
+    "dDelay(sec)"
+   ]
+  },
+  {
+   "serializer": "0x47cc20",
+   "byte_offset": "0x58",
+   "tag": "0x42",
+   "tag_dec": 66,
+   "editor_names": [
+    "Entry Point Alias",
+    "Mana (MP)",
+    "Victim Control Animation Attach Bone Name",
+    "Skill Level",
+    "dDestinationTime (+-)",
+    "Tremor Time"
+   ]
+  },
+  {
+   "serializer": "0x47cc20",
+   "byte_offset": "0x4c",
+   "tag": "0x3e",
+   "tag_dec": 62,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x47cc20",
+   "byte_offset": "0x5c",
+   "tag": "0x43",
+   "tag_dec": 67,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x486500",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x486500",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x486500",
+   "byte_offset": "0x90",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x486500",
+   "byte_offset": "0x94",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x488290",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x488290",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x488290",
+   "byte_offset": "0x90",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x488290",
+   "byte_offset": "0x94",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x488290",
+   "byte_offset": "0x98",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x488290",
+   "byte_offset": "0xd0",
+   "tag": "0x2b",
+   "tag_dec": 43,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0x90",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0x94",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xe0",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xe4",
+   "tag": "0x2b",
+   "tag_dec": 43,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xe8",
+   "tag": "0x2c",
+   "tag_dec": 44,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xcc",
+   "tag": "0x2d",
+   "tag_dec": 45,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xd8",
+   "tag": "0x2e",
+   "tag_dec": 46,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xdc",
+   "tag": "0x2f",
+   "tag_dec": 47,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0xd4",
+   "tag": "0x30",
+   "tag_dec": 48,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x489e70",
+   "byte_offset": "0x98",
+   "tag": "0x32",
+   "tag_dec": 50,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0x90",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0x94",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0x98",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0x9c",
+   "tag": "0x2b",
+   "tag_dec": 43,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48ab30",
+   "byte_offset": "0xa0",
+   "tag": "0x2c",
+   "tag_dec": 44,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48b920",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x48b920",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x170",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x174",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x90",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x100",
+   "tag": "0x2c",
+   "tag_dec": 44,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x17c",
+   "tag": "0x2d",
+   "tag_dec": 45,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x178",
+   "tag": "0x2f",
+   "tag_dec": 47,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x138",
+   "tag": "0x31",
+   "tag_dec": 49,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x180",
+   "tag": "0x32",
+   "tag_dec": 50,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48d650",
+   "byte_offset": "0x180",
+   "tag": "0x33",
+   "tag_dec": 51,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48e970",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x48e970",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48e970",
+   "byte_offset": "0x98",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48e970",
+   "byte_offset": "0x9c",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48e970",
+   "byte_offset": "0x90",
+   "tag": "0x34",
+   "tag_dec": 52,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48e970",
+   "byte_offset": "0x94",
+   "tag": "0x35",
+   "tag_dec": 53,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48fc00",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x48fc00",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48fc00",
+   "byte_offset": "0x90",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48fc00",
+   "byte_offset": "0x94",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x48fc00",
+   "byte_offset": "0x98",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x54",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x8c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x138",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x13c",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x90",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x100",
+   "tag": "0x2c",
+   "tag_dec": 44,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x14c",
+   "tag": "0x2d",
+   "tag_dec": 45,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x150",
+   "tag": "0x2e",
+   "tag_dec": 46,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x144",
+   "tag": "0x2f",
+   "tag_dec": 47,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x140",
+   "tag": "0x30",
+   "tag_dec": 48,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x492830",
+   "byte_offset": "0x148",
+   "tag": "0x34",
+   "tag_dec": 52,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x4b2130",
+   "byte_offset": "0x44",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x4b2130",
+   "byte_offset": "0x48",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": [
+    "Max Death Match Score Limit",
+    "Friendly Modifier",
+    "dMaxRange (+-)",
+    "dAnimTime (+-)",
+    "Terminate after charge",
+    "dDelay(sec)"
+   ]
+  },
+  {
+   "serializer": "0x4b2bf0",
+   "byte_offset": "0x4c",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x4b2bf0",
+   "byte_offset": "0x50",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": [
+    "Animation Sync (%)",
+    "FOV",
+    "dWalkDistance (+-)",
+    "Sleep On Kill"
+   ]
+  },
+  {
+   "serializer": "0x4b2bf0",
+   "byte_offset": "0x44",
+   "tag": "0x20",
+   "tag_dec": 32,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x4b2bf0",
+   "byte_offset": "0x48",
+   "tag": "0x21",
+   "tag_dec": 33,
+   "editor_names": [
+    "Max Death Match Score Limit",
+    "Friendly Modifier",
+    "dMaxRange (+-)",
+    "dAnimTime (+-)",
+    "Terminate after charge",
+    "dDelay(sec)"
+   ]
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x54",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x88",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0xbc",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0xf0",
+   "tag": "0x2b",
+   "tag_dec": 43,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x124",
+   "tag": "0x2c",
+   "tag_dec": 44,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x158",
+   "tag": "0x2d",
+   "tag_dec": 45,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x18c",
+   "tag": "0x2e",
+   "tag_dec": 46,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x1c0",
+   "tag": "0x2f",
+   "tag_dec": 47,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x228",
+   "tag": "0x31",
+   "tag_dec": 49,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x25c",
+   "tag": "0x32",
+   "tag_dec": 50,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x290",
+   "tag": "0x33",
+   "tag_dec": 51,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x2c4",
+   "tag": "0x34",
+   "tag_dec": 52,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x2f8",
+   "tag": "0x35",
+   "tag_dec": 53,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x604",
+   "tag": "0x36",
+   "tag_dec": 54,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x3c8",
+   "tag": "0x37",
+   "tag_dec": 55,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x430",
+   "tag": "0x38",
+   "tag_dec": 56,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x498",
+   "tag": "0x39",
+   "tag_dec": 57,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x500",
+   "tag": "0x3a",
+   "tag_dec": 58,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x568",
+   "tag": "0x3b",
+   "tag_dec": 59,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x59c",
+   "tag": "0x3c",
+   "tag_dec": 60,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x464",
+   "tag": "0x3d",
+   "tag_dec": 61,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x44",
+   "tag": "0x3e",
+   "tag_dec": 62,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x3fc",
+   "tag": "0x3f",
+   "tag_dec": 63,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x32c",
+   "tag": "0x40",
+   "tag_dec": 64,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x360",
+   "tag": "0x41",
+   "tag_dec": 65,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x394",
+   "tag": "0x42",
+   "tag_dec": 66,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x4cc",
+   "tag": "0x43",
+   "tag_dec": 67,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x534",
+   "tag": "0x44",
+   "tag_dec": 68,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x5d0",
+   "tag": "0x45",
+   "tag_dec": 69,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x4c",
+   "tag": "0x46",
+   "tag_dec": 70,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x5214c0",
+   "byte_offset": "0x50",
+   "tag": "0x47",
+   "tag_dec": 71,
+   "editor_names": [
+    "Animation Sync (%)",
+    "FOV",
+    "dWalkDistance (+-)",
+    "Sleep On Kill"
+   ]
+  },
+  {
+   "serializer": "0x6c9c60",
+   "byte_offset": "0x44",
+   "tag": "0x2a",
+   "tag_dec": 42,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x6c9c60",
+   "byte_offset": "0x198",
+   "tag": "0x2b",
+   "tag_dec": 43,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x6c9c60",
+   "byte_offset": "0x2ec",
+   "tag": "0x2c",
+   "tag_dec": 44,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x733f80",
+   "byte_offset": "0x44",
+   "tag": "0x1e",
+   "tag_dec": 30,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x733f80",
+   "byte_offset": "0x4c",
+   "tag": "0x1f",
+   "tag_dec": 31,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x733f80",
+   "byte_offset": "0x54",
+   "tag": "0x20",
+   "tag_dec": 32,
+   "editor_names": [
+    "Max Spawns (>=1)",
+    "Enabled Until Death-Fade (%)",
+    "Level",
+    "Speed",
+    "DestinationTime (s)",
+    "Tremor Radius"
+   ]
+  },
+  {
+   "serializer": "0x776b70",
+   "byte_offset": "0x44",
+   "tag": "0x28",
+   "tag_dec": 40,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x776b70",
+   "byte_offset": "0x4c",
+   "tag": "0x29",
+   "tag_dec": 41,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x77b490",
+   "byte_offset": "0x44",
+   "tag": "0x19",
+   "tag_dec": 25,
+   "editor_names": [
+    "Min Death Match Score Limit",
+    "Capsule - Radius",
+    "Message Name",
+    "Area Damage Sphere Position",
+    "FaceFX File",
+    "Screen Name"
+   ]
+  },
+  {
+   "serializer": "0x77b490",
+   "byte_offset": "0x74",
+   "tag": "0x1a",
+   "tag_dec": 26,
+   "editor_names": [
+    "dPeeDelay (+-)",
+    "Attack Immune Targets",
+    "Impact Material Type",
+    "Mode"
+   ]
+  },
+  {
+   "serializer": "0x77b490",
+   "byte_offset": "0x4c",
+   "tag": "0x1c",
+   "tag_dec": 28,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x77b490",
+   "byte_offset": "0x78",
+   "tag": "0x1d",
+   "tag_dec": 29,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x7fd270",
+   "byte_offset": "0x40",
+   "tag": "0x40",
+   "tag_dec": 64,
+   "editor_names": [
+    "Plunder Score Limit Step",
+    "Radius (Sphere)",
+    "Radius (Sphere)"
+   ]
+  },
+  {
+   "serializer": "0x7fd270",
+   "byte_offset": "0x4c",
+   "tag": "0x66",
+   "tag_dec": 102,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x7fd270",
+   "byte_offset": "0x4d",
+   "tag": "0x67",
+   "tag_dec": 103,
+   "editor_names": []
+  },
+  {
+   "serializer": "0x7fd270",
+   "byte_offset": "0x50",
+   "tag": "0x68",
+   "tag_dec": 104,
+   "editor_names": [
+    "Animation Sync (%)",
+    "FOV",
+    "dWalkDistance (+-)",
+    "Sleep On Kill"
+   ]
+  },
+  {
+   "serializer": "0x7fd360",
+   "byte_offset": "0x40",
+   "tag": "0x40",
+   "tag_dec": 64,
+   "editor_names": [
+    "Plunder Score Limit Step",
+    "Radius (Sphere)",
+    "Radius (Sphere)"
+   ]
+  }
+ ]
+}

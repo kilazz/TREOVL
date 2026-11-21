@@ -1344,6 +1344,41 @@ Not resolved by this pass: the editor-name → numeric-TLV-tag map, `raw_flags` 
 meanings beyond the four already in Rust, the detached tags `0x3481` /
 `0x5B8D44` / `0x377BA927`, and material-class tags `0x00410624/26/36`.
 
+**2026-11-21 — name → TLV tag BRIDGE FOUND.** The missing link is a set of
+**serializer functions** that call `FUN_0044CAD0` and then write each field with a
+virtual method taking `(object + byte_offset, default, type_flags, TAG)`:
+
+```c
+// FUN_00486500 (simple material class)
+FUN_0044CAD0(param_1);
+vtable+0x10 (in_ECX + 0x54, 0,        0x1e);   // offset 0x54 -> tag 30
+vtable+0x18 (in_ECX + 0x8c, 4, 0,     0x1f);   // offset 0x8c -> tag 31
+vtable+0x58 (in_ECX + 0x90, 1, 0x28,  0);      // offset 0x90 -> tag 40
+vtable+0x48 (in_ECX + 0x94, 0x3f800000, 0x29); // offset 0x94 -> tag 41
+```
+
+19 such serializers were found (callers of `FUN_0044CAD0`), e.g. `FUN_00486500`,
+`FUN_00488290`, `FUN_00489E70`, `FUN_0048D650`, `FUN_0048E970`, `FUN_0048FC00`,
+`FUN_00492830`, `FUN_005214C0` (32 fields). Their `(byte offset → tag)` pairs are
+dumped into `docs/research/offset_to_tag_o1.json` — **122 links**.
+
+Combined with the editor descriptors (§ above) this gives concrete class-specific
+mappings, for example:
+
+| Editor field | Byte offset | TLV tag | Serializer |
+|---|---|---|---|
+| Diffuse Texture | `0x54` | **30** (`0x1E`) | all material classes |
+| Blend Mode | `0x90` | **40** (`0x28`) | `FUN_00486500` |
+| Blend Value | `0x94` | **41** (`0x29`) | `FUN_00486500` |
+| Reflection Mask | `0xD0` | **43** (`0x2B`) | `FUN_00488290` |
+| (weapon_full) Blend Mode | `0x170` | 40 | `FUN_0048D650` |
+| (weapon_full) Blend Value | `0x174` | 41 | `FUN_0048D650` |
+
+These match the material JSONs in the projects (tags 30/40/42/43/44/45/46/47/49).
+Offsets are **class-specific**, so the join must be done inside one vtable — the
+serializer and its accessor functions share the same vtable (e.g. material class
+vtable at `0x964760` contains both `FUN_00486500` and `FUN_00486330`).
+
 **Accessor architecture (2026-11-21, material example).** Register functions such
 as `FUN_00486330`, `FUN_00487FE0`, `FUN_0048F990` all follow the same three-mode
 protocol on their first argument:

@@ -484,6 +484,36 @@ pub const OVERLORD1_ACTOR_FLAG_OFFSETS: &[(&str, usize)] = &[
     ("CanTarget", 0x4C),
 ];
 
+/// Overlord 1 material editor field → TLV tag, recovered from serializer
+/// functions that call `FUN_0044CAD0` (2026-11-21). Each entry is
+/// `(serializer address, byte offset, TLV tag, editor field name)`. Offsets are
+/// class-specific. The full 122-link dump lives in
+/// `docs/research/offset_to_tag_o1.json`.
+pub const OVERLORD1_MATERIAL_SERIALIZER_TAGS: &[(&str, usize, u32, &str)] = &[
+    ("FUN_00486500", 0x54, 30, "Diffuse Texture"),
+    ("FUN_00486500", 0x8C, 31, "Resource"),
+    ("FUN_00486500", 0x90, 40, "Blend Mode"),
+    ("FUN_00486500", 0x94, 41, "Blend Value"),
+    ("FUN_00488290", 0x54, 30, "Diffuse Texture"),
+    ("FUN_00488290", 0x8C, 31, "Resource"),
+    ("FUN_00488290", 0x90, 40, "Blend Mode"),
+    ("FUN_00488290", 0x94, 41, "Blend Value"),
+    ("FUN_00488290", 0x98, 42, "Reflection Map"),
+    ("FUN_00488290", 0xD0, 43, "Reflection Mask"),
+    ("FUN_0048D650", 0x54, 30, "Diffuse Texture"),
+    ("FUN_0048D650", 0x8C, 31, "Resource"),
+    ("FUN_0048D650", 0x170, 40, "Blend Mode"),
+    ("FUN_0048D650", 0x174, 41, "Blend Value"),
+];
+
+/// Looks up a material TLV tag by serializer address and field byte offset.
+pub fn overlord1_material_tag(serializer: &str, byte_offset: usize) -> Option<u32> {
+    OVERLORD1_MATERIAL_SERIALIZER_TAGS
+        .iter()
+        .find(|(s, off, _, _)| *s == serializer && *off == byte_offset)
+        .map(|(_, _, tag, _)| *tag)
+}
+
 /// Resolves an actor/Boss editor flag to its byte offset.
 pub fn overlord1_actor_flag_offset(name: &str) -> Option<usize> {
     OVERLORD1_ACTOR_FLAG_OFFSETS
@@ -562,6 +592,15 @@ mod tests {
             Some(0x3e)
         );
         assert_eq!(overlord1_combat_field_index("MaxHealth"), None);
+    }
+
+    #[test]
+    fn overlord1_material_serializer_tags() {
+        assert_eq!(overlord1_material_tag("FUN_00486500", 0x54), Some(30));
+        assert_eq!(overlord1_material_tag("FUN_00486500", 0x90), Some(40));
+        assert_eq!(overlord1_material_tag("FUN_00488290", 0xD0), Some(43));
+        assert_eq!(overlord1_material_tag("FUN_0048D650", 0x170), Some(40));
+        assert_eq!(overlord1_material_tag("FUN_00486500", 0x99), None);
     }
 
     #[test]
