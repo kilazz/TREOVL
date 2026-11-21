@@ -2377,14 +2377,15 @@ export component AppWindow inherits Window {
                                                 }
 
                                                 Rectangle {
+                                                    width: 110px;
                                                     height: 6px;
-                                                    horizontal-stretch: 1;
-                                                    background: #2a2a2e;
+                                                    clip: true;
                                                     border-radius: 3px;
+                                                    background: #2a2a2e;
                                                     Rectangle {
                                                         x: 0px;
                                                         y: 0px;
-                                                        width: parent.width * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
+                                                        width: 110px * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
                                                         height: 6px;
                                                         border-radius: 3px;
                                                         background: idx < root.skin_bone_slots.length && root.skin_debug_bone == root.skin_bone_slots[idx] ? #f0b132 : #58a6ff;
