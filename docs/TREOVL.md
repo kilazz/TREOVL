@@ -14,6 +14,11 @@
 > `🔬 DECOMPILED` — read from Ghidra pseudocode/bytes, not run ·
 > `📖 CODE` — fact about TREOVL's own Rust code ·
 > `⚠ INFERRED` — best explanation, not proven.
+>
+> **Default by section when no marker is shown:** §1–4 `✅ VERIFIED` (reproduced on
+> real files/tests, or mechanical format facts) · §5 `📖 CODE` (TREOVL behaviour) ·
+> §6.1–6.8 `🔬 DECOMPILED` unless stated · §6.9+ explicit · §7 `🔬 DECOMPILED` ·
+> §9–10 `📖 CODE`.
 
 TREOVL is a Rust/Slint toolkit for inspecting, editing and repacking Overlord I and
 Overlord II archives (Triumph Engine). This document is the single source of truth
@@ -869,7 +874,7 @@ into the flat stream). Version 1070 does **not** wrap objects in
 `[len][class name][flags][size][count]` records; those names only appear in the
 header type table.
 
-A real FXE dump (same class as §6.9) reads:
+A real FXE dump (v1700 header layout) reads:
 
 ```text
 00000000  46 41 43 45 a4 06 00 00 10 00 00 00
@@ -1047,6 +1052,9 @@ and multiplies the bone delta by that value. A 36-byte link-node table starts at
 `0x4E1D` in minionmaster (verified ids `31, 43, 79, 94, 95, 99, 100, 111`); entries
 look like `[u32 id][u32...8]`, e.g. id 99 = `[99, 0, 1, 1, 1, 0, 0, 0, 4]`.
 `parse_facefx_link_nodes()` finds the longest run. The table has no curve names.
+None of these eight ids could be bound to a curve name: id 43 differs from the
+`set`'s `Eyebrow_Raise_Right ↔ 94` pairing by 51, and no stable offset exists
+between any id and the name-table index (§6.10 negative results below).
 
 Negative results (kept so they are not retried):
 
@@ -1240,6 +1248,8 @@ string-named attribute schema mapping field names to struct offsets:
   §6.9 addendum). They **do** have xrefs, e.g. `Specular Power (1.0-64.0)` @
   `0x9646c0` → `0x494d8f…`, and the property descriptor can be decoded by hand.
 
+#### 6.14.1 Material fields and editor descriptors
+
 **2026-11-21 field-descriptor decode** (manual x86 instruction walk; Ghidra P0 on
 Windows does not create procedures at these addresses, so no decompiler output):
 
@@ -1353,6 +1363,8 @@ Not resolved by this pass: the editor-name → numeric-TLV-tag map, `raw_flags` 
 meanings beyond the four already in Rust, the detached tags `0x3481` /
 `0x5B8D44` / `0x377BA927`, and material-class tags `0x00410624/26/36`.
 
+#### 6.14.2 TLV tag bridge (serializers)
+
 **2026-11-21 — name → TLV tag BRIDGE FOUND.** The missing link is a set of
 **serializer functions** that call `FUN_0044CAD0` and then write each field with a
 virtual method taking `(object + byte_offset, default, type_flags, TAG)`:
@@ -1430,11 +1442,15 @@ with `scalar_preference_for_property()` (TREOVL's own heuristic, ranges
 shapes in asset JSONs**, not from a located game serializer. They are not yet
 bound to editor names.
 
+#### 6.14.3 Actor flags and raw_flags
+
 **`raw_flags` attempt:** none of the 19 serializers contains the mask constants
 `0x20000000` / `0x01000000` / `0x00400000`; the u32 mask is evidently assembled
 elsewhere. The boss-flag accessors (`0x656DE4` etc.) are not present in any vtable
 as direct addresses — they are registered through a different structure. Further
 progress needs a dedicated pass over the actor serialization path.
+
+#### 6.14.4 Accessor architecture and O2 validation
 
 **Accessor architecture (2026-11-21, material example).** Register functions such
 as `FUN_00486330`, `FUN_00487FE0`, `FUN_0048F990` all follow the same three-mode
@@ -1541,8 +1557,11 @@ HRESULT/error-message table; it did not directly expose the container parser.
 `FUN_00443af0(type_id, parser)` calls; `FUN_00443af0` @ `0x443af0` is the
 registration entry point (the map insert is likely inside `FUN_00450750`). Full
 registration table (60 records). Repeated type IDs are **intentional multi-parser
-registrations** (e.g. `0x464016` has four distinct handler functions) — the
-unordered map is keyed by the full registration descriptor, not by type ID alone:
+registrations** (e.g. `0x464016` has four distinct handler functions). The map is
+keyed by the full registration descriptor `(type_id: u32, parser_ptr: void*)`
+rather than by type ID alone — `FUN_00443AF0` receives both, and its caller passes
+a fresh parser pointer for each row, so four rows with `0x464016` produce four
+distinct entries:
 
 ```text
 0x463033 → FUN_006712f0      0x464016 → FUN_00670f80      0x464016 → FUN_00670070
@@ -1907,7 +1926,33 @@ float lists exist (`WeaponFull → diffuse/normal/refmap/mask/spec`,
 but Ghidra tags for material classes (`0x00410624 / 0x00410626 / 0x00410636`) are
 not mapped to float parameters.
 
-### 8.4 Regression guard
+### 8.4 Open-question tracker
+
+Single entry point for everything still unresolved. Status vocabulary matches the
+evidence markers in the header. **Effort** is a rough size of the next RE pass:
+`S` = hours, `M` = days, `L` = open-ended research. **Priority** follows from
+`Blocks?` first, then practical value.
+
+| Question | Status | Blocks? | Effort | Where to look / last result |
+|---|---|---|---|---|
+| FaceFX `type → curve name` table | ⚠ not found; 3 rigs via runtime probe only | **Yes** — static parser, 29 unknown tags | **L** | §6.10; FXE loader + `FaceFXDLL.dll` |
+| FXE graph start offset / tail bytes | ⚠ longest-run heuristic | Partly — graph parse confidence | M | §6.8; unit tests exist, no FP-rate stats |
+| `0x20` user-property on-disk layout | 🔬 names/defaults recovered, layout partial | Partly | L | §6.9 addendum; `FxFaceGraphNodeUserProperty` |
+| name → TLV tag, materials | ✅ **122 links** dumped; **14** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`), the other 108 remain only in `offset_to_tag_o1.json` because they are class-specific and not yet assigned editor names | No — 14 cover the common fields | S | §6.14.2; `docs/research/offset_to_tag_o1.json` |
+| name → TLV tag, actor high tags | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | S | §6.14.3; `FUN_0065BCC0` |
+| name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only, no serializer found | No — value shape only | M | §6.14.3; 374 procs scanned in `0x640000..0x660000`, zero hits |
+| `raw_flags` bits beyond four | ⚠ not found | No | M | §6.14.3; 19 serializers + `FUN_0065BCC0` contain no mask constants |
+| Animation re-import | 📖 passthrough in `codec.rs` | No — feature gap | M | §2.2, `codec.rs::reencode_asset_to_chunk` |
+| Xml opaque | 📖 export skipped | No — feature gap | S | `AssetKind::export_json`, `examples/coverage.rs` |
+| `export-shader` on a real chunk | ⚠ unverified (no shader chunk found; earlier PRP byte counts were false positives) | No | S | §6.14.4, `export_shader()` |
+| Footer `hash2` semantics | 🔬 writer never assigns it, reader ignores it | No — pack preserves verbatim | — closed | §3.5; `FUN_004481B0` / `FUN_00448140` |
+| FXE v1720 / three-name header | ⚠ no test file | No | S | §6.6; O1 files are all v1700 |
+| Tags `0x3481` / `0x5B8D44` / `0x377BA927` | ⚠ not in EXE as immediates | No | M | §7.6, §7.13 |
+| Material classes `0x00410624/26/36` → params | 🔬 constructors/vtables found, tag mapping partial | No | M | §6.14.2, §8.2 |
+| `ai_actions` (tag 88) field layout | 🔬 dispatch only | No | M | §7.8; `FUN_00582350` |
+| O1/O2 for archives without FXE | ⚠ header fallback mislabels O2 | No — only affects the tag | S | §1.4, §3.6 |
+
+### 8.5 Regression guard
 
 - The face-master name-marker heuristic runs **only in the rejection branch**
   (after most records fail validation), never before it — so a real body skeleton
@@ -1916,30 +1961,6 @@ not mapped to float parameters.
   `current_rig_index = 0` stays a body/mesh rig, required for Composite ON and
   root motion.
 - Both cases have unit tests.
-
-### 8.4 Open-question tracker
-
-Single entry point for everything still unresolved. Status vocabulary matches the
-evidence markers in the header.
-
-| Question | Status | Blocks? | Where to look / last result |
-|---|---|---|---|
-| Footer `hash2` semantics | 🔬 writer never assigns it, reader ignores it | No — pack preserves verbatim | §3.5; `FUN_004481B0`/`FUN_00448140` |
-| FaceFX `type → curve name` table | ⚠ not found; 3 rigs via runtime probe only | **Yes** — static parser, 29 unknown tags | §6.10; FXE loader + `FaceFXDLL.dll` |
-| FXE graph start offset / tail bytes | ⚠ longest-run heuristic | Partly — graph parse confidence | §6.8; unit tests exist, no FP-rate stats |
-| FXE v1720 / three-name header | ⚠ no test file | No | §6.6; O1 files are all v1700 |
-| `0x20` user-property field semantics | 🔬 names/defaults recovered, on-disk layout partial | Partly | §6.9 addendum; `FxFaceGraphNodeUserProperty` |
-| name → TLV tag, **materials** | ✅ bridged: 122 links, 14 in Rust | No | §6.14; `offset_to_tag_o1.json` |
-| name → TLV tag, **actor high tags** | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | §6.14; `FUN_0065BCC0` |
-| name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only, no serializer found | No — value shape only | §6.14; 374 procedures scanned in `0x640000..0x660000`, zero hits |
-| `raw_flags` bits beyond four | ⚠ not found | No | §6.14; 19 serializers + `FUN_0065BCC0` contain no mask constants |
-| Tags `0x3481` / `0x5B8D44` / `0x377BA927` | ⚠ not in EXE as immediates | No | §7.6, §7.13 |
-| Material classes `0x00410624/26/36` → params | 🔬 constructors/vtables found, tag mapping partial | No | §6.14, §8.2 |
-| `ai_actions` (tag 88) field layout | 🔬 dispatch only | No | §7.8; `FUN_00582350` |
-| Animation re-import | 📖 passthrough in `codec.rs` | No — feature gap | §2.2, §8.2 |
-| Xml opaque | 📖 export skipped | No — feature gap | §5.x, `examples/coverage.rs` |
-| `export-shader` on a real chunk | ⚠ unverified (no shader chunk found) | No | §6.x, §8.2 |
-| O1/O2 for archives without FXE | ⚠ header fallback mislabels O2 | No — only affects tag | §1.4 |
 
 ---
 
