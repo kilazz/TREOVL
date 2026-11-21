@@ -232,6 +232,123 @@ pub fn curve_for_type(
     embedded_curve_for_type(rig, type_id).map(str::to_owned)
 }
 
+// ---------------------------------------------------------------------------
+// Static reconstruction from the on-disk face graph
+// ---------------------------------------------------------------------------
+
+
+use crate::engine::assets::media::facefx_mapping::{
+    FACEFX_RIG_MAPPINGS, FaceFxRigMapping,
+};
+
+/// Rounds a translation component to 5 decimals for exact float matching
+/// between the on-disk deltas and the probed bone contributions.
+fn quant(v: f32) -> i64 {
+    (v as f64 * 100_000.0).round() as i64
+}
+
+/// Reconstructs `type → curve name` **statically** from a compiled face graph
+/// (`.fxe`) and a rig's embedded bone mapping, without FaceFXDLL.
+///
+/// Each 24-byte contribution record in the face graph is
+/// `[u32 type][u32 bone_name_index][f32 x][f32 y][f32 z][f32 w]`. `bone_name_index`
+/// is 1-based. The `(bone name, translation delta)` pair is matched against the
+/// `FaceFxBoneContribution` entries of every curve in `mapping`; a match binds
+/// that record's `type` to the curve. This reproduces exactly the bindings that
+/// the differential runtime probe found (e.g. 13 on `minionmaster`), but reads
+/// them from the shipped file.
+pub fn derive_type_curve_table_static(
+    face_graph: &[u8],
+    mapping: &FaceFxRigMapping,
+) -> Vec<(u32, String)> {
+    let bones = &mapping.rest_bones;
+    // Pre-index curve translations by (bone, quantized delta).
+    let mut lookup: std::collections::HashMap<(&str, (i64, i64, i64)), &str> =
+        std::collections::HashMap::new();
+    for track in mapping.mappings {
+        for contribution in track.bones {
+            let t = contribution.translation;
+            let key = (
+                contribution.bone,
+                (quant(t.x), quant(t.y), quant(t.z)),
+            );
+            lookup.entry(key).or_insert(track.curve);
+        }
+    }
+
+    // Scan every 4-byte offset for plausible contribution records. The 24-byte
+    // stream has no stored start and can be unaligned; `second` is a 1-based
+    // bone index whose on-disk range can exceed the rig's visible bone count,
+    // so classify by shape and validate the index only when matching below.
+    let mut votes: std::collections::HashMap<u32, std::collections::HashMap<String, usize>> =
+        std::collections::HashMap::new();
+    let limit = face_graph.len().saturating_sub(24);
+    let mut o = 0usize;
+    while o <= limit {
+        let first = u32::from_le_bytes(face_graph[o..o + 4].try_into().unwrap());
+        let second = u32::from_le_bytes(face_graph[o + 4..o + 8].try_into().unwrap());
+        let vals = [
+            f32::from_le_bytes(face_graph[o + 8..o + 12].try_into().unwrap()),
+            f32::from_le_bytes(face_graph[o + 12..o + 16].try_into().unwrap()),
+            f32::from_le_bytes(face_graph[o + 16..o + 20].try_into().unwrap()),
+            f32::from_le_bytes(face_graph[o + 20..o + 24].try_into().unwrap()),
+        ];
+        let finite = vals.iter().all(|v| v.is_finite() && v.abs() < 1.0e3);
+        // A contribution has x/y/z deltas of meaningful magnitude and w near -1.
+        // Bone-rest records put the quaternion component (~-1) in values[2].
+        let contribution_shape = (-1.05..=-0.95).contains(&vals[3])
+            && vals[0].abs() < 0.5
+            && vals[1].abs() < 0.5
+            && vals[2].abs() < 0.5
+            && vals[..3].iter().any(|v| v.abs() > 0.003);
+        if first != 0
+            && first < 200
+            && first != 0x8000_0000
+            && (1..200).contains(&second)
+            && finite
+            && contribution_shape
+        {
+            let idx = second as usize;
+            if idx <= bones.len() {
+                let bone = bones[idx - 1].name;
+                let key = (bone, (quant(vals[0]), quant(vals[1]), quant(vals[2])));
+                if let Some(curve) = lookup.get(&key) {
+                    *votes
+                        .entry(first)
+                        .or_default()
+                        .entry((*curve).to_string())
+                        .or_default() += 1;
+                }
+            }
+        }
+        o += 1; // records are not necessarily 4-byte aligned
+    }
+
+    // Winner per type, deterministic order.
+    let mut out: Vec<(u32, String)> = votes
+        .into_iter()
+        .filter_map(|(t, c)| {
+            c.into_iter().max_by_key(|(_, n)| *n).map(|(curve, _)| (t, curve))
+        })
+        .collect();
+    out.sort_by_key(|(t, _)| *t);
+    out
+}
+
+/// Convenience wrapper: derives the type table for the rig whose name is a
+/// substring of `rig` using the embedded bone mapping, or returns an empty
+/// vector when the rig has no embedded mapping.
+pub fn derive_type_curve_table_for_rig(face_graph: &[u8], rig: &str) -> Vec<(u32, String)> {
+    let lower = rig.to_lowercase();
+    let Some(mapping) = FACEFX_RIG_MAPPINGS
+        .iter()
+        .find(|m| lower.contains(m.rig) || m.rig.contains(&lower))
+    else {
+        return Vec::new();
+    };
+    derive_type_curve_table_static(face_graph, mapping)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,6 +386,42 @@ mod tests {
     #[test]
     fn malformed_json_is_rejected() {
         assert!(DiscoveredTypeMap::from_json(b"not json").is_none());
+    }
+
+    #[test]
+    fn static_reader_derives_type_curve_from_contribution_records() {
+        use crate::engine::assets::media::facefx_mapping::{
+            FaceFxBoneContribution, FaceFxBoneTrackMapping, FaceFxRestBone,
+        };
+        use crate::engine::math::{Vector3, Vector4};
+
+        const TRACK: &[FaceFxBoneTrackMapping] = &[FaceFxBoneTrackMapping {
+            curve: "TestCurve",
+            bones: &[FaceFxBoneContribution {
+                bone: "TestBone",
+                translation: Vector3 { x: 0.0, y: -0.0222, z: 0.0 },
+                rotation: Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+            }],
+        }];
+        const BONES: &[FaceFxRestBone] = &[FaceFxRestBone {
+            name: "TestBone",
+            translation: Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+            rotation: Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+        }];
+        let mapping = FaceFxRigMapping { rig: "test", rest_bones: BONES, mappings: TRACK };
+
+        // One contribution record at an unaligned offset: type 99, bone 1
+        // (1-based), delta (0,-0.0222,0), w=-1.
+        let mut data = vec![0u8; 0x40];
+        let o = 5usize;
+        data[o..o + 4].copy_from_slice(&99u32.to_le_bytes());
+        data[o + 4..o + 8].copy_from_slice(&1u32.to_le_bytes());
+        for (i, v) in [0.0f32, -0.0222, 0.0, -1.0].iter().enumerate() {
+            data[o + 8 + i * 4..o + 12 + i * 4].copy_from_slice(&v.to_le_bytes());
+        }
+
+        let table = derive_type_curve_table_static(&data, &mapping);
+        assert_eq!(table, vec![(99, "TestCurve".to_string())]);
     }
 
     #[test]

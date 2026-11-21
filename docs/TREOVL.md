@@ -1300,6 +1300,24 @@ into an actor, so a static parser must still read the from-disk contribution
 records; this finding explains where `type` is stored but does not remove the
 need for one authoring-time assignment table.
 
+**2026-11-22 STATIC type→curve SOLVED (no DLL, no probe).** The 24-byte
+contribution records in the face-graph FXE already contain everything needed:
+`[u32 type][u32 bone_index][f32 dx][f32 dy][f32 dz][f32 w]`. `bone_index` is
+**1-based**; `w ≈ -1.0`; x/y/z are the bone deltas. `facefx_type_map.rs::
+derive_type_curve_table_static()` scans every byte offset (records are unaligned),
+classifies contributions by shape (finite deltas > 0.003, |x/y/z| < 0.5, w in
+`-1.05..-0.95`), maps `bone_index → bone name` via the rig's `FaceFxRestBone`
+list, and matches `(bone, quantized delta)` against every curve's
+`FaceFxBoneContribution` in `FACEFX_RIG_MAPPINGS`. Result on
+`chunk_0063_id0x0_face.fxe`: **exactly the 13 bindings** the differential probe
+found (types 15, 25, 28, 31, 79, 80, 94, 95, 99, 123, 125, 127, 129).
+`facefx_curve_name_for_type()` now uses this as a fallback when no `.types.json`
+and no embedded binding exists, so a rig with a face graph + bone mapping needs
+**no DLL at all** to resolve `type → curve`. Verified on the `zzzzzzzz` project
+with the `.types.json` removed: types 99/31/94/15 still resolve. This closes the
+practical "why is the DLL needed" question for all rigs with an embedded bone
+mapping; generating that bone mapping for a *new* rig still needs one probe.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

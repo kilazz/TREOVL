@@ -12,7 +12,9 @@ use crate::engine::assets::media::facefx_archive::{
     parse_facefx_curve_palette, parse_facefx_name_table, parse_facefx_named_curves,
 };
 use crate::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
-use crate::engine::assets::media::facefx_type_map::{curve_for_type, load_type_maps};
+use crate::engine::assets::media::facefx_type_map::{
+    curve_for_type, derive_type_curve_table_for_rig, load_type_maps,
+};
 use crate::engine::math::BoneRotation;
 
 use super::normalize_asset_tag;
@@ -81,8 +83,31 @@ pub fn discover_facefx_animations(
 /// shipped rigs. This is the static-parser bridge for the 24-byte contribution
 /// records, which store only the numeric source-node id.
 pub fn facefx_curve_name_for_type(project_dir: &Path, rig: &str, type_id: u32) -> Option<String> {
-    let maps = load_type_maps(&project_dir.join("assets").join("facefx"));
-    curve_for_type(rig, type_id, &maps)
+    let face_dir = project_dir.join("assets").join("facefx");
+    let maps = load_type_maps(&face_dir);
+    if let Some(curve) = curve_for_type(rig, type_id, &maps) {
+        return Some(curve);
+    }
+    // No .types.json / embedded binding: derive it statically from the face
+    // graph FXE plus the rig's embedded bone mapping. No FaceFXDLL needed.
+    if let Ok(entries) = fs::read_dir(&face_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("fxe") {
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if !name.contains("_face") {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&path) else { continue };
+            let table = derive_type_curve_table_for_rig(&bytes, rig);
+            if let Some((_, curve)) = table.into_iter().find(|(t, _)| *t == type_id) {
+                return Some(curve);
+            }
+        }
+    }
+    None
 }
 
 /// Reads the FaceFX animation sets of a project.

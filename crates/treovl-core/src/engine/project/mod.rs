@@ -14,6 +14,7 @@ pub mod types;
 
 pub use clips::{
     discover_body_animations, discover_companion_animations, discover_facefx_animations,
+    facefx_curve_name_for_type,
 };
 pub use mesh::{build_composite_mesh_assembly, load_mesh_with_smart_texture, mesh_bounds};
 pub use rigs::{
