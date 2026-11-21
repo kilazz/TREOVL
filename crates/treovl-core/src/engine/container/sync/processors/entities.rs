@@ -50,7 +50,9 @@ impl AssetProcessor for CharacterProcessor {
                 };
                 let fxe_path = face_dir.join(&fxe_name);
                 let _ = fs::write(fxe_path, fxe_bytes);
-                extracted.character.embedded_facefx_files
+                extracted
+                    .character
+                    .embedded_facefx_files
                     .push(format!("assets/facefx/{}", fxe_name));
                 if i == 0 {
                     extracted.character.embedded_facefx_file =

@@ -4,6 +4,8 @@ version = "1.0.0"
 edition = "2024"
 
 [dependencies]
+treovl-base = { path = "../treovl-base" }
+treovl-facefx = { path = "../treovl-facefx" }
 anyhow = "1.0.104"
 base64 = "0.23.1"
 byteorder = "1.5.0"

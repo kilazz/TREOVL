@@ -1,6 +1,6 @@
 //! Editable FaceFX graph authoring tool (property editor + Compile port).
 //!
-//! Build: cargo build --release --bin fxgraph_author
+//! Build: cargo build --release -p treovl-facefx --bin fxgraph_author
 //!
 //! Usage:
 //!   fxgraph_author decompile <graph.fxe|fxa> <out.json>
@@ -13,10 +13,10 @@
 //!
 //! Link function names: null linear quadratic cubic sqrt negate inverse
 //!   oneclamp constant corrective clampedlinear
-use treovl_core::engine::assets::media::facefx_graph_eval::{
+use treovl_facefx::facefx_graph_eval::{
     parse_compiled_face_graph, patch_node_array,
 };
-use treovl_core::engine::assets::media::facefx_sdk::editable::{
+use treovl_facefx::facefx_sdk::editable::{
     EditableFaceGraph, LinkFn, NodeClass, compile, decompile, from_json, to_json,
 };
 fn load_json(p: &str) -> EditableFaceGraph {
@@ -87,9 +87,18 @@ fn main() {
             let g = load_json(&args[2]);
             println!("name_table={} nodes={}", g.name_table.len(), g.nodes.len());
             for (i, n) in g.nodes.iter().enumerate() {
-                println!("[{:3}] {:28} {:<18} min={} max={} links={:?}",
-                    i, n.name, n.class.class_name(), n.min, n.max,
-                    n.links.iter().map(|l| (l.source.clone(), l.link_fn.id())).collect::<Vec<_>>());
+                println!(
+                    "[{:3}] {:28} {:<18} min={} max={} links={:?}",
+                    i,
+                    n.name,
+                    n.class.class_name(),
+                    n.min,
+                    n.max,
+                    n.links
+                        .iter()
+                        .map(|l| (l.source.clone(), l.link_fn.id()))
+                        .collect::<Vec<_>>()
+                );
             }
         }
         "set-link" if args.len() >= 8 => {
@@ -101,16 +110,26 @@ fn main() {
                 let l = nd.links.get_mut(link).expect("link not found");
                 l.source = args[6].clone();
                 l.link_fn = parse_fn(&args[7]);
-                l.params = args[8..].iter().map(|s| s.parse().expect("param")).collect();
+                l.params = args[8..]
+                    .iter()
+                    .map(|s| s.parse().expect("param"))
+                    .collect();
             }
             save_json(&args[3], &g);
-            println!("set node {node} link {link} -> {} {:?}", args[6], parse_fn(&args[7]));
+            println!(
+                "set node {node} link {link} -> {} {:?}",
+                args[6],
+                parse_fn(&args[7])
+            );
         }
         "add-node" if args.len() == 6 => {
             let mut g = load_json(&args[2]);
-            g.nodes.push(treovl_core::engine::assets::media::facefx_sdk::editable::EditableNode::new(
-                args[4].clone(), parse_class(&args[5]),
-            ));
+            g.nodes.push(
+                treovl_facefx::facefx_sdk::editable::EditableNode::new(
+                    args[4].clone(),
+                    parse_class(&args[5]),
+                ),
+            );
             save_json(&args[3], &g);
             println!("added node {}", args[4]);
         }
@@ -125,7 +144,10 @@ fn main() {
             let g = load_json(&args[2]);
             match compile(&g) {
                 Ok(c) => println!("valid: {} nodes compile OK", c.nodes.len()),
-                Err(e) => { eprintln!("invalid: {e}"); std::process::exit(3); }
+                Err(e) => {
+                    eprintln!("invalid: {e}");
+                    std::process::exit(3);
+                }
             }
         }
         _ => {

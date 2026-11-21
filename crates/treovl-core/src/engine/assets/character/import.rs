@@ -23,14 +23,23 @@ use crate::engine::format::{Endian, serialize_container_payload_with_endian};
 /// Reads every embedded FACE blob file referenced by the JSON. Older JSON
 /// only has `embedded_facefx_file`; newer data lists all of them.
 fn gather_facefx_blobs(parsed: &CharacterActorJson, project_dir: Option<&Path>) -> Vec<Vec<u8>> {
-    let Some(base_dir) = project_dir else { return Vec::new() };
-    let mut paths: Vec<&str> = parsed.embedded_facefx_files.iter().map(String::as_str).collect();
+    let Some(base_dir) = project_dir else {
+        return Vec::new();
+    };
+    let mut paths: Vec<&str> = parsed
+        .embedded_facefx_files
+        .iter()
+        .map(String::as_str)
+        .collect();
     if paths.is_empty()
         && let Some(ref single) = parsed.embedded_facefx_file
     {
         paths.push(single);
     }
-    paths.iter().filter_map(|rel| std::fs::read(base_dir.join(rel)).ok()).collect()
+    paths
+        .iter()
+        .filter_map(|rel| std::fs::read(base_dir.join(rel)).ok())
+        .collect()
 }
 
 pub fn import_character_from_json(json_str: &str) -> Result<Vec<u8>> {
@@ -97,10 +106,10 @@ pub fn import_character_from_json_with_externals(
     endian: Endian,
     baseline: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
-    let blobs: Vec<Vec<u8>> = external_facefx.map(|b| vec![b.to_vec()]).unwrap_or_default();
-    import_character_from_json_with_external_blobs(
-        json_str, external_lua, &blobs, endian, baseline,
-    )
+    let blobs: Vec<Vec<u8>> = external_facefx
+        .map(|b| vec![b.to_vec()])
+        .unwrap_or_default();
+    import_character_from_json_with_external_blobs(json_str, external_lua, &blobs, endian, baseline)
 }
 
 /// Variant of [`import_character_from_json_with_externals`] that rebuilds all

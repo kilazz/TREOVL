@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/treovl-core", "crates/treovl-render", "crates/treovl-cli", "crates/treovl-gui"]
+members = ["crates/treovl-base", "crates/treovl-facefx", "crates/treovl-core", "crates/treovl-render", "crates/treovl-cli", "crates/treovl-gui"]
 resolver = "2"
 
 [package]

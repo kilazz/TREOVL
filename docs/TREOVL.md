@@ -60,21 +60,33 @@ the Ghidra findings that back the tag tables.
 
 ### 1.2 Workspace layout
 
-The root `Cargo.toml` declares a four-member workspace plus a root package:
+The root `Cargo.toml` declares a six-member workspace plus a root package:
 
 ```toml
 [workspace]
-members = ["crates/treovl-core", "crates/treovl-render", "crates/treovl-cli", "crates/treovl-gui"]
+members = ["crates/treovl-base", "crates/treovl-facefx", "crates/treovl-core",
+           "crates/treovl-render", "crates/treovl-cli", "crates/treovl-gui"]
 resolver = "2"
 ```
 
 | Crate | Role |
 |---|---|
+| `crates/treovl-base` | Shared foundation: binary format primitives, math types, chunk-container helpers, animation clip data model |
+| `crates/treovl-facefx` | Static FaceFX SDK: parser, runtime, compiler, editor, writer, lip sync (§6.15) + 8 FaceFX CLI tools |
 | `crates/treovl-core` | Engine and utilities (`engine` + `utils`): container, assets, media, codec, schemas, scanners |
 | `crates/treovl-cli` | Command-line front end (clap `Commands`, `handle_cli`) |
 | `crates/treovl-render` | WGPU/Slint rendering backend |
 | `crates/treovl-gui` | Slint GUI (depends on core + render) |
 | root crate `TREOVL` | Re-exports CLI and render; GUI is behind the optional `gui` feature (default on) |
+
+The dependency direction is strictly acyclic:
+`treovl-base ← treovl-facefx ← treovl-core ← {cli, render, gui} ← TREOVL`.
+Core re-exports the FaceFX modules (`engine::assets::media::facefx*`) and the
+base types (`engine::math`, `engine::format`), so all pre-existing paths keep
+working unchanged. The FaceFX tools are built with
+`cargo build -p treovl-facefx --bin <name>` (e.g. `facefx_validate`,
+`fxgraph_author`, `facefx_play`, `facefx_semantics`, `lipsync_build`,
+`fxe_create`, `fxgraph_edit`, `facefx_blobs`).
 
 The root `[features] default = ["gui"]` pulls in `treovl-gui` and `treovl-render`
 as optional dependencies. CLI-only use is available without the GUI.
@@ -2053,9 +2065,11 @@ exists, but its tag-writing body is still unidentified.
 
 ### 6.15 Static FaceFX SDK clone (2026-11-22)
 
-`crates/treovl-core/src/engine/assets/media/facefx_sdk/` is a self-contained
-FaceFX SDK reimplementation in Rust — no FaceFXDLL, no editable editor data,
-no modern SDK. It closes the four remaining SDK gaps:
+`crates/treovl-facefx/` is a self-contained FaceFX SDK reimplementation in
+Rust — no FaceFXDLL, no editable editor data, no modern SDK. It lives in its
+own workspace crate (depending only on `treovl-base`); `treovl-core` re-exports
+its modules under the old `engine::assets::media::facefx*` paths. It closes the
+four remaining SDK gaps:
 
 - **`editable.rs`** — `EditableFaceGraph` / `EditableNode` / `EditableLink` /
   `EditableProperty` (JSON-serializable property-editor document), plus a

@@ -1,7 +1,7 @@
 //! FaceFX playback runtime: `FxActorInstance`-style animation playback with a
 //! state machine, transitions and crossfade blending.
 //!
-//! The static evaluator in [`facefx_graph_eval`](crate::engine::assets::media::facefx_graph_eval)
+//! The static evaluator in [`facefx_graph_eval`](crate::facefx_graph_eval)
 //! handles one frame of one clip. This module adds the SDK-level behavior:
 //!
 //! - [`sample_curve`] — Hermite interpolation of a clip curve at arbitrary time,
@@ -10,7 +10,7 @@
 //!   machine and crossfade between the current and target state,
 //! - weighted bone-pose output using the same quaternion math FaceFX uses.
 
-use crate::engine::assets::media::facefx_graph_eval::{
+use crate::facefx_graph_eval::{
     AnimClip, BoneModifier, CompiledFaceGraph, CurveKey, evaluate_graph,
 };
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,8 @@ pub fn sample_curve(keys: &[CurveKey], time: f32) -> f32 {
 
 /// Samples all curves of one clip into a name → weight map.
 pub fn sample_clip(clip: &AnimClip, time: f32) -> HashMap<String, f32> {
-    clip.curves.iter()
+    clip.curves
+        .iter()
         .map(|c| (c.name.clone(), sample_curve(&c.keys, time)))
         .collect()
 }
@@ -74,8 +75,12 @@ pub struct AnimState {
     pub looping: bool,
 }
 
-fn default_speed() -> f32 { 1.0 }
-fn default_true() -> bool { true }
+fn default_speed() -> f32 {
+    1.0
+}
+fn default_true() -> bool {
+    true
+}
 
 /// A transition between two states.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -97,32 +102,52 @@ pub struct FxAnimSet {
 
 impl FxAnimSet {
     pub fn new(clips: Vec<AnimClip>) -> Self {
-        let by_name = clips.iter().enumerate()
-            .map(|(i, c)| (c.name.clone(), i)).collect();
-        let states: Vec<AnimState> = clips.iter().map(|c| AnimState {
-            name: c.name.clone(),
-            clip: c.name.clone(),
-            speed: 1.0,
-            looping: true,
-        }).collect();
-        let state_by_name = states.iter().enumerate()
-            .map(|(i, s)| (s.name.clone(), i)).collect();
-        Self { clips, states, transitions: Vec::new(), by_name, state_by_name }
+        let by_name = clips
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.name.clone(), i))
+            .collect();
+        let states: Vec<AnimState> = clips
+            .iter()
+            .map(|c| AnimState {
+                name: c.name.clone(),
+                clip: c.name.clone(),
+                speed: 1.0,
+                looping: true,
+            })
+            .collect();
+        let state_by_name = states
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.name.clone(), i))
+            .collect();
+        Self {
+            clips,
+            states,
+            transitions: Vec::new(),
+            by_name,
+            state_by_name,
+        }
     }
 
     pub fn add_state(&mut self, state: AnimState) {
-        self.state_by_name.insert(state.name.clone(), self.states.len());
+        self.state_by_name
+            .insert(state.name.clone(), self.states.len());
         self.states.push(state);
     }
 
     pub fn add_transition(&mut self, from: &str, to: &str, duration: f32) {
         self.transitions.push(Transition {
-            from: from.into(), to: to.into(), duration,
+            from: from.into(),
+            to: to.into(),
+            duration,
         });
     }
 
     pub fn state(&self, name: &str) -> Option<&AnimState> {
-        self.state_by_name.get(name).and_then(|&i| self.states.get(i))
+        self.state_by_name
+            .get(name)
+            .and_then(|&i| self.states.get(i))
     }
 
     pub fn clip(&self, name: &str) -> Option<&AnimClip> {
@@ -139,23 +164,51 @@ pub struct BonePose {
 
 /// A Quaternion using FaceFX's left-handed component order.
 #[derive(Debug, Clone, Copy)]
-struct Q { w: f32, x: f32, y: f32, z: f32 }
+struct Q {
+    w: f32,
+    x: f32,
+    y: f32,
+    z: f32,
+}
 impl Q {
-    fn identity() -> Self { Self { w: -1.0, x: 0.0, y: 0.0, z: 0.0 } }
-    fn dot(self, o: Self) -> f32 { self.w*o.w + self.x*o.x + self.y*o.y + self.z*o.z }
-    fn neg(self) -> Self { Self { w: -self.w, x: -self.x, y: -self.y, z: -self.z } }
+    fn identity() -> Self {
+        Self {
+            w: -1.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        }
+    }
+    fn dot(self, o: Self) -> f32 {
+        self.w * o.w + self.x * o.x + self.y * o.y + self.z * o.z
+    }
+    fn neg(self) -> Self {
+        Self {
+            w: -self.w,
+            x: -self.x,
+            y: -self.y,
+            z: -self.z,
+        }
+    }
     fn mul(self, o: Self) -> Self {
         Self {
-            w: self.w*o.w - self.x*o.x - self.y*o.y - self.z*o.z,
-            x: self.w*o.x + self.x*o.w + self.y*o.z - self.z*o.y,
-            y: self.w*o.y - self.x*o.z + self.y*o.w + self.z*o.x,
-            z: self.w*o.z + self.x*o.y - self.y*o.x + self.z*o.w,
+            w: self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
+            x: self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
+            y: self.w * o.y - self.x * o.z + self.y * o.w + self.z * o.x,
+            z: self.w * o.z + self.x * o.y - self.y * o.x + self.z * o.w,
         }
     }
     fn norm(self) -> Self {
-        let n = (self.w*self.w + self.x*self.x + self.y*self.y + self.z*self.z).sqrt();
-        if n < 1e-9 { Q::identity() } else {
-            Self { w: self.w/n, x: self.x/n, y: self.y/n, z: self.z/n }
+        let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt();
+        if n < 1e-9 {
+            Q::identity()
+        } else {
+            Self {
+                w: self.w / n,
+                x: self.x / n,
+                y: self.y / n,
+                z: self.z / n,
+            }
         }
     }
 }
@@ -175,29 +228,50 @@ fn apply_modifier(
     if weight.abs() < 1.1920929e-7 {
         return acc;
     }
-    let mq = Q { x: mod_rot[0], y: mod_rot[1], z: mod_rot[2], w: mod_rot[3] };
+    let mq = Q {
+        x: mod_rot[0],
+        y: mod_rot[1],
+        z: mod_rot[2],
+        w: mod_rot[3],
+    };
     let mut b = base;
-    let plus = Q { w: b.w+mq.w, x: b.x+mq.x, y: b.y+mq.y, z: b.z+mq.z };
-    let minus = Q { w: b.w-mq.w, x: b.x-mq.x, y: b.y-mq.y, z: b.z-mq.z };
-    if plus.dot(plus) < minus.dot(minus) { b = b.neg(); }
+    let plus = Q {
+        w: b.w + mq.w,
+        x: b.x + mq.x,
+        y: b.y + mq.y,
+        z: b.z + mq.z,
+    };
+    let minus = Q {
+        w: b.w - mq.w,
+        x: b.x - mq.x,
+        y: b.y - mq.y,
+        z: b.z - mq.z,
+    };
+    if plus.dot(plus) < minus.dot(minus) {
+        b = b.neg();
+    }
     let dot = b.dot(mq);
     let r = if dot > 0.55 {
         Q {
-            w: (1.0-weight)*b.w + weight*mq.w,
-            x: (1.0-weight)*b.x + weight*mq.x,
-            y: (1.0-weight)*b.y + weight*mq.y,
-            z: (1.0-weight)*b.z + weight*mq.z,
+            w: (1.0 - weight) * b.w + weight * mq.w,
+            x: (1.0 - weight) * b.x + weight * mq.x,
+            y: (1.0 - weight) * b.y + weight * mq.y,
+            z: (1.0 - weight) * b.z + weight * mq.z,
         }
     } else {
         let theta = dot.clamp(-1.0, 1.0).acos();
         let sin = theta.sin();
-        if sin.abs() <= 1.1920929e-7 { b } else {
+        if sin.abs() <= 1.1920929e-7 {
+            b
+        } else {
             let inv = 1.0 / sin;
-            let k0 = ((1.0-weight)*theta).sin() * inv;
-            let k1 = (weight*theta).sin() * inv;
+            let k0 = ((1.0 - weight) * theta).sin() * inv;
+            let k1 = (weight * theta).sin() * inv;
             Q {
-                w: k0*b.w + k1*mq.w, x: k0*b.x + k1*mq.x,
-                y: k0*b.y + k1*mq.y, z: k0*b.z + k1*mq.z,
+                w: k0 * b.w + k1 * mq.w,
+                x: k0 * b.x + k1 * mq.x,
+                y: k0 * b.y + k1 * mq.y,
+                z: k0 * b.z + k1 * mq.z,
             }
         }
     };
@@ -222,11 +296,20 @@ pub struct FxActorInstance {
 }
 
 impl FxActorInstance {
-    pub fn new(graph: CompiledFaceGraph, anim_set: FxAnimSet, modifiers: Vec<BoneModifier>) -> Self {
+    pub fn new(
+        graph: CompiledFaceGraph,
+        anim_set: FxAnimSet,
+        modifiers: Vec<BoneModifier>,
+    ) -> Self {
         Self {
-            graph, anim_set, modifiers,
-            current_state: None, target_state: None,
-            transition_time: 0.0, transition_duration: 0.0, time: 0.0,
+            graph,
+            anim_set,
+            modifiers,
+            current_state: None,
+            target_state: None,
+            transition_time: 0.0,
+            transition_duration: 0.0,
+            time: 0.0,
         }
     }
 
@@ -239,7 +322,10 @@ impl FxActorInstance {
         if self.current_state.as_deref() == Some(state) {
             return true;
         }
-        let duration = self.anim_set.transitions.iter()
+        let duration = self
+            .anim_set
+            .transitions
+            .iter()
             .find(|t| Some(t.from.as_str()) == self.current_state.as_deref() && t.to == state)
             .map(|t| t.duration)
             .unwrap_or(0.25);
@@ -275,8 +361,12 @@ impl FxActorInstance {
         self.transition_duration > 0.0 && self.target_state.is_some()
     }
 
-    pub fn current_state(&self) -> Option<&str> { self.current_state.as_deref() }
-    pub fn time(&self) -> f32 { self.time }
+    pub fn current_state(&self) -> Option<&str> {
+        self.current_state.as_deref()
+    }
+    pub fn time(&self) -> f32 {
+        self.time
+    }
 
     /// Samples the active state(s), blends their curve weights, evaluates the
     /// compiled graph and returns the node-name → value map.
@@ -285,7 +375,9 @@ impl FxActorInstance {
             return HashMap::new();
         };
         let from = self.anim_set.state(&state_name).cloned();
-        let from_weights = from.as_ref().and_then(|s| self.anim_set.clip(&s.clip))
+        let from_weights = from
+            .as_ref()
+            .and_then(|s| self.anim_set.clip(&s.clip))
             .map(|c| sample_clip(c, self.time * s_speed(from.as_ref())))
             .unwrap_or_default();
 
@@ -293,27 +385,38 @@ impl FxActorInstance {
         if let Some(ref to_name) = self.target_state
             && self.transition_duration > 0.0
         {
-                let t = smoothstep(self.transition_time / self.transition_duration);
-                let to = self.anim_set.state(to_name).cloned();
-                let to_weights = to.as_ref().and_then(|s| self.anim_set.clip(&s.clip))
-                    .map(|c| sample_clip(c, self.time * s_speed(to.as_ref())))
-                    .unwrap_or_default();
-                // Union of keys, lerped.
-                let mut keys: Vec<String> = weights.keys().cloned().collect();
-                for k in to_weights.keys() {
-                    if !weights.contains_key(k) { keys.push(k.clone()); }
+            let t = smoothstep(self.transition_time / self.transition_duration);
+            let to = self.anim_set.state(to_name).cloned();
+            let to_weights = to
+                .as_ref()
+                .and_then(|s| self.anim_set.clip(&s.clip))
+                .map(|c| sample_clip(c, self.time * s_speed(to.as_ref())))
+                .unwrap_or_default();
+            // Union of keys, lerped.
+            let mut keys: Vec<String> = weights.keys().cloned().collect();
+            for k in to_weights.keys() {
+                if !weights.contains_key(k) {
+                    keys.push(k.clone());
                 }
-                for k in keys {
-                    let a = *weights.get(&k).unwrap_or(&0.0);
-                    let b = *to_weights.get(&k).unwrap_or(&0.0);
-                    weights.insert(k, a * (1.0 - t) + b * t);
-                }
+            }
+            for k in keys {
+                let a = *weights.get(&k).unwrap_or(&0.0);
+                let b = *to_weights.get(&k).unwrap_or(&0.0);
+                weights.insert(k, a * (1.0 - t) + b * t);
+            }
         }
         evaluate_graph(&mut self.graph, &weights);
-        self.graph.nodes.iter().enumerate().filter_map(|(i, n)| {
-            self.graph.names.get(n.name_idx as usize)
-                .and_then(|name| self.graph.values.get(i).copied().map(|v| (name.clone(), v)))
-        }).collect()
+        self.graph
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| {
+                self.graph
+                    .names
+                    .get(n.name_idx as usize)
+                    .and_then(|name| self.graph.values.get(i).copied().map(|v| (name.clone(), v)))
+            })
+            .collect()
     }
 
     /// Computes weighted bone poses from the last evaluation's node values.
@@ -324,19 +427,27 @@ impl FxActorInstance {
                 Some(n) => n.clone(),
                 None => continue,
             };
-            let weight = self.graph.nodes.get(m.node_index as usize)
+            let weight = self
+                .graph
+                .nodes
+                .get(m.node_index as usize)
                 .and_then(|n| self.graph.names.get(n.name_idx as usize))
                 .and_then(|name| values.get(name))
-                .copied().unwrap_or(0.0);
+                .copied()
+                .unwrap_or(0.0);
             let mut translation = [0.0f32; 3];
             let acc = apply_modifier(
-                Q::identity(), Q::identity(),
+                Q::identity(),
+                Q::identity(),
                 [m.rotation[0], m.rotation[1], m.rotation[2], m.rotation[3]],
-                weight, [m.translation[0], m.translation[1], m.translation[2]],
-                Q::identity(), &mut translation,
+                weight,
+                [m.translation[0], m.translation[1], m.translation[2]],
+                Q::identity(),
+                &mut translation,
             );
             let pose = out.entry(bone).or_insert(BonePose {
-                translation: [0.0; 3], rotation: [-1.0, 0.0, 0.0, 0.0],
+                translation: [0.0; 3],
+                rotation: [-1.0, 0.0, 0.0, 0.0],
             });
             pose.translation[0] += translation[0];
             pose.translation[1] += translation[1];
@@ -368,9 +479,9 @@ pub fn bake_to_facefx_clip(
     state: &str,
     duration: f32,
     step: f32,
-) -> Option<crate::engine::assets::media::facefx_animation::FaceFxClip> {
-    use crate::engine::assets::media::facefx_animation::{FaceFxClip, FaceFxKey, FaceFxTrack};
-    use crate::engine::math::{Vector3, Vector4};
+) -> Option<crate::facefx_animation::FaceFxClip> {
+    use crate::facefx_animation::{FaceFxClip, FaceFxKey, FaceFxTrack};
+    use treovl_base::math::{Vector3, Vector4};
 
     if actor.modifiers.is_empty() || !actor.play(state) || step <= 0.0 {
         return None;
@@ -384,8 +495,12 @@ pub fn bake_to_facefx_clip(
         }
         set
     };
-    let mut tracks: Vec<FaceFxTrack> = bone_count.into_iter()
-        .map(|bone_name| FaceFxTrack { bone_name, keys: Vec::new() })
+    let mut tracks: Vec<FaceFxTrack> = bone_count
+        .into_iter()
+        .map(|bone_name| FaceFxTrack {
+            bone_name,
+            keys: Vec::new(),
+        })
         .collect();
 
     let steps = (duration / step).ceil() as usize;
@@ -400,11 +515,14 @@ pub fn bake_to_facefx_clip(
                 track.keys.push(FaceFxKey {
                     time_seconds: time,
                     rotation: Vector4 {
-                        x: pose.rotation[0], y: pose.rotation[1],
-                        z: pose.rotation[2], w: pose.rotation[3],
+                        x: pose.rotation[0],
+                        y: pose.rotation[1],
+                        z: pose.rotation[2],
+                        w: pose.rotation[3],
                     },
                     translation: Vector3 {
-                        x: pose.translation[0], y: pose.translation[1],
+                        x: pose.translation[0],
+                        y: pose.translation[1],
                         z: pose.translation[2],
                     },
                 });
@@ -423,12 +541,22 @@ pub fn bake_to_facefx_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::assets::media::facefx_graph_eval::GraphNode;
+    use crate::facefx_graph_eval::GraphNode;
 
     fn keys() -> Vec<CurveKey> {
         vec![
-            CurveKey { time: 0.0, value: 0.0, in_tangent: 0.0, out_tangent: 1.0 },
-            CurveKey { time: 1.0, value: 1.0, in_tangent: 1.0, out_tangent: 0.0 },
+            CurveKey {
+                time: 0.0,
+                value: 0.0,
+                in_tangent: 0.0,
+                out_tangent: 1.0,
+            },
+            CurveKey {
+                time: 1.0,
+                value: 1.0,
+                in_tangent: 1.0,
+                out_tangent: 0.0,
+            },
         ]
     }
 
@@ -443,24 +571,33 @@ mod tests {
 
     #[test]
     fn bake_to_facefx_clip_produces_renderable_tracks() {
-        use crate::engine::assets::media::facefx_archive::parse_facefx_name_table;
-        use crate::engine::assets::media::facefx_graph_eval::{
+        use crate::facefx_archive::parse_facefx_name_table;
+        use crate::facefx_graph_eval::{
             parse_anim_clips, parse_bone_modifiers, parse_compiled_face_graph,
         };
         let dir = r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX";
-        let Ok(anim_data) = std::fs::read(format!("{dir}\\minionmaster.fxe")) else { return; };
-        let Ok(graph_data) = std::fs::read(format!("{dir}\\minionmaster.fxa")) else { return; };
+        let Ok(anim_data) = std::fs::read(format!("{dir}\\minionmaster.fxe")) else {
+            return;
+        };
+        let Ok(graph_data) = std::fs::read(format!("{dir}\\minionmaster.fxa")) else {
+            return;
+        };
         let (names, _) = parse_facefx_name_table(&anim_data).expect("name table");
         let clips = parse_anim_clips(&anim_data, &names);
-        let clip = clips.iter().find(|c| c.name == "idle_minionmaster").expect("clip");
+        let clip = clips
+            .iter()
+            .find(|c| c.name == "idle_minionmaster")
+            .expect("clip");
         let graph = parse_compiled_face_graph(&graph_data).expect("graph");
         let modifiers = parse_bone_modifiers(&graph_data, graph.names.len() as u32);
         let mut actor = FxActorInstance::new(graph, FxAnimSet::new(vec![clip.clone()]), modifiers);
-        let baked = bake_to_facefx_clip(&mut actor, "idle_minionmaster", 0.4, 0.2)
-            .expect("bake");
+        let baked = bake_to_facefx_clip(&mut actor, "idle_minionmaster", 0.4, 0.2).expect("bake");
         assert_eq!(baked.duration_seconds, 0.4);
         assert!(!baked.tracks.is_empty(), "baked clip must have bone tracks");
-        assert!(baked.tracks.iter().all(|t| t.keys.len() == 3), "3 samples per track");
+        assert!(
+            baked.tracks.iter().all(|t| t.keys.len() == 3),
+            "3 samples per track"
+        );
         assert_eq!(baked.frame_rate, 5.0);
     }
 
@@ -468,17 +605,28 @@ mod tests {
     fn state_machine_and_blending() {
         let clip_a = AnimClip {
             name: "idle".into(),
-            curves: vec![crate::engine::assets::media::facefx_graph_eval::ClipCurve {
-                name: "Jaw".into(), keys: keys(),
+            curves: vec![crate::facefx_graph_eval::ClipCurve {
+                name: "Jaw".into(),
+                keys: keys(),
             }],
         };
         let clip_b = AnimClip {
             name: "talk".into(),
-            curves: vec![crate::engine::assets::media::facefx_graph_eval::ClipCurve {
+            curves: vec![crate::facefx_graph_eval::ClipCurve {
                 name: "Jaw".into(),
                 keys: vec![
-                    CurveKey { time: 0.0, value: 1.0, in_tangent: 0.0, out_tangent: 0.0 },
-                    CurveKey { time: 1.0, value: 0.0, in_tangent: 0.0, out_tangent: 0.0 },
+                    CurveKey {
+                        time: 0.0,
+                        value: 1.0,
+                        in_tangent: 0.0,
+                        out_tangent: 0.0,
+                    },
+                    CurveKey {
+                        time: 1.0,
+                        value: 0.0,
+                        in_tangent: 0.0,
+                        out_tangent: 0.0,
+                    },
                 ],
             }],
         };
@@ -486,11 +634,17 @@ mod tests {
         set.add_transition("idle", "talk", 1.0);
         let graph = CompiledFaceGraph {
             nodes: vec![GraphNode {
-                kind: 4, name_idx: 0,
-                floats: [0.0, 1.0, 1.0, 1.0], flags: 0, links: vec![], props_raw: vec![],
+                kind: 4,
+                name_idx: 0,
+                floats: [0.0, 1.0, 1.0, 1.0],
+                flags: 0,
+                links: vec![],
+                props_raw: vec![],
             }],
-            names: vec!["Jaw".into()], values: vec![0.0],
-            array_offset: 0, array_end: 0,
+            names: vec!["Jaw".into()],
+            values: vec![0.0],
+            array_offset: 0,
+            array_end: 0,
         };
         let mut actor = FxActorInstance::new(graph, set, vec![]);
         assert!(actor.play("idle"));

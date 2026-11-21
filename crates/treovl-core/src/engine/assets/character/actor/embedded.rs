@@ -218,12 +218,18 @@ mod tests {
 
     #[test]
     fn extracts_all_face_blobs_not_just_first() {
-        let a = b"FACE".to_vec().into_iter()
+        let a = b"FACE"
+            .to_vec()
+            .into_iter()
             .chain(1720u32.to_le_bytes())
-            .chain(vec![0xAA; 20]).collect::<Vec<_>>();
-        let b = b"FACE".to_vec().into_iter()
+            .chain(vec![0xAA; 20])
+            .collect::<Vec<_>>();
+        let b = b"FACE"
+            .to_vec()
+            .into_iter()
             .chain(1720u32.to_le_bytes())
-            .chain(vec![0xBB; 30]).collect::<Vec<_>>();
+            .chain(vec![0xBB; 30])
+            .collect::<Vec<_>>();
         let mut chunk = vec![0x11; 4]; // leading bookkeeping
         chunk.extend_from_slice(&a);
         chunk.extend_from_slice(&[0x22; 6]); // inter-blob bookkeeping
@@ -235,7 +241,9 @@ mod tests {
         assert!(blobs[1].starts_with(b"FACE") && blobs[1].contains(&0xBB));
         // Concatenation reproduces the payload region (bookkeeping tails kept).
         let mut joined = Vec::new();
-        for blob in &blobs { joined.extend_from_slice(blob); }
+        for blob in &blobs {
+            joined.extend_from_slice(blob);
+        }
         assert_eq!(joined.as_slice(), &chunk[4..]);
     }
 }

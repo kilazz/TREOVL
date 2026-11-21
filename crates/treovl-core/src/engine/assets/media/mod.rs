@@ -1,15 +1,20 @@
 //! Media and resource assets: audio, face FX, materials, textures and VPK archives.
 
 pub mod audio;
-pub mod facefx;
-pub mod facefx_animation;
-pub mod facefx_archive;
-pub mod facefx_container;
-pub mod facefx_graph_eval;
-pub mod facefx_mapping;
-pub mod facefx_semantics;
-pub mod facefx_sdk;
-pub mod facefx_type_map;
+
+
+
+
+
+
+
+
+
+// FaceFX modules live in `treovl-facefx`; re-exported to preserve paths.
+pub use treovl_facefx::{
+    facefx, facefx_animation, facefx_archive, facefx_container, facefx_graph_eval,
+    facefx_mapping, facefx_sdk, facefx_semantics, facefx_type_map,
+};
 pub mod material;
 pub mod texture;
 pub mod vpk;

@@ -1,20 +1,5 @@
-//! Binary format layer of the Triumph Engine tooling.
-//!
-//! Everything in here describes the *container* level of the asset formats: the magic
-//! signatures, the chunk identifiers, the byte order, the container tables, the length
-//! prefixed strings and the checksums. The individual asset parsers live in
-//! [`crate::engine::assets`].
+//! Binary format layer — provided by `treovl-base` so that `treovl-facefx`
+//! can use it without depending on the full core pipeline. Every existing
+//! `crate::engine::format::*` path keeps working via this re-export.
 
-pub mod chunk_id;
-pub mod container;
-pub mod crc;
-pub mod endian;
-pub mod magic;
-pub mod strings;
-
-pub use chunk_id::*;
-pub use container::*;
-pub use crc::*;
-pub use endian::*;
-pub use magic::*;
-pub use strings::*;
+pub use treovl_base::format::*;

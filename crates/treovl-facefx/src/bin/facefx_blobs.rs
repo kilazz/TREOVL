@@ -1,6 +1,6 @@
 //! Extract every embedded FACE archive from a `.prp` (or any binary) file.
 //!
-//! Build: cargo build --release --bin facefx_blobs
+//! Build: cargo build --release -p treovl-facefx --bin facefx_blobs
 //! Usage:
 //!   facefx_blobs <input.prp> <out_dir>
 //!
@@ -22,7 +22,9 @@ fn main() {
     let mut positions = Vec::new();
     let mut search = 0usize;
     while search + 4 <= data.len() {
-        let Some(rel) = data[search..].windows(4).position(|w| w == b"FACE") else { break };
+        let Some(rel) = data[search..].windows(4).position(|w| w == b"FACE") else {
+            break;
+        };
         let i = search + rel;
         search = i + 4;
         if i + 8 <= data.len() {
@@ -33,12 +35,25 @@ fn main() {
         }
     }
 
-    let stem = Path::new(&args[1]).file_stem().and_then(|s| s.to_str()).unwrap_or("blobs");
+    let stem = Path::new(&args[1])
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("blobs");
     for (n, &(start, ver)) in positions.iter().enumerate() {
         let end = positions.get(n + 1).map(|x| x.0).unwrap_or(data.len());
         let name = out_dir.join(format!("{}_blob_{:03}_v{}.fxe", stem, n, ver));
         std::fs::write(&name, &data[start..end]).expect("write blob");
-        println!("{} @ {:#x}..{:#x} ({} bytes)", name.display(), start, end, end - start);
+        println!(
+            "{} @ {:#x}..{:#x} ({} bytes)",
+            name.display(),
+            start,
+            end,
+            end - start
+        );
     }
-    println!("extracted {} FACE blob(s) from {}", positions.len(), args[1]);
+    println!(
+        "extracted {} FACE blob(s) from {}",
+        positions.len(),
+        args[1]
+    );
 }

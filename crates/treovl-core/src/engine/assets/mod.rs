@@ -1,10 +1,3 @@
-use anyhow::{Result, bail};
-
-use crate::engine::format::{
-    Endian, extract_elements_from_table, magic, parse_raw_container_table,
-    serialize_container_payload_with_endian,
-};
-
 // 1. Core / Foundation
 pub mod animation;
 pub mod attachment;
@@ -63,58 +56,10 @@ pub use world::{dta, environment, map, terrain, terrain_palette};
 // The numeric kind id is what the Slint UI uses to pick an inspector, so it has to
 // stay stable once shipped.
 
-pub type ChunkElement = (u32, Vec<u8>);
-
-pub fn parse_chunk_elements(data: &[u8]) -> Result<(bool, Vec<ChunkElement>)> {
-    let table = parse_raw_container_table(data, 0, true)?;
-    let elements = extract_elements_from_table(data, &table);
-    Ok((table.has_magic, elements))
-}
-
-pub fn build_chunk_from_elements(has_magic: bool, elements: &[ChunkElement]) -> Vec<u8> {
-    build_chunk_from_elements_with_endian(has_magic, elements, Endian::Little)
-}
-
-pub fn build_chunk_from_elements_with_endian(
-    has_magic: bool,
-    elements: &[ChunkElement],
-    endian: Endian,
-) -> Vec<u8> {
-    let mut table = Vec::new();
-    if has_magic {
-        table.extend_from_slice(magic::CONTAINER_MAGIC);
-    }
-    let entries = elements
-        .iter()
-        .map(|(id, data)| (*id, false, data.as_slice()));
-    table.extend(serialize_container_payload_with_endian(entries, endian));
-    table
-}
-
-pub fn parse_typed_container(data: &[u8]) -> Result<(u32, Vec<ChunkElement>)> {
-    if data.len() < 5 {
-        bail!("Data is too short to be a typed container.");
-    }
-    let type_id = u32::from_le_bytes(data[0..4].try_into()?);
-    let table = parse_raw_container_table(data, 4, false)?;
-    let elements = extract_elements_from_table(data, &table);
-    Ok((type_id, elements))
-}
-
-pub fn build_typed_container(type_id: u32, elements: &[ChunkElement]) -> Vec<u8> {
-    build_typed_container_with_endian(type_id, elements, Endian::Little)
-}
-
-pub fn build_typed_container_with_endian(
-    type_id: u32,
-    elements: &[ChunkElement],
-    endian: Endian,
-) -> Vec<u8> {
-    let mut out = Vec::new();
-    let _ = endian.write_u32(&mut out, type_id);
-    let entries = elements
-        .iter()
-        .map(|(id, data)| (*id, false, data.as_slice()));
-    out.extend(serialize_container_payload_with_endian(entries, endian));
-    out
-}
+// Chunk/typed container helpers live in `treovl-base` so `treovl-facefx` can
+// use them without depending on core. Re-exported to keep all existing paths.
+pub use treovl_base::{
+    ChunkElement, build_chunk_from_elements, build_chunk_from_elements_with_endian,
+    build_typed_container, build_typed_container_with_endian,
+    parse_chunk_elements, parse_typed_container,
+};

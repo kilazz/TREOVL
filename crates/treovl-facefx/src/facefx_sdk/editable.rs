@@ -17,9 +17,7 @@
 //! class name, floats → min/max, links → source names), so a shipped FXE can
 //! be opened, edited as JSON, and compiled back.
 
-use crate::engine::assets::media::facefx_graph_eval::{
-    CompiledFaceGraph, GraphLink, GraphNode,
-};
+use crate::facefx_graph_eval::{CompiledFaceGraph, GraphLink, GraphNode};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -212,8 +210,9 @@ impl std::fmt::Display for CompileError {
             Self::UnknownLinkSource(n) => write!(f, "link source not found: {n}"),
             Self::InvalidLinkFn(id) => write!(f, "invalid link-function id: {id}"),
             Self::InvalidNodeKind(k) => write!(f, "invalid node kind: {k}"),
-            Self::NodeCountMismatch { expected, got } =>
-                write!(f, "node count mismatch: expected {expected}, got {got}"),
+            Self::NodeCountMismatch { expected, got } => {
+                write!(f, "node count mismatch: expected {expected}, got {got}")
+            }
         }
     }
 }
@@ -261,7 +260,8 @@ pub fn compile(editable: &EditableFaceGraph) -> Result<CompiledFaceGraph, Compil
     let mut has_output: HashSet<usize> = HashSet::new();
     for node in &editable.nodes {
         for link in &node.links {
-            let src = *by_name.get(link.source.as_str())
+            let src = *by_name
+                .get(link.source.as_str())
                 .ok_or_else(|| CompileError::UnknownLinkSource(link.source.clone()))?;
             has_output.insert(src);
         }
@@ -274,9 +274,7 @@ pub fn compile(editable: &EditableFaceGraph) -> Result<CompiledFaceGraph, Compil
     let mut compiled_order: Vec<usize> = Vec::with_capacity(editable.nodes.len());
     let mut emitted: HashSet<usize> = HashSet::new();
 
-    let emit = |idx: usize,
-                compiled_order: &mut Vec<usize>,
-                emitted: &mut HashSet<usize>| {
+    let emit = |idx: usize, compiled_order: &mut Vec<usize>, emitted: &mut HashSet<usize>| {
         if emitted.insert(idx) {
             compiled_order.push(idx);
         }
@@ -340,17 +338,23 @@ pub fn compile(editable: &EditableFaceGraph) -> Result<CompiledFaceGraph, Compil
     for &ei in &compiled_order {
         let enode = &editable.nodes[ei];
         let name_idx = name_index(&mut names, &mut lookup, &enode.name);
-        let links = enode.links.iter().map(|l| {
-            let src_e = *by_name.get(l.source.as_str())
-                .ok_or_else(|| CompileError::UnknownLinkSource(l.source.clone()))?;
-            let src = *compiled_index.get(&src_e)
-                .ok_or_else(|| CompileError::UnknownLinkSource(l.source.clone()))?;
-            Ok(GraphLink {
-                src,
-                link_type: l.link_fn.id(),
-                params: l.params.clone(),
+        let links = enode
+            .links
+            .iter()
+            .map(|l| {
+                let src_e = *by_name
+                    .get(l.source.as_str())
+                    .ok_or_else(|| CompileError::UnknownLinkSource(l.source.clone()))?;
+                let src = *compiled_index
+                    .get(&src_e)
+                    .ok_or_else(|| CompileError::UnknownLinkSource(l.source.clone()))?;
+                Ok(GraphLink {
+                    src,
+                    link_type: l.link_fn.id(),
+                    params: l.params.clone(),
+                })
             })
-        }).collect::<Result<Vec<_>, CompileError>>()?;
+            .collect::<Result<Vec<_>, CompileError>>()?;
         let mut props_raw = Vec::new();
         for p in &enode.properties {
             props_raw.extend_from_slice(&p.raw);
@@ -358,7 +362,12 @@ pub fn compile(editable: &EditableFaceGraph) -> Result<CompiledFaceGraph, Compil
         nodes.push(GraphNode {
             kind: enode.class.kind(),
             name_idx,
-            floats: [enode.min, reciprocal(enode.min), enode.max, reciprocal(enode.max)],
+            floats: [
+                enode.min,
+                reciprocal(enode.min),
+                enode.max,
+                reciprocal(enode.max),
+            ],
             flags: enode.input_operation,
             links,
             props_raw,
@@ -377,36 +386,50 @@ pub fn compile(editable: &EditableFaceGraph) -> Result<CompiledFaceGraph, Compil
 
 /// Inverse of [`compile`]: opens a shipped compiled graph as an editable one.
 pub fn decompile(graph: &CompiledFaceGraph) -> EditableFaceGraph {
-    let nodes = graph.nodes.iter().map(|n| {
-        let name = graph.names.get(n.name_idx as usize).cloned().unwrap_or_default();
-        let links = n.links.iter().map(|l| EditableLink {
-            source: graph.nodes.get(l.src as usize)
-                .and_then(|src| graph.names.get(src.name_idx as usize))
+    let nodes = graph
+        .nodes
+        .iter()
+        .map(|n| {
+            let name = graph
+                .names
+                .get(n.name_idx as usize)
                 .cloned()
-                .unwrap_or_default(),
-            link_fn: LinkFn::from_id(l.link_type).unwrap_or(LinkFn::Null),
-            params: l.params.clone(),
-        }).collect();
-        let class = NodeClass::from_kind(n.kind).unwrap_or(NodeClass::Combiner);
-        let mut props = Vec::new();
-        for chunk in n.props_raw.chunks(32) {
-            if chunk.len() == 32 {
-                props.push(EditableProperty {
-                    name: String::new(),
-                    raw: chunk.to_vec(),
-                });
+                .unwrap_or_default();
+            let links = n
+                .links
+                .iter()
+                .map(|l| EditableLink {
+                    source: graph
+                        .nodes
+                        .get(l.src as usize)
+                        .and_then(|src| graph.names.get(src.name_idx as usize))
+                        .cloned()
+                        .unwrap_or_default(),
+                    link_fn: LinkFn::from_id(l.link_type).unwrap_or(LinkFn::Null),
+                    params: l.params.clone(),
+                })
+                .collect();
+            let class = NodeClass::from_kind(n.kind).unwrap_or(NodeClass::Combiner);
+            let mut props = Vec::new();
+            for chunk in n.props_raw.chunks(32) {
+                if chunk.len() == 32 {
+                    props.push(EditableProperty {
+                        name: String::new(),
+                        raw: chunk.to_vec(),
+                    });
+                }
             }
-        }
-        EditableNode {
-            name,
-            class,
-            min: n.floats[0],
-            max: n.floats[2],
-            input_operation: n.flags,
-            links,
-            properties: props,
-        }
-    }).collect();
+            EditableNode {
+                name,
+                class,
+                min: n.floats[0],
+                max: n.floats[2],
+                input_operation: n.flags,
+                links,
+                properties: props,
+            }
+        })
+        .collect();
     EditableFaceGraph {
         name_table: graph.names.clone(),
         nodes,
@@ -469,10 +492,14 @@ mod tests {
 
     #[test]
     fn decompile_compile_roundtrip_preserves_structure() {
-        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX\borius.fxa";
-        let Ok(data) = std::fs::read(path) else { return; };
-        let original = crate::engine::assets::media::facefx_graph_eval::parse_compiled_face_graph(&data)
-            .expect("graph");
+        let path =
+            r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX\borius.fxa";
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
+        let original =
+            crate::facefx_graph_eval::parse_compiled_face_graph(&data)
+                .expect("graph");
         let editable = decompile(&original);
         let rebuilt = compile(&editable).expect("compile");
         assert_eq!(rebuilt.nodes.len(), original.nodes.len());
@@ -496,34 +523,45 @@ mod tests {
     #[test]
     fn all_shipped_graphs_roundtrip_byte_exact() {
         let dir = r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX";
-        let Ok(entries) = std::fs::read_dir(dir) else { return; };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut checked = 0usize;
         let mut failures = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            let is_graph = name.ends_with(".fxa")
-                || (name.ends_with(".fxe") && name.contains("_face"));
-            if !is_graph { continue; }
-            let Ok(data) = std::fs::read(&path) else { continue; };
-            let Some(original) = crate::engine::assets::media::facefx_graph_eval::
-                parse_compiled_face_graph(&data)
-            else { continue; };
+            let is_graph =
+                name.ends_with(".fxa") || (name.ends_with(".fxe") && name.contains("_face"));
+            if !is_graph {
+                continue;
+            }
+            let Ok(data) = std::fs::read(&path) else {
+                continue;
+            };
+            let Some(original) =
+                crate::facefx_graph_eval::parse_compiled_face_graph(&data)
+            else {
+                continue;
+            };
             let editable = decompile(&original);
             let Ok(rebuilt) = compile(&editable) else {
                 failures.push(format!("{name}: compile failed"));
                 continue;
             };
-            let original_bytes = crate::engine::assets::media::facefx_graph_eval::
-                serialize_node_array(&original);
-            let rebuilt_bytes = crate::engine::assets::media::facefx_graph_eval::
-                serialize_node_array(&rebuilt);
+            let original_bytes =
+                crate::facefx_graph_eval::serialize_node_array(&original);
+            let rebuilt_bytes =
+                crate::facefx_graph_eval::serialize_node_array(&rebuilt);
             if original_bytes != rebuilt_bytes {
                 failures.push(format!("{name}: node array differs"));
             }
             checked += 1;
         }
-        assert!(checked >= 20, "expected >= 20 shipped graphs, checked {checked}");
+        assert!(
+            checked >= 20,
+            "expected >= 20 shipped graphs, checked {checked}"
+        );
         assert!(failures.is_empty(), "roundtrip failures: {failures:?}");
         eprintln!("mass roundtrip OK: {checked} graphs byte-identical");
     }

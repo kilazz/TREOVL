@@ -45,7 +45,9 @@ fn export_asset(
                         format!("{stem}_face_{i}.fxe")
                     };
                     std::fs::write(dir.join(&name), fxe).ok()?;
-                    extracted.character.embedded_facefx_files
+                    extracted
+                        .character
+                        .embedded_facefx_files
                         .push(format!("assets/facefx/{name}"));
                     if i == 0 {
                         extracted.character.embedded_facefx_file =

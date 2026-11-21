@@ -1,0 +1,12 @@
+[package]
+name = "treovl-base"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.104"
+bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
+byteorder = "1.5.0"
+crc32fast = "1.5.5"
+glam = "0.34.3"
+serde = { version = "1.0.229", features = ["derive"] }

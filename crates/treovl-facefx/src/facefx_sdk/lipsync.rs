@@ -11,7 +11,7 @@
 //! `Visime_R`, `Visime_IH`, `Visime_OO_Narrow`, `Visime_F_V`, `Visime_EE_WIDE`,
 //! `Visime_B_M_P`, `Visime_CheekForward`).
 
-use crate::engine::assets::media::facefx_graph_eval::{ClipCurve, CurveKey};
+use crate::facefx_graph_eval::{ClipCurve, CurveKey};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -48,16 +48,21 @@ impl Default for VisemeMap {
                 map.insert((*label).to_string(), (*viseme).to_string());
             }
         }
-        Self { map, default: "Visime_CheekForward".into() }
+        Self {
+            map,
+            default: "Visime_CheekForward".into(),
+        }
     }
 }
 
 impl VisemeMap {
     pub fn insert(&mut self, phoneme: impl Into<String>, viseme: impl Into<String>) {
-        self.map.insert(phoneme.into().to_ascii_uppercase(), viseme.into());
+        self.map
+            .insert(phoneme.into().to_ascii_uppercase(), viseme.into());
     }
     pub fn viseme_for(&self, phoneme: &str) -> &str {
-        self.map.get(&phoneme.to_ascii_uppercase())
+        self.map
+            .get(&phoneme.to_ascii_uppercase())
             .map(String::as_str)
             .unwrap_or(&self.default)
     }
@@ -77,11 +82,15 @@ pub fn build_viseme_curves(
 ) -> Vec<ClipCurve> {
     let mut grouped: HashMap<String, Vec<(f32, f32)>> = HashMap::new();
     for event in events {
-        if event.duration <= 0.0 { continue; }
+        if event.duration <= 0.0 {
+            continue;
+        }
         let viseme = map.viseme_for(&event.label).to_string();
         let start = event.time.max(0.0);
         let end = (event.time + event.duration).min(end_time);
-        if end <= start { continue; }
+        if end <= start {
+            continue;
+        }
         let a = attack.min((end - start) * 0.5);
         let r = release.min((end - start) * 0.5);
         grouped.entry(viseme).or_default().extend([
@@ -92,27 +101,34 @@ pub fn build_viseme_curves(
         ]);
     }
 
-    let mut curves: Vec<ClipCurve> = grouped.into_iter().map(|(name, mut points)| {
-        points.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        // Merge duplicate times by keeping the maximum value.
-        let mut merged: Vec<(f32, f32)> = Vec::new();
-        for (t, v) in points {
-            if let Some(last) = merged.last_mut()
-                && (last.0 - t).abs() < 1e-5
-            {
-                last.1 = last.1.max(v);
-            } else {
-                merged.push((t, v));
+    let mut curves: Vec<ClipCurve> = grouped
+        .into_iter()
+        .map(|(name, mut points)| {
+            points.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            // Merge duplicate times by keeping the maximum value.
+            let mut merged: Vec<(f32, f32)> = Vec::new();
+            for (t, v) in points {
+                if let Some(last) = merged.last_mut()
+                    && (last.0 - t).abs() < 1e-5
+                {
+                    last.1 = last.1.max(v);
+                } else {
+                    merged.push((t, v));
+                }
             }
-        }
-        // Ramp keys carry zero tangents (clean trapezoid, no overshoot).
-        let keys = merged.into_iter().map(|(time, value)| CurveKey {
-            time, value,
-            in_tangent: 0.0,
-            out_tangent: 0.0,
-        }).collect();
-        ClipCurve { name, keys }
-    }).collect();
+            // Ramp keys carry zero tangents (clean trapezoid, no overshoot).
+            let keys = merged
+                .into_iter()
+                .map(|(time, value)| CurveKey {
+                    time,
+                    value,
+                    in_tangent: 0.0,
+                    out_tangent: 0.0,
+                })
+                .collect();
+            ClipCurve { name, keys }
+        })
+        .collect();
     curves.sort_by(|a, b| a.name.cmp(&b.name));
     curves
 }
@@ -133,7 +149,9 @@ mod tests {
     #[test]
     fn builds_trapezoid_curves() {
         let events = vec![PhonemeEvent {
-            label: "S".into(), time: 0.1, duration: 0.4,
+            label: "S".into(),
+            time: 0.1,
+            duration: 0.4,
         }];
         let curves = build_viseme_curves(&events, 1.0, &VisemeMap::default(), 0.05, 0.05);
         assert_eq!(curves.len(), 1);
