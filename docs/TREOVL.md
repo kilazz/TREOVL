@@ -1085,6 +1085,18 @@ Together with the contribution-record finding above, the remaining hypothesis is
 that `type` is an internal node ID whose curve binding is established by the
 compiled graph at load time — which is exactly what the static parser lacks.
 
+**Runtime hook path (2026-11-21, started).** Call chain from the exports:
+`FFXActorLoadFromFile` (`0x100015C0`) → `FUN_100031F0` → `FUN_10002F90` →
+`FUN_1000C6C0` (compiled face graph load) → `FUN_1000D740` (array of 0x48-byte
+records). `FUN_10002F90` passes `this + 0x3C` as the graph object; `FUN_1000D740`
+reads `[0] = records pointer`, `[1] = count`, `[2] = capacity`. In-memory record
+layout per `FUN_1000B290`: `[0]=id u32`, `[4]=FxName data pointer`,
+`[8]=count`, `[12]=capacity`, then four f32 and two nested arrays.
+`src/bin/graph_probe.rs` (32-bit) was added to read this from a loaded actor;
+on `chunk_0063_id0x0_face.fxe` it reaches `count=156` records, but the decoded
+fields (`id=4`, `name_count=0`, `1.0/1.0/1.0`) are not yet the expected node-name
+records — further layout work is needed before `type → curve name` can be dumped.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
