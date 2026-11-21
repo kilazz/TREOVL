@@ -1608,7 +1608,22 @@ all blobs back into element 166 (roundtrip preserved). `src/bin/facefx_blobs.rs`
 extracts every blob from any binary: on `Character Minion FaceFX.prp` it found
 **5 blobs** — 3 face graphs (88 nodes each) + 2 animation sets (9 and 5 clips),
 i.e. 14 clips previously missed. Unit test `extracts_all_face_blobs_not_just_first`
-covers the extraction/roundtrip invariant.")}
+covers the extraction/roundtrip invariant.
+
+**2026-11-22 semantic channels (morph / phoneme / material).** RE showed the
+shipped face graphs contain only `CombinerNode` (kind 0) and `BonePoseNode`
+(kind 4) — the SDK's `FxMorphTargetNode` (kind 5), material-parameter (kind 6)
+and morph (kind 7) node kinds are never instantiated in game data. Morph
+targets and phonemes are encoded as *named* nodes instead: FACS Action Units
+(`AU4-Brow Lowerer Left`, `AU26-Jaw Drop`) and visemes (`Visime_T,S`,
+`Visime_IH`). `facefx_semantics.rs` adds `NodeSemantic`, `classify_node()` and
+`SemanticGraph` (name+kind classification, indexed channels, `sample()` via
+`evaluate_graph()`). `src/bin/facefx_semantics.rs` dumps the channels: on
+`borius.fxa` it found **15 morph targets + 8 phonemes, 0 material params**
+(correct — no kind-6 nodes in shipped data). This closes the
+"morph targets / phoneme map / materials" gap at the format level: the values
+are parsed, evaluated and named; wiring them to a target renderer's morph
+slots or shader params remains application-side.")}
 
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
