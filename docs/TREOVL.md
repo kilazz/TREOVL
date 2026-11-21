@@ -2330,6 +2330,25 @@ low-poly triangles, are exactly the needle-shaped gradients seen in the
 heatmap. So the shipped skin weights are crude/old-school; SkinW renders them
 faithfully.
 
+**Binary search for a weight-smoothing filter (2026-11-22).** RE'd
+`Overlord.exe.unpacked.exe` (SHA `f73684ae…c28cbfc7`, 20,998 procedures) for
+any runtime blur/smoothing pass over vertex weights. Result: **no evidence**.
+- No strings for `blur`, `smooth weight`, `normalize`, `adjacent`, `neighbor`,
+  `weld`, `laplacian`, `merge vert`, `smoothing group`. All `smooth*` strings
+  belong to terrain sync and fade-in/out speeds (`0x9be498`…`0x9be578`).
+- Weight-related strings are validation/type registration only:
+  `TREWeightList` (`0x9621cc`), `WeightVector` (`0x92b260`),
+  `Invalid number of weights (` (`0x96635c`), `Too many influences`
+  (`0x93337c`), `Skinning not supported` (`0x933364`).
+- Decompiled containing functions: `FUN_0045dbe0` is just an RTTI type-check
+  for `TREWeightList`; `FUN_0049d970` is mesh post-load validation plus
+  construction of vertex/weight resources via `FUN_0049d700`, `FUN_0049d7a0`,
+  `FUN_0049d830` — none of them contains a neighbor-averaging loop.
+- Snapshot with 67 evidence records saved.
+
+Conclusion: the engine skins with the on-disk weights as-is. The spiky
+gradients are authored data, not a filter we failed to replicate.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,
