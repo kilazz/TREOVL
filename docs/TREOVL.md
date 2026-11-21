@@ -2051,6 +2051,52 @@ IDs `0x00410624` / `0x00410626` / `0x00410636` register RTTI/constructors
 (`FUN_0048D3D0` etc. call `FUN_00443AF0`), so a class-ID → serializer dispatch
 exists, but its tag-writing body is still unidentified.
 
+### 6.15 Static FaceFX SDK clone (2026-11-22)
+
+`crates/treovl-core/src/engine/assets/media/facefx_sdk/` is a self-contained
+FaceFX SDK reimplementation in Rust — no FaceFXDLL, no editable editor data,
+no modern SDK. It closes the four remaining SDK gaps:
+
+- **`editable.rs`** — `EditableFaceGraph` / `EditableNode` / `EditableLink` /
+  `EditableProperty` (JSON-serializable property-editor document), plus a
+  faithful port of the editor-side `FxCompiledFaceGraph::Compile`
+  (`FUN_00A5B800` in Overlord2.exe): terminal collection, post-order source
+  walk, name→index resolution, `LFT_` link emission and the `[min,1/min,max,1/max]`
+  reciprocal invariant. `decompile()` is the inverse. Kind table (0xBCB458):
+  0=combiner, 1=delta, 2=current-time, 3=generic-target, 4=bone-pose,
+  5=morph-target, 6=material-param, 7=morph.
+- **`runtime.rs`** — `FxAnimSet`, `AnimState`, `Transition` and
+  `FxActorInstance` with `play()` / `update(dt)` / `evaluate()` and smoothstep
+  crossfade blending between states. `sample_curve()` does cubic Hermite
+  interpolation with the on-disk tangents. `bone_poses()` applies the RE'd
+  FaceFX quaternion math (sign selection, lerp/slerp, `(r⊗C)⊗acc`).
+- **`objects.rs`** — generic tagged `FxObject` model (`FxValue`, `FxObject`),
+  class-registry reader and object writer. Shipped files use 7 classes; the
+  format has no absolute offsets.
+- **`lipsync.rs`** — phoneme-event (`label`,`time`,`duration`) → `Visime_*`
+  curve generation with trapezoid attack/hold/release. Raw-audio→phoneme is
+  ASR and out of scope; timing comes from an aligner/manual authoring.
+
+**End-to-end proofs** (all on shipped O2 files):
+- `borius.fxa` → `decompile` → JSON → `compile` → patch into original FXE:
+  **byte-identical** (30,130 bytes, 0 differing bytes) — proves the Compile
+  port and serializer are faithful.
+- `facefx_play minionmaster.fxe minionmaster.fxa idle_minionmaster` plays 25
+  curves / 509 modifiers → 55 weighted bone poses with changing values over
+  time.
+- `lipsync_build` produced 2 viseme curves from 2 phoneme events.
+
+CLIs: `fxgraph_author {decompile,compile,list,set-link,add-node,remove-node,validate}`,
+`facefx_play`, `lipsync_build`. 11 new unit tests (tables, compile ordering,
+compile/decompile roundtrip, JSON roundtrip, Hermite, state-machine blending,
+registry read, object write, phoneme mapping, trapezoid curves) pass under
+`cargo test --workspace`; `cargo clippy --workspace --all-targets -- -D warnings`
+is clean.
+
+Honest limit: this is a **format/data SDK** (parse, evaluate, author, write).
+It is not a drop-in binary replacement for the proprietary C++ FaceFX SDK,
+and renderer-side wiring of morph/material channels is application-specific.
+
 ---
 
 ## 7. Ghidra findings

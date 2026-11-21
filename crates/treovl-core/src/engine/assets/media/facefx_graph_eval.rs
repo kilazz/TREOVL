@@ -8,6 +8,7 @@
 //! Reverse-engineered from FaceFXDLL.dll (`FUN_1000C6C0`, `FUN_1000D740`,
 //! `FUN_1000B290`, `FUN_1000D5E0`, `FUN_1000AE90`, `FUN_1000B500`).
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// One compiled link: source node index, link-function type, inline f32 params.
@@ -583,7 +584,7 @@ pub fn parse_bone_modifiers(data: &[u8], max_bone_index: u32) -> Vec<BoneModifie
 // ---------------------------------------------------------------------------
 
 /// One keyframe of a clip curve: time, value, and Hermite tangents.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CurveKey {
     pub time: f32,
     pub value: f32,
@@ -592,7 +593,7 @@ pub struct CurveKey {
 }
 
 /// One curve of a clip: the name and its keyframes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClipCurve {
     pub name: String,
     pub keys: Vec<CurveKey>,
