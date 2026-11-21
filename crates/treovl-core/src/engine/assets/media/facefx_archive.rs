@@ -1010,6 +1010,120 @@ pub fn parse_facefx_bind_pose(data: &[u8]) -> Option<Vec<FaceFxBonePose>> {
     None
 }
 
+// ---------------------------------------------------------------------------
+// Animation-set clip writer (patch keyframes in an existing FXE)
+// ---------------------------------------------------------------------------
+
+/// Byte layout of one clip segment in an animation-set FXE.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipSegmentInfo {
+    pub start: usize,          // u32 clip name index
+    pub name_idx: u32,
+    pub curve_count: usize,
+    pub curve_name_indices: Vec<u32>,
+    pub key_count_off: usize,  // u32 keyCount
+    pub key_count: usize,
+    pub keys_off: usize,       // keyCount × 16-byte {time,value,inTan,outTan}
+    pub trailing_off: usize,   // u32 arrayLen == curveCount, then counts[curveCount]
+    pub per_curve_counts: Vec<u32>,
+    pub end: usize,            // after counts + f32 f1,f2 + u32*3 + FFFFFFFF trailer
+}
+
+/// Finds all clip segments in an animation-set FXE by scanning for the
+/// `[nameIdx][curveCount][pairs][keyCount][keys][arrayLen][counts]` structure.
+pub fn parse_clip_segments(data: &[u8], name_count: usize) -> Vec<ClipSegmentInfo> {
+    let mut out = Vec::new();
+    let mut o = 0usize;
+    while o + 16 <= data.len() {
+        let name_idx = u32_le(data, o) as usize;
+        let curve_count = u32_le(data, o + 4) as usize;
+        if name_idx < name_count && (1..=100).contains(&curve_count) {
+            let mut p = o + 8;
+            let mut curve_name_indices = Vec::with_capacity(curve_count);
+            let mut ok = true;
+            for _ in 0..curve_count {
+                if p + 8 > data.len() { ok = false; break; }
+                let ni = u32_le(data, p);
+                let z = u32_le(data, p + 4);
+                if ni as usize >= name_count || z != 0 { ok = false; break; }
+                curve_name_indices.push(ni);
+                p += 8;
+            }
+            if ok && p + 4 <= data.len() {
+                let key_count = u32_le(data, p) as usize;
+                let key_count_off = p;
+                let keys_off = p + 4;
+                let trailing_off = keys_off + key_count * 16;
+                if (1..=100000).contains(&key_count) && trailing_off + 4 <= data.len()
+                    && u32_le(data, trailing_off) as usize == curve_count
+                {
+                    let counts_end = trailing_off + 4 + curve_count * 4;
+                    if counts_end + 24 <= data.len() {
+                        let per_curve_counts = (0..curve_count)
+                            .map(|i| u32_le(data, trailing_off + 4 + i * 4)).collect::<Vec<_>>();
+                        if per_curve_counts.iter().sum::<u32>() as usize == key_count
+                            && u32_le(data, counts_end + 20) == 0xFFFF_FFFF
+                        {
+                            out.push(ClipSegmentInfo {
+                                start: o,
+                                name_idx: name_idx as u32,
+                                curve_count,
+                                curve_name_indices,
+                                key_count_off,
+                                key_count,
+                                keys_off,
+                                trailing_off,
+                                per_curve_counts,
+                                end: counts_end + 24,
+                            });
+                            o = counts_end + 24; // f32,f32,u32,u32,u32,FFFFFFFF = 24 B
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        o += 1;
+    }
+    out
+}
+
+/// Replaces the keyframe block of a clip with `new_keys`, writing a new FXE.
+/// When `new_keys.len() == old keyCount` this is a pure in-place byte replace;
+/// otherwise the file is spliced and the u32 keyCount + per-curve counts are
+/// updated. `per_curve_counts` must sum to `new_keys.len()`.
+pub fn write_clip_keyframes(
+    fxe: &[u8],
+    clip: &ClipSegmentInfo,
+    new_keys: &[[f32; 4]],
+    new_counts: &[u32],
+) -> Option<Vec<u8>> {
+    if new_counts.len() != clip.curve_count
+        || new_counts.iter().sum::<u32>() as usize != new_keys.len()
+    {
+        return None;
+    }
+    // Region from keyCount through the end of per-curve counts.
+    let region_start = clip.key_count_off;
+    let region_end = clip.trailing_off + 4 + clip.curve_count * 4;
+    let mut region = Vec::new();
+    region.extend_from_slice(&(new_keys.len() as u32).to_le_bytes());
+    for k in new_keys {
+        for v in k {
+            region.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    region.extend_from_slice(&(clip.curve_count as u32).to_le_bytes());
+    for c in new_counts {
+        region.extend_from_slice(&c.to_le_bytes());
+    }
+    let mut out = Vec::with_capacity(fxe.len() - (region_end - region_start) + region.len());
+    out.extend_from_slice(&fxe[..region_start]);
+    out.extend_from_slice(&region);
+    out.extend_from_slice(&fxe[region_end..]);
+    Some(out)
+}
+
 fn u32_le(data: &[u8], off: usize) -> u32 {
     u32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default())
 }

@@ -19,7 +19,8 @@
 //! The node array is patched in place; every other byte of the FXE is preserved.
 use treovl_core::engine::assets::media::facefx_graph_eval::{
     add_fxe_name, add_link, add_node, find_node_by_name, kind_name, parse_compiled_face_graph,
-    patch_node_array, remove_link, remove_node, retarget_node_links, set_node_clamp, validate_graph,
+    patch_node_array, remove_link, remove_node, retarget_node_links, set_node_clamp,
+    validate_graph,
 };
 
 fn usage() -> ! {

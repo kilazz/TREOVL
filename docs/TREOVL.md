@@ -1562,7 +1562,17 @@ shift. `fxgraph_edit add-name <name>` exposes this. Verified end-to-end on
 `add-node 4 117 0 1 1 1` → node 88 named `MyBrandNewCurve`; `validate` OK,
 `list MyBrandNewCurve` finds node 88. This removes the last stated limitation —
 full authoring of new nodes/curves/links is now possible directly on the
-compiled graph without a Compile clone. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+compiled graph without a Compile clone.
+
+**2026-11-22 animation-set keyframe writer.** `facefx_archive.rs` now has
+`parse_clip_segments()` (finds all clip byte ranges via the
+`[nameIdx][curveCount][pairs][keyCount][16-byte keys][arrayLen][counts][6-word
+trailer]` signature, with `sum(counts) == keyCount` validation) and
+`write_clip_keyframes()` (replaces the key block, updates keyCount + counts,
+splices the file). Verified on `borius.fxe` (O2): 5 clips found, clip 0
+`nordberg_sanctuary@110@10` 211 keys / 23 curves; replaced all key values with
+zero, output same size 17,188 bytes, reparsed 5 clips / 211 keys. This closes
+"записать новые keyframes в .fxe" — no DLL needed. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
