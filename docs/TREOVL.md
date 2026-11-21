@@ -1117,6 +1117,24 @@ missing. The regression is guarded by three unit tests in `facefx_archive.rs`.
 (`FUN_1000D740`), not `graph[1]`; the compiled-graph node names are still not
 decodable from the fields read so far.
 
+**2026-11-21 runtime memory pass (graph_probe.rs, extended).** On
+`chunk_0063_id0x0_face.fxe` the graph object at `actor+0x3C` has header
+`[records=0x…, 156, 156, 0, …]`: a vector of **156 × 0x48-byte records**, all
+decoding with `id=4` (the `sqrt` link-function id from `FUN_10011AA0`) and an
+**empty** FxName at `+4`/`+8`/`+0xC` (`ptr`, `count=0`, `cap=1.0f`). All 156 were
+scanned; **0/156** have a resolvable name. The `graph+0xC` array passed to
+`FUN_1000D8D0` is empty. `parse_facefx_link_nodes()` returns 91 × 36-byte
+records indexed by `type` (`[type][…link params…]`, last word `4` = sqrt) but
+they hold parameters, not curve names. The actor object does contain ~170
+FxName triples pointing at real curve names (`Eye Yaw`, `Wink_Left`,
+`jaw_RotNegZ`, …), each isolated by zero words, with no adjacent `type`.
+Two more negative correlations on the 6 known bindings: `type[i] == u0[i±1]`
+in curve order matches only the first 3 AU curves; delta matching against
+`minionmaster.json` resolves only 2/51 contribution types. The in-memory
+0x48 records are therefore **link nodes, not the named curve nodes** — the
+`type → curve` association the runtime uses is not exposed by any structure
+reached from the actor graph object.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
