@@ -1281,6 +1281,25 @@ A truly universal static parser without any probe remains impossible (the
 assignment is authoring-time data), but the practical blocker is gone: shipped
 rigs work offline and new rigs are mapped automatically during export.
 
+**2026-11-21 `type` located in the master bone list (decompiled + runtime).**
+`FFXActorInstanceRetrieveBoneTransform` (`0x100017A0`) was decompiled:
+```c
+bone_rec = *(actor+0x10) + bone_index*0x58;
+link = *(bone_rec+0x4c);
+curve_weight = *(frame_curves + 0x20 + *link*0x48);
+```
+So `type` (`*link`) lives at `actor+0x10 → bone*0x58 → +0x4c → first u32` of an
+array of 0x38-byte `FxFaceGraphNodeLink` objects (`[type][vtable][bone-name*][…]`).
+`graph_probe.rs` confirms it on `chunk_0063`: bone 4 `Head25`→94, bone 14 `Eye_R`→
+79, bone 18 `Wink_R`→85, bone 26 `Lips_Lower_C3`→123. The companion name in the
+link object is the **bone name**, not the curve name — so this is the
+`type → bone` half, which closes with the embedded `FaceFxBoneContribution`
+mapping (bone→curve deltas) to give the full `type → curve` link statically.
+The link array is reachable in memory only after loading the compiled face graph
+into an actor, so a static parser must still read the from-disk contribution
+records; this finding explains where `type` is stored but does not remove the
+need for one authoring-time assignment table.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
