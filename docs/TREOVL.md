@@ -1382,6 +1382,17 @@ correctness is confirmed — the remaining work is wiring the exact per-clip
 curve weights into the source nodes, after which bone rotation deltas can be
 computed statically (no DLL). 3 unit tests pass.
 
+**2026-11-22 bone modifiers dumped at runtime.** `graph_probe.rs` now dumps the
+master bone list at `actor+0x10` (0x58-byte records). Each bone has
+`modifierCount @+0x54` and a modifier array `@+0x4c` of 0x34-byte records.
+Dumped on minionmaster, e.g. `Eyebrow_Outer_L` has 3 modifiers with type ids
+`26, 94, 99`; `Head25` has `94, 95`; `Squint_R` has 14. The modifier record:
+`[u32 nodeId][vtable][name*][0][f32 trans?][0][f32 q.w≈-1][0x80000000][…quat/trans…]`.
+`nodeId` is the weight source into `curves[0x20 + id*0x48]` — closing the chain
+`node value → modifier weight → quaternion slerp → bone rotation delta`. The
+slerscript formula is in §6.10 (RetrieveBoneTransform decompile). The remaining
+static work is finding these modifier arrays on disk in the FXE.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

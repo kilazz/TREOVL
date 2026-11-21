@@ -298,43 +298,23 @@ fn main() {
             if !master.is_null() {
                 for i in 0..40usize {
                     let br = master.add(i * 0x58);
-                    let lp = *(br.add(0x4c) as *const *const u32);
-                    // bone name via exported API
+                    let lp = *(br.add(0x4c) as *const *const u8);
+                    let mcnt = *(br.add(0x54) as *const u32) as usize;
+                    // base quat at +0x10..+0x1c, translation at +0x8,+0xc,+0x48
+                    let base_q = [
+                        *(br.add(0x10) as *const f32), *(br.add(0x14) as *const f32),
+                        *(br.add(0x18) as *const f32), *(br.add(0x1c) as *const f32),
+                    ];
                     let bname = read_string(get_name(actor, i as i32), 64);
-                    let mut types = Vec::new();
-                    if !lp.is_null() && (lp as usize) > 0x10000 && (lp as usize).is_multiple_of(4) {
-                        let cnt = *(br.add(0x50) as *const u32) as usize;
-                        if cnt <= 16 {
-                            for k in 0..cnt {
-                                types.push(*lp.add(k));
-                            }
+                    if i < 34 && mcnt > 0 && mcnt <= 16 && !lp.is_null() && (lp as usize) > 0x10000 {
+                        println!("BONEREC {i:2} {bname:<20} mcnt={mcnt} baseq={:?} modptr={lp:p}",
+                            base_q.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>());
+                        for k in 0..mcnt {
+                            let mr = lp.add(k * 0x34);
+                            let words: Vec<u32> = (0..0x34).step_by(4)
+                                .map(|o| *(mr.add(o) as *const u32)).collect();
+                            println!("  MOD {k} {:?}", words.iter().map(|w| format!("{:#x}", w)).collect::<Vec<_>>());
                         }
-                    }
-                    if !types.is_empty() && i < 40 {
-                        // The link array entries are FxFaceGraphNodeLink objects
-                        // (0x24 bytes). Their sub-records hold FxName pointers that
-                        // name the source node / curve. Dump each entry's words and
-                        // try to decode an FxName at +8.
-                        let t = types[0] as usize;
-                        let arr = std::slice::from_raw_parts(lp, 8);
-                        // arr[2] points to an FxName list-node -> FxRefString -> string
-                        let mut cname = String::new();
-                        let np = arr[2] as usize;
-                        if np > 0x10000 && np.is_multiple_of(4) {
-                            let nn = std::slice::from_raw_parts(np as *const u32, 3);
-                            let fr = nn[0] as usize;
-                            if fr > 0x10000 && fr.is_multiple_of(4) {
-                                let frw = std::slice::from_raw_parts(fr as *const u32, 5);
-                                let dp = frw[2] as usize; let len = frw[4] as usize;
-                                if dp > 0x10000 && dp.is_multiple_of(4) && len <= 128 {
-                                    let bytes = std::slice::from_raw_parts(dp as *const u8, len);
-                                    if bytes.iter().all(|c| *c >= 0x20 && *c <= 0x7e) {
-                                        cname = String::from_utf8_lossy(bytes).into_owned();
-                                    }
-                                }
-                            }
-                        }
-                        println!("BONETYPE\t{i}\t{t}\t{bname}\t{cname}");
                     }
                 }
             }
