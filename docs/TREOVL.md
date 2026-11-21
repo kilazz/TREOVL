@@ -1379,6 +1379,23 @@ Offsets are **class-specific**, so the join must be done inside one vtable — t
 serializer and its accessor functions share the same vtable (e.g. material class
 vtable at `0x964760` contains both `FUN_00486500` and `FUN_00486330`).
 
+**Auto-join by vtable (2026-11-21, partial).** Serializers and their accessors do
+share vtables — scanning ±0x80 bytes around each serializer slot found 4 vtables
+with both: `0x964784` (FUN_00486500 + FUN_00486330),
+`0x9648F4` (FUN_00488290 + FUN_00487FE0), `0x964F54` (FUN_0048FC00 + FUN_0048F990),
+`0x9BEDE4` (FUN_00477B490 + FUN_00477B4F0). The naive join is **ambiguous**, because
+each accessor repeats every name twice (register + get arms) and every offset twice
+(get + set arms); a correct automatic join must parse the arm structure in order
+rather than dedupe sets. The manually confirmed pairs in the table above are
+unambiguous. `FUN_0048FC00` / `FUN_0048F990` also confirm
+`Pulse Curve Power (1.0-32.0)` as a material field.
+
+**`raw_flags` attempt:** none of the 19 serializers contains the mask constants
+`0x20000000` / `0x01000000` / `0x00400000`; the u32 mask is evidently assembled
+elsewhere. The boss-flag accessors (`0x656DE4` etc.) are not present in any vtable
+as direct addresses — they are registered through a different structure. Further
+progress needs a dedicated pass over the actor serialization path.
+
 **Accessor architecture (2026-11-21, material example).** Register functions such
 as `FUN_00486330`, `FUN_00487FE0`, `FUN_0048F990` all follow the same three-mode
 protocol on their first argument:
