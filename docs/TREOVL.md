@@ -1549,7 +1549,20 @@ validation OK; `add-link` → validation OK. This covers the full
 "add/remove nodes and everything else" request without an editable FxFaceGraph
 or a Compile clone. The only operation still requiring a name-table rewrite is
 introducing a *brand-new* curve name into the FXE name table — reuse an
-existing name index instead. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+existing name index instead.
+
+**2026-11-22 new curve names now supported.** The FXE name table is
+`[u16 flag][u32 nameCount][u32 len][ASCII]×count` and contains **no absolute
+offsets** (verified: no u32 in the file equals the table start/end), so a name
+can be appended by bumping the count and splicing bytes. `find_fxe_name_table()`
+locates `(count_off, start, end)` and `add_fxe_name()` inserts a new name,
+returning its index — all node references are by index so they survive the
+shift. `fxgraph_edit add-name <name>` exposes this. Verified end-to-end on
+`borius.fxa`: `add-name "MyBrandNewCurve"` → index 117, names 117→118; then
+`add-node 4 117 0 1 1 1` → node 88 named `MyBrandNewCurve`; `validate` OK,
+`list MyBrandNewCurve` finds node 88. This removes the last stated limitation —
+full authoring of new nodes/curves/links is now possible directly on the
+compiled graph without a Compile clone. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 

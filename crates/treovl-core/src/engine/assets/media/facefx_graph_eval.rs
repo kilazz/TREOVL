@@ -268,10 +268,16 @@ pub fn validate_graph(graph: &CompiledFaceGraph) -> Vec<String> {
         }
         let [a, b, c, d] = node.floats;
         let recip = |v: f32, r: f32| {
-            if v == 0.0 { r == 1.0 } else { (v * r - 1.0).abs() < 1e-3 }
+            if v == 0.0 {
+                r == 1.0
+            } else {
+                (v * r - 1.0).abs() < 1e-3
+            }
         };
         if !recip(a, b) || !recip(c, d) {
-            errs.push(format!("node {i}: floats {a},{b},{c},{d} break min/1min/max/1max invariant"));
+            errs.push(format!(
+                "node {i}: floats {a},{b},{c},{d} break min/1min/max/1max invariant"
+            ));
         }
     }
     errs
@@ -295,7 +301,12 @@ pub fn kind_name(kind: u32) -> &'static str {
 
 /// Replaces the source index of every link pointing at `old_src` with
 /// `new_src` in the given node. Returns the number of links changed.
-pub fn retarget_node_links(graph: &mut CompiledFaceGraph, node: usize, old_src: u32, new_src: u32) -> usize {
+pub fn retarget_node_links(
+    graph: &mut CompiledFaceGraph,
+    node: usize,
+    old_src: u32,
+    new_src: u32,
+) -> usize {
     let mut n = 0;
     if let Some(nd) = graph.nodes.get_mut(node) {
         for link in &mut nd.links {
@@ -371,7 +382,11 @@ pub fn add_link(
     params: Vec<f32>,
 ) -> Option<usize> {
     let nd = graph.nodes.get_mut(node)?;
-    nd.links.push(GraphLink { src, link_type, params });
+    nd.links.push(GraphLink {
+        src,
+        link_type,
+        params,
+    });
     Some(nd.links.len() - 1)
 }
 
@@ -388,9 +403,20 @@ pub fn remove_link(graph: &mut CompiledFaceGraph, node: usize, link: usize) -> O
 /// Sets one of a node's four floats while preserving the `[min,1/min,max,1/max]`
 /// reciprocal invariant: setting slot 0 (min) recomputes slot 1, setting slot 2
 /// (max) recomputes slot 3. Slots 1/3 are derived and should not be set directly.
-pub fn set_node_clamp(graph: &mut CompiledFaceGraph, node: usize, min_or_max: f32, is_min: bool) -> bool {
-    let Some(nd) = graph.nodes.get_mut(node) else { return false };
-    let r = if min_or_max == 0.0 { 1.0 } else { 1.0 / min_or_max };
+pub fn set_node_clamp(
+    graph: &mut CompiledFaceGraph,
+    node: usize,
+    min_or_max: f32,
+    is_min: bool,
+) -> bool {
+    let Some(nd) = graph.nodes.get_mut(node) else {
+        return false;
+    };
+    let r = if min_or_max == 0.0 {
+        1.0
+    } else {
+        1.0 / min_or_max
+    };
     if is_min {
         nd.floats[0] = min_or_max;
         nd.floats[1] = r;
@@ -401,11 +427,92 @@ pub fn set_node_clamp(graph: &mut CompiledFaceGraph, node: usize, min_or_max: f3
     true
 }
 
+/// Finds the name-table record in an FXE: returns `(count_offset, start, end)`
+/// where `count_offset` points at the `u32 nameCount` immediately before the
+/// `[u32 len][ASCII]...` run and `end` is the offset right after the last name.
+///
+/// Layout observed in O1/O2 FXE (`trailing` class name + `u16` + `u32 count`):
+/// `... "Parameters" [u16 1] [u32 nameCount] [names...] [next object]`.
+/// The FXE has no absolute offsets, so inserting a name only requires bumping
+/// the count and splicing bytes — all node/link references are by index.
+pub fn find_fxe_name_table(data: &[u8]) -> Option<(usize, usize, usize)> {
+    let mut best = (0usize, 0usize, 0usize, 0usize); // (n, count_off, start, end)
+    let mut o = 0usize;
+    while o + 8 <= data.len() {
+        // The count u32 sits right before a valid name run. Detect a run by
+        // its first record: [u32 len][ASCII], len in 1..=120.
+        let first_len = u32_at(data, o + 4) as usize;
+        if (1..=120).contains(&first_len) && o + 8 + first_len <= data.len() {
+            let bytes = &data[o + 8..o + 8 + first_len];
+            if bytes.iter().all(|b| (0x20..=0x7e).contains(b)) {
+                // Walk the run.
+                let mut p = o + 4;
+                let mut n = 0usize;
+                while p + 4 <= data.len() {
+                    let len = u32_at(data, p) as usize;
+                    if !(1..=120).contains(&len) || p + 4 + len > data.len() {
+                        break;
+                    }
+                    let b = &data[p + 4..p + 4 + len];
+                    if !b.iter().all(|c| (0x20..=0x7e).contains(c)) {
+                        break;
+                    }
+                    n += 1;
+                    p += 4 + len;
+                }
+                // The preceding u32 must equal the number of names found.
+                if n > best.0 && n >= 8 && u32_at(data, o) as usize == n {
+                    best = (n, o, o + 4, p);
+                }
+            }
+        }
+        o += 1;
+    }
+    if best.0 > 0 {
+        Some((best.1, best.2, best.3))
+    } else {
+        None
+    }
+}
+
+/// Inserts a new name into the FXE name table, returning the modified FXE
+/// bytes and the new name's index. All node references stay valid because
+/// they are indices; only byte offsets later in the file shift.
+pub fn add_fxe_name(data: &[u8], name: &str) -> Option<(Vec<u8>, u32)> {
+    let (count_off, start, end) = find_fxe_name_table(data)?;
+    let count = u32_at(data, count_off) as usize;
+    // Validate that the existing table has `count` records (defensive).
+    let mut p = start;
+    for _ in 0..count {
+        let len = u32_at(data, p) as usize;
+        if !(1..=120).contains(&len) || p + 4 + len > data.len() {
+            return None;
+        }
+        p += 4 + len;
+    }
+    if p != end {
+        return None;
+    }
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 120 || !bytes.iter().all(|b| (0x20..=0x7e).contains(b)) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(data.len() + 4 + bytes.len());
+    out.extend_from_slice(&data[..end]);
+    out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(bytes);
+    out.extend_from_slice(&data[end..]);
+    // Bump the count in the new buffer (offsets before `end` are unchanged).
+    out[count_off..count_off + 4].copy_from_slice(&((count + 1) as u32).to_le_bytes());
+    Some((out, count as u32))
+}
+
 /// Finds the first node whose name (via the FXE name table) equals `name`.
 pub fn find_node_by_name(graph: &CompiledFaceGraph, name: &str) -> Option<usize> {
-    graph.nodes.iter().position(|n| {
-        graph.names.get(n.name_idx as usize).map(String::as_str) == Some(name)
-    })
+    graph
+        .nodes
+        .iter()
+        .position(|n| graph.names.get(n.name_idx as usize).map(String::as_str) == Some(name))
 }
 
 /// A bone modifier from the on-disk FxMasterBoneList: the weight source node
@@ -890,12 +997,17 @@ mod tests {
     #[test]
     fn node_array_roundtrip_is_byte_identical() {
         let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Resources\zzzzzzzz\assets\facefx\chunk_0063_id0x0_face.fxe";
-        let Ok(data) = std::fs::read(path) else { return; }; // skip if game not installed
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        }; // skip if game not installed
         let g = parse_compiled_face_graph(&data).expect("graph");
         let serialized = serialize_node_array(&g);
         let original = &data[g.array_offset..g.array_end];
-        assert_eq!(serialized.as_slice(), original,
-            "roundtrip must preserve all node-array bytes");
+        assert_eq!(
+            serialized.as_slice(),
+            original,
+            "roundtrip must preserve all node-array bytes"
+        );
         // A no-op patch must reproduce the entire file byte-for-byte.
         let patched = patch_node_array(&data, &g).expect("patch");
         assert_eq!(patched.as_slice(), data.as_slice());

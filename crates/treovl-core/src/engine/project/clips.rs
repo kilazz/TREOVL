@@ -283,7 +283,12 @@ pub fn facefx_curve_name_for_type(project_dir: &Path, rig: &str, type_id: u32) -
 /// sync of the characters is not part of the animation chunks of the game.
 fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
     let mut facefx_dir = base_dir.join("assets").join("facefx");
-    if !facefx_dir.exists() || fs::read_dir(&facefx_dir).ok().and_then(|mut i| i.next()).is_none() {
+    if !facefx_dir.exists()
+        || fs::read_dir(&facefx_dir)
+            .ok()
+            .and_then(|mut i| i.next())
+            .is_none()
+    {
         // O2 keeps FaceFX data in Resources/FaceFX (loose .fxe/.fxa animation
         // sets) rather than the extracted-project assets/facefx layout.
         let alt = base_dir.join("Resources").join("FaceFX");
@@ -425,7 +430,10 @@ fn native_facefx_clips(data: &[u8], path: &Path) -> Vec<AnimationClip> {
 /// Finds a sibling `*_face.fxe` next to an animation-set FXE.
 fn find_sibling_face_graph(path: &Path) -> Option<std::path::PathBuf> {
     let dir = path.parent()?;
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
     let entries = fs::read_dir(dir).ok()?;
     let mut fallback = None;
     for e in entries.flatten() {

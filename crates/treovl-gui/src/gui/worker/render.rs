@@ -687,7 +687,11 @@ mod tests {
             offset_to_rest: true,
         });
         let merged = merge_clips(&body, Some(&face));
-        let head = merged.bone_tracks.iter().find(|t| t.bone_name == "Head25").unwrap();
+        let head = merged
+            .bone_tracks
+            .iter()
+            .find(|t| t.bone_name == "Head25")
+            .unwrap();
         assert!((head.rotations[0].rotation_quat.z - 0.2).abs() < 1.0e-6);
     }
 }
