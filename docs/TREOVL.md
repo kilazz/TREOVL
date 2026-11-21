@@ -1309,6 +1309,23 @@ Not resolved by this pass: the editor-name → numeric-TLV-tag map, `raw_flags` 
 meanings beyond the four already in Rust, the detached tags `0x3481` /
 `0x5B8D44` / `0x377BA927`, and material-class tags `0x00410624/26/36`.
 
+**Accessor architecture (2026-11-21, material example).** Register functions such
+as `FUN_00486330`, `FUN_00487FE0`, `FUN_0048F990` all follow the same three-mode
+protocol on their first argument:
+
+- `*param_1 == 2` → append descriptor `[name][help][type]` to the property array;
+- `*param_1 == 0` → **get** the field value from the object (e.g. `Diffuse Texture`
+  returns `this + 0x54`, `Blend Mode` reads a byte at `+0x90`);
+- `*param_1 == 1` → **set** the field value at that byte offset.
+
+This gives a reliable editor-name → **byte-offset** map (which is what
+`OVERLORD1_MATERIAL_FIELDS` already records), but the functions contain **no TLV
+tag**. The tag is introduced by a separate serialization path that was not located
+in this pass; the accessor alone cannot answer the tag question. Material class
+IDs `0x00410624` / `0x00410626` / `0x00410636` register RTTI/constructors
+(`FUN_0048D3D0` etc. call `FUN_00443AF0`), so a class-ID → serializer dispatch
+exists, but its tag-writing body is still unidentified.
+
 ---
 
 ## 7. Ghidra findings
