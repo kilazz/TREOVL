@@ -2229,6 +2229,7 @@ export component AppWindow inherits Window {
                                                 height: 6px; horizontal-stretch: 1;
                                                 background: #2a2a2e; border-radius: 3px;
                                                 Rectangle {
+                                                    x: 0px; y: 0px;
                                                     width: parent.width * (idx < root.skin_bone_weights.length ? root.skin_bone_weights[idx] : 0.0);
                                                     height: 6px; border-radius: 3px;
                                                     background: root.skin_debug_bone == idx ? #f0b132 : #58a6ff;

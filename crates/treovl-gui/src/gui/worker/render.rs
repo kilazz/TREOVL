@@ -686,17 +686,21 @@ pub fn evaluate_and_render_animated_frame(
                     let remap = joint_remaps.get(si).and_then(|r| r.as_deref());
                     for (vi, w) in sm.weights.iter().enumerate() {
                         let j = sm.joints.get(vi).copied().unwrap_or([0; 4]);
-                        let entries = [
-                            (j[0], w.x), (j[1], w.y), (j[2], w.z), (j[3], w.w),
-                        ];
+                        let entries = [(j[0], w.x), (j[1], w.y), (j[2], w.z), (j[3], w.w)];
                         for (local, weight) in entries {
                             let slot = map_palette_slot(local, remap) as usize;
-                            if let Some(v) = influence.get_mut(slot) { *v += weight; }
+                            if let Some(v) = influence.get_mut(slot) {
+                                *v += weight;
+                            }
                         }
                     }
                 }
                 let peak = influence.iter().copied().fold(0.0f32, f32::max);
-                if peak > 0.0 { for v in &mut influence { *v /= peak; } }
+                if peak > 0.0 {
+                    for v in &mut influence {
+                        *v /= peak;
+                    }
+                }
 
                 let ui_h = ui_handle.clone();
                 let _ = slint::invoke_from_event_loop(move || {
