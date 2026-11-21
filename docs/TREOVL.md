@@ -1390,6 +1390,25 @@ rather than dedupe sets. The manually confirmed pairs in the table above are
 unambiguous. `FUN_0048FC00` / `FUN_0048F990` also confirm
 `Pulse Curve Power (1.0-32.0)` as a material field.
 
+**Actor serializer found (2026-11-21).** `FUN_0065BCC0` (same vtable as the combat
+accessor `FUN_006590D0`, at `0x98C1B4` / `0x993B74`) writes tags with the same
+bridge pattern:
+
+```c
+vtable+0x10 (in_ECX + 0x798, 0,      0x99);  // tag 153
+vtable+0x38 (in_ECX + 0x664, &stack, 0x9a);  // tag 154
+vtable+0x48 (in_ECX + 0x948, -1.0f,  0x9b);  // tag 155
+... up to 0xa7 (167)
+```
+
+These tags (153, 159, 161, 166, 167) are present in the real character JSON
+`Minion Master_chunk_0063_id0x0.json`, so this is the actor serialization path.
+It uses byte offsets around `0x664..0x99C`, while the combat accessor
+`FUN_006590D0` uses **word indices** (`in_ECX[0x3d]` etc.) — the two need a
+`word_index × 4 → byte_offset` conversion before the join. Tags `80..93` and
+`250..254` are not emitted by `FUN_0065BCC0`; they come from another actor class
+or a different serializer not located yet.
+
 **`raw_flags` attempt:** none of the 19 serializers contains the mask constants
 `0x20000000` / `0x01000000` / `0x00400000`; the u32 mask is evidently assembled
 elsewhere. The boss-flag accessors (`0x656DE4` etc.) are not present in any vtable
