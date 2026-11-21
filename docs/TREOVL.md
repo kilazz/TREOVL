@@ -1348,6 +1348,18 @@ linear `y=m*x+b` (m=1,b=0), quadratic `a*x²`, cubic `a*x³`, sqrt `a*sqrt(x)`,
 negate `-x`, inverse `1/x`, oneclamp, constant, corrective, custom, perlin noise,
 clamped linear. Full graph-format RE is in progress.
 
+**2026-11-22 on-disk graph bytes located.** The FXE's compiled graph node array
+was found in `chunk_0063_id0x0_face.fxe` starting near `0x5E00`. A node record is
+variable-length: `[u32 tag][u32 nameIdx][f32 max][f32 ?][f32 min][f32 ?]`
+`[u32 linkCount][linkCount × (u32 src; u32 linkFnType; u32 N; N×f32 params)]`
+`[u32 propCount][props]`. Node 90 at `0x5EFD` has `linkCount=2`, links
+`src=88` and `src=89` (both linear `[1.0, 0.0]`) — byte-for-byte the same as the
+runtime dump. Node 99 at `0x6115` has `src=98`, node 100 at `0x614D` also
+`src=98`, exactly matching the captured `99/100 = linear(98)` chain. 315 valid
+link records were found in the file; link stride is 20 bytes (`0x14`). The
+node stride varies with linkCount+propCount (node 90→91 = 104 bytes). The full
+byte-level parser and evaluator implementation is in progress.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

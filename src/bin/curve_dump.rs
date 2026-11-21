@@ -89,6 +89,32 @@ fn main() {
                     println!("CURVE\t{t}\t{v:.7}");
                 }
             }
+            // Dump the in-memory 0x48 node array (graph is at actor+0x3c).
+            let graph = (actor as *const u8).add(0x3c) as *const *const u8;
+            let nodes = *graph;
+            let hdr: Vec<u32> = (0..4).map(|k| *(graph as *const u32).add(k)).collect();
+            println!("GRAPH HDR {:?}", hdr.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>());
+            let count = *graph.add(2) as usize;
+            println!("NODES ptr={nodes:p} count={count}");
+            if !nodes.is_null() {
+                for i in 0..count.min(200) {
+                    let nb = nodes.add(i * 0x48);
+                    let val = *(nb.add(0x20) as *const f32);
+                    let la = *(nb.add(0x30) as *const *const u8);
+                    let lc = *(nb.add(0x38) as *const u32) as usize;
+                    if !la.is_null() && lc > 0 && lc <= 16 {
+                        for k in 0..lc {
+                            let lw = std::slice::from_raw_parts((la as *const u8).add(k*0x14) as *const u32, 5);
+                            let pp = lw[2] as usize;
+                            let mut params = Vec::new();
+                            if pp > 0x10000 && lw[3] <= 8 {
+                                for q in 0..lw[3] as usize { params.push(*(pp as *const f32).add(q)); }
+                            }
+                            println!("EVLINK\t{i}\t{k}\tsrc={} type={} pcount={} params={:?} val={val:.6}", lw[0], lw[1], lw[3], params);
+                        }
+                    }
+                }
+            }
         }
         let _ = read_string(std::ptr::null(), 1);
     }

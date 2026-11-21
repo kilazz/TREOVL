@@ -145,7 +145,15 @@ fn main() {
                             smalls.push(format!("+{k:X}={w}"));
                         }
                     }
-                    println!("  rec {i:3}: id={id:3} name={name:?} smalls={:?}", smalls);
+                    // Evaluator node fields (in-memory 0x48 record):
+                    let f08 = f32::from_le_bytes(b[0x08..0x0c].try_into().unwrap());
+                    let f10 = f32::from_le_bytes(b[0x10..0x14].try_into().unwrap());
+                    let f20 = f32::from_le_bytes(b[0x20..0x24].try_into().unwrap());
+                    let op = u32::from_le_bytes(b[0x24..0x28].try_into().unwrap());
+                    let ctype = u32::from_le_bytes(b[0x28..0x2c].try_into().unwrap());
+                    println!(
+                        "EVNODE\t{i}\tid={id}\tmax={f08:.4}\tmin={f10:.4}\tval={f20:.6}\top={op}\tctype={ctype}\tname={name}"
+                    );
                     // Raw dump of the link array (+0x30 ptr, +0x34 count): each
                     // link object is 0x24 bytes. No pointer chasing here —
                     // analyse the raw words offline.
@@ -157,16 +165,18 @@ fn main() {
                     let lc = words[0x34 / 4] as usize;
                     if la > 0x10000 && la.is_multiple_of(4) && lc > 0 && lc <= 16 {
                         for k in 0..lc {
-                            let lw = std::slice::from_raw_parts((la + k * 0x24) as *const u32, 9);
-                            // words[2] is an FxName list-node pointer; decode its string safely.
+                            // Evaluator link is 0x14 bytes: [src][linkfn type][params*][count][aux]
+                            let lw = std::slice::from_raw_parts((la + k * 0x14) as *const u32, 5);
+                            let mut params = Vec::new();
+                            let pp = lw[2] as usize;
+                            if pp > 0x10000 && pp.is_multiple_of(4) && lw[3] <= 8 {
+                                for q in 0..lw[3] as usize {
+                                    params.push(*(pp as *const f32).add(q));
+                                }
+                            }
                             println!(
-                                "LINKRAW\t{i}\t{k}\tw0={:#x} w5={:#x}\t{}",
-                                lw[0],
-                                lw[5],
-                                lw.iter()
-                                    .map(|w| format!("{w:#x}"))
-                                    .collect::<Vec<_>>()
-                                    .join(",")
+                                "EVLINK\t{i}\t{k}\tsrc={} type={} pcount={} params={:?}",
+                                lw[0], lw[1], lw[3], params
                             );
                         }
                     }
