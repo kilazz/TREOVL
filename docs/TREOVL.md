@@ -1502,7 +1502,21 @@ all shipped files, and all Compile outputs are already on disk. `discover_facefx
 now falls back to `Resources/FaceFX` for O2 project roots and pairs each
 `<name>.fxe` with its same-named `<name>.fxa`. Verified: base_dir = `Overlord II`
 → 71 O2 `minionmaster` clips (37 from .fxe + 34 from embedded .prp FACE blobs),
-`elf_florian` 22 clips. Some duplicate clip names remain across sources. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+`elf_florian` 22 clips. Some duplicate clip names remain across sources.
+
+**2026-11-22 compiled-graph roundtrip writer + editor.** `facefx_graph_eval.rs`
+now preserves every field of a node record (flags, props_raw) and provides
+`serialize_node_array()` / `patch_node_array()`. Verified: an unmodified
+roundtrip of `chunk_0063` (when present) and all 22 O2 `.fxa` files is
+**byte-identical** to the source FXE. `src/bin/fxgraph_edit.rs` is a CLI that
+patches link source indices in place: `--retarget <node> <old_src> <new_src>`
+on `borius.fxa` node 16 (14→13) changed exactly **1 byte** of the 30 KB file,
+preserving everything else. This gives graph editing without cloning
+`FxFaceGraph::Compile`: the compiled node array is already on disk and can be
+mutated directly. Full Compile (editable FxFaceGraph → compiled) exists in
+`Overlord2.exe.unpacked.exe` as `FUN_00A5B800` (1780 bytes, `_preCompile`
+hook, 21 callees) but is editor-only; under investigation whether a direct
+compiled-node edit covers all practical cases. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 

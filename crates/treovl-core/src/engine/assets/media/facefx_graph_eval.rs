@@ -26,7 +26,12 @@ pub struct GraphNode {
     /// Four floats from the record: a,b,c,d. Evaluator uses +0x08 (a) as max
     /// clamp and +0x10 (c) as min clamp; b,d are animation metadata.
     pub floats: [f32; 4],
+    /// Flags word at record +0x24. Zero in O1; occasionally nonzero in O2
+    /// (e.g. borius node 85 = 1). Does not affect the layout.
+    pub flags: u32,
     pub links: Vec<GraphLink>,
+    /// Serialized user-property objects (each 0x20 bytes). Usually empty.
+    pub props_raw: Vec<u8>,
 }
 
 /// The parsed compiled face graph plus the name table for debugging.
@@ -36,6 +41,11 @@ pub struct CompiledFaceGraph {
     pub names: Vec<String>,
     /// Runtime-computed output values, one per node.
     pub values: Vec<f32>,
+    /// Byte range of the node array in the source FXE: `[count_offset, end)`.
+    /// `start` points at the u32 nodeCount; `end` is where the following chunk
+    /// (usually the name table) begins. Kept for in-place roundtrip patching.
+    pub array_offset: usize,
+    pub array_end: usize,
 }
 
 fn u32_at(d: &[u8], o: usize) -> u32 {
@@ -121,6 +131,7 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
         ];
         // +24 flags (0 in O1, occasionally nonzero in O2), +28 linkCount.
         // The flags field does not affect the record layout, so accept any value.
+        let flags = u32_at(data, o + 24);
         let link_count = u32_at(data, o + 28) as usize;
         if link_count > 64 || !floats.iter().all(|v| v.is_finite()) {
             return None;
@@ -148,18 +159,22 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
         if p + 4 > data.len() {
             return None;
         }
-        let prop_count = u32_at(data, p);
+        let prop_count = u32_at(data, p) as usize;
         p += 4;
         // prop objects are 0x20 bytes each (not present in observed files).
-        p += prop_count as usize * 32;
-        if p > data.len() {
+        let props_bytes = prop_count * 32;
+        if p + props_bytes > data.len() {
             return None;
         }
+        let props_raw = data[p..p + props_bytes].to_vec();
+        p += props_bytes;
         nodes.push(GraphNode {
             kind,
             name_idx,
             floats,
+            flags,
             links,
+            props_raw,
         });
         o = p;
     }
@@ -169,13 +184,81 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
 /// Parses a face-graph FXE into a `CompiledFaceGraph`.
 pub fn parse_compiled_face_graph(data: &[u8]) -> Option<CompiledFaceGraph> {
     let (_, names) = find_name_table(data);
-    let (_, _, nodes) = find_node_array(data)?;
+    let (count_off, end, nodes) = find_node_array(data)?;
     let values = vec![0.0f32; nodes.len()];
     Some(CompiledFaceGraph {
         nodes,
         names,
         values,
+        array_offset: count_off,
+        array_end: end,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Roundtrip: serialize the compiled node array and patch it back into an FXE
+// ---------------------------------------------------------------------------
+
+/// Serializes a compiled node array back to its on-disk byte form (the
+/// `[u32 count][node records...]` blob). Every field parsed by `parse_nodes`
+/// is written back verbatim, so an unmodified roundtrip is byte-identical.
+pub fn serialize_node_array(graph: &CompiledFaceGraph) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&(graph.nodes.len() as u32).to_le_bytes());
+    for node in &graph.nodes {
+        out.extend_from_slice(&node.kind.to_le_bytes());
+        out.extend_from_slice(&node.name_idx.to_le_bytes());
+        for v in &node.floats {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.extend_from_slice(&node.flags.to_le_bytes());
+        out.extend_from_slice(&(node.links.len() as u32).to_le_bytes());
+        for link in &node.links {
+            out.extend_from_slice(&link.src.to_le_bytes());
+            out.extend_from_slice(&link.link_type.to_le_bytes());
+            out.extend_from_slice(&(link.params.len() as u32).to_le_bytes());
+            for v in &link.params {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        out.extend_from_slice(&((node.props_raw.len() / 32) as u32).to_le_bytes());
+        out.extend_from_slice(&node.props_raw);
+    }
+    out
+}
+
+/// Patches the compiled node array inside an FXE byte buffer. When the new
+/// array has the same length as the original (the common case: changing a link
+/// type/source/params without adding links), this is a pure in-place replace
+/// and every other byte of the file stays identical. If the length changed,
+/// the file is rebuilt by splicing at `graph.array_offset..graph.array_end`.
+pub fn patch_node_array(fxe: &[u8], graph: &CompiledFaceGraph) -> Option<Vec<u8>> {
+    let start = graph.array_offset;
+    let end = graph.array_end;
+    if start > end || end > fxe.len() {
+        return None;
+    }
+    let array = serialize_node_array(graph);
+    let mut out = Vec::with_capacity(fxe.len() - (end - start) + array.len());
+    out.extend_from_slice(&fxe[..start]);
+    out.extend_from_slice(&array);
+    out.extend_from_slice(&fxe[end..]);
+    Some(out)
+}
+
+/// Replaces the source index of every link pointing at `old_src` with
+/// `new_src` in the given node. Returns the number of links changed.
+pub fn retarget_node_links(graph: &mut CompiledFaceGraph, node: usize, old_src: u32, new_src: u32) -> usize {
+    let mut n = 0;
+    if let Some(nd) = graph.nodes.get_mut(node) {
+        for link in &mut nd.links {
+            if link.src == old_src {
+                link.src = new_src;
+                n += 1;
+            }
+        }
+    }
+    n
 }
 
 /// A bone modifier from the on-disk FxMasterBoneList: the weight source node
@@ -655,6 +738,20 @@ mod tests {
         assert_eq!(clips[0].curves[0].name, "curveA");
         assert_eq!(clips[0].curves[0].keys.len(), 2);
         assert_eq!(clips[0].curves[1].name, "curveB");
+    }
+
+    #[test]
+    fn node_array_roundtrip_is_byte_identical() {
+        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Resources\zzzzzzzz\assets\facefx\chunk_0063_id0x0_face.fxe";
+        let Ok(data) = std::fs::read(path) else { return; }; // skip if game not installed
+        let g = parse_compiled_face_graph(&data).expect("graph");
+        let serialized = serialize_node_array(&g);
+        let original = &data[g.array_offset..g.array_end];
+        assert_eq!(serialized.as_slice(), original,
+            "roundtrip must preserve all node-array bytes");
+        // A no-op patch must reproduce the entire file byte-for-byte.
+        let patched = patch_node_array(&data, &g).expect("patch");
+        assert_eq!(patched.as_slice(), data.as_slice());
     }
 
     #[test]
