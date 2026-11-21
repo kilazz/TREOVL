@@ -56,9 +56,10 @@ fn export_asset(
                 data,
             )
         }
-        AssetKind::Vfx => {
-            // The project's VFX JSONs are v2 with a schema block; without it the
-            // importer uses the lossy v1 reconstruction and this audit lies.
+        AssetKind::Vfx | AssetKind::Object => {
+            // Project JSONs are v2 with a schema block; without it the importer
+            // uses the lossy v1 reconstruction (e.g. 4-byte uniform object scale
+            // becomes a 12-byte vector) and this audit reports bogus GROWN.
             TREOVL::engine::assets::codec::enrich_with_schema(
                 &kind.export_json(data, stem).ok().flatten()?,
                 data,

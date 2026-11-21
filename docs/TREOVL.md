@@ -95,6 +95,12 @@ the game instead of splitting crates:
 - `engine::container::header::GameVersion` is derived from the PRP header:
   `major = 6, minor = 0x46 (70)` → `Overlord1`; `major = 6, minor = 0x6A4 (1700)` →
   `Overlord2`; anything else → `Unknown`.
+  **Caveat (2026-11-21):** all **223** `.prp` files in `Overlord II\Resources`
+  actually carry `major=6, minor=0x46` — the same as Overlord I — so this check
+  tags O2 archives as `overlord1`. The `0x6A4 (1700)` value belongs to the FaceFX
+  `.fxe` header (§6.6), not the PRP container. A reliable O1/O2 discriminator
+  (probably a type-ID/template set) is still needed; do not rely on `project.json`
+  `"game"` for O2 archives.
 - `unpack` writes `"game": "overlord1" | "overlord2" | "unknown"` into
   `project.json` (`ProjectManifest::game`, `#[serde(default)]` so old manifests
   still load) and prints the game in the extraction log.
@@ -1306,6 +1312,19 @@ The confirmed offsets are now mirrored in Rust as
 `field_schema.rs` (with lookup functions and tests), kept separate from the
 word-index-based `OVERLORD1_COMBAT_FIELDS` because they belong to different
 C++ classes.
+
+**Overlord II validation (2026-11-21).** Unpacked `Char Empire - Regular.prp`
+(128 chunks) into a scratch project and ran the same checks:
+
+- `validate`: **103/103** typed chunks roundtrip OK, 0 trailing bytes, 83 unknown-tag
+  warnings (mostly material/actor tags outside the O1 whitelist).
+- `coverage`: **47 chunks**, 0 lost / 0 shrunk / 0 import errors after extending the
+  example's schema enrichment to `AssetKind::Object` (without it, uniform 4-byte
+  object scale was rebuilt as a 12-byte vector and showed up as bogus GROWN).
+- `cross-validate`: 1 signature conflict — `type=0x00410624 tag=0x2B` is a nested
+  container when a reflection map exists (`[REFLECTIONMAP]TX\6`, 27 bytes) and a
+  single `0x00` byte otherwise. This is a **legitimate content variant**, not a
+  parser mismatch.
 
 **C++ loops for character chunks confirmed in the same pass:**
 
