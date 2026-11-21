@@ -23,6 +23,34 @@ impl AssetProcessor for CharacterProcessor {
         let char_dir = workspace.assets_dir.join("characters");
         fs::create_dir_all(&char_dir)?;
 
+        // The character container carries the FaceFX master bone list as
+        // sub-element 115. Persist it so dumped FaceFX clips can use the real
+        // face-rig rest transforms instead of zeros for bones that are absent
+        // from the body rig.
+        let face_bones = {
+            let sub = crate::engine::assets::parse_typed_container(data)
+                .ok()
+                .and_then(|(_, elems)| elems.into_iter()
+                    .find(|(id, _)| *id == 115)
+                    .map(|(_, bytes)| bytes));
+            // The master bone list is usually embedded directly in the
+            // character chunk (element 115 is only a size marker there).
+            let direct = crate::engine::assets::media::face_rest::parse_face_rig_bones(data);
+            if !direct.is_empty() {
+                direct
+            } else {
+                sub.as_deref()
+                    .map(crate::engine::assets::media::face_rest::parse_face_rig_bones)
+                    .unwrap_or_default()
+            }
+        };
+        if !face_bones.is_empty() {
+            let face_dir = workspace.assets_dir.join("facefx");
+            let _ = fs::create_dir_all(&face_dir);
+            let path = face_dir.join(format!("{stem}.facebones.json"));
+            let _ = fs::write(path, serde_json::to_string_pretty(&face_bones)?);
+        }
+
         let mut extracted = export_character(data, stem)?;
 
         if let Some(ref lua_source) = extracted.embedded_lua_source {

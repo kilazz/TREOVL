@@ -2209,6 +2209,27 @@ screenshots (side + front views) still showed an over-wide jaw, so the
 damping was tightened from `0.06 / 25°` to `0.035 / 12°`; constants are at the
 top of `sanitize_facefx_clip()` and can be tuned further.
 
+**2026-11-22 native-vs-DLL differential (`minionmaster__028_d1_main_206_40`).**
+A direct comparison of `assets/facefx/native/` vs `assets/facefx/dll/` found:
+- **Rotations match almost exactly**: max deviation 0.0004 (modulo `q`/`-q`)
+  across all 28 common tracks — the quaternion pipeline is correct.
+- **Translations use a different axis convention**: DLL is Z-up, native is
+  Y-up; `native = (dll.x, dll.z, −dll.y)`. After this conversion 24/28 tracks
+  agree within 0.02 units.
+- **4 tracks differ radically**: `Back_High_Attach` (1.21), `Head25` (0.31),
+  `Lips_Lower_C3` (0.13), `_K_Eye_L_END1` (0.11) — native has `(0,0,0)` while
+  DLL carries a real rest position. These bones are absent from both the
+  body-rig objects JSON and the PRP's 115-bone master list; the DLL obtained
+  their initial pose from the live `FxActorInstance`, not from a static file.
+- Coverage differs: native 187 bones / 55 tracks / 19 keys, DLL 29 bones /
+  29 tracks / 3 keys (sampled coarser).
+
+Face-rig rest sidecars are now written from the source PRP at unpack time
+(`Character Minion Master.facebones.json`, 115 bones) and merged by the dump
+generator, which fixes the bones present in the master list. The four
+face-only bones above remain a known static-data gap; the viewer damping is
+the practical mitigation.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

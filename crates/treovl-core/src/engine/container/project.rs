@@ -109,6 +109,19 @@ pub fn unpack_archive_with_progress(
     let mut chunk_counter = 0;
     let root_node = parse_node(payload, 0, true, true, &mut chunk_counter, output_dir);
 
+    // Persist the FaceFX master bone list from the source PRP so the static
+    // dump generator can use real face-rig rest transforms (including bones
+    // absent from the body rig such as Head25 and Lips_Lower_C3).
+    let face_bones = crate::engine::assets::media::face_rest::parse_face_rig_bones(&data);
+    if !face_bones.is_empty() {
+        let face_dir = output_dir.join("assets").join("facefx");
+        let _ = fs::create_dir_all(&face_dir);
+        let stem = archive_path.file_stem()
+            .and_then(|s| s.to_str()).unwrap_or("face");
+        let path = face_dir.join(format!("{stem}.facebones.json"));
+        let _ = fs::write(path, serde_json::to_string_pretty(&face_bones)?);
+    }
+
     // The manifest is written only after smart-asset export, because the
     // reliable game discriminator lives in the exported `.fxe` files.
 

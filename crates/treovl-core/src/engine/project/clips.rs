@@ -88,12 +88,20 @@ fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
     let Some(parent) = fxe_path.parent() else {
         return Vec::new();
     };
-    let path = parent.join(format!("{rig_name}.facebones.json"));
-    if let Ok(d) = fs::read(&path)
-        && let Ok(v) = serde_json::from_slice::<Vec<FaceRigBone>>(&d)
-        && !v.is_empty()
-    {
-        return v;
+    // Merge every sidecar in the facefx dir: each character PRP writes its
+    // own master bone list, and a clip may need bones from any of them.
+    if let Ok(entries) = fs::read_dir(parent) {
+        let mut merged: Vec<FaceRigBone> = Vec::new();
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.ends_with(".facebones.json") { continue; }
+            if let Ok(d) = fs::read(e.path())
+                && let Ok(mut v) = serde_json::from_slice::<Vec<FaceRigBone>>(&d)
+            {
+                merged.append(&mut v);
+            }
+        }
+        if !merged.is_empty() { return merged; }
     }
     let objects_dir = parent.parent().map(|p| p.join("objects"));
     let Some(dir) = objects_dir else {
