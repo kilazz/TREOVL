@@ -42,6 +42,8 @@ export component SplitterBar inherits Rectangle {
     in-out property <length> target-width;
     in property <length> min-limit: 300px;
     in property <length> max-limit: 650px;
+    // Right-side splitters grow when dragged left.
+    in property <bool> invert: false;
 
     width: 8px;
     background: ta.has-hover ? #3e3e42 : #141414;
@@ -59,7 +61,8 @@ export component SplitterBar inherits Rectangle {
         mouse-cursor: col-resize;
         moved => {
             if self.pressed {
-                root.target-width = (root.target-width + self.mouse-x - self.pressed-x).clamp(root.min-limit, root.max-limit);
+                let delta = root.invert ? (self.pressed-x - self.mouse-x) : (self.mouse-x - self.pressed-x);
+                root.target-width = (root.target-width + delta).clamp(root.min-limit, root.max-limit);
             }
         }
     }

@@ -2279,6 +2279,17 @@ cache invalidates. `wire_color()` has a unit test; the existing
 `test_wgpu_renderer_creation_safe` verifies both new pipelines build (caught
 and fixed the WGSL integer-interpolation and depth-bias validation errors).
 
+**2026-11-22 UI layout redesign.** Replacing the 14-button quick-action row:
+- A **menu bar** `File / Project / Mods / Tools` with `PopupWindow` menus;
+  every item calls the same existing root callbacks (no logic changes). The
+  dense first toolbar row is gone; the category chips and filtered tool row
+  remain.
+- A **third inspector column** on the right (TowerHeart-style), between an
+  invertible `SplitterBar` and the center work area. It shows selected asset
+  name/kind/size/modified flag, full path, linked assets and FaceFX clip count.
+  `SplitterBar` gained an `invert` property so a right-side splitter grows when
+  dragged left. `inspector_width` defaults to 300px (220–480px range).
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

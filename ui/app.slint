@@ -31,6 +31,43 @@ export struct AssetLinkItem {
     icon: string,
 }
 
+component MenuTrigger inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    width: 52px;
+    height: 26px;
+    border-radius: 3px;
+    background: ta.has-hover ? #3e6a90 : transparent;
+    Text {
+        text: root.label;
+        font-size: 12px;
+        font-weight: 700;
+        color: #cfcfcf;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component MenuRow inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    height: 26px;
+    background: ta.has-hover ? #3e6a90 : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            font-size: 11px;
+            color: #e8e8e8;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component AppWindow inherits Window {
     title: "Overlord Modding Studio — Workspace";
     min-width: 1080px;
@@ -42,6 +79,7 @@ export component AppWindow inherits Window {
     // View Tabs: 0 = Workspace, 1 = Terminal Log
     in-out property <int> active_tab: 0;
     in-out property <length> sidebar_width: 440px;
+    in-out property <length> inspector_width: 300px;
 
     // Toolbox Subcategory Tab: 0 = Localization, 1 = Lighting & Env, 2 = 3D & Maps, 3 = Collision & Fonts, 4 = Textures & Audio
     in-out property <int> active_toolbox_tab: 0;
@@ -280,6 +318,114 @@ export component AppWindow inherits Window {
         padding: 12px;
         spacing: 10px;
 
+        // MENU BAR (replaces the dense 14-button quick-action row)
+        HorizontalLayout {
+            height: 26px;
+            spacing: 2px;
+            MenuTrigger { label: "File"; clicked => { file_menu.show(); } }
+            MenuTrigger { label: "Project"; clicked => { project_menu.show(); } }
+            MenuTrigger { label: "Mods"; clicked => { mods_menu.show(); } }
+            MenuTrigger { label: "Tools"; clicked => { tools_menu.show(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        file_menu := PopupWindow {
+            x: 12px; y: 34px;
+            Rectangle {
+                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
+                VerticalLayout { padding: 4px;
+                    MenuRow { label: "Open Project..."; clicked => {
+                        let path = root.browse_folder();
+                        if (path != "") { root.load_project(path); }
+                        else { let f = root.browse_file(); if (f != "") { root.load_project(f); } }
+                    }}
+                    MenuRow { label: "Open Assets Folder"; clicked => {
+                        if (root.active_project_dir != "") { root.open_assets_folder(root.active_project_dir); }
+                        else { let p = root.browse_folder(); if (p != "") { root.open_assets_folder(p); } }
+                    }}
+                    MenuRow { label: "Pack Project"; clicked => {
+                        if (root.active_project_dir != "") { root.pack_prp(root.active_project_dir); }
+                        else { let p = root.browse_folder(); if (p != "") { root.pack_prp(p); } }
+                    }}
+                    MenuRow { label: "Clean Rebuild"; clicked => {
+                        if (root.active_project_dir != "") { root.clean_rebuild(root.active_project_dir); }
+                        else { let p = root.browse_folder(); if (p != "") { root.clean_rebuild(p); } }
+                    }}
+                }
+            }
+        }
+        project_menu := PopupWindow {
+            x: 64px; y: 34px;
+            Rectangle {
+                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
+                VerticalLayout { padding: 4px;
+                    MenuRow { label: "Unpack (PRP / OMP)..."; clicked => {
+                        let src = root.browse_file();
+                        if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_prp(src, dst); } }
+                    }}
+                    MenuRow { label: "Mass Unpack (folder)..."; clicked => {
+                        let src = root.browse_folder();
+                        if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_all_prp(src, dst); } }
+                    }}
+                }
+            }
+        }
+        mods_menu := PopupWindow {
+            x: 128px; y: 34px;
+            Rectangle {
+                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
+                VerticalLayout { padding: 4px;
+                    MenuRow { label: "Create Patch..."; clicked => {
+                        let base = root.browse_folder();
+                        if (base != "") { let m = root.browse_folder(); if (m != "") {
+                            let out = root.save_file(); if (out != "") { root.create_patch(base, m, out); }
+                        }}
+                    }}
+                    MenuRow { label: "Apply Patch..."; clicked => {
+                        let patch = root.browse_file();
+                        if (patch != "") { let t = root.browse_folder(); if (t != "") { root.apply_patch(t, patch); } }
+                    }}
+                    MenuRow { label: "Apply Mod..."; clicked => {
+                        let mods = root.browse_folder();
+                        if (mods != "") { let p = root.browse_folder(); if (p != "") {
+                            let id = root.browse_folder(); if (id != "") { root.apply_mod(mods, p, id); }
+                        }}
+                    }}
+                    MenuRow { label: "Apply Mod Profile..."; clicked => {
+                        let mods = root.browse_folder();
+                        if (mods != "") { let p = root.browse_folder(); if (p != "") {
+                            let prof = root.browse_file(); if (prof != "") { root.apply_mod_profile(mods, p, prof); }
+                        }}
+                    }}
+                    MenuRow { label: "Revert Mod..."; clicked => {
+                        let mods = root.browse_folder();
+                        if (mods != "") { let p = root.browse_folder(); if (p != "") {
+                            let id = root.browse_folder(); if (id != "") { root.revert_mod(mods, p, id); }
+                        }}
+                    }}
+                    MenuRow { label: "Package Mod..."; clicked => {
+                        let m = root.browse_folder();
+                        if (m != "") { let out = root.save_file(); if (out != "") { root.package_mod(m, out); } }
+                    }}
+                    MenuRow { label: "Install Mod Package..."; clicked => {
+                        let p = root.browse_folder();
+                        if (p != "") { let a = root.browse_file(); if (a != "") { root.install_mod_package(p, a); } }
+                    }}
+                }
+            }
+        }
+        tools_menu := PopupWindow {
+            x: 186px; y: 34px;
+            Rectangle {
+                background: #2b2d31; border-color: #3f4248; border-width: 1px; border-radius: 4px;
+                VerticalLayout { padding: 4px;
+                    MenuRow { label: "Generate FaceFX dumps..."; clicked => {
+                        let p = root.browse_folder(); if (p != "") { root.generate_facefx_dumps(p); }
+                    }}
+                }
+            }
+        }
+
         // TOP NAVIGATION TAB BAR
         HorizontalLayout {
             spacing: 6px;
@@ -340,250 +486,6 @@ export component AppWindow inherits Window {
                     padding-right: 10px;
                     spacing: 6px;
                     alignment: center;
-
-                    // ROW 1: GROUPED BY WORKFLOW — PROJECT / PATCH+MOD / FACEFX
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-
-                        Text {
-                            text: "PROJECT";
-                            font-family: "Consolas";
-                            font-size: 10px;
-                            font-weight: 700;
-                            color: #949ba4;
-                            vertical-alignment: center;
-                            width: 56px;
-                        }
-
-                        CustomButton {
-                            icon: "📦";
-                            text: "Unpack (PRP / OMP)...";
-                            primary-color: #3e6a90;
-                            min-w: 160px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let src = root.browse_file();
-                                if (src != "") {
-                                    let dst = root.browse_folder();
-                                    if (dst != "") { root.unpack_prp(src, dst); }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Mass Unpack (folder)...";
-                            primary-color: #3e6a90;
-                            min-w: 180px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let src = root.browse_folder();
-                                if (src != "") {
-                                    let dst = root.browse_folder();
-                                    if (dst != "") { root.unpack_all_prp(src, dst); }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            icon: "📂";
-                            text: "Open Project...";
-                            primary-color: #4e5058;
-                            min-w: 125px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let path = root.browse_folder();
-                                if (path != "") { root.load_project(path); }
-                                else { let f = root.browse_file(); if (f != "") { root.load_project(f); } }
-                            }
-                        }
-
-                        CustomButton {
-                            icon: "📁";
-                            text: "Assets Folder";
-                            primary-color: #d28e1b;
-                            min-w: 120px;
-                            clicked => {
-                                if (root.active_project_dir != "") { root.open_assets_folder(root.active_project_dir); }
-                                else { let proj = root.browse_folder(); if (proj != "") { root.open_assets_folder(proj); } }
-                            }
-                        }
-
-                        CustomButton {
-                            icon: "🧹";
-                            text: "Clean Rebuild";
-                            primary-color: #636773;
-                            min-w: 120px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                if (root.active_project_dir != "") { root.clean_rebuild(root.active_project_dir); }
-                                else { let proj = root.browse_folder(); if (proj != "") { root.clean_rebuild(proj); } }
-                            }
-                        }
-
-                        CustomButton {
-                            icon: "💾";
-                            text: "Pack Project";
-                            primary-color: #23a55a;
-                            min-w: 120px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                if (root.active_project_dir != "") { root.pack_prp(root.active_project_dir); }
-                                else { let proj = root.browse_folder(); if (proj != "") { root.pack_prp(proj); } }
-                            }
-                        }
-
-                        Text {
-                            text: "PATCH / MOD";
-                            font-family: "Consolas";
-                            font-size: 10px;
-                            font-weight: 700;
-                            color: #949ba4;
-                            vertical-alignment: center;
-                            width: 78px;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 1px;
-                                background: #3f4248;
-                                height: 20px;
-                            }
-                        }
-
-                        CustomButton {
-                            icon: "🩹";
-                            text: "Create Patch...";
-                            primary-color: #4e5058;
-                            min-w: 120px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let base = root.browse_folder();
-                                if (base != "") {
-                                    let mod_dir = root.browse_folder();
-                                    if (mod_dir != "") {
-                                        let out = root.save_file();
-                                        if (out != "") { root.create_patch(base, mod_dir, out); }
-                                    }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            icon: "✨";
-                            text: "Apply Patch...";
-                            primary-color: #3e6a90;
-                            min-w: 115px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let patch = root.browse_file();
-                                if (patch != "") {
-                                    let target = root.browse_folder();
-                                    if (target != "") { root.apply_patch(target, patch); }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Apply Mod...";
-                            primary-color: #3e6a90;
-                            min-w: 110px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let mods = root.browse_folder();
-                                if (mods != "") {
-                                    let proj = root.browse_folder();
-                                    if (proj != "") {
-                                        let id = root.browse_folder();
-                                        if (id != "") { root.apply_mod(mods, proj, id); }
-                                    }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Apply Mod Profile...";
-                            primary-color: #3e6a90;
-                            min-w: 170px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let mods = root.browse_folder();
-                                if (mods != "") {
-                                    let proj = root.browse_folder();
-                                    if (proj != "") {
-                                        let prof = root.browse_file();
-                                        if (prof != "") { root.apply_mod_profile(mods, proj, prof); }
-                                    }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Revert Mod...";
-                            primary-color: #8b3a3a;
-                            min-w: 110px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let mods = root.browse_folder();
-                                if (mods != "") {
-                                    let proj = root.browse_folder();
-                                    if (proj != "") {
-                                        let id = root.browse_folder();
-                                        if (id != "") { root.revert_mod(mods, proj, id); }
-                                    }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Package Mod...";
-                            primary-color: #3e6a90;
-                            min-w: 120px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let mod_dir = root.browse_folder();
-                                if (mod_dir != "") {
-                                    let out = root.save_file();
-                                    if (out != "") { root.package_mod(mod_dir, out); }
-                                }
-                            }
-                        }
-
-                        CustomButton {
-                            text: "Install Mod Package...";
-                            primary-color: #3e6a90;
-                            min-w: 170px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let proj = root.browse_folder();
-                                if (proj != "") {
-                                    let archive = root.browse_file();
-                                    if (archive != "") { root.install_mod_package(proj, archive); }
-                                }
-                            }
-                        }
-                    }
-
-                        Text {
-                            text: "FACEFX";
-                            font-family: "Consolas";
-                            font-size: 10px;
-                            font-weight: 700;
-                            color: #949ba4;
-                            vertical-alignment: center;
-                            width: 48px;
-                        }
-
-                        CustomButton {
-                            text: "Generate FaceFX dumps...";
-                            primary-color: #3e6a90;
-                            min-w: 180px;
-                            enabled: !root.is_busy;
-                            clicked => {
-                                let proj = root.browse_folder();
-                                if (proj != "") { root.generate_facefx_dumps(proj); }
-                            }
-                        }
 
                     // ROW 2: CATEGORY SELECTOR CHIPS
                     HorizontalLayout {
@@ -1161,7 +1063,10 @@ export component AppWindow inherits Window {
                     target-width <=> root.sidebar_width;
                 }
 
-                // RIGHT DYNAMIC INSPECTOR PANE
+                // CENTER WORK AREA + THIRD INSPECTOR COLUMN
+                HorizontalLayout {
+                    spacing: 0px;
+
                 Rectangle {
                     horizontal-stretch: 1;
                     background: #18191b;
@@ -2269,6 +2174,87 @@ export component AppWindow inherits Window {
                             content <=> root.mat_json_text;
                         }
                     }
+                }
+
+                SplitterBar {
+                    target-width <=> root.inspector_width;
+                    invert: true;
+                    min-limit: 220px;
+                    max-limit: 480px;
+                }
+
+                // THIRD COLUMN: ASSET INSPECTOR (TowerHeart-style)
+                Rectangle {
+                    width: root.inspector_width;
+                    background: #202225;
+                    border-color: #1f2023;
+                    border-width: 1px;
+                    border-radius: 4px;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        SectionTitle { text: "INSPECTOR"; text-color: #f0b132; }
+
+                        Text {
+                            text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                ? root.asset_list[root.selected_index].display_name : "No selection";
+                            font-family: "Consolas";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #ffffff;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                ? root.asset_list[root.selected_index].kind_name : "";
+                            font-size: 11px;
+                            color: #949ba4;
+                        }
+                        Rectangle { height: 1px; background: #353535; }
+                        Text { text: "PROPERTIES"; font-size: 10px; font-weight: 700; color: #949ba4; }
+                        Text {
+                            text: "Kind: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                ? root.asset_list[root.selected_index].kind_id : 0);
+                            font-family: "Consolas"; font-size: 11px; color: #cfcfcf;
+                        }
+                        Text {
+                            text: "Size: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                ? root.asset_list[root.selected_index].size_str : "");
+                            font-family: "Consolas"; font-size: 11px; color: #cfcfcf;
+                        }
+                        Text {
+                            text: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                  && root.asset_list[root.selected_index].is_modified ? "[MODIFIED]" : "[CLEAN]";
+                            font-family: "Consolas"; font-size: 11px;
+                            color: root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                   && root.asset_list[root.selected_index].is_modified ? #f0b132 : #4CAF50;
+                        }
+                        Rectangle { height: 1px; background: #353535; }
+                        Text { text: "PATH"; font-size: 10px; font-weight: 700; color: #949ba4; }
+                        Text {
+                            text: root.active_file_path;
+                            font-family: "Consolas"; font-size: 10px; color: #b5bac1;
+                            wrap: word-wrap; overflow: elide;
+                        }
+                        Rectangle { height: 1px; background: #353535; }
+                        Text { text: "LINKS"; font-size: 10px; font-weight: 700; color: #949ba4; }
+                        Rectangle {
+                            background: #18191b; border-radius: 4px; clip: true;
+                            vertical-stretch: 1;
+                            ListView {
+                                for link in root.active_asset_links: Text {
+                                    text: link.icon + " " + link.label;
+                                    font-size: 10px; color: #b5bac1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Text {
+                            text: "FaceFX clips: " + root.available_facefx_animations.length;
+                            font-family: "Consolas"; font-size: 10px; color: #949ba4;
+                        }
+                    }
+                }
                 }
             }
         }
