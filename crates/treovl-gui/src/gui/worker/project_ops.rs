@@ -9,6 +9,7 @@ use crate::gui::{AppState, resolve_project_dir, scan_project_folder};
 use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
+use treovl_core::engine::assets::media::facefx_type_map::generate_embedded_type_maps;
 use treovl_core::utils::logger::UiLogger;
 
 pub fn set_ui_busy(ui_handle: &slint::Weak<AppWindow>, busy: bool, progress: f32, label: &str) {
@@ -365,6 +366,14 @@ pub fn handle_unpack_archive(
         Ok((count, info)) => {
             logger.log(&info);
             logger.log(&format!("[+] Unpack complete: {} chunks extracted.", count));
+            // Make FaceFX type maps appear automatically for known rigs. This
+            // writes <rig>.types.json from the embedded tables without running
+            // the expensive differential probe.
+            let face_dir = dst.join("assets").join("facefx");
+            let maps = generate_embedded_type_maps(&face_dir);
+            if !maps.is_empty() {
+                logger.log(&format!("[+] generated FaceFX type maps for: {}", maps.join(", ")));
+            }
             let (items, cached, haystacks) = scan_project_folder(&dst);
             {
                 let mut st = state.lock();

@@ -1261,6 +1261,12 @@ now closed for practical purposes:
   gets a `<rig>.types.json` map without any manual step. `clips.rs` exposes
   `facefx_curve_name_for_type()` which prefers a discovered map and falls back
   to the embedded tables.
+- `handle_unpack_archive` also calls `generate_embedded_type_maps()` from
+  `facefx_type_map.rs` right after extraction. For the shipped rigs it writes
+  `<rig>.types.json` from the embedded tables immediately — no DLL, Python or
+  probe run needed — so the map is present as soon as unpack finishes. Verified
+  on `…\Overlord\Resources\zzzzzzzz`: `minionmaster.types.json` (6 bindings)
+  appears automatically. Unknown rigs are left for the full probe above.
 
 A truly universal static parser without any probe remains impossible (the
 assignment is authoring-time data), but the practical blocker is gone: shipped

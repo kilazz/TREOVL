@@ -156,6 +156,64 @@ pub fn load_type_maps(facefx_dir: &Path) -> HashMap<String, DiscoveredTypeMap> {
     out
 }
 
+/// Ensures a `<rig>.types.json` exists for `rig` in `facefx_dir`, writing it from
+/// the embedded table when the rig is known and no file is present yet.
+///
+/// Returns `true` when a file was written. This lets the unpack path make the
+/// type map appear automatically for the shipped rigs without running the
+/// expensive differential probe.
+pub fn ensure_embedded_type_map(facefx_dir: &Path, rig: &str) -> bool {
+    let path = facefx_dir.join(format!("{rig}.types.json"));
+    if path.exists() {
+        return false;
+    }
+    let lower = rig.to_lowercase();
+    let Some(table) = FACEFX_TYPE_TABLES
+        .iter()
+        .find(|t| lower.contains(t.rig) || t.rig.contains(&lower))
+    else {
+        return false;
+    };
+    let types: std::collections::BTreeMap<String, &str> = table
+        .bindings
+        .iter()
+        .map(|b| (b.type_id.to_string(), b.curve))
+        .collect();
+    let Ok(text) = serde_json::to_string_pretty(&serde_json::json!({
+        "rig": table.rig,
+        "types": types,
+    })) else {
+        return false;
+    };
+    fs::write(&path, text).is_ok()
+}
+
+/// Scans `facefx_dir` for rigs named by `*.fxe` animation sets and ensures each
+/// known rig has a `.types.json`. Returns the rig names for which a file was
+/// written. Face-graph files (`*_face.fxe`) are ignored as rig names.
+pub fn generate_embedded_type_maps(facefx_dir: &Path) -> Vec<String> {
+    let mut written = Vec::new();
+    let Ok(entries) = fs::read_dir(facefx_dir) else {
+        return written;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("fxe") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if stem.contains("_face") {
+            continue;
+        }
+        if ensure_embedded_type_map(facefx_dir, stem) {
+            written.push(stem.to_string());
+        }
+    }
+    written
+}
+
 /// Looks up a curve name for `type_id`, preferring a discovered map and falling
 /// back to the embedded tables.
 pub fn curve_for_type(
@@ -211,5 +269,25 @@ mod tests {
     #[test]
     fn malformed_json_is_rejected() {
         assert!(DiscoveredTypeMap::from_json(b"not json").is_none());
+    }
+
+    #[test]
+    fn embedded_type_maps_are_written_from_known_rigs() {
+        let dir = std::env::temp_dir().join(format!("treovl_types_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // Animation set with a known rig name; face graph is ignored.
+        fs::write(dir.join("minionmaster.fxe"), b"FACE").unwrap();
+        fs::write(dir.join("chunk_0063_id0x0_face.fxe"), b"FACE").unwrap();
+
+        let written = generate_embedded_type_maps(&dir);
+        assert_eq!(written, vec!["minionmaster".to_string()]);
+        let text = fs::read_to_string(dir.join("minionmaster.types.json")).unwrap();
+        let map = DiscoveredTypeMap::from_json(text.as_bytes()).unwrap();
+        assert_eq!(map.bindings.get(&99).map(String::as_str), Some("AU4-Brow Lowerer Right"));
+
+        // Idempotent: a second run writes nothing.
+        assert!(generate_embedded_type_maps(&dir).is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
