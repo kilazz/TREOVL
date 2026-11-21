@@ -57,9 +57,7 @@ impl WgpuRenderer {
             }
 
             // Translates a submesh-local joint index into a skinning palette slot.
-            let palette_slot = |local: u16| -> u32 {
-                map_palette_slot(local, sm.joint_remap)
-            };
+            let palette_slot = |local: u16| -> u32 { map_palette_slot(local, sm.joint_remap) };
 
             let vertices: Vec<Vertex> = sm
                 .positions
@@ -413,7 +411,6 @@ mod tests {
     }
 }
 
-
 /// Maps a submesh-local joint index into a skinning palette slot.
 ///
 /// `u16::MAX` in the remap means the joint has NO name match in the animation
@@ -433,16 +430,19 @@ pub(crate) fn map_palette_slot(local: u16, remap: Option<&[u16]>) -> u32 {
     }
 }
 
-    #[test]
-    fn unmatched_joint_uses_identity_slot() {
-        let remap = [0u16, 1, u16::MAX, 3];
-        assert_eq!(map_palette_slot(2, Some(&remap)), MAX_SKIN_BONES as u32 - 1);
-        assert_eq!(map_palette_slot(1, Some(&remap)), 1);
-        assert_eq!(map_palette_slot(99, Some(&remap)), MAX_SKIN_BONES as u32 - 1);
-    }
+#[test]
+fn unmatched_joint_uses_identity_slot() {
+    let remap = [0u16, 1, u16::MAX, 3];
+    assert_eq!(map_palette_slot(2, Some(&remap)), MAX_SKIN_BONES as u32 - 1);
+    assert_eq!(map_palette_slot(1, Some(&remap)), 1);
+    assert_eq!(
+        map_palette_slot(99, Some(&remap)),
+        MAX_SKIN_BONES as u32 - 1
+    );
+}
 
-    #[test]
-    fn no_remap_maps_local_directly() {
-        assert_eq!(map_palette_slot(7, None), 7);
-        assert_eq!(map_palette_slot(65535, None), MAX_SKIN_BONES as u32 - 1);
-    }
+#[test]
+fn no_remap_maps_local_directly() {
+    assert_eq!(map_palette_slot(7, None), 7);
+    assert_eq!(map_palette_slot(65535, None), MAX_SKIN_BONES as u32 - 1);
+}

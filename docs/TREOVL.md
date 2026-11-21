@@ -2304,6 +2304,16 @@ keeps as `Mat4::IDENTITY` (it now uploads at most 255 matrices). New pure helper
 visual confirmation: SkinW should now show the unmatched face region in one
 uniform color (slot 255) and the shards should disappear.
 
+**2026-11-22 SkinW now weight-paint smooth.** The first SkinW implementation
+colored by the *dominant* joint, producing hard edges unlike Maya/Blender.
+Reworked: all four `(joint, weight)` pairs are forwarded as varyings and
+`fs_main` blends the four hashed bone colors by the interpolated weights —
+per-pixel gradients across triangles. Additionally a **ComboBox in the third
+inspector column** (visible when SkinW is on) lists the palette bones; choosing
+one switches to a blue→cyan→green→yellow→red **weight heatmap** for that bone.
+Encoded in `SceneUniform.params.w`: 0 off, 1 smooth blend, ≥2 heatmap for slot
+`w−2`. `skin_debug_bone` flows through `ViewportCmd::SetSkinDebugBone`.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

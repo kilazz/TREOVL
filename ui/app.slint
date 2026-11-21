@@ -1,4 +1,4 @@
-import { TextEdit, LineEdit, ListView, Slider } from "std-widgets.slint";
+import { TextEdit, LineEdit, ListView, Slider, ComboBox } from "std-widgets.slint";
 import { TabButton, CustomButton } from "./components/buttons.slint";
 import { SectionTitle, SplitterBar } from "./components/common.slint";
 import { Viewport3DView, BoneLabel } from "./views/viewport_3d.slint";
@@ -170,6 +170,8 @@ export component AppWindow inherits Window {
     in-out property <bool> show_wireframe: false;
     in-out property <bool> show_grid: true;
     in-out property <bool> skin_debug: false;
+    in-out property <int> skin_debug_bone: -1;
+    in-out property <[string]> skin_bone_names: [];
     in-out property <bool> surface_wire: false;
     in-out property <float> wire_opacity: 0.7;
     in-out property <[BoneLabel]> bone_labels: [];
@@ -241,6 +243,7 @@ export component AppWindow inherits Window {
     callback toggle_wireframe();
     callback toggle_grid();
     callback toggle_skin_debug();
+    callback set_skin_debug_bone(int);
     callback toggle_surface_wire();
     callback set_wire_opacity(float);
 
@@ -2194,6 +2197,20 @@ export component AppWindow inherits Window {
                         padding: 10px;
                         spacing: 8px;
                         SectionTitle { text: "INSPECTOR"; text-color: #f0b132; }
+
+                        if root.skin_debug: VerticalLayout {
+                            spacing: 4px;
+                            Text { text: "SKIN WEIGHT BONE"; font-size: 10px; font-weight: 700; color: #f0b132; }
+                            ComboBox {
+                                model: root.skin_bone_names;
+                                current-index <=> root.skin_debug_bone;
+                                selected(val) => { root.set_skin_debug_bone(root.skin_debug_bone); }
+                            }
+                            Text {
+                                text: root.skin_debug_bone < 0 ? "Blend of all bones" : "Heatmap for selected bone";
+                                font-size: 10px; color: #949ba4;
+                            }
+                        }
 
                         Text {
                             text: root.selected_index >= 0 && root.selected_index < root.asset_list.length

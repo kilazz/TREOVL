@@ -118,24 +118,48 @@ var t_normal: texture_2d<f32>;
 @group(1) @binding(3)
 var s_normal: sampler;
 
+fn bone_color(bone: u32) -> vec3<f32> {
+    let f = f32(bone);
+    return vec3<f32>(
+        fract(sin(f * 12.9898) * 43758.5453),
+        fract(sin(f * 78.2330) * 12345.6789),
+        fract(sin(f * 39.4250) * 23421.6312),
+    );
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    // Skin-binding debug: color each vertex by its dominant joint. `params.w`
-    // carries the SKIN_DEBUG flag from the scene uniform.
-    if (scene.params.w > 0.5) {
+    // Skin-binding debug. `params.w`: 0 = off, 1 = smooth blend of all four
+    // bone colors by weight, >=2 = weight heatmap for bone slot u32(w)-2.
+    let debug_mode = scene.params.w;
+    if (debug_mode > 0.5) {
         let w = in.weights;
-        var wmax: f32 = w.x;
-        var bidx: u32 = in.joints.x;
-        if (w.y > wmax) { wmax = w.y; bidx = in.joints.y; }
-        if (w.z > wmax) { wmax = w.z; bidx = in.joints.z; }
-        if (w.w > wmax) { wmax = w.w; bidx = in.joints.w; }
-        let f = f32(bidx);
-        let base = vec3<f32>(
-            fract(sin(f * 12.9898) * 43758.5453),
-            fract(sin(f * 78.2330) * 12345.6789),
-            fract(sin(f * 39.4250) * 23421.6312),
-        );
-        return vec4<f32>(base * (0.45 + 0.55 * clamp(wmax, 0.0, 1.0)), 1.0);
+        let j = in.joints;
+        if (debug_mode >= 1.5) {
+            let selected: u32 = u32(debug_mode) - 2u;
+            var weight: f32 = 0.0;
+            if (j.x == selected) { weight = weight + w.x; }
+            if (j.y == selected) { weight = weight + w.y; }
+            if (j.z == selected) { weight = weight + w.z; }
+            if (j.w == selected) { weight = weight + w.w; }
+            // Maya-style ramp: blue -> cyan -> green -> yellow -> red.
+            let t = clamp(weight, 0.0, 1.0);
+            let heat = vec3<f32>(
+                clamp(2.0 * t - 1.0, 0.0, 1.0),
+                clamp(1.0 - abs(2.0 * t - 1.0), 0.0, 1.0),
+                clamp(1.0 - 2.0 * t, 0.0, 1.0),
+            );
+            return vec4<f32>(heat, 1.0);
+        }
+        // Smooth blend: weights are interpolated across the triangle by the
+        // rasterizer, so boundaries are gradients like a weight-paint view.
+        let c0 = bone_color(j.x);
+        let c1 = bone_color(j.y);
+        let c2 = bone_color(j.z);
+        let c3 = bone_color(j.w);
+        let sum = max(w.x + w.y + w.z + w.w, 1e-5);
+        let rgb = (c0 * w.x + c1 * w.y + c2 * w.z + c3 * w.w) / sum;
+        return vec4<f32>(rgb, 1.0);
     }
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let mode = u32(scene.params.x);

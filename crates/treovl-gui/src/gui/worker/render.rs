@@ -278,6 +278,7 @@ pub fn evaluate_and_render_animated_frame(
         show_xray,
         is_interacting,
         skin_debug,
+        skin_debug_bone,
         surface_wire,
         wire_opacity,
     ) = {
@@ -293,6 +294,7 @@ pub fn evaluate_and_render_animated_frame(
             st.viewport.show_xray,
             st.viewport.is_interacting || preview.is_playing,
             st.viewport.skin_debug,
+            st.viewport.skin_debug_bone,
             st.viewport.surface_wire,
             st.viewport.wire_opacity,
         )
@@ -655,6 +657,7 @@ pub fn evaluate_and_render_animated_frame(
         show_wire,
         show_xray,
         skin_debug,
+        skin_debug_bone,
         surface_wire,
         wire_opacity,
         size: render_size,
@@ -681,6 +684,11 @@ pub fn evaluate_and_render_animated_frame(
                         ui.set_mesh_preview(Image::from_rgba8(buf));
                         ui.set_bone_labels(ModelRc::from(std::rc::Rc::new(VecModel::from(
                             bone_labels,
+                        ))));
+                        let bone_names: Vec<slint::SharedString> = palette_bones
+                            .iter().map(|b| b.name.clone().into()).collect();
+                        ui.set_skin_bone_names(ModelRc::from(std::rc::Rc::new(VecModel::from(
+                            bone_names,
                         ))));
                     }
                 });

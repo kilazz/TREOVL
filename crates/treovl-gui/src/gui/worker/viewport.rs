@@ -57,6 +57,7 @@ impl ViewportCmd {
             ViewportCmd::ToggleWireframe => worker.toggle_wireframe(),
             ViewportCmd::ToggleGrid => worker.toggle_grid(),
             ViewportCmd::ToggleSkinDebug => worker.toggle_skin_debug(),
+            ViewportCmd::SetSkinDebugBone { slot } => worker.set_skin_debug_bone(slot),
             ViewportCmd::ToggleSurfaceWire => worker.toggle_surface_wire(),
             ViewportCmd::SetWireOpacity { value } => worker.set_wire_opacity(value),
             ViewportCmd::SelectRig { rig_index } => worker.select_rig(rig_index),
@@ -331,6 +332,11 @@ impl BackgroundWorker {
             st.viewport.skin_debug
         };
         self.push_toggle_to_ui(val, |ui, v| ui.set_skin_debug(v));
+        self.render_active_preview();
+    }
+
+    fn set_skin_debug_bone(&mut self, slot: i32) {
+        self.state.lock().viewport.skin_debug_bone = if slot < 0 { None } else { Some(slot as u32) };
         self.render_active_preview();
     }
 

@@ -87,6 +87,7 @@ impl WgpuRenderer {
         let show_wire = options.show_wire;
         let is_skinning_enabled = options.is_skinning_enabled;
         let skin_debug = options.skin_debug;
+        let skin_debug_bone_bits = options.skin_debug_bone.unwrap_or(u32::MAX);
         let surface_wire = options.surface_wire;
         let wire_opacity_bits = options.wire_opacity.to_bits();
 
@@ -115,6 +116,7 @@ impl WgpuRenderer {
             show_wire,
             show_xray: options.show_xray,
             skin_debug,
+            skin_debug_bone_bits,
             surface_wire,
             wire_opacity_bits,
             is_skinning_enabled,
@@ -177,7 +179,11 @@ impl WgpuRenderer {
                     0.0
                 },
                 cam.up_axis as f32,
-                if options.skin_debug { 1.0 } else { 0.0 },
+                if options.skin_debug {
+                    options.skin_debug_bone.map(|b| (b + 2) as f32).unwrap_or(1.0)
+                } else {
+                    0.0
+                },
             ],
         };
 

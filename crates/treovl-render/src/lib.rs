@@ -30,6 +30,8 @@ pub struct RenderOptions {
     pub show_xray: bool,
     /// Color the mesh by vertex joint weights (skin-binding debug view).
     pub skin_debug: bool,
+    /// Palette slot to heatmap, or None for the smooth all-bone blend.
+    pub skin_debug_bone: Option<u32>,
     /// Draw a translucent wire grid ON the solid surface (not a hollow shell).
     pub surface_wire: bool,
     /// Alpha of the surface wire overlay, 0..1.
@@ -92,6 +94,7 @@ struct RenderStateKey {
     show_wire: bool,
     show_xray: bool,
     skin_debug: bool,
+    skin_debug_bone_bits: u32,
     surface_wire: bool,
     wire_opacity_bits: u32,
     is_skinning_enabled: bool,
