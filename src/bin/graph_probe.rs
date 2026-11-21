@@ -197,6 +197,48 @@ fn main() {
                 }
             }
         }
+        // FUN_1000D8D0 builds a 2048-entry type-indexed table in the compiled
+        // graph object: words [type*3+4] = FxName ptr, [type*3+6] = count.
+        // The 24-byte record's `type` indexes this table.
+        println!("--- compiled-graph type table (FUN_1000D8D0 layout) ---");
+        let tbase = graph.add(0x0C) as *const u32; // FUN_1000D8D0 gets piVar1+3
+        // first find which type indices are non-empty
+        {
+            let mut populated = Vec::new();
+            for t in 0..2048usize {
+                let np = *tbase.add(t*3+4) as usize;
+                let cnt = *tbase.add(t*3+6) as usize;
+                if np > 0x10000 && cnt > 0 && cnt <= 16 { populated.push((t, cnt)); }
+            }
+            println!("  populated type-table slots: {populated:?}");
+        }
+        for &t in &[99u32, 95, 94, 79, 31, 15, 100, 43, 28, 123] {
+            let base = tbase;
+            let np = *base.add(t as usize * 3 + 4) as usize;
+            let cnt = *base.add(t as usize * 3 + 6) as usize;
+            if t == 99 {
+                let gh: Vec<u32> = (0..16).map(|k| *base.add(k)).collect();
+                println!("  graph header words: {:?}", gh.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>());
+            }
+            if np > 0x10000 && np.is_multiple_of(4) && cnt <= 16 && cnt > 0 {
+                let cells = std::slice::from_raw_parts(np as *const u32, cnt);
+                println!("  type {t:3}: namptr={np:#x} cnt={cnt} cells={:?}",
+                    cells.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>());
+                // each cell may be an FxRefString* directly: [vtable][refcnt][data*][cap][len]
+                for &cellu in cells {
+                    let cell = cellu as usize;
+                    if cell > 0x10000 && cell.is_multiple_of(4) {
+                        // Inline ASCII string (FxRefString's buffer).
+                        let sb = std::slice::from_raw_parts(cell as *const u8, 128);
+                        let end = sb.iter().position(|c| *c == 0).unwrap_or(64);
+                        let s = String::from_utf8_lossy(&sb[..end]).into_owned();
+                        println!("    type {t:3} -> {s:?}");
+                    }
+                }
+            } else {
+                println!("  type {t:3}: namptr={np:#x} cnt={cnt}");
+            }
+        }
         for i in 0..5 {
             println!("  bone {i}: {}", read_string(get_name(actor, i), 64));
         }

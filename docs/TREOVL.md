@@ -1221,6 +1221,34 @@ both land on node id 98; type 94 → 93). The link graph is name/id based while
 recovered. The `u0 → name` half stays solved; `type → u0` remains the single
 open hop.
 
+**2026-11-21 definitive `type` analysis (negative result).** Every static path
+to `type → u0` was tested and closed:
+
+- The 24-byte stream's contribution `type` values are exactly the `u0`-table
+  keys (`99, 95, 100, 94, 27, 31, …`, all present in the 149-entry table), but
+  the delta-exact curve for a given `type` is **not** `u0[type]`:
+  `type 99` has delta `(0,-0.0221964364,0)` = `AU4-Brow Lowerer Right`, whose
+  `u0 = 100`; `type 95` = `AU4-Brow Lowerer Left`, `u0 = 99`;
+  `type 94` = `Eyebrow_Raise_Right`, `u0 = 95`; `type 79` = `AU10-Upper Lip
+  Raiser`, `u0 = 28`; `type 31` = `AU30-Jaw Sideways`, `u0 = 43`. No linear
+  function, offset, permutation array, or `type`-indexed pointer table exists.
+- `FUN_1000D8D0`'s compiled-graph table (2048 slots, stride 3 at `graph+0xC`)
+  is indexed by **`u1`** (the link-function table's file offset, values up to
+  2041), not by `type`: populated slots `{25, 28, 99, 123, 1718, 1721, 1784, …}`
+  are exactly the `u1` values. It is a name-by-offset lookup used at load time.
+- The 24-byte `type` is the compiled link-function node id assigned by FaceFX's
+  **graph compiler** (`FxFaceGraph::Compile`, not shipped as a public table).
+  The runtime links nodes by FxName strings; the association is only observable
+  behaviourally — play a clip, see which `type` contributions fire. That is
+  precisely how the known bindings were obtained, and why a per-rig runtime
+  probe is required.
+
+**Conclusion:** a universal static `type → curve` parser is **not achievable**
+from the shipped files; the assignment lives in the FaceFX authoring-time
+compiler. The project's existing one-time runtime probe per rig is the correct
+and only mechanism; the `u0 → name` map recovered here is a static cross-check
+but does not replace it. No further static RE is warranted.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
