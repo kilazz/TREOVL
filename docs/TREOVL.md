@@ -1576,6 +1576,24 @@ zero, output same size 17,188 bytes, reparsed 5 clips / 211 keys. This closes
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
+**2026-11-22 full FXE container writer from scratch.** Subagent RE of
+FaceFXDLL.dll (header `0x10007710`, class registry `0x10008CF0`, hash
+`0x10008350`) established the complete layout: header `FACE | u32 ver | u32
+endian=0 | [u32 len][app+NUL] | [u32 len][proj+NUL] | u32 1000 | u16 1 | u32
+classCount | [u32 hashBucket][u32 1][u32 nameLen][name][u16 ver]×count | u32
+nameCount | [u32 len][ASCII]×count | u64 0`, then the FxAnimSet object (`u32
+setIdx=1 | u32 groupIdx=0 | u32 animCount`) and per-clip records (`nameIdx,
+curveCount, [curveNameIdx,0]×n, keyCount, 16-byte keys, arrayLen, counts×n,
+24-byte trailer [f32 f1=0.16][f32 f2=0.22][u32 0][u32 0][u32 0][u32
+FFFFFFFF]`). No absolute offsets anywhere. `facefx_container.rs` implements
+`fx_hash()`, `write_facefx_container()`, `write_animation_fxe()` with
+`FxKeyframe`/`FxAnim`. Verified: a full structured parse + from-scratch
+reserialize of `borius.fxe` is **byte-for-byte identical** (17,188 bytes) —
+test `full_animation_fxe_roundtrip_is_byte_exact`. `src/bin/fxe_create.rs`
+creates a new v1720 FXE from nothing (437 B, 1 clip, 2 curves, 5 keys), and
+the existing `parse_clip_segments` reads it back correctly. This closes the
+"FXE container writer from scratch" gap.")}
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
