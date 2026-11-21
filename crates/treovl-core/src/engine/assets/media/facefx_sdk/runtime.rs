@@ -351,6 +351,75 @@ fn s_speed(state: Option<&AnimState>) -> f32 {
     state.map(|s| s.speed).unwrap_or(1.0)
 }
 
+/// Bakes the SDK runtime's per-frame bone poses into the existing
+/// `FaceFxClip` / `FaceFxTrack` dump format, which the project's renderer
+/// already consumes via `facefx_animation_set_to_clips()` → `merge_clips()` →
+/// `compute_skinning_matrices()` → `BonesUniform`.
+///
+/// This is the practical "renderer wiring" for shipped Overlord data: the
+/// face is entirely bone-driven (there are no morph deltas in the meshes and
+/// no kind-6 material nodes in the graphs), so the correct destination for
+/// FaceFX semantic values is the skinning path, not a new morph system.
+///
+/// `step` is the sampling interval in seconds. Returns `None` if the state is
+/// unknown or no bone modifiers are present.
+pub fn bake_to_facefx_clip(
+    actor: &mut FxActorInstance,
+    state: &str,
+    duration: f32,
+    step: f32,
+) -> Option<crate::engine::assets::media::facefx_animation::FaceFxClip> {
+    use crate::engine::assets::media::facefx_animation::{FaceFxClip, FaceFxKey, FaceFxTrack};
+    use crate::engine::math::{Vector3, Vector4};
+
+    if actor.modifiers.is_empty() || !actor.play(state) || step <= 0.0 {
+        return None;
+    }
+    let bone_count = {
+        let mut set = std::collections::BTreeSet::new();
+        for m in &actor.modifiers {
+            if let Some(n) = actor.graph.names.get(m.bone_index as usize) {
+                set.insert(n.clone());
+            }
+        }
+        set
+    };
+    let mut tracks: Vec<FaceFxTrack> = bone_count.into_iter()
+        .map(|bone_name| FaceFxTrack { bone_name, keys: Vec::new() })
+        .collect();
+
+    let steps = (duration / step).ceil() as usize;
+    for s in 0..=steps {
+        let time = (s as f32 * step).min(duration);
+        // Seek by resetting time directly (play() already initialised state).
+        actor.time = time;
+        let values = actor.evaluate();
+        let poses = actor.bone_poses(&values);
+        for track in &mut tracks {
+            if let Some(pose) = poses.get(&track.bone_name) {
+                track.keys.push(FaceFxKey {
+                    time_seconds: time,
+                    rotation: Vector4 {
+                        x: pose.rotation[0], y: pose.rotation[1],
+                        z: pose.rotation[2], w: pose.rotation[3],
+                    },
+                    translation: Vector3 {
+                        x: pose.translation[0], y: pose.translation[1],
+                        z: pose.translation[2],
+                    },
+                });
+            }
+        }
+    }
+    tracks.retain(|t| !t.keys.is_empty());
+    Some(FaceFxClip {
+        name: state.to_string(),
+        duration_seconds: duration,
+        frame_rate: 1.0 / step,
+        tracks,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,6 +439,29 @@ mod tests {
         assert!((sample_curve(&keys(), 0.5) - 0.5).abs() < 1e-6);
         assert_eq!(sample_curve(&keys(), 1.0), 1.0);
         assert_eq!(sample_curve(&keys(), 2.0), 1.0);
+    }
+
+    #[test]
+    fn bake_to_facefx_clip_produces_renderable_tracks() {
+        use crate::engine::assets::media::facefx_archive::parse_facefx_name_table;
+        use crate::engine::assets::media::facefx_graph_eval::{
+            parse_anim_clips, parse_bone_modifiers, parse_compiled_face_graph,
+        };
+        let dir = r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX";
+        let Ok(anim_data) = std::fs::read(format!("{dir}\\minionmaster.fxe")) else { return; };
+        let Ok(graph_data) = std::fs::read(format!("{dir}\\minionmaster.fxa")) else { return; };
+        let (names, _) = parse_facefx_name_table(&anim_data).expect("name table");
+        let clips = parse_anim_clips(&anim_data, &names);
+        let clip = clips.iter().find(|c| c.name == "idle_minionmaster").expect("clip");
+        let graph = parse_compiled_face_graph(&graph_data).expect("graph");
+        let modifiers = parse_bone_modifiers(&graph_data, graph.names.len() as u32);
+        let mut actor = FxActorInstance::new(graph, FxAnimSet::new(vec![clip.clone()]), modifiers);
+        let baked = bake_to_facefx_clip(&mut actor, "idle_minionmaster", 0.4, 0.2)
+            .expect("bake");
+        assert_eq!(baked.duration_seconds, 0.4);
+        assert!(!baked.tracks.is_empty(), "baked clip must have bone tracks");
+        assert!(baked.tracks.iter().all(|t| t.keys.len() == 3), "3 samples per track");
+        assert_eq!(baked.frame_rate, 5.0);
     }
 
     #[test]

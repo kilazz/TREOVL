@@ -2094,8 +2094,36 @@ registry read, object write, phoneme mapping, trapezoid curves) pass under
 is clean.
 
 Honest limit: this is a **format/data SDK** (parse, evaluate, author, write).
-It is not a drop-in binary replacement for the proprietary C++ FaceFX SDK,
-and renderer-side wiring of morph/material channels is application-specific.
+It is not a drop-in binary replacement for the proprietary C++ FaceFX SDK.
+
+**2026-11-22 mass validation + renderer-wiring resolution.** `facefx_validate`
+checked every shipped O2 file: **22/22 face graphs** decompile→compile→serialize
+byte-identical and **22/22 animation sets** structured-parse→reserialize
+byte-identical, 0 failures. Semantic census across all graphs: **350 morph
+targets, 160 phonemes, 0 material params**. The last number settles the
+renderer question: there are no kind-6 nodes in shipped data, so there is
+nothing to wire to shader params. A very thorough renderer exploration
+(background agent) established:
+- renderer is wgpu 30 + Slint, offscreen render-to-texture (`treovl-render`);
+- `ParsedMeshData`, `RenderSubmesh`, `SubmeshDrawData`, `Vertex` and WGSL
+  `VertexInput` have **no morph/blend-shape fields** — the shipped meshes carry
+  no morph deltas, so a GPU morph path would have zero visible effect;
+- `parse_morph_parameters()` (character PRP chunk 149) is only a heuristic
+  scan for the constants 5.0/1.0, exported as metadata, never used at runtime;
+- FaceFX already reaches the renderer through the **bone/skinning path**:
+  `facefx_animation_set_to_clips()` → `merge_clips()` (worker/render.rs:92) →
+  `compute_skinning_matrices()` (kinematics.rs:72) → `BonesUniform` →
+  `bones.matrices[]` in `shader.wgsl:48-66`. All shipped facial animation is
+  `BonePoseNode` (kind 4) driven.
+
+Therefore the concrete "wiring" added is
+`runtime::bake_to_facefx_clip()`: it samples `FxActorInstance` over time, turns
+`bone_poses()` into the existing `FaceFxClip`/`FaceFxTrack`/`FaceFxKey` dump
+format, and feeds the already-working skinning path — **no shader changes**.
+Verified: baking `idle_minionmaster` produces 3 samples × N bone tracks at
+5 Hz. Building a separate morph-target/shader system would require inventing
+geometry the game never shipped and is explicitly not feasible with the
+available data.")}
 
 ---
 

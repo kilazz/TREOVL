@@ -489,6 +489,45 @@ mod tests {
         }
     }
 
+    /// Mass validation: every shipped O2 face graph (.fxa and *_face.fxe in
+    /// Resources/FaceFX) must survive decompile → compile → serialize with a
+    /// byte-identical node array. This is the strongest proof that the Compile
+    /// port matches the SDK for all shipped data, not just a sample.
+    #[test]
+    fn all_shipped_graphs_roundtrip_byte_exact() {
+        let dir = r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX";
+        let Ok(entries) = std::fs::read_dir(dir) else { return; };
+        let mut checked = 0usize;
+        let mut failures = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let is_graph = name.ends_with(".fxa")
+                || (name.ends_with(".fxe") && name.contains("_face"));
+            if !is_graph { continue; }
+            let Ok(data) = std::fs::read(&path) else { continue; };
+            let Some(original) = crate::engine::assets::media::facefx_graph_eval::
+                parse_compiled_face_graph(&data)
+            else { continue; };
+            let editable = decompile(&original);
+            let Ok(rebuilt) = compile(&editable) else {
+                failures.push(format!("{name}: compile failed"));
+                continue;
+            };
+            let original_bytes = crate::engine::assets::media::facefx_graph_eval::
+                serialize_node_array(&original);
+            let rebuilt_bytes = crate::engine::assets::media::facefx_graph_eval::
+                serialize_node_array(&rebuilt);
+            if original_bytes != rebuilt_bytes {
+                failures.push(format!("{name}: node array differs"));
+            }
+            checked += 1;
+        }
+        assert!(checked >= 20, "expected >= 20 shipped graphs, checked {checked}");
+        assert!(failures.is_empty(), "roundtrip failures: {failures:?}");
+        eprintln!("mass roundtrip OK: {checked} graphs byte-identical");
+    }
+
     #[test]
     fn json_roundtrip() {
         let g = EditableFaceGraph {

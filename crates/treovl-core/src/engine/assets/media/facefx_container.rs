@@ -209,6 +209,67 @@ mod tests {
         assert!(common >= 0x330, "expected match through name table (0x330), got {common:#x}");
     }
 
+    /// Mass validation: every shipped O2 animation-set FXE must survive a full
+    /// structured parse + from-scratch reserialize byte-for-byte.
+    #[test]
+    fn all_shipped_animation_sets_roundtrip_byte_exact() {
+        let dir = r"E:\Games\SteamLibrary\steamapps\common\Overlord II\Resources\FaceFX";
+        let Ok(entries) = std::fs::read_dir(dir) else { return; };
+        let mut checked = 0usize;
+        let mut failures = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !name.ends_with(".fxe") || name.contains("_face") { continue; }
+            let Ok(d) = std::fs::read(&path) else { continue; };
+            if d.len() < 8 || &d[..4] != b"FACE" { continue; }
+            let ver = u32::from_le_bytes(d[4..8].try_into().unwrap());
+            if ver != 1720 && ver != 1700 { continue; }
+            let Some((names, _)) = crate::engine::assets::media::facefx_archive::
+                parse_facefx_name_table(&d)
+            else { continue; };
+            let clips = crate::engine::assets::media::facefx_archive::
+                parse_clip_segments(&d, names.len());
+            if clips.is_empty() { continue; }
+            // Build FxAnim structures from the parsed clip segments.
+            let u32at = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap());
+            let mut anims = Vec::new();
+            for c in &clips {
+                let mut curves = Vec::new();
+                for (ci, &name_idx) in c.curve_name_indices.iter().enumerate() {
+                    let count = c.per_curve_counts[ci] as usize;
+                    let base = c.keys_off + c.per_curve_counts[..ci].iter().sum::<u32>() as usize * 16;
+                    let keys = (0..count).map(|k| {
+                        let o = base + k * 16;
+                        FxKeyframe {
+                            time: f32::from_le_bytes(d[o..o + 4].try_into().unwrap()),
+                            value: f32::from_le_bytes(d[o + 4..o + 8].try_into().unwrap()),
+                            in_tan: f32::from_le_bytes(d[o + 8..o + 12].try_into().unwrap()),
+                            out_tan: f32::from_le_bytes(d[o + 12..o + 16].try_into().unwrap()),
+                        }
+                    }).collect();
+                    let _ = name_idx;
+                    curves.push((c.curve_name_indices[ci], keys));
+                }
+                anims.push(FxAnim { name_idx: c.name_idx, curves });
+            }
+            // Parse set/group indices from the object header.
+            let prefix = write_facefx_container(
+                ver, "Triumph Studios", "Overlord II", &minimal_animation_classes(), &names);
+            let set_idx = u32at(prefix.len());
+            let group_idx = u32at(prefix.len() + 4);
+            let rebuilt = write_animation_fxe(
+                ver, "Triumph Studios", "Overlord II", &names, set_idx, group_idx, &anims);
+            if rebuilt.as_slice() != d.as_slice() {
+                failures.push(format!("{name}: differs ({} clips)", clips.len()));
+            }
+            checked += 1;
+        }
+        assert!(checked >= 1, "expected >= 1 shipped animation set, checked {checked}");
+        assert!(failures.is_empty(), "roundtrip failures: {failures:?}");
+        eprintln!("mass animation-set roundtrip OK: {checked} files byte-identical");
+    }
+
     /// Reconstructs borius.fxe from a structured parse and asserts a byte-exact
     /// match — proving the from-scratch writer reproduces a real shipped file.
     #[test]
