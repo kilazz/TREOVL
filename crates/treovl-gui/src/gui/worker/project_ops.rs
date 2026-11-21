@@ -160,16 +160,26 @@ struct ProbeArgs<'a> {
 fn generate_facefx_type_map(logger: &UiLogger, args: &ProbeArgs<'_>) {
     let status = std::process::Command::new(args.python)
         .arg(args.script)
-        .arg("--actor").arg(args.actor)
-        .arg("--set").arg(args.set)
-        .arg("--rig").arg(args.rig)
-        .arg("--helper").arg(args.helper)
-        .arg("--dll").arg(args.dll)
-        .arg("--out").arg(args.out)
+        .arg("--actor")
+        .arg(args.actor)
+        .arg("--set")
+        .arg(args.set)
+        .arg("--rig")
+        .arg(args.rig)
+        .arg("--helper")
+        .arg(args.helper)
+        .arg("--dll")
+        .arg(args.dll)
+        .arg("--out")
+        .arg(args.out)
         .status();
     match status {
         Ok(s) if s.success() => logger.log(&format!("[+] probed type map for {}", args.rig)),
-        Ok(s) => logger.log(&format!("[!] type probe failed ({}) for {}", s.code().unwrap_or(-1), args.rig)),
+        Ok(s) => logger.log(&format!(
+            "[!] type probe failed ({}) for {}",
+            s.code().unwrap_or(-1),
+            args.rig
+        )),
         Err(e) => logger.log(&format!("[!] could not run type probe: {e}")),
     }
 }
@@ -212,7 +222,12 @@ pub fn handle_generate_facefx_dumps(
     let script = script_candidates.iter().find(|p| p.exists()).cloned();
     let python = ["python", "python3"]
         .iter()
-        .find(|p| std::process::Command::new(p).arg("--version").status().is_ok_and(|s| s.success()))
+        .find(|p| {
+            std::process::Command::new(p)
+                .arg("--version")
+                .status()
+                .is_ok_and(|s| s.success())
+        })
         .map(PathBuf::from);
 
     let face_dir = project_dir.join("assets/facefx");
@@ -262,12 +277,25 @@ pub fn handle_generate_facefx_dumps(
                 // Automatically derive the type → curve map for this rig when the
                 // probe toolchain is available (new rigs need no manual step).
                 if let (Some(script), Some(python)) = (&script, &python) {
-                    let rig = set.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                    let rig = set
+                        .file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned();
                     let mapping_out = face_dir.join(format!("{rig}.mapping.json"));
-                    generate_facefx_type_map(logger, &ProbeArgs {
-                        script, python, dll, helper,
-                        actor: &actor, set, rig: &rig, out: &mapping_out,
-                    });
+                    generate_facefx_type_map(
+                        logger,
+                        &ProbeArgs {
+                            script,
+                            python,
+                            dll,
+                            helper,
+                            actor: &actor,
+                            set,
+                            rig: &rig,
+                            out: &mapping_out,
+                        },
+                    );
                 }
                 // One JSON per clip keeps the GUI from reparsing a ~100 MB file on every
                 // mesh load. The full dump is renamed to `.full` so it is not discovered

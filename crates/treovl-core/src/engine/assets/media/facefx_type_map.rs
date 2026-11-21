@@ -30,27 +30,63 @@ pub struct FaceFxTypeTable {
 /// exact translation-vector matching. These are the authoritative bindings
 /// documented in §6.10.
 pub static MINIONMASTER_TYPES: &[FaceFxTypeBinding] = &[
-    FaceFxTypeBinding { type_id: 99, curve: "AU4-Brow Lowerer Right" },
-    FaceFxTypeBinding { type_id: 95, curve: "AU4-Brow Lowerer Left" },
-    FaceFxTypeBinding { type_id: 94, curve: "Eyebrow_Raise_Right" },
-    FaceFxTypeBinding { type_id: 79, curve: "AU10-Upper Lip Raiser" },
-    FaceFxTypeBinding { type_id: 31, curve: "AU30-Jaw Sideways" },
-    FaceFxTypeBinding { type_id: 15, curve: "Wink_Right" },
+    FaceFxTypeBinding {
+        type_id: 99,
+        curve: "AU4-Brow Lowerer Right",
+    },
+    FaceFxTypeBinding {
+        type_id: 95,
+        curve: "AU4-Brow Lowerer Left",
+    },
+    FaceFxTypeBinding {
+        type_id: 94,
+        curve: "Eyebrow_Raise_Right",
+    },
+    FaceFxTypeBinding {
+        type_id: 79,
+        curve: "AU10-Upper Lip Raiser",
+    },
+    FaceFxTypeBinding {
+        type_id: 31,
+        curve: "AU30-Jaw Sideways",
+    },
+    FaceFxTypeBinding {
+        type_id: 15,
+        curve: "Wink_Right",
+    },
 ];
 
 /// Bindings recovered for `scarecrow` (§6.10).
 pub static SCARECROW_TYPES: &[FaceFxTypeBinding] = &[
-    FaceFxTypeBinding { type_id: 6, curve: "Size" },
-    FaceFxTypeBinding { type_id: 7, curve: "Church" },
-    FaceFxTypeBinding { type_id: 14, curve: "Cage" },
-    FaceFxTypeBinding { type_id: 40, curve: "OpenWide" },
+    FaceFxTypeBinding {
+        type_id: 6,
+        curve: "Size",
+    },
+    FaceFxTypeBinding {
+        type_id: 7,
+        curve: "Church",
+    },
+    FaceFxTypeBinding {
+        type_id: 14,
+        curve: "Cage",
+    },
+    FaceFxTypeBinding {
+        type_id: 40,
+        curve: "OpenWide",
+    },
 ];
 
 /// All embedded type tables. A rig not listed here can still be supplied at
 /// runtime via a `<rig>.types.json` file (see [`load_type_maps`]).
 pub static FACEFX_TYPE_TABLES: &[FaceFxTypeTable] = &[
-    FaceFxTypeTable { rig: "minionmaster", bindings: MINIONMASTER_TYPES },
-    FaceFxTypeTable { rig: "scarecrow", bindings: SCARECROW_TYPES },
+    FaceFxTypeTable {
+        rig: "minionmaster",
+        bindings: MINIONMASTER_TYPES,
+    },
+    FaceFxTypeTable {
+        rig: "scarecrow",
+        bindings: SCARECROW_TYPES,
+    },
 ];
 
 /// Looks up a curve name for `type_id` in an embedded table whose rig name is a
@@ -86,7 +122,10 @@ impl DiscoveredTypeMap {
             .into_iter()
             .filter_map(|(k, v)| k.parse::<u32>().ok().map(|k| (k, v)))
             .collect();
-        Some(Self { rig: raw.rig, bindings })
+        Some(Self {
+            rig: raw.rig,
+            bindings,
+        })
     }
 }
 

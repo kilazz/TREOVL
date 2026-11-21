@@ -168,10 +168,8 @@ mod tests {
 
     #[test]
     fn game_detected_from_facefx_version_in_extracted_project() {
-        let base = std::env::temp_dir().join(format!(
-            "treovl_fxe_game_test_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("treovl_fxe_game_test_{}", std::process::id()));
         let dir = base.join("assets/facefx");
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&dir).expect("facefx dir");
@@ -186,10 +184,16 @@ mod tests {
         };
 
         write_fxe("o1.fxe", 1700);
-        assert_eq!(GameVersion::from_extracted_dir(&base), GameVersion::Overlord1);
+        assert_eq!(
+            GameVersion::from_extracted_dir(&base),
+            GameVersion::Overlord1
+        );
 
         write_fxe("o2.fxe", 1720);
-        assert_eq!(GameVersion::from_extracted_dir(&base), GameVersion::Overlord2);
+        assert_eq!(
+            GameVersion::from_extracted_dir(&base),
+            GameVersion::Overlord2
+        );
 
         let _ = std::fs::remove_dir_all(&base);
     }

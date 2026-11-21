@@ -57,7 +57,13 @@ fn main() {
         for rva in [0x15c90u32, 0x16460, 0x15e30] {
             let p = (lib as *const u8).add(rva as usize);
             let b = std::slice::from_raw_parts(p, 16);
-            println!("prologue {rva:#x} @ {p:p}: {}", b.iter().map(|v| format!("{v:02X}")).collect::<Vec<_>>().join(" "));
+            println!(
+                "prologue {rva:#x} @ {p:p}: {}",
+                b.iter()
+                    .map(|v| format!("{v:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
         }
         let init: Init = resolve(lib, "FFXInitialize").unwrap();
         let load: Load = resolve(lib, "FFXActorLoadFromFile").unwrap();
@@ -95,11 +101,22 @@ fn main() {
                     let obj = std::slice::from_raw_parts(np as *const u32, 6);
                     if i < 3 {
                         print!("  rec {i} FxName obj={np:#x} words:");
-                        for w in obj { print!(" {w:#x}"); }
+                        for w in obj {
+                            print!(" {w:#x}");
+                        }
                         println!();
                         let bytes = std::slice::from_raw_parts(np as *const u8, 48);
                         print!("    bytes: ");
-                        for c in bytes { print!("{}", if *c>=0x20 && *c<=0x7e {*c as char} else {'.'}); }
+                        for c in bytes {
+                            print!(
+                                "{}",
+                                if *c >= 0x20 && *c <= 0x7e {
+                                    *c as char
+                                } else {
+                                    '.'
+                                }
+                            );
+                        }
                         println!();
                     }
                     // FxName list node = [FxRefString*][prev][next].
@@ -107,8 +124,8 @@ fn main() {
                     let fxref = obj[0] as usize;
                     if fxref > 0x10000 && fxref.is_multiple_of(4) {
                         let rw = std::slice::from_raw_parts(fxref as *const u32, 5);
-                        let dp = rw[2] as usize;      // data pointer
-                        let len = rw[4] as usize;     // string length
+                        let dp = rw[2] as usize; // data pointer
+                        let len = rw[4] as usize; // string length
                         if dp > 0x10000 && len <= 256 {
                             let b = std::slice::from_raw_parts(dp as *const u8, len);
                             name = String::from_utf8_lossy(b).into_owned();
@@ -123,7 +140,7 @@ fn main() {
                     // correlation with `type` and the name-table index.
                     let mut smalls = Vec::new();
                     for k in (0..0x48).step_by(4) {
-                        let w = u32::from_le_bytes(b[k..k+4].try_into().unwrap());
+                        let w = u32::from_le_bytes(b[k..k + 4].try_into().unwrap());
                         if w < 500 {
                             smalls.push(format!("+{k:X}={w}"));
                         }
@@ -132,17 +149,25 @@ fn main() {
                     // Raw dump of the link array (+0x30 ptr, +0x34 count): each
                     // link object is 0x24 bytes. No pointer chasing here —
                     // analyse the raw words offline.
-                    let words: Vec<u32> = (0..0x48).step_by(4)
-                        .map(|k| u32::from_le_bytes(b[k..k+4].try_into().unwrap())).collect();
-                    let la = words[0x30/4] as usize;
-                    let lc = words[0x34/4] as usize;
+                    let words: Vec<u32> = (0..0x48)
+                        .step_by(4)
+                        .map(|k| u32::from_le_bytes(b[k..k + 4].try_into().unwrap()))
+                        .collect();
+                    let la = words[0x30 / 4] as usize;
+                    let lc = words[0x34 / 4] as usize;
                     if la > 0x10000 && la.is_multiple_of(4) && lc > 0 && lc <= 16 {
                         for k in 0..lc {
-                            let lw = std::slice::from_raw_parts((la + k*0x24) as *const u32, 9);
+                            let lw = std::slice::from_raw_parts((la + k * 0x24) as *const u32, 9);
                             // words[2] is an FxName list-node pointer; decode its string safely.
-                            println!("LINKRAW\t{i}\t{k}\tw0={:#x} w5={:#x}\t{}",
-                                lw[0], lw[5],
-                                lw.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>().join(","));
+                            println!(
+                                "LINKRAW\t{i}\t{k}\tw0={:#x} w5={:#x}\t{}",
+                                lw[0],
+                                lw[5],
+                                lw.iter()
+                                    .map(|w| format!("{w:#x}"))
+                                    .collect::<Vec<_>>()
+                                    .join(",")
+                            );
                         }
                     }
                     if !name.is_empty() {
@@ -177,7 +202,8 @@ fn main() {
         // 0x48 node records (records + u0*0x48). Known: type 99->u0 100,
         // 95->99, 94->95, 79->28, 31->43, 15->111.
         if !records.is_null() {
-            let known: &[(usize, usize)] = &[(99,100),(95,99),(94,95),(79,28),(31,43),(15,111)];
+            let known: &[(usize, usize)] =
+                &[(99, 100), (95, 99), (94, 95), (79, 28), (31, 43), (15, 111)];
             println!("--- type->node pointer table scan ---");
             // Scan the actor object and the graph object region (0x6100 + records span).
             let scan_base = base;
@@ -187,10 +213,14 @@ fn main() {
                 let mut ok = 0;
                 for (t, u0) in known {
                     let cell = off + t * 4;
-                    if cell + 4 > scan_len { continue; }
-                    let v = u32::from_le_bytes(scan[cell..cell+4].try_into().unwrap()) as usize;
+                    if cell + 4 > scan_len {
+                        continue;
+                    }
+                    let v = u32::from_le_bytes(scan[cell..cell + 4].try_into().unwrap()) as usize;
                     let expect = records as usize + u0 * 0x48;
-                    if v == expect { ok += 1; }
+                    if v == expect {
+                        ok += 1;
+                    }
                 }
                 if ok >= 3 {
                     println!("  candidate table base actor+{off:#x} matches {ok}/6");
@@ -206,9 +236,11 @@ fn main() {
         {
             let mut populated = Vec::new();
             for t in 0..2048usize {
-                let np = *tbase.add(t*3+4) as usize;
-                let cnt = *tbase.add(t*3+6) as usize;
-                if np > 0x10000 && cnt > 0 && cnt <= 16 { populated.push((t, cnt)); }
+                let np = *tbase.add(t * 3 + 4) as usize;
+                let cnt = *tbase.add(t * 3 + 6) as usize;
+                if np > 0x10000 && cnt > 0 && cnt <= 16 {
+                    populated.push((t, cnt));
+                }
             }
             println!("  populated type-table slots: {populated:?}");
         }
@@ -218,12 +250,17 @@ fn main() {
             let cnt = *base.add(t as usize * 3 + 6) as usize;
             if t == 99 {
                 let gh: Vec<u32> = (0..16).map(|k| *base.add(k)).collect();
-                println!("  graph header words: {:?}", gh.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>());
+                println!(
+                    "  graph header words: {:?}",
+                    gh.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>()
+                );
             }
             if np > 0x10000 && np.is_multiple_of(4) && cnt <= 16 && cnt > 0 {
                 let cells = std::slice::from_raw_parts(np as *const u32, cnt);
-                println!("  type {t:3}: namptr={np:#x} cnt={cnt} cells={:?}",
-                    cells.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>());
+                println!(
+                    "  type {t:3}: namptr={np:#x} cnt={cnt} cells={:?}",
+                    cells.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>()
+                );
                 // each cell may be an FxRefString* directly: [vtable][refcnt][data*][cap][len]
                 for &cellu in cells {
                     let cell = cellu as usize;

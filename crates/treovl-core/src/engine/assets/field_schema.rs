@@ -654,7 +654,10 @@ mod tests {
     fn overlord1_combat_byte_fields_are_distinct_from_word_indices() {
         // 0x48 is a byte offset in an AI resource class, not word index 0x48.
         assert_eq!(overlord1_combat_byte_offset("dMaxRange (+-)"), Some(0x48));
-        assert_eq!(overlord1_combat_byte_offset("Maximum Hit Points"), Some(0x0C));
+        assert_eq!(
+            overlord1_combat_byte_offset("Maximum Hit Points"),
+            Some(0x0C)
+        );
         assert_eq!(overlord1_combat_byte_offset("Unknown"), None);
     }
 

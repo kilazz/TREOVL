@@ -104,7 +104,12 @@ unsafe fn install_detour(target: *mut u8, orig_len: usize, detour: *const u8) ->
     let mut old_prot = 0u32;
     // SAFETY: target is a writable code address in our process.
     unsafe {
-        VirtualProtect(target as *mut c_void, orig_len, PAGE_READWRITE, &mut old_prot);
+        VirtualProtect(
+            target as *mut c_void,
+            orig_len,
+            PAGE_READWRITE,
+            &mut old_prot,
+        );
     }
     let mut patch = vec![0x90u8; orig_len];
     patch[0] = 0xE9;
@@ -114,7 +119,12 @@ unsafe fn install_detour(target: *mut u8, orig_len: usize, detour: *const u8) ->
         std::ptr::copy_nonoverlapping(patch.as_ptr(), target, orig_len);
         // Restore executable protection; otherwise returning to target+orig_len
         // lands on a non-executable page.
-        VirtualProtect(target as *mut c_void, orig_len, PAGE_EXECUTE_READWRITE, &mut old_prot);
+        VirtualProtect(
+            target as *mut c_void,
+            orig_len,
+            PAGE_EXECUTE_READWRITE,
+            &mut old_prot,
+        );
     }
     tramp
 }
@@ -180,6 +190,9 @@ fn main() {
             eprintln!("actor load failed");
             std::process::exit(1);
         }
-        println!("actor={actor:p} interns={}", LOG_COUNT.load(Ordering::SeqCst));
+        println!(
+            "actor={actor:p} interns={}",
+            LOG_COUNT.load(Ordering::SeqCst)
+        );
     }
 }
