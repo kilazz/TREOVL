@@ -144,8 +144,8 @@ fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
                 }
             }
             for key in &mut track.rotations {
-                key.rotation_quat = clamp_quaternion_angle(
-                    key.rotation_quat, MAX_FACIAL_ROTATION_DEG.to_radians());
+                key.rotation_quat =
+                    clamp_quaternion_angle(key.rotation_quat, MAX_FACIAL_ROTATION_DEG.to_radians());
             }
         }
     }
@@ -159,17 +159,31 @@ fn clamp_quaternion_angle(q: Vector4, max_angle: f32) -> Vector4 {
     let mut v = [q.x, q.y, q.z];
     let n = (w * w + v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if n < 1e-8 {
-        return Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+        return Vector4 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 1.0,
+        };
     }
     w /= n;
-    for x in &mut v { *x /= n; }
+    for x in &mut v {
+        *x /= n;
+    }
     if w < 0.0 {
         w = -w;
-        for x in &mut v { *x = -*x; }
+        for x in &mut v {
+            *x = -*x;
+        }
     }
     let angle = 2.0 * w.clamp(-1.0, 1.0).acos();
     if angle <= max_angle || angle < 1e-6 {
-        return Vector4 { x: v[0], y: v[1], z: v[2], w };
+        return Vector4 {
+            x: v[0],
+            y: v[1],
+            z: v[2],
+            w,
+        };
     }
     let target = angle.min(max_angle);
     let s = (target * 0.5).sin() / (angle * 0.5).sin();
@@ -698,15 +712,33 @@ mod tests {
     #[test]
     fn clamp_quaternion_angle_preserves_axis_and_sign() {
         // 180-degree flip about Z.
-        let q = Vector4 { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
+        let q = Vector4 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+            w: 0.0,
+        };
         let c = clamp_quaternion_angle(q, (30f32).to_radians());
         let angle = 2.0 * c.w.acos();
-        assert!((angle - (30f32).to_radians()).abs() < 1e-5, "angle {angle:?}");
+        assert!(
+            (angle - (30f32).to_radians()).abs() < 1e-5,
+            "angle {angle:?}"
+        );
         let axis_len = (c.x * c.x + c.y * c.y + c.z * c.z).sqrt();
-        assert!(axis_len > 1e-6 && c.z / axis_len > 0.99,
-            "axis must stay Z: {c:?}");
+        assert!(
+            axis_len > 1e-6 && c.z / axis_len > 0.99,
+            "axis must stay Z: {c:?}"
+        );
         // Identity stays identity; same quaternion with negative sign also works.
-        let i = clamp_quaternion_angle(Vector4 { x: 0.0, y: 0.0, z: 0.0, w: -1.0 }, 0.5);
+        let i = clamp_quaternion_angle(
+            Vector4 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                w: -1.0,
+            },
+            0.5,
+        );
         assert!((i.w - 1.0).abs() < 1e-6);
     }
 
@@ -718,11 +750,20 @@ mod tests {
             rotations: vec![KeyframeRotation {
                 time_seconds: 0.0,
                 rotation_euler: BoneRotation::default(),
-                rotation_quat: Vector4 { x: 0.2, y: 0.0, z: 0.6, w: -0.77 },
+                rotation_quat: Vector4 {
+                    x: 0.2,
+                    y: 0.0,
+                    z: 0.6,
+                    w: -0.77,
+                },
             }],
             translations: vec![KeyframeTranslation {
                 time_seconds: 0.0,
-                position: Vector3 { x: 0.0, y: 0.14, z: 0.0 },
+                position: Vector3 {
+                    x: 0.0,
+                    y: 0.14,
+                    z: 0.0,
+                },
             }],
             offset_to_rest: true,
         });
@@ -730,7 +771,10 @@ mod tests {
         let t = &clean.bone_tracks[0];
         assert!(t.translations[0].position.y <= 0.0601, "lip offset damped");
         let ang = 2.0 * t.rotations[0].rotation_quat.w.acos();
-        assert!(ang <= (25f32).to_radians() + 1e-4, "lip rotation damped: {ang:?}");
+        assert!(
+            ang <= (25f32).to_radians() + 1e-4,
+            "lip rotation damped: {ang:?}"
+        );
     }
 
     #[test]

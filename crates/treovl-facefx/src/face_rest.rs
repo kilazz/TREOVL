@@ -49,22 +49,27 @@ pub fn parse_face_rig_bones(data: &[u8]) -> Vec<FaceRigBone> {
                 .collect::<String>();
             let valid_name = name.len() >= 2
                 && name.is_ascii()
-                && name.chars().all(|c| c.is_ascii_graphic() || c == '_' || c == ' ');
-            let read_f32 = |off: usize| {
-                f32::from_le_bytes(raw[off..off + 4].try_into().unwrap_or_default())
-            };
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_graphic() || c == '_' || c == ' ');
+            let read_f32 =
+                |off: usize| f32::from_le_bytes(raw[off..off + 4].try_into().unwrap_or_default());
             // Layout: name[32], matrix[16 f64? -> 16 f32], rotation[4], translation[3].
             // The implementation below mirrors `RawObjectBone` (64 + 16 + 12...).
-            let rotation = [
-                read_f32(96), read_f32(100), read_f32(104), read_f32(108),
-            ];
+            let rotation = [read_f32(96), read_f32(100), read_f32(104), read_f32(108)];
             let translation = [read_f32(112), read_f32(116), read_f32(120)];
-            let ok = rotation.iter().chain(translation.iter())
+            let ok = rotation
+                .iter()
+                .chain(translation.iter())
                 .all(|v| v.is_finite() && v.abs() < 1.0e6);
             if !valid_name || !ok {
                 break;
             }
-            run.push(FaceRigBone { name, translation, rotation });
+            run.push(FaceRigBone {
+                name,
+                translation,
+                rotation,
+            });
             p += 144;
         }
         if run.len() > best.len() {
@@ -130,7 +135,10 @@ mod tests {
         // Identical body rest frame → no change.
         let same = rebase_translation(&face, &face, [0.0, 0.18, 0.05]);
         for (a, b) in same.iter().zip([0.0, 0.18, 0.05].iter()) {
-            assert!((a - b).abs() < 1e-6, "same-rest rebase must be identity: {same:?}");
+            assert!(
+                (a - b).abs() < 1e-6,
+                "same-rest rebase must be identity: {same:?}"
+            );
         }
         // Different rest frame → delta is rebased.
         let body = FaceRigBone {

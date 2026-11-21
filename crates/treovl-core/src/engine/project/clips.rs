@@ -85,7 +85,9 @@ pub fn discover_facefx_animations(
 /// to the body rig's `assets/objects/<rig>*.json` — both give the same rest
 /// frame for shipped O1/O2 rigs.
 fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
-    let Some(parent) = fxe_path.parent() else { return Vec::new() };
+    let Some(parent) = fxe_path.parent() else {
+        return Vec::new();
+    };
     let path = parent.join(format!("{rig_name}.facebones.json"));
     if let Ok(d) = fs::read(&path)
         && let Ok(v) = serde_json::from_slice::<Vec<FaceRigBone>>(&d)
@@ -94,11 +96,19 @@ fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
         return v;
     }
     let objects_dir = parent.parent().map(|p| p.join("objects"));
-    let Some(dir) = objects_dir else { return Vec::new() };
-    let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
+    let Some(dir) = objects_dir else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
-    let compact = |s: &str| s.to_ascii_lowercase().chars()
-        .filter(|c| !c.is_whitespace() && *c != '_').collect::<String>();
+    let compact = |s: &str| {
+        s.to_ascii_lowercase()
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '_')
+            .collect::<String>()
+    };
     let needle = compact(rig_name);
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
@@ -114,7 +124,8 @@ fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
                             m.get("name").and_then(|x| x.as_str()),
                             m.get("translation").and_then(|x| x.as_array()),
                             m.get("rotation_quat").and_then(|x| x.as_array()),
-                        ) && t.len() == 3 && q.len() == 4
+                        ) && t.len() == 3
+                            && q.len() == 4
                         {
                             out.push(FaceRigBone {
                                 name: n.to_string(),
@@ -131,9 +142,15 @@ fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
                                 ],
                             });
                         }
-                        for x in m.values() { walk(x, out); }
+                        for x in m.values() {
+                            walk(x, out);
+                        }
                     }
-                    serde_json::Value::Array(a) => for x in a { walk(x, out); },
+                    serde_json::Value::Array(a) => {
+                        for x in a {
+                            walk(x, out);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -150,11 +167,11 @@ pub fn build_static_facefx_animation_set(
     fxe_path: &Path,
     rig_name: &str,
 ) -> Option<crate::engine::assets::media::facefx_animation::FaceFxAnimationSet> {
+    use crate::engine::assets::media::face_rest::rest_index;
     use crate::engine::assets::media::facefx_animation::{
         FACEFX_ANIMATION_SET_VERSION, FaceFxAnimationSet, FaceFxBone, FaceFxClip, FaceFxKey,
         FaceFxTrack,
     };
-    use crate::engine::assets::media::face_rest::rest_index;
     let data = fs::read(fxe_path).ok()?;
     let (names, _) = parse_facefx_name_table(&data)?;
     let clips = parse_anim_clips(&data, &names);
@@ -186,7 +203,11 @@ pub fn build_static_facefx_animation_set(
         Some((g, _)) => g.names.clone(),
         None => {
             let mut v = Vec::new();
-            for (b, _, _) in &mod_info { if !v.contains(b) { v.push(b.clone()); } }
+            for (b, _, _) in &mod_info {
+                if !v.contains(b) {
+                    v.push(b.clone());
+                }
+            }
             v
         }
     };
@@ -282,8 +303,10 @@ pub fn build_static_facefx_animation_set(
                             // rig's rest translation so `offset_of()` in
                             // `facefx_animation_set_to_clips()` recovers the
                             // delta relative to the real rest pose.
-                            let rest_t = rest_by_name.get(bone.as_str())
-                                .map(|b| b.translation).unwrap_or([0.0; 3]);
+                            let rest_t = rest_by_name
+                                .get(bone.as_str())
+                                .map(|b| b.translation)
+                                .unwrap_or([0.0; 3]);
                             FaceFxKey {
                                 time_seconds: *t,
                                 translation: Vector3 {
