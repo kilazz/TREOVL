@@ -35,7 +35,6 @@ pub struct ExtractedFaceFx {
     pub fxe_payload: Vec<u8>,
 }
 
-
 /// Reads the names the FaceFX rig is built from.
 ///
 /// A `.fxe` file is a tagged object graph. The object `FxLinkFnParameters` carries

@@ -1133,7 +1133,6 @@ pub fn write_clip_keyframes(
     Some(out)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
