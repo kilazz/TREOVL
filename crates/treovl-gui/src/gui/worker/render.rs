@@ -83,7 +83,7 @@ pub fn center_camera_for_preview(
 fn is_face_feature_bone(name: &str) -> bool {
     const PREFIXES: &[&str] = &[
         "Jaw", "Lips", "Mouth", "Eye", "Wink", "Squint", "Eyebrow", "Nostril", "SideBurn",
-        "Sideburn", "Ear_", "Head25",
+        "Sideburn", "Ear_",
     ];
     PREFIXES.iter().any(|p| name.starts_with(p))
 }
@@ -664,5 +664,30 @@ mod tests {
             .unwrap();
         assert!(lips.offset_to_rest);
         assert!((lips.translations[0].position.x - 0.5).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn head25_keeps_body_rotation() {
+        // Head25 is the head-chain bone in the body skeleton; FaceFX animates it
+        // in the face rig's space. Applying that rotation to the body head twists
+        // the whole head/neck chain, so merge_clips must keep the body rotation.
+        assert!(!is_face_feature_bone("Head25"));
+        let mut body = clip("body", false);
+        body.bone_tracks.push(BoneTrack {
+            bone_name: "Head25".into(),
+            rotations: vec![rot(0.2)],
+            translations: Vec::new(),
+            offset_to_rest: false,
+        });
+        let mut face = clip("face", true);
+        face.bone_tracks.push(BoneTrack {
+            bone_name: "Head25".into(),
+            rotations: vec![rot(0.9)],
+            translations: Vec::new(),
+            offset_to_rest: true,
+        });
+        let merged = merge_clips(&body, Some(&face));
+        let head = merged.bone_tracks.iter().find(|t| t.bone_name == "Head25").unwrap();
+        assert!((head.rotations[0].rotation_quat.z - 0.2).abs() < 1.0e-6);
     }
 }

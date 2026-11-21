@@ -552,6 +552,10 @@ The `play_facefx_with_body` toggle merges the selected body and face clips:
   `Back_High_Attach` is a FaceFX attach point that also lives in the master skeleton —
   using its FaceFX rotation twists the whole head/neck chain (confirmed by screenshots),
   so the body value is kept. Body absolute translations (root motion) always stay;
+  **2026-11-22:** `Head25` was also in the facial list but is the head-chain bone in
+  the body skeleton — FaceFX animates it in face-rig space with nonzero rotation in
+  every key, so overriding the body rotation twisted the head. Removed from
+  `is_face_feature_bone`; regression test added.
   face-only bones are appended verbatim.
 
 ### 5.5 Face-master-bone parser and `dump-face-bones`
