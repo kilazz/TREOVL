@@ -97,10 +97,37 @@ fn is_face_feature_bone(name: &str) -> bool {
 /// same applies to `Head25`, neck/head position helpers and other non-facial
 /// nodes. Expressions (Jaw, Lips, Eyes, Brows, ...) are untouched.
 fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
+    // Bones that exist in BOTH the FaceFX rig and the body skeleton. Their
+    // FaceFX motion is expressed in face-rig space and must never be applied to
+    // the body: it detaches/twists the head. `Back_High_Attach` is the worst
+    // offender — translation up to 2.9 and a 180-degree rotation flip.
+    const BODY_CHAIN_BONES: &[&str] = &[
+        "Back_High_Attach",
+        "Back_High",
+        "Head25",
+        "Neck",
+    ];
     for track in &mut clip.bone_tracks {
+        let body_chain = BODY_CHAIN_BONES.iter().any(|b| {
+            normalize_bone_name(&track.bone_name) == normalize_bone_name(b)
+        });
         if !is_face_feature_bone(&track.bone_name) {
             for key in &mut track.translations {
-                key.position = Vector3 { x: 0.0, y: 0.0, z: 0.0 };
+                key.position = Vector3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                };
+            }
+        }
+        if body_chain {
+            for key in &mut track.rotations {
+                key.rotation_quat = Vector4 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    w: 1.0,
+                };
             }
         }
     }
@@ -207,7 +234,11 @@ pub fn evaluate_and_render_animated_frame(
         .map(|r| r.bones.clone());
 
     let active_clip: Option<AnimationClip> = if let Some(i) = preview.current_facefx_clip_index {
-        let face = preview.available_facefx_clips.get(i).cloned().map(sanitize_facefx_clip);
+        let face = preview
+            .available_facefx_clips
+            .get(i)
+            .cloned()
+            .map(sanitize_facefx_clip);
         if preview.play_facefx_with_body
             && let Some(bi) = preview.current_clip_index
             && let Some(body) = preview.available_clips.get(bi).cloned()
@@ -625,7 +656,11 @@ mod tests {
             rotations: vec![rot(0.5)],
             translations: vec![KeyframeTranslation {
                 time_seconds: 0.0,
-                position: Vector3 { x: 0.0, y: 2.8952, z: 0.0 },
+                position: Vector3 {
+                    x: 0.0,
+                    y: 2.8952,
+                    z: 0.0,
+                },
             }],
             offset_to_rest: true,
         });
@@ -636,14 +671,29 @@ mod tests {
             offset_to_rest: true,
         });
         let clean = sanitize_facefx_clip(face);
-        let attach = clean.bone_tracks.iter()
-            .find(|t| t.bone_name == "Back_High_Attach").unwrap();
-        assert_eq!(attach.translations[0].position.y, 0.0,
-            "body-chain translation must be removed (flying head)");
-        let jaw = clean.bone_tracks.iter()
-            .find(|t| t.bone_name == "Jaw").unwrap();
-        assert_eq!(jaw.translations[0].position.x, 0.19,
-            "facial expression translation must be preserved");
+        let attach = clean
+            .bone_tracks
+            .iter()
+            .find(|t| t.bone_name == "Back_High_Attach")
+            .unwrap();
+        assert_eq!(
+            attach.translations[0].position.y, 0.0,
+            "body-chain translation must be removed (flying head)"
+        );
+        assert_eq!(
+            attach.rotations[0].rotation_quat.z, 0.0,
+            "body-chain rotation must be removed (twisting head)"
+        );
+        assert_eq!(attach.rotations[0].rotation_quat.w, 1.0);
+        let jaw = clean
+            .bone_tracks
+            .iter()
+            .find(|t| t.bone_name == "Jaw")
+            .unwrap();
+        assert_eq!(
+            jaw.translations[0].position.x, 0.19,
+            "facial expression translation must be preserved"
+        );
     }
 
     #[test]

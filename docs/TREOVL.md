@@ -2162,8 +2162,14 @@ clip before merge/direct use — which zeroes translations on all non-facial
 bones (`is_face_feature_bone()` is the source of truth) while preserving
 expression channels. Regression test
 `sanitize_drops_body_chain_translations_but_keeps_expressions` verifies
-`Back_High_Attach.y → 0` and `Jaw.x` unchanged. Rotations are intentionally
-left alone (the `w≈−1` values are FaceFX's identity representation).
+`Back_High_Attach.y → 0` and `Jaw.x` unchanged. A follow-up screenshot showed
+the head still twisting; rotation analysis (modulo `q`/`-q`) found
+`Back_High_Attach` also flips up to 180° (`q=(0,0,−1,0)` at t=3.35), while
+other body-rig bones with real rotation are facial (Jaw, Lips). The sanitizer
+now also resets rotations to identity `(0,0,0,1)` for a small explicit
+`BODY_CHAIN_BONES` list (`Back_High_Attach`, `Back_High`, `Head25`, `Neck`);
+facial rotations are preserved. Cross-check: only `Back_High_Attach` among the
+109 body-rig bones has an out-of-range FaceFX value (rotDev 1.414, maxT 2.895).
 
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
