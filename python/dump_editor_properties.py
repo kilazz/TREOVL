@@ -108,11 +108,28 @@ def main():
             continue
         name = candidates[0][1]
         help_text = candidates[1][1] if len(candidates) > 1 else None
+        # The get/set arms next to the descriptor read/write the field at a fixed
+        # byte offset in the object. Recognize the common x86 forms and record the
+        # displacement heuristically (None when no form matches).
+        byte_offset = None
+        window = data[i:i + 128]
+        for j in range(len(window) - 5):
+            b = window[j]
+            if b == 0x0F and window[j + 1] in (0xB6, 0xB7) and window[j + 2] in (0x41, 0x42, 0x48, 0x49, 0x4A, 0x4B):
+                byte_offset = window[j + 3]
+                break
+            if b in (0x8B, 0x89) and window[j + 1] in (0x41, 0x42, 0x48, 0x49, 0x4A, 0x4B):
+                byte_offset = window[j + 2]
+                break
+            if b == 0xD9 and window[j + 1] in (0x41, 0x42, 0x48, 0x49, 0x4A, 0x4B):
+                byte_offset = window[j + 2]
+                break
         rows.append({
             "address": f"0x{image_base + (i - rawptr + vaddr):X}",
             "name": name,
             "type": f"0x{typ:08X}",
             "help": help_text,
+            "byte_offset": f"0x{byte_offset:X}" if byte_offset is not None else None,
         })
 
     with open(out, "w", encoding="utf-8") as f:
