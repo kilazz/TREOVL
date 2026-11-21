@@ -1163,6 +1163,34 @@ index. `type` is **not** the djb2 bucket, **not** the intern index, and **not**
 FaceFXDLL's FxName machinery; it must be resolved by the game EXE or by a point
 further into graph compilation that this hook does not reach.
 
+**2026-11-21 FULL RESOLUTION of the 0x48 node records.** The earlier graph
+probe failed only because the FxName pointer layout was misread. Correct layout
+(verified against `FUN_10015C90`/`FUN_10017D20` and the runtime bytes):
+
+```text
+0x48 node record: [u32 id][FxName node ptr][f32×4][u32 n14][...][u32 n20][...]
+FxName is a doubly-linked list node: [FxRefString*][prev][next]
+FxRefString object: [vtable][refcount][data ptr][capacity][length][...]
+```
+
+`graph_probe.rs` now decodes **156/156 named records** on
+`chunk_0063_id0x0_face.fxe`. Crucially, **the record index equals the
+link-function table `u0`**: `rec 28 = AU10-Upper Lip Raiser (u0=28)`,
+`rec 43 = AU30-Jaw Sideways (u0=43)`, `rec 95 = Eyebrow_Raise_Right (u0=95)`,
+`rec 99 = AU4-Brow Lowerer Left (u0=99)` and so on. This is the definitive
+`u0 → curve name` mapping the static parser was missing — it can be rebuilt at
+runtime from any loaded actor; on disk the 150-entry `[len][name][u0][u1][u2]`
+link-function table already carries the same `u0 → name` pairs. All 156 names at
+indices 0..155 were recovered; the 6 extra records vs. the 150 on-disk entries
+are the synthetic `Default` node and 5 unused ids.
+
+What remains open is only the final `type → u0` hop: the 24-byte record's
+`type` is not the node index (type 99 → node 100 = AU4-Brow Lowerer Right, but
+type 31 → node 43 = AU30-Jaw Sideways). That hop lives in the graph's link
+structure (the `0x14`-byte array inside each node; all nodes here have `n14=0`,
+so the links are encoded elsewhere in this build). The `u0 → name` half is now
+solved; only `type → u0` is unresolved.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,

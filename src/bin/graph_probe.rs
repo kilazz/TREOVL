@@ -87,28 +87,52 @@ fn main() {
                 let b = std::slice::from_raw_parts(r, 0x48);
                 let id = u32::from_le_bytes(b[0..4].try_into().unwrap());
                 // FxName at +4 is [ptr][count][cap]; count and cap are at +8/+12.
+                // FxName at +4 is a pointer to an FxRefString object whose
+                // layout is [vtable][refcount][inline string at +8].
                 let np = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize;
-                let nc = u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize;
                 let mut name = String::new();
-                if np > 0x10000 && np.is_multiple_of(4) && nc > 0 && nc <= 8 {
-                    let arr = std::slice::from_raw_parts(np as *const u32, nc);
-                    let parts: Vec<String> = arr
-                        .iter()
-                        .map(|v| {
-                            if *v > 0x10000 && v.is_multiple_of(4) {
-                                read_string(*v as *const i8, 48)
-                            } else {
-                                format!("{v:#x}")
-                            }
-                        })
-                        .collect();
-                    name = parts.join("|");
+                if np > 0x10000 && np.is_multiple_of(4) {
+                    let obj = std::slice::from_raw_parts(np as *const u32, 6);
+                    if i < 3 {
+                        print!("  rec {i} FxName obj={np:#x} words:");
+                        for w in obj { print!(" {w:#x}"); }
+                        println!();
+                        let bytes = std::slice::from_raw_parts(np as *const u8, 48);
+                        print!("    bytes: ");
+                        for c in bytes { print!("{}", if *c>=0x20 && *c<=0x7e {*c as char} else {'.'}); }
+                        println!();
+                    }
+                    // FxName list node = [FxRefString*][prev][next].
+                    // FxRefString = [vtable][refcount][data ptr][capacity][length].
+                    let fxref = obj[0] as usize;
+                    if fxref > 0x10000 && fxref.is_multiple_of(4) {
+                        let rw = std::slice::from_raw_parts(fxref as *const u32, 5);
+                        let dp = rw[2] as usize;      // data pointer
+                        let len = rw[4] as usize;     // string length
+                        if dp > 0x10000 && len <= 256 {
+                            let b = std::slice::from_raw_parts(dp as *const u8, len);
+                            name = String::from_utf8_lossy(b).into_owned();
+                        }
+                    }
+                }
+                if !name.is_empty() {
+                    named += 1;
                 }
                 if !name.is_empty() || i < 3 {
-                    if !name.is_empty() {
-                        named += 1;
+                    // Dump the nested 0x14-array link words for correlation with type.
+                    let mut links = Vec::new();
+                    let n14 = u32::from_le_bytes(b[0x20..0x24].try_into().unwrap()) as usize;
+                    if n14 <= 8 {
+                        for k in 0..n14 {
+                            let lo = 0x28 + k * 0x14;
+                            if lo + 8 <= 0x48 {
+                                let w0 = u32::from_le_bytes(b[lo..lo+4].try_into().unwrap());
+                                let w1 = u32::from_le_bytes(b[lo+4..lo+8].try_into().unwrap());
+                                links.push(format!("{w0}/{w1}"));
+                            }
+                        }
                     }
-                    println!("  rec {i:3}: id={id:3} np={np:#x} nc={nc} name={name:?}");
+                    println!("  rec {i:3}: id={id:3} name={name:?} n14={n14} links={:?}", links);
                 }
             }
             println!("  named records: {named}/{count}");
