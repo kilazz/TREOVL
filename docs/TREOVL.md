@@ -1241,6 +1241,55 @@ Windows does not create procedures at these addresses, so no decompiler output):
   shader parameters and the exact bit of `Is Big Bad Boss!` inside `actor_flags`
   were not established by this pass.
 
+**2026-11-21 — bulk property-descriptor extraction.** The descriptor store pattern
+in `Overlord.exe.unpacked.exe` is compiled code, so all 507 entries can be recovered
+mechanically:
+
+```text
+C7 04 88 <name_ptr>      ; descriptor[+0]
+C7 44 88 04 <help_ptr>   ; descriptor[+4]
+C7 44 88 08 <type>       ; descriptor[+8]
+```
+
+Scanning `.text` for `C7 44 88 08`, reading the type immediate at `+4` and the name
+pointer at `-28` yields **507 (name, type, address) triples**. Type codes observed:
+
+| Code | Meaning |
+|---|---|
+| `0x400200` | u32 / integer |
+| `0x400201` | float |
+| `0x400202` | string |
+| `0x400203` | enum / nested value |
+| `0x400206` | bool |
+| `0x400207` | color |
+| `0x400210` | 3-vector |
+| `0x40xxxx` | resource link (e.g. `0x410801` animation/texture, `0x460753` multimedia) |
+| `0x46xxxx` | class/enum reference |
+
+Selected ground truth from the dump:
+
+- **Material**: `GlowColorR/G/B` @ `0x48B27B/0x48B315/0x48B3AF`,
+  `FresnelMin` @ `0x4894F9`, `FresnelMax` @ `0x489593`,
+  `Specular Size` @ `0x48D97C`, `Relief Strength` @ `0x48DA16`,
+  `Bump Weight` @ `0x4913D9`, `Cull Faces` / `Cast Shadow` / `Receive Shadow`
+  @ `0x49CEB6/0x4AC514/0x4AC5A7`.
+- **Actor/boss flags** (struct byte offsets recovered from the `MOVZX reg, byte ptr
+  [reg+XX]` compare code next to each descriptor):
+  `Confusion = 0x08`, `Betrayal = 0x09`, `Slow = 0x0A`, `Submission = 0x0B`,
+  `Legion of Terror = 0x0C`, `Legion of Honor = 0x0D`, `Is Big Bad Boss! = 0x08`
+  (different class). `CanTarget` is a bool at `0x4C`. These are far more flags than
+  the four currently modelled in `ActorFlagsJson` (`casts_dynamic_shadows`,
+  `can_be_targeted`, `ragdoll_on_death`, `is_civilian`), so the Rust actor-flags
+  model is **incomplete**.
+- **Combat/AI**: `Combat Idle Range (>=0.0m)` @ `0x97B9B8` (float, offset `0x24`),
+  `Attack Immune Targets` (bool), `Target Priorities` (enum), `Damage values`,
+  `Drive-Back Value [0.0..1.0]`, `MaxHealth Description` — present as editor
+  labels but not yet mapped to the `80..93` / `250..254` TLV tags.
+
+The extraction recipe above is reproducible; a future pass can dump all 507 into a
+machine-readable table and correlate each name with the TLV tag by tracing the
+comparison/store code that follows the descriptor.
+
 ---
 
 ## 7. Ghidra findings
