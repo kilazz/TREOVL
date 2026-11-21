@@ -128,24 +128,33 @@ fn sanitize_facefx_clip(mut clip: AnimationClip) -> AnimationClip {
             // FaceFX facial deltas are expressed in the face rig's local space and
             // are applied on top of the body bone's rest orientation/position. The
             // two rigs do not share rest transforms, so raw 45-80 degree lip
-            // rotations and 0.14-unit mouth-corner offsets blow the mouth wide
-            // open in the viewer. Damp them to a plausible range; the direction of
-            // every expression is preserved.
-            const MAX_FACIAL_TRANSLATION: f32 = 0.035;
-            const MAX_FACIAL_ROTATION_DEG: f32 = 12.0;
+            // rotations and 0.14-unit mouth-corner offsets can blow the mouth
+            // wide open in the viewer. Damp them to a plausible range; the
+            // direction of every expression is preserved.
+            //
+            // Runtime switch for A/B testing without a rebuild:
+            //   TREOVL_FACEFX_DAMP=0    → no damping (raw deltas)
+            //   TREOVL_FACEFX_DAMP=0.5  → half the default
+            //   TREOVL_FACEFX_DAMP=2    → twice the default
+            let factor: f32 = std::env::var("TREOVL_FACEFX_DAMP")
+                .ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            let max_translation = 0.035 * factor;
+            let max_rotation = (12.0 * factor).to_radians();
+            if factor <= 0.0 {
+                continue;
+            }
             for key in &mut track.translations {
                 let p = &mut key.position;
                 let m = p.x.abs().max(p.y.abs()).max(p.z.abs());
-                if m > MAX_FACIAL_TRANSLATION {
-                    let s = MAX_FACIAL_TRANSLATION / m;
+                if m > max_translation {
+                    let s = max_translation / m;
                     p.x *= s;
                     p.y *= s;
                     p.z *= s;
                 }
             }
             for key in &mut track.rotations {
-                key.rotation_quat =
-                    clamp_quaternion_angle(key.rotation_quat, MAX_FACIAL_ROTATION_DEG.to_radians());
+                key.rotation_quat = clamp_quaternion_angle(key.rotation_quat, max_rotation);
             }
         }
     }

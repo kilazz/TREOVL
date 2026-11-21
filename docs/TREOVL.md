@@ -2245,6 +2245,10 @@ the four radical discrepancies are gone. No DLL is loaded at runtime; this is
 ground truth captured once into a JSON sidecar. Re-run `facefx_calibrate` once
 for any project that has a `dll/` dump folder.
 
+To A/B-test whether the complete rest data makes damping unnecessary, the
+viewer reads `TREOVL_FACEFX_DAMP` at runtime: `0` disables damping (raw
+FaceFX deltas), `0.5`/`2` scale the default `0.035 / 12°`. No rebuild needed.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,
