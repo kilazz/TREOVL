@@ -139,6 +139,41 @@ pub fn handle_unpack_all_archives(
     let _ = state;
 }
 
+/// Runs the differential FaceFX probe for one rig so the editor gets a
+/// `<rig>.types.json` map without the user invoking the helper by hand.
+///
+/// The probe script patches one curve weight at a time, dumps the resulting
+/// bone poses with `facefx_dump.exe` and derives both the bone mapping and the
+/// `type → curve` table. It is non-fatal: if Python or the script is missing the
+/// embedded tables for the shipped rigs are still used.
+struct ProbeArgs<'a> {
+    script: &'a Path,
+    python: &'a Path,
+    dll: &'a Path,
+    helper: &'a Path,
+    actor: &'a Path,
+    set: &'a Path,
+    rig: &'a str,
+    out: &'a Path,
+}
+
+fn generate_facefx_type_map(logger: &UiLogger, args: &ProbeArgs<'_>) {
+    let status = std::process::Command::new(args.python)
+        .arg(args.script)
+        .arg("--actor").arg(args.actor)
+        .arg("--set").arg(args.set)
+        .arg("--rig").arg(args.rig)
+        .arg("--helper").arg(args.helper)
+        .arg("--dll").arg(args.dll)
+        .arg("--out").arg(args.out)
+        .status();
+    match status {
+        Ok(s) if s.success() => logger.log(&format!("[+] probed type map for {}", args.rig)),
+        Ok(s) => logger.log(&format!("[!] type probe failed ({}) for {}", s.code().unwrap_or(-1), args.rig)),
+        Err(e) => logger.log(&format!("[!] could not run type probe: {e}")),
+    }
+}
+
 pub fn handle_generate_facefx_dumps(
     ui_handle: &slint::Weak<AppWindow>,
     logger: &UiLogger,
@@ -167,6 +202,18 @@ pub fn handle_generate_facefx_dumps(
         set_ui_error(ui_handle, "facefx_dump.exe not found".into());
         return;
     };
+
+    // Optional differential-probe automation: the Python script and interpreter.
+    // When both exist, each rig gets a `<rig>.types.json` map automatically.
+    let script_candidates = [
+        PathBuf::from("F:/Dev/Edit/TREOVL/python/facefx_mapping_probe.py"),
+        project_dir.join("python/facefx_mapping_probe.py"),
+    ];
+    let script = script_candidates.iter().find(|p| p.exists()).cloned();
+    let python = ["python", "python3"]
+        .iter()
+        .find(|p| std::process::Command::new(p).arg("--version").status().is_ok_and(|s| s.success()))
+        .map(PathBuf::from);
 
     let face_dir = project_dir.join("assets/facefx");
     let _ = std::fs::create_dir_all(&face_dir);
@@ -212,6 +259,16 @@ pub fn handle_generate_facefx_dumps(
         match status {
             Ok(s) if s.success() => {
                 logger.log(&format!("[+] dumped {}", out_path.display()));
+                // Automatically derive the type → curve map for this rig when the
+                // probe toolchain is available (new rigs need no manual step).
+                if let (Some(script), Some(python)) = (&script, &python) {
+                    let rig = set.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                    let mapping_out = face_dir.join(format!("{rig}.mapping.json"));
+                    generate_facefx_type_map(logger, &ProbeArgs {
+                        script, python, dll, helper,
+                        actor: &actor, set, rig: &rig, out: &mapping_out,
+                    });
+                }
                 // One JSON per clip keeps the GUI from reparsing a ~100 MB file on every
                 // mesh load. The full dump is renamed to `.full` so it is not discovered
                 // as a second copy of every clip.

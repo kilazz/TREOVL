@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Generate a native FaceFX link-function -> bone mapping for one rig.
+"""Generate a native FaceFX link-function -> bone mapping AND type map for one rig.
 
 The mapping is derived once with differential probes against the game runtime.
 At editor runtime no FaceFXDLL is needed: the generated mapping is embedded in
 Rust and applied to the curve weights parsed from the .fxe archive.
+
+In addition to the bone mapping, this script derives the ``type -> curve`` table
+from the face graph's 24-byte contribution records by matching their translation
+deltas against the probed per-curve bone changes. The result is written to
+``<out>.types.json`` so TREOVL can load it without running the probe again.
 
 Usage:
   python facefx_mapping_probe.py \
@@ -18,6 +23,7 @@ import os
 import struct
 import subprocess
 import sys
+from collections import defaultdict
 
 
 def u32(data, o):
@@ -96,6 +102,47 @@ def set_values(buf, segments, value_for):
             struct.pack_into("<f", buf, off + 4, v)
 
 
+def parse_face_graph_contributions(path):
+    """Yield (type_id, translation vector) from the 24-byte records of a face graph.
+
+    Contribution records are ``[u32 type][u32 bone][f32 x][f32 y][f32 z][f32 w]``.
+    The final float is approximately -1.0 for contributions. Bone-rest records
+    interleave with them but have an implausible second field / float layout.
+    """
+    data = open(path, "rb").read()
+    out = defaultdict(set)
+    for off in range(0, len(data) - 24):
+        type_id, bone = struct.unpack_from("<2I", data, off)
+        x, y, z, w = struct.unpack_from("<4f", data, off + 8)
+        if type_id < 200 and bone < 200 and -1.05 < w < -0.9:
+            if all(abs(v) < 0.5 for v in (x, y, z)) and any(abs(v) > 1e-4 for v in (x, y, z)):
+                out[type_id].add((round(x, 5), round(y, 5), round(z, 5)))
+    return out
+
+
+def derive_type_map(actor, bone_mapping):
+    """Match contribution deltas against probed per-curve deltas to get type -> curve."""
+    contrib = parse_face_graph_contributions(actor)
+    # vectors of each curve (translation only; rotations are not stored in the stream)
+    curve_vecs = defaultdict(set)
+    for curve, changes in bone_mapping.items():
+        for change in changes:
+            t = change["translation"]
+            curve_vecs[curve].add((round(t["x"], 5), round(t["y"], 5), round(t["z"], 5)))
+    result = {}
+    for type_id, vecs in contrib.items():
+        best_curve, best_score = None, 0
+        for vec in vecs:
+            for curve, cvecs in curve_vecs.items():
+                if vec in cvecs:
+                    score = 1
+                    if score > best_score:
+                        best_curve, best_score = curve, score
+        if best_curve:
+            result[type_id] = best_curve
+    return result
+
+
 def dump(helper, dll, actor, set_path, out_path, clip_index):
     cmd = [helper, dll, actor, set_path, out_path, "30", str(clip_index + 1)]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -167,6 +214,16 @@ def main():
     }
     json.dump(out, open(args.out, "w"), indent=1)
     print(f"wrote {args.out}")
+
+    # Derive type -> curve from the face graph and the probed bone mapping.
+    type_map = derive_type_map(args.actor, mapping)
+    types_path = args.out.replace(".json", ".types.json")
+    json.dump(
+        {"rig": args.rig, "types": {str(k): v for k, v in sorted(type_map.items())}},
+        open(types_path, "w"),
+        indent=1,
+    )
+    print(f"wrote {types_path} ({len(type_map)} bindings)")
 
 
 if __name__ == "__main__":

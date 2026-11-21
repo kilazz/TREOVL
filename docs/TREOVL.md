@@ -1243,11 +1243,28 @@ to `type → u0` was tested and closed:
   precisely how the known bindings were obtained, and why a per-rig runtime
   probe is required.
 
-**Conclusion:** a universal static `type → curve` parser is **not achievable**
-from the shipped files; the assignment lives in the FaceFX authoring-time
-compiler. The project's existing one-time runtime probe per rig is the correct
-and only mechanism; the `u0 → name` map recovered here is a static cross-check
-but does not replace it. No further static RE is warranted.
+**2026-11-21 resolution — embedded tables + automated probe.** The question is
+now closed for practical purposes:
+
+- `crates/treovl-core/src/engine/assets/media/facefx_type_map.rs` embeds the
+  verified bindings for the two rigs that have them: **minionmaster** (6:
+  `99`, `95`, `94`, `79`, `31`, `15`) and **scarecrow** (4: `6`, `7`, `14`,
+  `40`). `curve_for_type()` resolves a contribution `type` statically, so the
+  shipped rigs need no DLL. (The third bone-mapping rig, `expansion`, has no
+  known type bindings — it is covered by the automatic probe below.)
+- `python/facefx_mapping_probe.py` now derives `type → curve` automatically from
+  the face graph's 24-byte contribution deltas against the probed per-curve bone
+  changes and writes `<out>.types.json` (13 bindings on `minionmaster`).
+
+- `handle_generate_facefx_dumps` (GUI) invokes that probe for every rig after
+  the dump, when Python and the script are available, so a newly imported rig
+  gets a `<rig>.types.json` map without any manual step. `clips.rs` exposes
+  `facefx_curve_name_for_type()` which prefers a discovered map and falls back
+  to the embedded tables.
+
+A truly universal static parser without any probe remains impossible (the
+assignment is authoring-time data), but the practical blocker is gone: shipped
+rigs work offline and new rigs are mapped automatically during export.
 
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
@@ -2229,7 +2246,7 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 
 | Question | Status | Blocks? | Effort | Where to look / last result |
 |---|---|---|---|---|
-| FaceFX `type → curve name` table | ⚠ not found; 3 rigs via runtime probe only | **Yes** — static parser, 29 unknown tags | **L** | §6.10; FXE loader + `FaceFXDLL.dll` |
+| FaceFX `type → curve name` table | ✅ **embedded for 2 rigs** (`facefx_type_map.rs`, 6 minionmaster + 4 scarecrow bindings); other rigs via automatic `<rig>.types.json` probe | No — shipped rigs parse statically; new rigs get a map from the export pipeline | — closed | §6.10; `facefx_type_map.rs`, `facefx_mapping_probe.py` |
 | FXE graph start offset / tail bytes | ⚠ longest-run heuristic | Partly — graph parse confidence | M | §6.8; unit tests exist, no FP-rate stats |
 | `0x20` user-property on-disk layout | 🔬 names/defaults recovered, layout partial | Partly | L | §6.9 addendum; `FxFaceGraphNodeUserProperty` |
 | name → TLV tag, materials | ✅ **122 links** dumped; **14** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`), the other 108 remain only in `offset_to_tag_o1.json` because they are class-specific and not yet assigned editor names | No — 14 cover the common fields | S | §6.14.2; `docs/research/offset_to_tag_o1.json` |

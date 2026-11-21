@@ -12,6 +12,7 @@ use crate::engine::assets::media::facefx_archive::{
     parse_facefx_curve_palette, parse_facefx_name_table, parse_facefx_named_curves,
 };
 use crate::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
+use crate::engine::assets::media::facefx_type_map::{curve_for_type, load_type_maps};
 use crate::engine::math::BoneRotation;
 
 use super::normalize_asset_tag;
@@ -71,6 +72,21 @@ pub fn discover_facefx_animations(
         }
     }
     clips
+}
+
+/// Resolves a FaceFX contribution `type` to its curve name for a rig in a project.
+///
+/// It prefers a `<rig>.types.json` file written by the differential probe next to
+/// the FaceFX dumps (new rigs) and falls back to the embedded tables for the
+/// shipped rigs. This is the static-parser bridge for the 24-byte contribution
+/// records, which store only the numeric source-node id.
+pub fn facefx_curve_name_for_type(
+    project_dir: &Path,
+    rig: &str,
+    type_id: u32,
+) -> Option<String> {
+    let maps = load_type_maps(&project_dir.join("assets").join("facefx"));
+    curve_for_type(rig, type_id, &maps)
 }
 
 /// Reads the FaceFX animation sets of a project.
