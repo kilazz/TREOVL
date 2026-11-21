@@ -2290,6 +2290,20 @@ and fixed the WGSL integer-interpolation and depth-bias validation errors).
   `SplitterBar` gained an `invert` property so a right-side splitter grows when
   dragged left. `inspector_width` defaults to 300px (220–480px range).
 
+**2026-11-22 ROOT CAUSE of the distorted facial animation found via SkinW.**
+The skin-weight view showed the face split into many sharply bounded color
+patches (different palette slots) with giant triangular shards on the lip/eye
+regions. Tracing it: `map_rigs_by_name(palette_bones, sm.bones)` returns
+`u16::MAX` for mesh joints with no name match in the animation rig, but
+`upload.rs::palette_slot` interpreted that sentinel as `local as usize` —
+binding those vertices to an **unrelated bone's matrix** (e.g. a coat/chain
+bone). That produced the spikes and the random colors. Fixed: unmatched joints
+now map to reserved palette slot `MAX_SKIN_BONES-1` (255), which `prepare_frame`
+keeps as `Mat4::IDENTITY` (it now uploads at most 255 matrices). New pure helper
+`map_palette_slot()` with tests for the sentinel/out-of-range cases. Expected
+visual confirmation: SkinW should now show the unmatched face region in one
+uniform color (slot 255) and the shards should disappear.
+
 Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
 and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,

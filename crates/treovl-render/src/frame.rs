@@ -191,7 +191,9 @@ impl WgpuRenderer {
             let mut bones_data = BonesUniform {
                 matrices: [Mat4::IDENTITY.to_cols_array(); MAX_SKIN_BONES],
             };
-            for (idx, mat) in skin_matrices.iter().take(MAX_SKIN_BONES).enumerate() {
+            // The last slot is reserved as the identity matrix for submesh
+            // joints that have no name match in the animation rig.
+            for (idx, mat) in skin_matrices.iter().take(MAX_SKIN_BONES - 1).enumerate() {
                 bones_data.matrices[idx] = mat.to_cols_array();
             }
             self.queue.write_buffer(

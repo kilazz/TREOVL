@@ -58,16 +58,7 @@ impl WgpuRenderer {
 
             // Translates a submesh-local joint index into a skinning palette slot.
             let palette_slot = |local: u16| -> u32 {
-                let mapped = match sm.joint_remap {
-                    Some(remap) => remap.get(local as usize).copied().unwrap_or(u16::MAX),
-                    None => local,
-                };
-                let slot = if mapped == u16::MAX {
-                    local as usize
-                } else {
-                    mapped as usize
-                };
-                slot.min(MAX_SKIN_BONES - 1) as u32
+                map_palette_slot(local, sm.joint_remap)
             };
 
             let vertices: Vec<Vertex> = sm
@@ -421,3 +412,37 @@ mod tests {
         assert_eq!(wire_color(-1.0)[3], 0.0);
     }
 }
+
+
+/// Maps a submesh-local joint index into a skinning palette slot.
+///
+/// `u16::MAX` in the remap means the joint has NO name match in the animation
+/// rig. It must resolve to the reserved identity slot (255), not to `local`:
+/// using the raw local index binds the vertex to an unrelated bone and produces
+/// the exploded/spiky geometry seen in facial animations.
+pub(crate) fn map_palette_slot(local: u16, remap: Option<&[u16]>) -> u32 {
+    const IDENTITY_SLOT: u32 = MAX_SKIN_BONES as u32 - 1;
+    let mapped = match remap {
+        Some(remap) => remap.get(local as usize).copied().unwrap_or(u16::MAX),
+        None => local,
+    };
+    if mapped == u16::MAX {
+        IDENTITY_SLOT
+    } else {
+        (mapped as u32).min(IDENTITY_SLOT)
+    }
+}
+
+    #[test]
+    fn unmatched_joint_uses_identity_slot() {
+        let remap = [0u16, 1, u16::MAX, 3];
+        assert_eq!(map_palette_slot(2, Some(&remap)), MAX_SKIN_BONES as u32 - 1);
+        assert_eq!(map_palette_slot(1, Some(&remap)), 1);
+        assert_eq!(map_palette_slot(99, Some(&remap)), MAX_SKIN_BONES as u32 - 1);
+    }
+
+    #[test]
+    fn no_remap_maps_local_directly() {
+        assert_eq!(map_palette_slot(7, None), 7);
+        assert_eq!(map_palette_slot(65535, None), MAX_SKIN_BONES as u32 - 1);
+    }
