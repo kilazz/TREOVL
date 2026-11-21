@@ -246,6 +246,53 @@ pub fn patch_node_array(fxe: &[u8], graph: &CompiledFaceGraph) -> Option<Vec<u8>
     Some(out)
 }
 
+/// Validates the compiled graph's structural invariants (from
+/// `FxCompiledFaceGraph::Compile`, Overlord2.exe `FUN_00A5B800`):
+///
+/// - every link's source index is in range and LFT id is 0..10
+/// - each node's `floats` follow `[min, 1/min, max, 1/max]` (verified 88/88
+///   on borius.fxa)
+///
+/// Returns a list of human-readable violations (empty = valid).
+pub fn validate_graph(graph: &CompiledFaceGraph) -> Vec<String> {
+    let mut errs = Vec::new();
+    let n = graph.nodes.len();
+    for (i, node) in graph.nodes.iter().enumerate() {
+        for link in &node.links {
+            if link.src as usize >= n {
+                errs.push(format!("node {i}: link src {} >= {n}", link.src));
+            }
+            if link.link_type > 10 {
+                errs.push(format!("node {i}: link type {} > 10", link.link_type));
+            }
+        }
+        let [a, b, c, d] = node.floats;
+        let recip = |v: f32, r: f32| {
+            if v == 0.0 { r == 1.0 } else { (v * r - 1.0).abs() < 1e-3 }
+        };
+        if !recip(a, b) || !recip(c, d) {
+            errs.push(format!("node {i}: floats {a},{b},{c},{d} break min/1min/max/1max invariant"));
+        }
+    }
+    errs
+}
+
+/// Human-readable name of a compiled node kind (from the class-name table at
+/// Overlord2.exe `0xBCB458`, recovered from `FUN_00A5A340`).
+pub fn kind_name(kind: u32) -> &'static str {
+    match kind {
+        0 => "CombinerNode",
+        1 => "DeltaNode",
+        2 => "CurrentTimeNode",
+        3 => "GenericTargetNode",
+        4 => "BonePoseNode",
+        5 => "MorphTargetNode",
+        6 => "MaterialParameterNode",
+        7 => "MorphNode",
+        _ => "Invalid",
+    }
+}
+
 /// Replaces the source index of every link pointing at `old_src` with
 /// `new_src` in the given node. Returns the number of links changed.
 pub fn retarget_node_links(graph: &mut CompiledFaceGraph, node: usize, old_src: u32, new_src: u32) -> usize {

@@ -6,7 +6,7 @@
 //!
 //! The node array is patched in place; every other byte of the FXE is preserved.
 use treovl_core::engine::assets::media::facefx_graph_eval::{
-    parse_compiled_face_graph, patch_node_array, retarget_node_links,
+    parse_compiled_face_graph, patch_node_array, retarget_node_links, validate_graph,
 };
 
 fn main() {
@@ -30,6 +30,13 @@ fn main() {
         eprintln!("no links changed");
         std::process::exit(1);
     }
+    let violations = validate_graph(&graph);
+    if !violations.is_empty() {
+        eprintln!("validation failed:");
+        for v in &violations { eprintln!("  {v}"); }
+        std::process::exit(3);
+    }
+    println!("validation: OK ({} nodes)", graph.nodes.len());
     let patched = patch_node_array(&data, &graph).expect("patch node array");
     std::fs::write(output, patched).expect("write output FXE");
     println!("wrote {output}");

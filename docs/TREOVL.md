@@ -1516,7 +1516,26 @@ preserving everything else. This gives graph editing without cloning
 mutated directly. Full Compile (editable FxFaceGraph → compiled) exists in
 `Overlord2.exe.unpacked.exe` as `FUN_00A5B800` (1780 bytes, `_preCompile`
 hook, 21 callees) but is editor-only; under investigation whether a direct
-compiled-node edit covers all practical cases. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
+compiled-node edit covers all practical cases.
+
+**2026-11-22 `Compile` RE complete (subagent, snapshot saved).** The full
+algorithm was decompiled from `FUN_00A5B800` (1780 B) + 21 callees: it walks
+the editable graph post-order over input links, assigns each compiled node an
+index at append time, resolves link source FxNames to integers via a 2048-bucket
+djb2 name hash (`FUN_00A60F70`/`0xA610B0`), and asserts a 1:1 node mapping
+(`numNodes == nodes.Length()`). The `kind` table at `0xBCB458` maps class names
+to IDs (0=combiner, 1=delta, 2=current-time, 3=generic-target, 4=bone-pose,
+5=morph-target, 6=material-param, 7=morph). Node floats are
+`[min, 1/min, max, 1/max]` — verified 88/88 on borius.fxa. **Verdict: do NOT
+clone Compile.** The shipped binaries contain no editable-graph serializer
+(`FxFaceGraph` strings only at assert/RTTI sites; no archive I/O callers), so
+an editable FxFaceGraph never appears in game data. A compiled link is
+self-contained `{srcIndex, LFT 0..10, params[8]}`; editing it never touches
+node layout, count, or the name hash. Added `validate_graph()` (invariants)
+and `kind_name()`, integrated into `fxgraph_edit` — a retarget on borius.fxa
+node 16 passes validation (88 nodes) and changes exactly 1 byte. Full Compile
+would be 1–2 weeks with strictly more failure modes; direct compiled-node
+editing (already implemented) covers 0.5–3 days of practical cases. O2's loose FXE live in `Resources/FaceFX`, not `assets/facefx`, so
 the project-layout discoverer still needs a path fix for O2 — that and O2's
 face-graph storage are under investigation.
 
