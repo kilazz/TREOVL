@@ -17,7 +17,9 @@
 >
 > **Default by section when no marker is shown:** §1–4 `✅ VERIFIED` (reproduced on
 > real files/tests, or mechanical format facts) · §5 `📖 CODE` (TREOVL behaviour) ·
-> §6.1–6.8 `🔬 DECOMPILED` unless stated · §6.9+ explicit · §7 `🔬 DECOMPILED` ·
+> §6.1–6.8 `🔬 DECOMPILED` unless stated · §6.9+ `🔬 DECOMPILED` unless the prose
+> says "verified on real files/tests" (`✅`) or describes TREOVL code (`📖`) ·
+> §7 `🔬 DECOMPILED` ·
 > §9–10 `📖 CODE`.
 
 TREOVL is a Rust/Slint toolkit for inspecting, editing and repacking Overlord I and
@@ -1052,9 +1054,13 @@ and multiplies the bone delta by that value. A 36-byte link-node table starts at
 `0x4E1D` in minionmaster (verified ids `31, 43, 79, 94, 95, 99, 100, 111`); entries
 look like `[u32 id][u32...8]`, e.g. id 99 = `[99, 0, 1, 1, 1, 0, 0, 0, 4]`.
 `parse_facefx_link_nodes()` finds the longest run. The table has no curve names.
-None of these eight ids could be bound to a curve name: id 43 differs from the
-`set`'s `Eyebrow_Raise_Right ↔ 94` pairing by 51, and no stable offset exists
-between any id and the name-table index (§6.10 negative results below).
+None of these eight ids could be bound to a curve name **through a static
+`id → name-table` mapping**: the only known bindings come from runtime probes
+(`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
+`94 → Eyebrow_Raise_Right`, `79 → AU10-Upper Lip Raiser`,
+`31 → AU30-Jaw Sideways`, §6.8); id `43` has no counterpart at all, and no stable
+offset exists between any id and the name-table index (negative results below).
+This does **not** contradict §6.8 — it only means the static table is still missing.
 
 Negative results (kept so they are not retried):
 
@@ -1248,7 +1254,7 @@ string-named attribute schema mapping field names to struct offsets:
   §6.9 addendum). They **do** have xrefs, e.g. `Specular Power (1.0-64.0)` @
   `0x9646c0` → `0x494d8f…`, and the property descriptor can be decoded by hand.
 
-#### 6.14.1 Material fields and editor descriptors
+#### 6.14.1 Editor descriptors, O2 validation and C++ loops
 
 **2026-11-21 field-descriptor decode** (manual x86 instruction walk; Ghidra P0 on
 Windows does not create procedures at these addresses, so no decompiler output):
@@ -1450,7 +1456,7 @@ elsewhere. The boss-flag accessors (`0x656DE4` etc.) are not present in any vtab
 as direct addresses — they are registered through a different structure. Further
 progress needs a dedicated pass over the actor serialization path.
 
-#### 6.14.4 Accessor architecture and O2 validation
+#### 6.14.4 Accessor architecture
 
 **Accessor architecture (2026-11-21, material example).** Register functions such
 as `FUN_00486330`, `FUN_00487FE0`, `FUN_0048F990` all follow the same three-mode
@@ -2014,15 +2020,20 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | name → TLV tag, actor high tags | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | S | §6.14.3; `FUN_0065BCC0` |
 | name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only, no serializer found | No — value shape only | M | §6.14.3; 374 procs scanned in `0x640000..0x660000`, zero hits |
 | `raw_flags` bits beyond four | ⚠ not found | No | M | §6.14.3; 19 serializers + `FUN_0065BCC0` contain no mask constants |
-| Animation re-import | 📖 passthrough in `codec.rs` | No — feature gap | M | §2.2, `codec.rs::reencode_asset_to_chunk` |
-| Xml opaque | 📖 export skipped | No — feature gap | S | `AssetKind::export_json`, `examples/coverage.rs` |
-| `export-shader` on a real chunk | ⚠ unverified (no shader chunk found; earlier PRP byte counts were false positives) | No | S | §6.14.4, `export_shader()` |
 | Footer `hash2` semantics | 🔬 writer never assigns it, reader ignores it | No — pack preserves verbatim | — closed | §3.5; `FUN_004481B0` / `FUN_00448140` |
 | FXE v1720 / three-name header | ⚠ no test file | No | S | §6.6; O1 files are all v1700 |
 | Tags `0x3481` / `0x5B8D44` / `0x377BA927` | ⚠ not in EXE as immediates | No | M | §7.6, §7.13 |
 | Material classes `0x00410624/26/36` → params | 🔬 constructors/vtables found, tag mapping partial | No | M | §6.14.2, §8.2 |
 | `ai_actions` (tag 88) field layout | 🔬 dispatch only | No | M | §7.8; `FUN_00582350` |
 | O1/O2 for archives without FXE | ⚠ header fallback mislabels O2 | No — only affects the tag | S | §1.4, §3.6 |
+
+**Feature gaps** (product work, not research — kept separate from the table above):
+
+| Gap | Status | Effort | Where to look |
+|---|---|---|---|
+| Animation re-import | 📖 `reencode` is passthrough | M | §2.2; `codec.rs::reencode_asset_to_chunk` |
+| Xml opaque | 📖 export skipped | S | `AssetKind::export_json`; `examples/coverage.rs` |
+| `export-shader` on a real chunk | ⚠ unverified — no shader chunk found; earlier PRP byte counts were control-pattern false positives | S | §6.14.4; `export_shader()` |
 
 ### 8.5 Regression guard
 
