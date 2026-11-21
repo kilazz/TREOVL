@@ -1,9 +1,19 @@
 # TREOVL — Unified Technical Reference
 
-> Consolidated English reference (2026-11-20). Merged and rewritten from the former
+> Consolidated English reference. Merged and rewritten from the former
 > `ROADMAP.md`, `ghidra_findings.md`, `facefx.md`, `facefx_binary.md`, `mods.md`,
 > `raw_hex.md` and `python/FACEFX_MAPPING.md`. Facts are separated from inferences;
 > negative results are kept explicitly so the same dead ends are not retried.
+>
+> **Document revision:** 2026-11-21 · code state pinned to commit **`107e275`**.
+> Line-number references to source files are relative to that commit; function
+> names are stable across refactors, line numbers are not.
+>
+> **Evidence markers** (used where provenance matters):
+> `✅ VERIFIED` — reproduced on real files/tests ·
+> `🔬 DECOMPILED` — read from Ghidra pseudocode/bytes, not run ·
+> `📖 CODE` — fact about TREOVL's own Rust code ·
+> `⚠ INFERRED` — best explanation, not proven.
 
 TREOVL is a Rust/Slint toolkit for inspecting, editing and repacking Overlord I and
 Overlord II archives (Triumph Engine). This document is the single source of truth
@@ -21,6 +31,7 @@ the Ghidra findings that back the tag tables.
 7. [Ghidra findings](#7-ghidra-findings)
 8. [Status and roadmap](#8-status-and-roadmap)
 9. [Tooling and paths](#9-tooling-and-paths)
+10. [Appendices and machine-readable data](#10-appendices-and-machine-readable-data)
 
 ---
 
@@ -258,11 +269,9 @@ offset  size  field
 12      4     hash2
 ```
 
-Footer magic handling code was found at `0x448168` and `0x448251`:
-`DAT_deadbeef` / `0xFEEDDEAF` are compared and written there, but the second footer
-value is copied (or a `0x80004005`-style status) rather than recomputed in those
-functions. `FUN_0087C45E` near the `DEADBEEF` XORs is only a signed-division helper,
-not the hash.
+Magic handling code: `0x448168` / `0x448251`; `FUN_0087C45E` near the `DEADBEEF`
+XORs is only a signed-division helper, not the hash. The `hash2` field's
+provenance and the writer/reader analysis are in **§3.5** (see also §8.3).
 
 ### 3.5 Footer `hash2` — formula still unknown
 
@@ -860,7 +869,7 @@ into the flat stream). Version 1070 does **not** wrap objects in
 `[len][class name][flags][size][count]` records; those names only appear in the
 header type table.
 
-A related real dump (`Ghidra §18` style) reads:
+A real FXE dump (same class as §6.9) reads:
 
 ```text
 00000000  46 41 43 45 a4 06 00 00 10 00 00 00
@@ -1531,7 +1540,9 @@ HRESULT/error-message table; it did not directly expose the container parser.
 **`FUN_00665780` @ `0x665780`** — the static type-id → parser table. It issues
 `FUN_00443af0(type_id, parser)` calls; `FUN_00443af0` @ `0x443af0` is the
 registration entry point (the map insert is likely inside `FUN_00450750`). Full
-registration table (60 records):
+registration table (60 records). Repeated type IDs are **intentional multi-parser
+registrations** (e.g. `0x464016` has four distinct handler functions) — the
+unordered map is keyed by the full registration descriptor, not by type ID alone:
 
 ```text
 0x463033 → FUN_006712f0      0x464016 → FUN_00670f80      0x464016 → FUN_00670070
@@ -1906,6 +1917,30 @@ not mapped to float parameters.
   root motion.
 - Both cases have unit tests.
 
+### 8.4 Open-question tracker
+
+Single entry point for everything still unresolved. Status vocabulary matches the
+evidence markers in the header.
+
+| Question | Status | Blocks? | Where to look / last result |
+|---|---|---|---|
+| Footer `hash2` semantics | 🔬 writer never assigns it, reader ignores it | No — pack preserves verbatim | §3.5; `FUN_004481B0`/`FUN_00448140` |
+| FaceFX `type → curve name` table | ⚠ not found; 3 rigs via runtime probe only | **Yes** — static parser, 29 unknown tags | §6.10; FXE loader + `FaceFXDLL.dll` |
+| FXE graph start offset / tail bytes | ⚠ longest-run heuristic | Partly — graph parse confidence | §6.8; unit tests exist, no FP-rate stats |
+| FXE v1720 / three-name header | ⚠ no test file | No | §6.6; O1 files are all v1700 |
+| `0x20` user-property field semantics | 🔬 names/defaults recovered, on-disk layout partial | Partly | §6.9 addendum; `FxFaceGraphNodeUserProperty` |
+| name → TLV tag, **materials** | ✅ bridged: 122 links, 14 in Rust | No | §6.14; `offset_to_tag_o1.json` |
+| name → TLV tag, **actor high tags** | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | §6.14; `FUN_0065BCC0` |
+| name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only, no serializer found | No — value shape only | §6.14; 374 procedures scanned in `0x640000..0x660000`, zero hits |
+| `raw_flags` bits beyond four | ⚠ not found | No | §6.14; 19 serializers + `FUN_0065BCC0` contain no mask constants |
+| Tags `0x3481` / `0x5B8D44` / `0x377BA927` | ⚠ not in EXE as immediates | No | §7.6, §7.13 |
+| Material classes `0x00410624/26/36` → params | 🔬 constructors/vtables found, tag mapping partial | No | §6.14, §8.2 |
+| `ai_actions` (tag 88) field layout | 🔬 dispatch only | No | §7.8; `FUN_00582350` |
+| Animation re-import | 📖 passthrough in `codec.rs` | No — feature gap | §2.2, §8.2 |
+| Xml opaque | 📖 export skipped | No — feature gap | §5.x, `examples/coverage.rs` |
+| `export-shader` on a real chunk | ⚠ unverified (no shader chunk found) | No | §6.x, §8.2 |
+| O1/O2 for archives without FXE | ⚠ header fallback mislabels O2 | No — only affects tag | §1.4 |
+
 ---
 
 ## 9. Tooling and paths
@@ -1916,37 +1951,11 @@ not mapped to float parameters.
 |---|---|
 | `src/bin/facefx_dump.rs` | 32-bit binary target that dumps runtime FaceFX curves (§2.3) |
 
-Two one-off research tools were removed after their findings were captured here:
-
-- **`tools/ghidra/FXDump.java`** (Ghidra post-script, removed 2026-11-20). It
-  decompiled a fixed list of FaceFXDLL functions into `FX_DUMP_OUT` (default
-  `C:/Users/Zed/AppData/Local/Temp/opencode/fx_decomp.txt`). Targets:
-  `FFXInitialize`, `FFXFinalize`, `FFXActorLoadFromFile`,
-  `FFXActorLoadFromMemory`, `FFXActorCreateInstance`, `FFXActorDestroy`,
-  `FFXActorMount`, `FFXActorUnmount`, `FFXActorGetBoneCount`,
-  `FFXActorGetBoneName`, `FFXActorFindBoneIndex`, `FFXActorGetAnimationCount`,
-  `FFXActorGetAnimationName`, `FFXActorInstanceBeginFrame`,
-  `FFXActorInstanceEndFrame`, `FFXActorInstanceTick`,
-  `FFXActorInstanceIsPlaying`, `FFXActorInstancePlayAnimation`,
-  `FFXActorInstanceStopAnimation`, `FFXActorInstanceRetrieveBoneTransform`,
-  `FFXActorInstanceDestroy`, `FFXAnimationSetLoadFromFile`,
-  `FFXAnimationSetLoadFromMemory`, `FFXAnimationSetGetCount`,
-  `FFXAnimationSetGetName`, `FFXAnimationSetGetDuration`; internal helpers
-  `FUN_10017df0`, `FUN_10015380`, `FUN_100023a0`, `FUN_100031f0`,
-  `FUN_10003b00`, `FUN_10017fe0`, `FUN_10002930`, `FUN_10002ac0`,
-  `FUN_10003dc0`, `FUN_100038f0`, `FUN_10009a40`, `FUN_10002210`,
-  `FUN_10004070`, `FUN_1000b500`, `FUN_10007710`, `FUN_10007b60`,
-  `FUN_10001000`, `FUN_10003c60`. It also listed callers of the archive
-  stream readers `FUN_10006260`, `FUN_10008020`, `FUN_10007f40`,
-  `FUN_10018060`, `FUN_10018080` (see §6.3 for the FFX API signatures and
-  §6.5–6.6 for the parsed record grammar).
-- **`tools/analyze_prp_scan.ps1`** (removed). It aggregated `validation_report.json`
-  files from a sweep directory (`E:\Temp\TREOVL_all_prp`, hardcoded) and printed:
-  `packs` / `footer_ok`, total `extracted_chunks`, `validated_typed`,
-  `structural_failures` (chunks with `roundtrip_ok == false` or trailing bytes),
-  a histogram of `report.issues[].code`, and the top `type_id_hex` values. No
-  longer needed — the CLI `validate` / `cross-validate` commands and the
-  roundtrip sweep (`rt_all.ps1`, §9.5) cover this.
+**Removed one-off tools** (findings migrated here, no source kept):
+`tools/ghidra/FXDump.java` (Ghidra post-script that decompiled the FFX API and
+archive stream readers — signatures in §6.3, grammar in §6.5–6.6) and
+`tools/analyze_prp_scan.ps1` (aggregated validation reports from sweeps — replaced
+by CLI `validate` / `cross-validate` and `rt_all.ps1`, §9.5).
 
 ### 9.2 Python scripts
 
@@ -2001,5 +2010,30 @@ Strings export:      F:\zzz.txt  (operator-supplied Ghidra strings, §6.14)
 ```bat
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-& "C:\Users\Zed\AppData\Local\Temp\opencode\rt_all.ps1"   :: roundtrip sweep → E:\Temp\TREOVL_rt_all
+& "C:\Users\Zed\AppData\Local\Temp\opencode\rt_all.ps1"   :: roundtrip sweep in E:\Temp\TREOVL_rt_all
 ```
+
+---
+
+## 10. Appendices and machine-readable data
+
+Heavy lookup tables are kept as data files beside this document so they can be
+queried without reading the prose. Regenerate with the scripts in `python/`.
+
+| File | Content | Producer |
+|---|---|---|
+| `docs/research/editor_properties_o1.json` | 521 editor property descriptors: name, type, help, byte offset (222 with offsets) | `python/dump_editor_properties.py` |
+| `docs/research/offset_to_tag_o1.json` | 122 serializer links: `byte offset → TLV tag` per serializer | REA dump of 19 serializers (§6.14) |
+| `docs/hlsl/` | 4 Overlord I HLSL sources + 2 Overlord II material templates, with addresses | REA `.rdata` extraction |
+| `python/out/{minionmaster,scarecrow,expansion}.json` | FaceFX probe ground truth (rig mappings) | `python/facefx_mapping_probe.py` |
+
+Quick index of the most referenced identifiers (see §8.4 for open questions):
+
+- **Containers:** `RPK\0`, `HEADER_SIZE=176`, `DEADBEEF`/`FEEDDEAF`, `FUN_00443AF0`
+  (class registry), `FUN_00665780` (type→parser dispatch).
+- **FaceFX:** `FACE`, versions `1700` (O1) / `1720` (O2), `0x44C7` / 24-byte records,
+  `FxCompiledFaceGraph`, `0x0046105A` = `TAttachPointList` (sockets).
+- **Game tag:** `project.json → game`; PRP header is `6.70` in both games, so O2 is
+  detected from `.fxe` version after asset export (§1.4).
+- **Known TLV tags:** material `30/40/41/43` (§6.14), actor `153..167` (§6.14),
+  sockets `86/128`, AI actions `88`, effect receptors `117` (§7.8).
