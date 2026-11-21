@@ -989,7 +989,7 @@ found (±64 bytes searched).
 
 The stream start is **not** stored in the header and is **not 4-byte aligned**.
 `find_facefx_graph_start(data, name_count, min_run)` in
-`crates/treovl-core/src/engine/assets/media/facefx_archive.rs` scans every byte
+`crates/treovl-facefx/src/facefx_archive.rs` scans every byte
 offset, keeps the longest run of consecutive classified (non-`Unknown`) records,
 and returns `(offset, records)`. The 24-byte records are parsed by
 `parse_facefx_graph_records(data, start, name_count)` into `FaceFxGraphRecord`
@@ -1262,7 +1262,7 @@ to `type → u0` was tested and closed:
 **2026-11-21 resolution — embedded tables + automated probe.** The question is
 now closed for practical purposes:
 
-- `crates/treovl-core/src/engine/assets/media/facefx_type_map.rs` embeds the
+- `crates/treovl-facefx/src/facefx_type_map.rs` embeds the
   verified bindings for the two rigs that have them: **minionmaster** (6:
   `99`, `95`, `94`, `79`, `31`, `15`) and **scarecrow** (4: `6`, `7`, `14`,
   `40`). `curve_for_type()` resolves a contribution `type` statically, so the
@@ -1287,15 +1287,12 @@ now closed for practical purposes:
   (via `--types-out`), so unpack then "Generate FaceFX dumps" upgrades the
   6-binding embedded map to the full 13-binding probed one instead of creating a
   second `<rig>.mapping.types.json`. The old duplicate name was retired.
-- **DLL is still required for the dump/probe button itself**: `facefx_dump.exe`
-  plays the clips through FaceFXDLL to capture bone poses. DLL-free native
-  parsing only evaluates already-extracted FXE clips for rigs that have bone
-  mappings embedded in `facefx_mapping.rs` (O1: minionmaster, scarecrow,
-  expansion). New rigs still need one DLL-backed probe run.
-
-A truly universal static parser without any probe remains impossible (the
-assignment is authoring-time data), but the practical blocker is gone: shipped
-rigs work offline and new rigs are mapped automatically during export.
+- **DLL is not required any more** (superseded 2026-11-22): the static pipeline
+  in `clips.rs` derives bindings from the face graph + rig's bone mapping and
+  builds bone tracks for all 389 O1 clips and all 22 O2 face graphs. Per-clip
+  `.facefx.json` dumps are written automatically at unpack. `facefx_dump.exe` +
+  `FaceFXDLL.dll` are kept only as ground-truth probe helpers, not runtime
+  dependencies (see §6.15).
 
 **2026-11-21 `type` located in the master bone list (decompiled + runtime).**
 `FFXActorInstanceRetrieveBoneTransform` (`0x100017A0`) was decompiled:
@@ -1738,7 +1735,7 @@ getters, and the archive read/write path is inherited through the generic vtable
 ### 6.11 Native bone tracks and generated mappings
 
 The mappings are embedded in
-`crates/treovl-core/src/engine/assets/media/facefx_mapping.rs`
+`crates/treovl-facefx/src/facefx_mapping.rs`
 (`FACEFX_RIG_MAPPINGS`):
 
 | Rig | Source | Content |
