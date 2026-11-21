@@ -161,41 +161,42 @@ impl WgpuRenderer {
                 if show_wire {
                     let mut wire_vertices = Vec::with_capacity(sm.indices.len() * 2);
 
-                    let get_skinned_pos = |idx: usize| -> Vector3 {
+                    // Push the wire a hair along the vertex normal so it sits on
+                    // the surface without z-fighting, while still being occluded
+                    // by the solid mesh (depth test LessEqual, no depth write).
+                    const WIRE_SURFACE_OFFSET: f32 = 0.0025;
+                    let skinned_wire_pos = |idx: usize| -> Vector3 {
                         let raw_p = sm.positions.get(idx).copied().unwrap_or_default();
-
-                        // The mesh chunks are Z-up, the world is Y-up. The conversion
-                        // has to happen before the skinning, because the skin matrices
-                        // live in the world space of the skeleton chunks.
+                        let raw_n = sm.normals.get(idx).copied().unwrap_or_default();
                         let mut world = dx9_to_world(glam::Vec3::from(raw_p));
+                        let mut normal = dx9_to_world(glam::Vec3::from(raw_n));
 
                         if is_skinning_enabled && !skin_matrices.is_empty() && sm.has_skin_data {
                             let j = sm.joints.get(idx).copied().unwrap_or([0, 0, 0, 0]);
                             let w = sm.weights.get(idx).copied().unwrap_or(Vector4 {
-                                x: 1.0,
-                                y: 0.0,
-                                z: 0.0,
-                                w: 0.0,
+                                x: 1.0, y: 0.0, z: 0.0, w: 0.0,
                             });
                             let get_m = |joint_id: u16| -> Mat4 {
                                 let j_idx = palette_slot(joint_id) as usize;
                                 skin_matrices.get(j_idx).copied().unwrap_or(Mat4::IDENTITY)
                             };
-                            let m0 = get_m(j[0]);
-                            let m1 = get_m(j[1]);
-                            let m2 = get_m(j[2]);
-                            let m3 = get_m(j[3]);
-
-                            let blended_m = m0 * w.x + m1 * w.y + m2 * w.z + m3 * w.w;
+                            let blended_m = get_m(j[0]) * w.x + get_m(j[1]) * w.y
+                                + get_m(j[2]) * w.z + get_m(j[3]) * w.w;
                             world = blended_m.transform_point3(world);
+                            normal = blended_m.transform_vector3(normal);
                         }
-                        Vector3::from(world)
+                        let n = if normal.length_squared() > 1e-8 {
+                            normal.normalize()
+                        } else {
+                            glam::Vec3::Y
+                        };
+                        Vector3::from(world + n * WIRE_SURFACE_OFFSET)
                     };
 
                     for tri in sm.indices.as_chunks::<3>().0 {
-                        let p0 = transform_pos_bounds(get_skinned_pos(tri[0] as usize));
-                        let p1 = transform_pos_bounds(get_skinned_pos(tri[1] as usize));
-                        let p2 = transform_pos_bounds(get_skinned_pos(tri[2] as usize));
+                        let p0 = transform_pos_bounds(skinned_wire_pos(tri[0] as usize));
+                        let p1 = transform_pos_bounds(skinned_wire_pos(tri[1] as usize));
+                        let p2 = transform_pos_bounds(skinned_wire_pos(tri[2] as usize));
                         let color = wire_color(wire_opacity);
                         wire_vertices.push(GridVertex {
                             position: p0,
@@ -398,7 +399,6 @@ impl WgpuRenderer {
         draw_calls
     }
 }
-
 
 /// Color of the surface wire overlay: fixed pale blue, alpha from the slider.
 pub(crate) fn wire_color(opacity: f32) -> [f32; 4] {

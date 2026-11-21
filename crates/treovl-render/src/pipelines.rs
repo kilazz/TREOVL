@@ -381,9 +381,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
             depth_write_enabled: Some(false),
-            // Line topology cannot use a depth bias; drawing the overlay with
-            // `Always` keeps it visible on the coincident solid surface.
-            depth_compare: Some(wgpu::CompareFunction::Always),
+            // Line topology cannot use a depth bias, so the wire vertices are
+            // nudged along their normals at upload time. A normal depth test
+            // then keeps back-facing wire edges hidden behind the solid mesh.
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),

@@ -69,8 +69,8 @@ impl WgpuRenderer {
             // Draw the solid mesh unless the classic hollow wireframe mode is
             // active. The new "Wire Grid" mode keeps the solid surface and
             // overlays a translucent wire grid on top.
-            let wire_grid = setup.wire_grid;
-            if !show_wire || wire_grid {
+            let surface_wire = setup.surface_wire;
+            if !show_wire || surface_wire {
                 render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
                 render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
 
@@ -83,8 +83,8 @@ impl WgpuRenderer {
                     render_pass.draw_indexed(0..dc.index_count, 0, 0..1);
                 }
             }
-            if show_wire || wire_grid {
-                if wire_grid {
+            if show_wire || surface_wire {
+                if surface_wire {
                     render_pass.set_pipeline(&self.pipelines.surface_wire_pipeline);
                 } else {
                     render_pass.set_pipeline(&self.pipelines.grid_pipeline);

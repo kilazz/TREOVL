@@ -20,7 +20,7 @@ pub(super) struct FrameSetup {
     pub total_line_count: u32,
     pub show_wire: bool,
     pub show_xray: bool,
-    pub wire_grid: bool,
+    pub surface_wire: bool,
     pub gizmo_count: u32,
 }
 
@@ -60,7 +60,7 @@ impl WgpuRenderer {
             submeshes,
             skin_matrices,
             cam,
-            options.show_wire || options.wire_grid,
+            options.show_wire || options.surface_wire,
             options.wire_opacity,
             options.is_skinning_enabled,
         );
@@ -87,7 +87,7 @@ impl WgpuRenderer {
         let show_wire = options.show_wire;
         let is_skinning_enabled = options.is_skinning_enabled;
         let skin_debug = options.skin_debug;
-        let wire_grid = options.wire_grid;
+        let surface_wire = options.surface_wire;
         let wire_opacity_bits = options.wire_opacity.to_bits();
 
         let mut matrix_hash: u64 = 0xcbf29ce484222325;
@@ -115,7 +115,7 @@ impl WgpuRenderer {
             show_wire,
             show_xray: options.show_xray,
             skin_debug,
-            wire_grid,
+            surface_wire,
             wire_opacity_bits,
             is_skinning_enabled,
             debug_lines_len: debug_lines.len(),
@@ -270,7 +270,7 @@ impl WgpuRenderer {
             total_line_count,
             show_wire: options.show_wire,
             show_xray: options.show_xray,
-            wire_grid: options.wire_grid,
+            surface_wire: options.surface_wire,
             gizmo_count: gizmo_vertices.len() as u32,
         }
     }

@@ -57,7 +57,7 @@ impl ViewportCmd {
             ViewportCmd::ToggleWireframe => worker.toggle_wireframe(),
             ViewportCmd::ToggleGrid => worker.toggle_grid(),
             ViewportCmd::ToggleSkinDebug => worker.toggle_skin_debug(),
-            ViewportCmd::ToggleWireGrid => worker.toggle_wire_grid(),
+            ViewportCmd::ToggleSurfaceWire => worker.toggle_surface_wire(),
             ViewportCmd::SetWireOpacity { value } => worker.set_wire_opacity(value),
             ViewportCmd::SelectRig { rig_index } => worker.select_rig(rig_index),
             ViewportCmd::SelectAnimation { clip_index } => worker.select_animation(clip_index),
@@ -334,13 +334,13 @@ impl BackgroundWorker {
         self.render_active_preview();
     }
 
-    fn toggle_wire_grid(&mut self) {
+    fn toggle_surface_wire(&mut self) {
         let val = {
             let mut st = self.state.lock();
-            st.viewport.wire_grid = !st.viewport.wire_grid;
-            st.viewport.wire_grid
+            st.viewport.surface_wire = !st.viewport.surface_wire;
+            st.viewport.surface_wire
         };
-        self.push_toggle_to_ui(val, |ui, v| ui.set_wire_grid(v));
+        self.push_toggle_to_ui(val, |ui, v| ui.set_surface_wire(v));
         self.render_active_preview();
     }
 
@@ -504,12 +504,18 @@ impl BackgroundWorker {
                     // overlap (ties → the larger rig).
                     let track_names: std::collections::HashSet<&str> = preview
                         .available_facefx_clips[actual_clip_idx]
-                        .bone_tracks.iter()
+                        .bone_tracks
+                        .iter()
                         .map(|t| t.bone_name.as_str())
                         .collect();
-                    let best = preview.available_rigs.iter().enumerate()
+                    let best = preview
+                        .available_rigs
+                        .iter()
+                        .enumerate()
                         .map(|(i, r)| {
-                            let hits = r.bones.iter()
+                            let hits = r
+                                .bones
+                                .iter()
                                 .filter(|b| track_names.contains(b.name.as_str()))
                                 .count();
                             (i, hits, r.bones.len())

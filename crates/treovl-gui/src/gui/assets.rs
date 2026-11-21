@@ -184,14 +184,16 @@ pub fn register(
         let _ = tx_skin_dbg.send(WorkerCommand::Viewport(ViewportCmd::ToggleSkinDebug));
     });
 
-    let tx_wire_grid = tx.clone();
-    ui.on_toggle_wire_grid(move || {
-        let _ = tx_wire_grid.send(WorkerCommand::Viewport(ViewportCmd::ToggleWireGrid));
+    let tx_surface_wire = tx.clone();
+    ui.on_toggle_surface_wire(move || {
+        let _ = tx_surface_wire.send(WorkerCommand::Viewport(ViewportCmd::ToggleSurfaceWire));
     });
 
     let tx_wire_op = tx.clone();
     ui.on_set_wire_opacity(move |value| {
-        let _ = tx_wire_op.send(WorkerCommand::Viewport(ViewportCmd::SetWireOpacity { value }));
+        let _ = tx_wire_op.send(WorkerCommand::Viewport(ViewportCmd::SetWireOpacity {
+            value,
+        }));
     });
 
     let tx_anim_sel = tx.clone();

@@ -81,7 +81,7 @@ pub enum ViewportCmd {
     ToggleWireframe,
     ToggleGrid,
     ToggleSkinDebug,
-    ToggleWireGrid,
+    ToggleSurfaceWire,
     SetWireOpacity { value: f32 },
     SelectRig { rig_index: i32 },
     SelectAnimation { clip_index: i32 },

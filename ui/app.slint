@@ -132,7 +132,7 @@ export component AppWindow inherits Window {
     in-out property <bool> show_wireframe: false;
     in-out property <bool> show_grid: true;
     in-out property <bool> skin_debug: false;
-    in-out property <bool> wire_grid: false;
+    in-out property <bool> surface_wire: false;
     in-out property <float> wire_opacity: 0.7;
     in-out property <[BoneLabel]> bone_labels: [];
 
@@ -203,7 +203,7 @@ export component AppWindow inherits Window {
     callback toggle_wireframe();
     callback toggle_grid();
     callback toggle_skin_debug();
-    callback toggle_wire_grid();
+    callback toggle_surface_wire();
     callback set_wire_opacity(float);
 
     // Real-Time Viewport Animation Playback Callbacks
@@ -1410,10 +1410,10 @@ export component AppWindow inherits Window {
 
                                 CustomButton {
                                     icon: "▦";
-                                    text: root.wire_grid ? "WireGrid: ON" : "WireGrid: OFF";
-                                    primary-color: root.wire_grid ? #5865f2 : #4e5058;
+                                    text: root.surface_wire ? "SurfWire: ON" : "SurfWire: OFF";
+                                    primary-color: root.surface_wire ? #5865f2 : #4e5058;
                                     min-w: 115px;
-                                    clicked => { root.toggle_wire_grid(); }
+                                    clicked => { root.toggle_surface_wire(); }
                                 }
 
                                 CustomButton {
