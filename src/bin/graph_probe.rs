@@ -280,7 +280,7 @@ fn main() {
         // *(param_1+8)+0x10, stride 0x58. At +0x4c of each bone record is a
         // pointer to an array whose first u32 is the `type` used to index the
         // frame-state curves array (curves[0x20 + type*0x48]).
-        let hdr: Vec<u32> = (0..16).map(|k| unsafe { *(actor as *const u32).add(k) }).collect();
+        let hdr: Vec<u32> = (0..16).map(|k| *(actor as *const u32).add(k)).collect();
         println!("actor words[0..16]: {:?}", hdr.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>());
         {
             let master = *(base.add(0x10) as *const *const u8);
@@ -306,7 +306,7 @@ fn main() {
                         // name the source node / curve. Dump each entry's words and
                         // try to decode an FxName at +8.
                         let t = types[0] as usize;
-                        let arr = std::slice::from_raw_parts(lp as *const u32, 8);
+                        let arr = std::slice::from_raw_parts(lp, 8);
                         // arr[2] points to an FxName list-node -> FxRefString -> string
                         let mut cname = String::new();
                         let np = arr[2] as usize;
