@@ -2134,7 +2134,28 @@ format, and feeds the already-working skinning path — **no shader changes**.
 Verified: baking `idle_minionmaster` produces 3 samples × N bone tracks at
 5 Hz. Building a separate morph-target/shader system would require inventing
 geometry the game never shipped and is explicitly not feasible with the
-available data.")}
+available data.
+
+**2026-11-22 legacy audit + shared quaternion math.** A code audit found one
+genuine correctness bug: `runtime::bone_poses()` (the SDK's own implementation)
+used `Q::identity()` for both the base and `C` and omitted the DLL's output
+convention `(-x, y, z, -w, -tx, ty, tz)`. The verified `clips.rs` path uses
+base `(-1,0,0,0)` (FaceFX internal identity), `C = (1,0,0,0)`, accumulator
+`(-1,0,0,0)` and the flip at output. Fixed and covered by a regression test
+`bone_poses_use_dll_output_convention` (translation-only modifier at weight 1
+must give `w = -1`). The ~85-line quaternion implementation existed twice
+(`clips.rs::apply_facefx_modifier` and `runtime.rs::apply_modifier`); both now
+use the single shared `treovl_base::math::FfxQuat` / `apply_facefx_modifier`
+with `to_output()` for the flip, so they cannot drift again. Byte helpers
+`find_subslice` (2 copies) and `u32_le`/`f32_le` (duplicated in `graph_eval`)
+were consolidated into `treovl-facefx::util`.
+
+Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
+and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
+the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,
+`curve_dump`, `fx_hook`) and the Python probe scripts are kept as ground-truth
+helpers. All of them are documented as optional. No unused Cargo dependencies
+were found in any crate.")}
 
 ---
 

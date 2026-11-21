@@ -1,3 +1,4 @@
+use crate::util::find_subslice;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
@@ -34,15 +35,6 @@ pub struct ExtractedFaceFx {
     pub fxe_payload: Vec<u8>,
 }
 
-/// Finds the first occurrence of `needle` in `haystack`.
-fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || haystack.len() < needle.len() {
-        return None;
-    }
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
 
 /// Reads the names the FaceFX rig is built from.
 ///

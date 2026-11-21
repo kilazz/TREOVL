@@ -563,151 +563,8 @@ fn build_clip_from_weights(
     })
 }
 
-/// FaceFX quaternion (w, x, y, z) — the in-memory component order used by
-/// `FFXActorInstanceRetrieveBoneTransform`.
-#[derive(Debug, Clone, Copy)]
-struct FfxQuat {
-    w: f32,
-    x: f32,
-    y: f32,
-    z: f32,
-}
-
-impl FfxQuat {
-    const IDENTITY: Self = Self {
-        w: 1.0,
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
-
-    /// FaceFX left-handed Hamilton product (cross term negated).
-    fn mul(self, b: Self) -> Self {
-        Self {
-            w: self.w * b.w - self.x * b.x - self.y * b.y - self.z * b.z,
-            x: self.w * b.x + b.w * self.x + self.z * b.y - self.y * b.z,
-            y: self.w * b.y + b.w * self.y + self.x * b.z - self.z * b.x,
-            z: self.w * b.z + b.w * self.z + self.y * b.x - self.x * b.y,
-        }
-    }
-
-    fn dot(self, b: Self) -> f32 {
-        self.w * b.w + self.x * b.x + self.y * b.y + self.z * b.z
-    }
-
-    fn neg(self) -> Self {
-        Self {
-            w: -self.w,
-            x: -self.x,
-            y: -self.y,
-            z: -self.z,
-        }
-    }
-
-    fn norm(self) -> Self {
-        let n2 = self.dot(self);
-        if (n2 - 1.0).abs() <= 1.1920929e-7 {
-            return self;
-        }
-        let n = n2.sqrt();
-        if n >= 1.1920929e-7 {
-            Self {
-                w: self.w / n,
-                x: self.x / n,
-                y: self.y / n,
-                z: self.z / n,
-            }
-        } else {
-            Self::IDENTITY
-        }
-    }
-}
-
-/// Applies the DLL's exact modifier math: sign selection, lerp/slerp of the
-/// base quaternion toward the modifier, multiply through C and the accumulator,
-/// and accumulate weighted translation. Returns (rotation, translation).
-fn apply_facefx_modifier(
-    base: FfxQuat,
-    c: FfxQuat,
-    modifier_rot: [f32; 4], // (x, y, z, w)
-    weight: f32,
-    modifier_trans: [f32; 3],
-    acc: FfxQuat,
-    translation: &mut [f32; 3],
-) -> FfxQuat {
-    let eps = 1.1920929e-7f32;
-    if !(weight >= eps || weight <= -eps) {
-        return acc;
-    }
-    let mq = FfxQuat {
-        x: modifier_rot[0],
-        y: modifier_rot[1],
-        z: modifier_rot[2],
-        w: modifier_rot[3],
-    };
-    // Sign selection: negate the BASE COPY when |B+q| < |B-q|.
-    let mut b = base;
-    let add2 = FfxQuat {
-        w: b.w + mq.w,
-        x: b.x + mq.x,
-        y: b.y + mq.y,
-        z: b.z + mq.z,
-    }
-    .dot(FfxQuat {
-        w: b.w + mq.w,
-        x: b.x + mq.x,
-        y: b.y + mq.y,
-        z: b.z + mq.z,
-    });
-    let sub2 = FfxQuat {
-        w: b.w - mq.w,
-        x: b.x - mq.x,
-        y: b.y - mq.y,
-        z: b.z - mq.z,
-    }
-    .dot(FfxQuat {
-        w: b.w - mq.w,
-        x: b.x - mq.x,
-        y: b.y - mq.y,
-        z: b.z - mq.z,
-    });
-    if add2 < sub2 {
-        b = b.neg();
-    }
-    let dot = b.dot(mq);
-    let r = if dot > 0.55 {
-        // Plain componentwise lerp.
-        FfxQuat {
-            w: (1.0 - weight) * b.w + weight * mq.w,
-            x: (1.0 - weight) * b.x + weight * mq.x,
-            y: (1.0 - weight) * b.y + weight * mq.y,
-            z: (1.0 - weight) * b.z + weight * mq.z,
-        }
-    } else {
-        // Slerp.
-        let theta = dot.clamp(-1.0, 1.0).acos();
-        let sin_theta = theta.sin();
-        if sin_theta.abs() <= eps {
-            b
-        } else {
-            let inv = 1.0 / sin_theta;
-            let k0 = ((1.0 - weight) * theta).sin() * inv;
-            let k1 = (weight * theta).sin() * inv;
-            FfxQuat {
-                w: k0 * b.w + k1 * mq.w,
-                x: k0 * b.x + k1 * mq.x,
-                y: k0 * b.y + k1 * mq.y,
-                z: k0 * b.z + k1 * mq.z,
-            }
-        }
-    };
-    // Accumulate: acc = (r ⊗ c) ⊗ acc
-    let next_acc = r.mul(c).mul(acc).norm();
-    translation[0] += weight * modifier_trans[0];
-    translation[1] += weight * modifier_trans[1];
-    translation[2] += weight * modifier_trans[2];
-    next_acc
-}
+// FaceFX quaternion math is shared with treovl-facefx via treovl-base.
+use crate::engine::math::{FfxQuat, apply_facefx_modifier};
 
 /// Linear interpolation of a clip curve's value at `time`.
 fn interpolate_weight(
@@ -948,7 +805,7 @@ mod quat_tests {
             z: 0.5,
         };
         let i = FfxQuat::IDENTITY;
-        let r = a.mul(i);
+        let r = a.mul_fx(i);
         assert!((r.w - a.w).abs() < 1e-6 && (r.x - a.x).abs() < 1e-6);
     }
 

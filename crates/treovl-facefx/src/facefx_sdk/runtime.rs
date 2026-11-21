@@ -15,6 +15,7 @@ use crate::facefx_graph_eval::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use treovl_base::math::{FfxQuat, apply_facefx_modifier};
 
 /// Cubic Hermite interpolation of a curve at `time`, using the stored in/out
 /// tangents. Before the first key returns its value; after the last, its value.
@@ -160,126 +161,6 @@ impl FxAnimSet {
 pub struct BonePose {
     pub translation: [f32; 3],
     pub rotation: [f32; 4], // (x, y, z, w)
-}
-
-/// A Quaternion using FaceFX's left-handed component order.
-#[derive(Debug, Clone, Copy)]
-struct Q {
-    w: f32,
-    x: f32,
-    y: f32,
-    z: f32,
-}
-impl Q {
-    fn identity() -> Self {
-        Self {
-            w: -1.0,
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        }
-    }
-    fn dot(self, o: Self) -> f32 {
-        self.w * o.w + self.x * o.x + self.y * o.y + self.z * o.z
-    }
-    fn neg(self) -> Self {
-        Self {
-            w: -self.w,
-            x: -self.x,
-            y: -self.y,
-            z: -self.z,
-        }
-    }
-    fn mul(self, o: Self) -> Self {
-        Self {
-            w: self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
-            x: self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
-            y: self.w * o.y - self.x * o.z + self.y * o.w + self.z * o.x,
-            z: self.w * o.z + self.x * o.y - self.y * o.x + self.z * o.w,
-        }
-    }
-    fn norm(self) -> Self {
-        let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt();
-        if n < 1e-9 {
-            Q::identity()
-        } else {
-            Self {
-                w: self.w / n,
-                x: self.x / n,
-                y: self.y / n,
-                z: self.z / n,
-            }
-        }
-    }
-}
-
-/// Applies one FaceFX bone modifier to an accumulating pose. Faithful to the
-/// DLL's `FFXActorInstanceRetrieveBoneTransform` math (sign selection,
-/// lerp when dot > 0.55 else slerp, `(r ⊗ C) ⊗ acc`, weighted translation).
-fn apply_modifier(
-    base: Q,
-    c: Q,
-    mod_rot: [f32; 4],
-    weight: f32,
-    mod_trans: [f32; 3],
-    acc: Q,
-    translation: &mut [f32; 3],
-) -> Q {
-    if weight.abs() < 1.1920929e-7 {
-        return acc;
-    }
-    let mq = Q {
-        x: mod_rot[0],
-        y: mod_rot[1],
-        z: mod_rot[2],
-        w: mod_rot[3],
-    };
-    let mut b = base;
-    let plus = Q {
-        w: b.w + mq.w,
-        x: b.x + mq.x,
-        y: b.y + mq.y,
-        z: b.z + mq.z,
-    };
-    let minus = Q {
-        w: b.w - mq.w,
-        x: b.x - mq.x,
-        y: b.y - mq.y,
-        z: b.z - mq.z,
-    };
-    if plus.dot(plus) < minus.dot(minus) {
-        b = b.neg();
-    }
-    let dot = b.dot(mq);
-    let r = if dot > 0.55 {
-        Q {
-            w: (1.0 - weight) * b.w + weight * mq.w,
-            x: (1.0 - weight) * b.x + weight * mq.x,
-            y: (1.0 - weight) * b.y + weight * mq.y,
-            z: (1.0 - weight) * b.z + weight * mq.z,
-        }
-    } else {
-        let theta = dot.clamp(-1.0, 1.0).acos();
-        let sin = theta.sin();
-        if sin.abs() <= 1.1920929e-7 {
-            b
-        } else {
-            let inv = 1.0 / sin;
-            let k0 = ((1.0 - weight) * theta).sin() * inv;
-            let k1 = (weight * theta).sin() * inv;
-            Q {
-                w: k0 * b.w + k1 * mq.w,
-                x: k0 * b.x + k1 * mq.x,
-                y: k0 * b.y + k1 * mq.y,
-                z: k0 * b.z + k1 * mq.z,
-            }
-        }
-    };
-    let acc = r.mul(c).mul(acc).norm();
-    translation[0] += weight * mod_trans[0];
-    translation[1] += weight * mod_trans[1];
-    translation[2] += weight * mod_trans[2];
-    acc
 }
 
 /// The runtime actor instance: owns the compiled graph, the animation set,
@@ -436,23 +317,25 @@ impl FxActorInstance {
                 .copied()
                 .unwrap_or(0.0);
             let mut translation = [0.0f32; 3];
-            let acc = apply_modifier(
-                Q::identity(),
-                Q::identity(),
+            let acc = apply_facefx_modifier(
+                FfxQuat::FACEFX_IDENTITY,
+                FfxQuat::IDENTITY,
                 [m.rotation[0], m.rotation[1], m.rotation[2], m.rotation[3]],
                 weight,
                 [m.translation[0], m.translation[1], m.translation[2]],
-                Q::identity(),
+                FfxQuat::FACEFX_IDENTITY,
                 &mut translation,
             );
+            // DLL output convention: (-x, y, z, -w, -tx, ty, tz).
+            let (rot, trans) = acc.to_output(translation);
             let pose = out.entry(bone).or_insert(BonePose {
                 translation: [0.0; 3],
-                rotation: [-1.0, 0.0, 0.0, 0.0],
+                rotation: [0.0, 0.0, 0.0, 1.0],
             });
-            pose.translation[0] += translation[0];
-            pose.translation[1] += translation[1];
-            pose.translation[2] += translation[2];
-            pose.rotation = [acc.x, acc.y, acc.z, acc.w];
+            pose.translation[0] += trans[0];
+            pose.translation[1] += trans[1];
+            pose.translation[2] += trans[2];
+            pose.rotation = rot;
         }
         out
     }
@@ -567,6 +450,45 @@ mod tests {
         assert!((sample_curve(&keys(), 0.5) - 0.5).abs() < 1e-6);
         assert_eq!(sample_curve(&keys(), 1.0), 1.0);
         assert_eq!(sample_curve(&keys(), 2.0), 1.0);
+    }
+
+    #[test]
+    fn bone_poses_use_dll_output_convention() {
+        use crate::facefx_graph_eval::BoneModifier;
+        let graph = CompiledFaceGraph {
+            nodes: vec![GraphNode {
+                kind: 4,
+                name_idx: 0,
+                floats: [0.0, 1.0, 1.0, 1.0],
+                flags: 0,
+                links: vec![],
+                props_raw: vec![],
+            }],
+            names: vec!["Jaw".into(), "Eyebrow_Outer_L".into()],
+            values: vec![0.0],
+            array_offset: 0,
+            array_end: 0,
+        };
+        let modifier = BoneModifier {
+            node_index: 0,
+            bone_index: 1,
+            translation: [0.1, 0.2, 0.3],
+            rotation: [0.0, 0.0, 0.0, -1.0], // FaceFX translation-only quat
+        };
+        let actor = FxActorInstance::new(graph, FxAnimSet::new(vec![]), vec![modifier]);
+        let mut values = HashMap::new();
+        values.insert("Jaw".to_string(), 1.0);
+        let poses = actor.bone_poses(&values);
+        let pose = &poses["Eyebrow_Outer_L"];
+        // DLL output flip: (-tx, ty, tz) and (-x, y, z, -w).
+        assert!((pose.translation[0] + 0.1).abs() < 1e-6);
+        assert!((pose.translation[1] - 0.2).abs() < 1e-6);
+        assert!((pose.translation[2] - 0.3).abs() < 1e-6);
+        assert!(
+            (pose.rotation[3] + 1.0).abs() < 1e-6,
+            "w must be -1, got {:?}",
+            pose.rotation
+        );
     }
 
     #[test]

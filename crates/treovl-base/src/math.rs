@@ -230,3 +230,179 @@ mod tests {
         assert_eq!(apply_up_axis(p, 5), Vec3::new(2.0, -1.0, 3.0));
     }
 }
+
+// ---------------------------------------------------------------------------
+// FaceFX bone-modifier quaternion math (shared by treovl-core and treovl-facefx)
+// ---------------------------------------------------------------------------
+
+/// Quaternion in FaceFX's in-memory `(w, x, y, z)` component order, as used by
+/// `FFXActorInstanceRetrieveBoneTransform` (`FaceFXDLL.dll` @ `0x100017A0`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FfxQuat {
+    pub w: f32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+impl FfxQuat {
+    /// Normal quaternion identity in rig space `(1, 0, 0, 0)` — used as `C`.
+    pub const IDENTITY: Self = Self {
+        w: 1.0,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    /// FaceFX's internal identity `(−1, 0, 0, 0)` — used as the base and the
+    /// accumulator (modifier quats carry `qw ≈ −1` for translation-only rows).
+    pub const FACEFX_IDENTITY: Self = Self {
+        w: -1.0,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+
+    pub fn dot(self, b: Self) -> f32 {
+        self.w * b.w + self.x * b.x + self.y * b.y + self.z * b.z
+    }
+    pub fn neg_fx(self) -> Self {
+        Self {
+            w: -self.w,
+            x: -self.x,
+            y: -self.y,
+            z: -self.z,
+        }
+    }
+    /// FaceFX left-handed Hamilton product (cross term negated).
+    pub fn mul_fx(self, b: Self) -> Self {
+        Self {
+            w: self.w * b.w - self.x * b.x - self.y * b.y - self.z * b.z,
+            x: self.w * b.x + b.w * self.x + self.z * b.y - self.y * b.z,
+            y: self.w * b.y + b.w * self.y + self.x * b.z - self.z * b.x,
+            z: self.w * b.z + b.w * self.z + self.y * b.x - self.x * b.y,
+        }
+    }
+    pub fn norm(self) -> Self {
+        let n2 = self.dot(self);
+        if (n2 - 1.0).abs() <= 1.1920929e-7 {
+            return self;
+        }
+        let n = n2.sqrt();
+        if n >= 1.1920929e-7 {
+            Self {
+                w: self.w / n,
+                x: self.x / n,
+                y: self.y / n,
+                z: self.z / n,
+            }
+        } else {
+            Self::IDENTITY
+        }
+    }
+
+    /// Applies the DLL's output convention `(−x, y, z, −w, −tx, ty, tz)`.
+    pub fn to_output(self, translation: [f32; 3]) -> ([f32; 4], [f32; 3]) {
+        (
+            [-self.x, self.y, self.z, -self.w],
+            [-translation[0], translation[1], translation[2]],
+        )
+    }
+}
+
+/// Applies one FaceFX bone modifier to an accumulating pose. Faithful to the
+/// runtime: sign selection, lerp when `dot > 0.55` else slerp, `(r ⊗ C) ⊗ acc`,
+/// and weighted translation. Shared so both call sites cannot drift apart.
+pub fn apply_facefx_modifier(
+    base: FfxQuat,
+    c: FfxQuat,
+    modifier_rot: [f32; 4], // (x, y, z, w)
+    weight: f32,
+    modifier_trans: [f32; 3],
+    acc: FfxQuat,
+    translation: &mut [f32; 3],
+) -> FfxQuat {
+    let eps = 1.1920929e-7f32;
+    if weight.abs() < eps {
+        return acc;
+    }
+    let mq = FfxQuat {
+        x: modifier_rot[0],
+        y: modifier_rot[1],
+        z: modifier_rot[2],
+        w: modifier_rot[3],
+    };
+    let mut b = base;
+    let plus = FfxQuat {
+        w: b.w + mq.w,
+        x: b.x + mq.x,
+        y: b.y + mq.y,
+        z: b.z + mq.z,
+    };
+    let minus = FfxQuat {
+        w: b.w - mq.w,
+        x: b.x - mq.x,
+        y: b.y - mq.y,
+        z: b.z - mq.z,
+    };
+    if plus.dot(plus) < minus.dot(minus) {
+        b = b.neg_fx();
+    }
+    let dot = b.dot(mq);
+    let r = if dot > 0.55 {
+        FfxQuat {
+            w: (1.0 - weight) * b.w + weight * mq.w,
+            x: (1.0 - weight) * b.x + weight * mq.x,
+            y: (1.0 - weight) * b.y + weight * mq.y,
+            z: (1.0 - weight) * b.z + weight * mq.z,
+        }
+    } else {
+        let theta = dot.clamp(-1.0, 1.0).acos();
+        let sin_theta = theta.sin();
+        if sin_theta.abs() <= eps {
+            b
+        } else {
+            let inv = 1.0 / sin_theta;
+            let k0 = ((1.0 - weight) * theta).sin() * inv;
+            let k1 = (weight * theta).sin() * inv;
+            FfxQuat {
+                w: k0 * b.w + k1 * mq.w,
+                x: k0 * b.x + k1 * mq.x,
+                y: k0 * b.y + k1 * mq.y,
+                z: k0 * b.z + k1 * mq.z,
+            }
+        }
+    };
+    let next_acc = r.mul_fx(c).mul_fx(acc).norm();
+    translation[0] += weight * modifier_trans[0];
+    translation[1] += weight * modifier_trans[1];
+    translation[2] += weight * modifier_trans[2];
+    next_acc
+}
+
+#[cfg(test)]
+mod ffx_tests {
+    use super::*;
+
+    #[test]
+    fn identity_pose_matches_dll_convention() {
+        let (rot, trans) = FfxQuat::FACEFX_IDENTITY.to_output([0.0, 0.0, 0.0]);
+        assert_eq!(rot, [0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(trans, [0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn zero_weight_leaves_accumulator_untouched() {
+        let mut t = [0.0; 3];
+        let acc = apply_facefx_modifier(
+            FfxQuat::FACEFX_IDENTITY,
+            FfxQuat::IDENTITY,
+            [0.0, 0.0, 0.0, -1.0],
+            0.0,
+            [1.0, 2.0, 3.0],
+            FfxQuat::FACEFX_IDENTITY,
+            &mut t,
+        );
+        assert_eq!(acc, FfxQuat::FACEFX_IDENTITY);
+        assert_eq!(t, [0.0, 0.0, 0.0]);
+    }
+}

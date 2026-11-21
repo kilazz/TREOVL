@@ -19,6 +19,7 @@
 //! The version 1700 (the files of Overlord) carries two names, the version 1720 (the
 //! files of Overlord II) three of them, so the names are read as long as they look
 //! like names.
+use crate::util::{f32_at, find_subslice, u32_at};
 
 use anyhow::{Context, Result, bail};
 
@@ -277,7 +278,7 @@ pub struct FaceFxBonePose {
 /// of an animation set.
 /// Tries to decode a curve block at `o`. Returns the block and the end offset.
 fn try_curve_block(data: &[u8], o: usize) -> Option<(FaceFxCurveBlock, usize)> {
-    let n = u32_le(data, o) as usize;
+    let n = u32_at(data, o) as usize;
     if !(6..=1_000_000).contains(&n) {
         return None;
     }
@@ -287,7 +288,7 @@ fn try_curve_block(data: &[u8], o: usize) -> Option<(FaceFxCurveBlock, usize)> {
     }
     let mut values = Vec::with_capacity(n);
     for i in 0..n {
-        let v = f32_le(data, o + 4 + 4 * i);
+        let v = f32_at(data, o + 4 + 4 * i);
         if !v.is_finite() || v.abs() >= 1.0e6 {
             return None;
         }
@@ -348,7 +349,7 @@ pub fn parse_facefx_name_table(data: &[u8]) -> Option<(Vec<String>, usize)> {
     if name_start + 4 > data.len() {
         return None;
     }
-    let name_len = u32_le(data, name_start) as usize;
+    let name_len = u32_at(data, name_start) as usize;
     if name_len != ANIM_GROUP.len() {
         return None;
     }
@@ -358,8 +359,8 @@ pub fn parse_facefx_name_table(data: &[u8]) -> Option<(Vec<String>, usize)> {
     }
     // flags u16, then count u32 (number of names), then first_len u32.
     let _flags = u16_le(data, off);
-    let count = u32_le(data, off + 2) as usize;
-    let first_len = u32_le(data, off + 6) as usize;
+    let count = u32_at(data, off + 2) as usize;
+    let first_len = u32_at(data, off + 6) as usize;
     off += 10;
     if count == 0 || first_len == 0 || off + first_len > data.len() {
         return None;
@@ -374,7 +375,7 @@ pub fn parse_facefx_name_table(data: &[u8]) -> Option<(Vec<String>, usize)> {
     );
     off += first_len;
     while names.len() < count && off + 4 <= data.len() {
-        let n = u32_le(data, off) as usize;
+        let n = u32_at(data, off) as usize;
         if n == 0 || n > 4096 || off + 4 + n > data.len() {
             break;
         }
@@ -402,17 +403,17 @@ pub fn parse_facefx_curve_palette(
     if offset + 32 > data.len() {
         return None;
     }
-    let pad1 = u32_le(data, offset);
-    let pad2 = u32_le(data, offset + 4);
-    let version = u32_le(data, offset + 8);
-    let pad3 = u32_le(data, offset + 12);
+    let pad1 = u32_at(data, offset);
+    let pad2 = u32_at(data, offset + 4);
+    let version = u32_at(data, offset + 8);
+    let pad3 = u32_at(data, offset + 12);
     if pad1 != 0 || pad2 != 0 || version != 1 || pad3 != 0 {
         return None;
     }
-    let clip_count = u32_le(data, offset + 16);
-    let flags = u32_le(data, offset + 20);
-    let curve_count = u32_le(data, offset + 24);
-    let first_name_index = u32_le(data, offset + 28);
+    let clip_count = u32_at(data, offset + 16);
+    let flags = u32_at(data, offset + 20);
+    let curve_count = u32_at(data, offset + 24);
+    let first_name_index = u32_at(data, offset + 28);
     if flags != 2 || curve_count == 0 || curve_count > 100_000 {
         return None;
     }
@@ -421,8 +422,8 @@ pub fn parse_facefx_curve_palette(
     let mut pair_count = 0usize;
     let mut expected = first_name_index + 1;
     while pair_count < curve_count as usize && offset + 32 + pair_count * 8 + 8 <= data.len() {
-        let p0 = u32_le(data, offset + 32 + pair_count * 8);
-        let p1 = u32_le(data, offset + 32 + pair_count * 8 + 4);
+        let p0 = u32_at(data, offset + 32 + pair_count * 8);
+        let p1 = u32_at(data, offset + 32 + pair_count * 8 + 4);
         if p0 != 0 || p1 != expected {
             break;
         }
@@ -481,14 +482,14 @@ pub fn parse_facefx_curves_sequential(
         if o + 4 > data.len() {
             break;
         }
-        let n = u32_le(data, o) as usize;
+        let n = u32_at(data, o) as usize;
         if n > 1_000_000 || o + 4 + 4 * n > data.len() {
             break;
         }
         let mut values = Vec::with_capacity(n);
         let mut valid = true;
         for i in 0..n {
-            let v = f32_le(data, o + 4 + 4 * i);
+            let v = f32_at(data, o + 4 + 4 * i);
             if !v.is_finite() || v.abs() >= 1.0e6 {
                 valid = false;
             }
@@ -539,7 +540,7 @@ pub fn parse_facefx_curve_stream(data: &[u8], offset: usize) -> Vec<Vec<[f32; 4]
         let mut key = [0.0f32; 4];
         let mut ok = true;
         for (slot, value) in key.iter_mut().enumerate() {
-            let v = f32_le(data, o + slot * 4);
+            let v = f32_at(data, o + slot * 4);
             if !v.is_finite() || v.abs() >= 1.0e6 {
                 ok = false;
                 break;
@@ -637,13 +638,13 @@ fn classify_facefx_graph_record(
     if o + 24 > data.len() {
         return None;
     }
-    let first = u32_le(data, o);
-    let second = u32_le(data, o + 4);
+    let first = u32_at(data, o);
+    let second = u32_at(data, o + 4);
     let values = [
-        f32_le(data, o + 8),
-        f32_le(data, o + 12),
-        f32_le(data, o + 16),
-        f32_le(data, o + 20),
+        f32_at(data, o + 8),
+        f32_at(data, o + 12),
+        f32_at(data, o + 16),
+        f32_at(data, o + 20),
     ];
     // Plausible bone deltas / rest-pose values: finite, bounded, and at least
     // one non-negligible component. Rejects subnormal float garbage that a
@@ -698,11 +699,11 @@ fn read_fx_name_values(data: &[u8], o: usize) -> Option<(Vec<u32>, usize)> {
     if o + 4 > data.len() {
         return None;
     }
-    let count = u32_le(data, o) as usize;
+    let count = u32_at(data, o) as usize;
     if count > 4096 || o + 4 + count * 4 > data.len() {
         return None;
     }
-    let vals = (0..count).map(|i| u32_le(data, o + 4 + i * 4)).collect();
+    let vals = (0..count).map(|i| u32_at(data, o + 4 + i * 4)).collect();
     Some((vals, o + 4 + count * 4))
 }
 
@@ -744,7 +745,7 @@ pub fn parse_facefx_graph_node_records(
         if o + 4 > data.len() {
             break;
         }
-        let id = u32_le(data, o);
+        let id = u32_at(data, o);
         let Some((name_values, mut p)) = read_fx_name_values(data, o + 4) else {
             break;
         };
@@ -752,21 +753,21 @@ pub fn parse_facefx_graph_node_records(
             break;
         }
         let floats = [
-            f32_le(data, p),
-            f32_le(data, p + 4),
-            f32_le(data, p + 8),
-            f32_le(data, p + 12),
+            f32_at(data, p),
+            f32_at(data, p + 4),
+            f32_at(data, p + 8),
+            f32_at(data, p + 12),
         ];
         p += 16;
-        let n14 = u32_le(data, p) as usize;
+        let n14 = u32_at(data, p) as usize;
         p += 4;
         let mut link14 = Vec::with_capacity(n14.min(64));
         for _ in 0..n14.min(64) {
             if p + 8 > data.len() {
                 break;
             }
-            let first = u32_le(data, p);
-            let second = u32_le(data, p + 4);
+            let first = u32_at(data, p);
+            let second = u32_at(data, p + 4);
             p += 8;
             match read_fx_name_values(data, p) {
                 Some((vals, next)) => {
@@ -783,7 +784,7 @@ pub fn parse_facefx_graph_node_records(
         if p + 4 > data.len() {
             break;
         }
-        let n20 = u32_le(data, p);
+        let n20 = u32_at(data, p);
         p += 4 + n20 as usize * 32;
         if p > data.len() {
             break;
@@ -860,7 +861,7 @@ pub fn parse_facefx_link_functions(data: &[u8]) -> Vec<FaceFxLinkFunctionEntry> 
     let mut out = Vec::new();
     let mut o = 0usize;
     while o + 4 <= data.len() {
-        let len = u32_le(data, o) as usize;
+        let len = u32_at(data, o) as usize;
         if !(3..=64).contains(&len) || o + 4 + len + 12 > data.len() {
             o += 1;
             continue;
@@ -873,9 +874,9 @@ pub fn parse_facefx_link_functions(data: &[u8]) -> Vec<FaceFxLinkFunctionEntry> 
         let name = String::from_utf8_lossy(bytes).into_owned();
         let base = o + 4 + len;
         let values = [
-            u32_le(data, base),
-            u32_le(data, base + 4),
-            u32_le(data, base + 8),
+            u32_at(data, base),
+            u32_at(data, base + 4),
+            u32_at(data, base + 8),
         ];
         // The flat name table also matches `[len][name][...]`: there the next
         // 12 bytes are the following string's length plus ASCII bytes. Real
@@ -908,7 +909,7 @@ pub struct FaceFxLinkNode {
 pub fn parse_facefx_link_nodes(data: &[u8]) -> Vec<FaceFxLinkNode> {
     let mut best: Vec<FaceFxLinkNode> = Vec::new();
     for start in 0..data.len().saturating_sub(36) {
-        let first = u32_le(data, start) as usize;
+        let first = u32_at(data, start) as usize;
         if first > 4096 || start + 36 > data.len() {
             continue;
         }
@@ -916,13 +917,13 @@ pub fn parse_facefx_link_nodes(data: &[u8]) -> Vec<FaceFxLinkNode> {
         let mut o = start;
         let mut index = first;
         while o + 36 <= data.len() {
-            let id = u32_le(data, o) as usize;
+            let id = u32_at(data, o) as usize;
             if id != index || index > 4096 {
                 break;
             }
             let mut values = [0u32; 8];
             for (slot, value) in values.iter_mut().enumerate() {
-                *value = u32_le(data, o + 4 + slot * 4);
+                *value = u32_at(data, o + 4 + slot * 4);
             }
             run.push(FaceFxLinkNode {
                 index,
@@ -945,8 +946,8 @@ pub fn parse_facefx_link_nodes(data: &[u8]) -> Vec<FaceFxLinkNode> {
 pub fn parse_facefx_bind_pose(data: &[u8]) -> Option<Vec<FaceFxBonePose>> {
     let start = 0usize;
     for scan in start..data.len().saturating_sub(8) {
-        let nb = u32_le(data, scan) as usize;
-        let vr = u32_le(data, scan + 4);
+        let nb = u32_at(data, scan) as usize;
+        let vr = u32_at(data, scan + 4);
         if !(1..=500).contains(&nb) || !matches!(vr, 0 | 1) {
             continue;
         }
@@ -958,20 +959,20 @@ pub fn parse_facefx_bind_pose(data: &[u8]) -> Option<Vec<FaceFxBonePose>> {
         for i in 0..nb {
             let base = scan + 8 + 72 * i;
             let pos = [
-                f32_le(data, base),
-                f32_le(data, base + 4),
-                f32_le(data, base + 8),
+                f32_at(data, base),
+                f32_at(data, base + 4),
+                f32_at(data, base + 8),
             ];
             let orientation = [
-                f32_le(data, base + 12),
-                f32_le(data, base + 16),
-                f32_le(data, base + 20),
-                f32_le(data, base + 24),
+                f32_at(data, base + 12),
+                f32_at(data, base + 16),
+                f32_at(data, base + 20),
+                f32_at(data, base + 24),
             ];
             let scale = [
-                f32_le(data, base + 28),
-                f32_le(data, base + 32),
-                f32_le(data, base + 36),
+                f32_at(data, base + 28),
+                f32_at(data, base + 32),
+                f32_at(data, base + 36),
             ];
             let norm: f32 = orientation.iter().map(|x| x * x).sum();
             if (norm - 1.0).abs() > 0.05 {
@@ -983,17 +984,17 @@ pub fn parse_facefx_bind_pose(data: &[u8]) -> Option<Vec<FaceFxBonePose>> {
                 break;
             }
             let conjugate = [
-                f32_le(data, base + 40),
-                f32_le(data, base + 44),
-                f32_le(data, base + 48),
-                f32_le(data, base + 52),
+                f32_at(data, base + 40),
+                f32_at(data, base + 44),
+                f32_at(data, base + 48),
+                f32_at(data, base + 52),
             ];
             let axis = [
-                f32_le(data, base + 56),
-                f32_le(data, base + 60),
-                f32_le(data, base + 64),
+                f32_at(data, base + 56),
+                f32_at(data, base + 60),
+                f32_at(data, base + 64),
             ];
-            let id = u32_le(data, base + 68);
+            let id = u32_at(data, base + 68);
             bones.push(FaceFxBonePose {
                 position: pos,
                 orientation,
@@ -1035,8 +1036,8 @@ pub fn parse_clip_segments(data: &[u8], name_count: usize) -> Vec<ClipSegmentInf
     let mut out = Vec::new();
     let mut o = 0usize;
     while o + 16 <= data.len() {
-        let name_idx = u32_le(data, o) as usize;
-        let curve_count = u32_le(data, o + 4) as usize;
+        let name_idx = u32_at(data, o) as usize;
+        let curve_count = u32_at(data, o + 4) as usize;
         if name_idx < name_count && (1..=100).contains(&curve_count) {
             let mut p = o + 8;
             let mut curve_name_indices = Vec::with_capacity(curve_count);
@@ -1046,8 +1047,8 @@ pub fn parse_clip_segments(data: &[u8], name_count: usize) -> Vec<ClipSegmentInf
                     ok = false;
                     break;
                 }
-                let ni = u32_le(data, p);
-                let z = u32_le(data, p + 4);
+                let ni = u32_at(data, p);
+                let z = u32_at(data, p + 4);
                 if ni as usize >= name_count || z != 0 {
                     ok = false;
                     break;
@@ -1056,21 +1057,21 @@ pub fn parse_clip_segments(data: &[u8], name_count: usize) -> Vec<ClipSegmentInf
                 p += 8;
             }
             if ok && p + 4 <= data.len() {
-                let key_count = u32_le(data, p) as usize;
+                let key_count = u32_at(data, p) as usize;
                 let key_count_off = p;
                 let keys_off = p + 4;
                 let trailing_off = keys_off + key_count * 16;
                 if (1..=100000).contains(&key_count)
                     && trailing_off + 4 <= data.len()
-                    && u32_le(data, trailing_off) as usize == curve_count
+                    && u32_at(data, trailing_off) as usize == curve_count
                 {
                     let counts_end = trailing_off + 4 + curve_count * 4;
                     if counts_end + 24 <= data.len() {
                         let per_curve_counts = (0..curve_count)
-                            .map(|i| u32_le(data, trailing_off + 4 + i * 4))
+                            .map(|i| u32_at(data, trailing_off + 4 + i * 4))
                             .collect::<Vec<_>>();
                         if per_curve_counts.iter().sum::<u32>() as usize == key_count
-                            && u32_le(data, counts_end + 20) == 0xFFFF_FFFF
+                            && u32_at(data, counts_end + 20) == 0xFFFF_FFFF
                         {
                             out.push(ClipSegmentInfo {
                                 start: o,
@@ -1132,23 +1133,6 @@ pub fn write_clip_keyframes(
     Some(out)
 }
 
-fn u32_le(data: &[u8], off: usize) -> u32 {
-    u32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default())
-}
-
-fn f32_le(data: &[u8], off: usize) -> f32 {
-    f32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default())
-}
-
-/// Finds the first occurrence of `needle` in `haystack`.
-fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || haystack.len() < needle.len() {
-        return None;
-    }
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
 
 #[cfg(test)]
 mod tests {
