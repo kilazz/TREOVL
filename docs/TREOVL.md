@@ -1135,6 +1135,15 @@ in curve order matches only the first 3 AU curves; delta matching against
 `type → curve` association the runtime uses is not exposed by any structure
 reached from the actor graph object.
 
+Ghidra follow-up on the record readers: `FUN_1000D5E0` reads the 0x14-array as
+`count × 0x14` records, each parsed by `FUN_1000AE90` as
+`[u32][u32][FxName(12)][array count][array cap]` — the FxName there is a
+candidate curve name, but the 156 graph records all have `n14=0`, so on this FXE
+the path contributes no names either. `type` also fails every tested name hash
+(sum/XOR/CRC32/djb2/sdbm/FNV-1a low byte and mod-128). A complete answer needs
+a runtime hook on the point that binds FxName to a graph node — not more static
+structure decoding.
+
 None of these eight ids could be bound to a curve name **through a static
 `id → name-table` mapping**: the only known bindings come from runtime probes
 (`99 → AU4-Brow Lowerer Right`, `95 → AU4-Brow Lowerer Left`,
