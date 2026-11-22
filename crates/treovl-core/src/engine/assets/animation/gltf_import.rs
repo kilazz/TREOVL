@@ -109,14 +109,12 @@ pub fn read_accessor(json: &Value, bin: &[u8], index: usize) -> Result<Vec<[f32;
     let view_index = accessor
         .get("bufferView")
         .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow::anyhow!("accessor {index} has no bufferView"))? as usize;
+        .ok_or_else(|| anyhow::anyhow!("accessor {index} has no bufferView"))?
+        as usize;
     let view = views
         .get(view_index)
         .ok_or_else(|| anyhow::anyhow!("bufferView {view_index} missing"))?;
-    let count = accessor
-        .get("count")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as usize;
+    let count = accessor.get("count").and_then(Value::as_u64).unwrap_or(0) as usize;
     let comp_type = accessor
         .get("componentType")
         .and_then(Value::as_u64)
@@ -140,10 +138,7 @@ pub fn read_accessor(json: &Value, bin: &[u8], index: usize) -> Result<Vec<[f32;
         .and_then(Value::as_u64)
         .map(|s| s as usize)
         .unwrap_or(elem_size * n);
-    let view_offset = view
-        .get("byteOffset")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as usize;
+    let view_offset = view.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
     let acc_offset = accessor
         .get("byteOffset")
         .and_then(Value::as_u64)
@@ -209,10 +204,7 @@ pub fn import_animation_from_glb(glb: &[u8], baseline: &[u8]) -> Result<Vec<u8>>
     let mut tracks: Vec<BoneTrack> = Vec::new();
     let mut by_name: HashMap<String, usize> = HashMap::new();
     for channel in channels {
-        let sampler_idx = channel
-            .get("sampler")
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
+        let sampler_idx = channel.get("sampler").and_then(Value::as_u64).unwrap_or(0) as usize;
         let node_idx = channel
             .get("target")
             .and_then(|t| t.get("node"))
@@ -230,14 +222,8 @@ pub fn import_animation_from_glb(glb: &[u8], baseline: &[u8]) -> Result<Vec<u8>>
         let sampler = samplers
             .get(sampler_idx)
             .ok_or_else(|| anyhow::anyhow!("sampler {sampler_idx} missing"))?;
-        let time_idx = sampler
-            .get("input")
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
-        let value_idx = sampler
-            .get("output")
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
+        let time_idx = sampler.get("input").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let value_idx = sampler.get("output").and_then(Value::as_u64).unwrap_or(0) as usize;
         let times = read_accessor(&json, bin, time_idx)?;
         let values = read_accessor(&json, bin, value_idx)?;
         let count = times.len().min(values.len());

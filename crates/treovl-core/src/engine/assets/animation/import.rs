@@ -8,9 +8,7 @@
 use anyhow::{Result, bail};
 use treovl_base::format::write_length_prefixed_string;
 
-use crate::engine::assets::{
-    build_chunk_from_elements, parse_chunk_elements,
-};
+use crate::engine::assets::{build_chunk_from_elements, parse_chunk_elements};
 use crate::engine::format::magic;
 
 use super::clip::{AnimationClip, BoneTrack};
@@ -52,7 +50,9 @@ fn rotation_bytes(track: &BoneTrack) -> (Vec<u8>, Vec<u8>) {
     for (i, key) in track.rotations.iter().enumerate() {
         let q = &key.rotation_quat;
         let component = |v: f32| -> i16 {
-            (v.clamp(-1.0, 1.0) * 32767.0).round().clamp(-32768.0, 32767.0) as i16
+            (v.clamp(-1.0, 1.0) * 32767.0)
+                .round()
+                .clamp(-32768.0, 32767.0) as i16
         };
         keys.extend_from_slice(&component(q.x).to_le_bytes());
         keys.extend_from_slice(&component(q.y).to_le_bytes());
@@ -68,7 +68,10 @@ fn build_translation_entry(track: &BoneTrack, baseline: &[u8]) -> Vec<u8> {
     let tag = tag20(baseline);
     let mut els = vec![
         (20u32, tag),
-        (21u32, (track.translations.len() as u32).to_le_bytes().to_vec()),
+        (
+            21u32,
+            (track.translations.len() as u32).to_le_bytes().to_vec(),
+        ),
         (22u32, translation_bytes(track)),
     ];
     // Keep unknown fields from the original element 24 container.
@@ -158,7 +161,11 @@ pub fn import_animation_from_json(json: &str, baseline: &[u8]) -> Result<Vec<u8>
             20 => Some(write_length_prefixed_string(&clip.target_rig)),
             21 => Some(write_length_prefixed_string(&clip.name)),
             30 => Some(clip.frame_rate.to_le_bytes().to_vec()),
-            31 => Some((micros(clip.duration_seconds) as u64).to_le_bytes().to_vec()),
+            31 => Some(
+                (micros(clip.duration_seconds) as u64)
+                    .to_le_bytes()
+                    .to_vec(),
+            ),
             _ => None,
         };
         named.push((*id, new.unwrap_or_else(|| raw.clone())));
@@ -173,7 +180,12 @@ pub fn import_animation_from_json(json: &str, baseline: &[u8]) -> Result<Vec<u8>
         named.push((30, clip.frame_rate.to_le_bytes().to_vec()));
     }
     if !root.iter().any(|(id, _)| *id == 31) {
-        named.push((31, (micros(clip.duration_seconds) as u64).to_le_bytes().to_vec()));
+        named.push((
+            31,
+            (micros(clip.duration_seconds) as u64)
+                .to_le_bytes()
+                .to_vec(),
+        ));
     }
 
     // Rebuild element 1 -> sub 10, replacing matching bone tracks.
@@ -186,7 +198,10 @@ pub fn import_animation_from_json(json: &str, baseline: &[u8]) -> Result<Vec<u8>
             }
             continue;
         }
-        let sub = parse_chunk_elements(&raw).ok().map(|(_, e)| e).unwrap_or_default();
+        let sub = parse_chunk_elements(&raw)
+            .ok()
+            .map(|(_, e)| e)
+            .unwrap_or_default();
         let mut sub_out: Vec<(u32, Vec<u8>)> = Vec::new();
         for (sid, sdata) in sub {
             if sid != 10 {
@@ -251,7 +266,11 @@ mod tests {
             bone_name: "Jaw".to_string(),
             translations: vec![super::super::clip::KeyframeTranslation {
                 time_seconds: 0.5,
-                position: treovl_base::math::Vector3 { x: 1.0, y: 2.0, z: 3.0 },
+                position: treovl_base::math::Vector3 {
+                    x: 1.0,
+                    y: 2.0,
+                    z: 3.0,
+                },
             }],
             rotations: Vec::new(),
             offset_to_rest: false,

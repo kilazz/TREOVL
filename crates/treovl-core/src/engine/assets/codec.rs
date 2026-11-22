@@ -219,18 +219,15 @@ impl AssetCodec for AssetKind {
                         let fxe_path = proj.join(fxe_path);
                         if fxe_path.is_file() {
                             let fxe_data = std::fs::read(&fxe_path)?;
-                            if let Some(pos) = input
-                                .baseline_chunk
-                                .windows(4)
-                                .position(|w| w == b"FACE")
+                            if let Some(pos) =
+                                input.baseline_chunk.windows(4).position(|w| w == b"FACE")
                             {
                                 let old_size = metadata
                                     .get("fxe_size")
                                     .and_then(|v| v.as_u64())
                                     .unwrap_or(fxe_data.len() as u64)
                                     as usize;
-                                let payload_end =
-                                    (pos + old_size).min(input.baseline_chunk.len());
+                                let payload_end = (pos + old_size).min(input.baseline_chunk.len());
                                 let mut new_chunk = input.baseline_chunk[..pos].to_vec();
                                 new_chunk.extend_from_slice(&fxe_data);
                                 new_chunk.extend_from_slice(&input.baseline_chunk[payload_end..]);

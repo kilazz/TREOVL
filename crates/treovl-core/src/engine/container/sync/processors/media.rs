@@ -186,7 +186,10 @@ impl AssetProcessor for AnimationProcessor {
         let (rel_path, source) = if let Some(ref js) = json_str {
             let json_name = build_asset_filename(&sniffed.display_name, stem, "json");
             fs::write(anim_dir.join(&json_name), js.as_bytes())?;
-            (format!("edit/animations/{}", json_name), js.as_bytes().to_vec())
+            (
+                format!("edit/animations/{}", json_name),
+                js.as_bytes().to_vec(),
+            )
         } else {
             (format!("edit/animations/{}", glb_name), glb_bytes)
         };

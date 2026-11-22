@@ -61,14 +61,18 @@ pub fn sanitize_hlsl_for_fxc(src: &str) -> String {
     while let Some(rel) = out[cursor..].find("struct ") {
         let start = cursor + rel;
         let name_start = start + "struct ".len();
-        let Some(open_rel) = out[name_start..].find('{') else { break };
+        let Some(open_rel) = out[name_start..].find('{') else {
+            break;
+        };
         let open = name_start + open_rel;
         let name = out[name_start..open].trim();
         if name.is_empty() || name.contains('(') || name.contains(';') {
             cursor = name_start;
             continue;
         }
-        let Some(close_rel) = out[open..].find('}') else { break };
+        let Some(close_rel) = out[open..].find('}') else {
+            break;
+        };
         let close = open + close_rel;
         let semi = out[close + 1..]
             .find(';')
@@ -79,7 +83,10 @@ pub fn sanitize_hlsl_for_fxc(src: &str) -> String {
             let clean = line.split(':').next().unwrap_or(line).trim();
             let words: Vec<&str> = clean.split_whitespace().collect();
             if words.len() >= 2 {
-                members.push((words[..words.len() - 1].join(" "), words[words.len() - 1].to_string()));
+                members.push((
+                    words[..words.len() - 1].join(" "),
+                    words[words.len() - 1].to_string(),
+                ));
             }
         }
         structs.push((name.to_string(), out[start..semi].to_string(), members));
@@ -123,8 +130,7 @@ pub fn sanitize_hlsl_for_fxc(src: &str) -> String {
                 let after_rb = p + rb + 1;
                 if out[after_rb..].starts_with('.') {
                     let mut e = after_rb + 1;
-                    while e < out.len()
-                        && out.as_bytes()[e].is_ascii_alphanumeric()
+                    while e < out.len() && out.as_bytes()[e].is_ascii_alphanumeric()
                         || (e < out.len() && out.as_bytes()[e] == b'_')
                     {
                         e += 1;
@@ -196,7 +202,9 @@ pub fn compile_hlsl(
     let tmp = std::env::temp_dir().join(format!(
         "treovl_hlsl_{}_{}.hlsl",
         std::process::id(),
-        hlsl.file_stem().and_then(|s| s.to_str()).unwrap_or("shader")
+        hlsl.file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("shader")
     ));
     std::fs::write(&tmp, sanitized).map_err(|e| format!("write temp HLSL: {e}"))?;
     let status = std::process::Command::new(fxc)
