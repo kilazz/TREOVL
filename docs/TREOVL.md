@@ -2398,6 +2398,19 @@ index remap**, one cluster per roughly three vertices — not skinning data.
 Exact semantic confirmation would need RE of the engine's deform-VL code;
 the parsed values are available as `ParsedMeshData::auxiliary_matrices`.
 
+**RE attempt at the deform-VL formula (2026-11-22, snapshot 97 evidence).**
+Found the RTTI families `TREDeformVLM`, `TREDeformVLMR`, `TREDeformVLS`
+(strings `0x965508`/`0x965518`/`0xa689d8`), their type-check functions
+`FUN_004992c0` / `FUN_00499130`, the `TREDeformVLMR` constructor `FUN_00489860`
+(vtable `PTR_FUN_00964a24` @ `0x964a24`, object size `0xec`) and the property
+setup `FUN_00489e70`. Decompiled the reachable vtable methods: they are
+serialization/property registration and refcounting, **not** a per-vertex
+deformation routine. No CPU-side loop applying the 64-byte blocks to positions
+was found. Combined with the failure to locate valid DXBC shader blobs earlier,
+the formula is most likely **in the original vertex shader**, which would
+receive the matrix block as a GPU resource — so no portable CPU formula can be
+recovered from these artifacts without a working shader disassembly.
+
 Since the deformation formula is unknown, the only actionable use is a
 diagnostic overlay: `deform_centers` are carried on `RenderSubmesh` and the
 **VL: ON/OFF** viewport button draws each cluster's translation as a small
