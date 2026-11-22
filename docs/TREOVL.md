@@ -2427,6 +2427,17 @@ non-standard CTAB layout, so recovering the exact formula still needs a proper
 D3D9 shader disassembler — but the bytecode is now in hand, which is the
 critical missing piece.
 
+**2026-11-22 verified edit→repack through `assets/` and fixed a real bug.**
+End-to-end test on `TutorialMessages.prp`: unpack → pack with no edits gives a
+byte-identical PRP (hash match). Editing `assets/materials/<name>.json`
+(`blocks[id=21].value`: "Back menu" → "Back menu EDITED") originally had **no
+effect** because v2 JSON contains both `schema.children[].raw` (hex snapshot)
+and semantic `blocks`, and `import_material_from_json_with_endian()` rebuilt
+from the raw snapshot only. Fixed: semantic `string`/`float`/`uint`/`raw`
+blocks now overwrite the corresponding schema element before serialization.
+Retest: chunk `chunk_0065_id0x2D.bin` contains "Back menu EDITED", packed PRP
+re-unpacks with the edit, and the unmodified roundtrip stays byte-identical.
+
 Since the deformation formula is unknown, the only actionable use is a
 diagnostic overlay: `deform_centers` are carried on `RenderSubmesh` and the
 **VL: ON/OFF** viewport button draws each cluster's translation as a small
