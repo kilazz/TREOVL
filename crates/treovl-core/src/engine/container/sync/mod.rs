@@ -12,10 +12,11 @@ use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::engine::assets::codec::reencode_asset_to_chunk;
-use crate::engine::assets::sniffer::sniff_asset;
+use crate::engine::assets::sniffer::{AssetKind, sniff_asset};
 use crate::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
 use crate::engine::container::validator::{build_tag_tree, tag_tree_dump};
 use crate::engine::format::Endian;
@@ -61,7 +62,10 @@ pub fn export_smart_assets_with_options(
     let processed_counter = AtomicUsize::new(0);
     let derived_dir = project_dir.join(".treovl").join("derived");
 
-    let sync_records: Vec<(String, AssetSyncEntry)> = source_chunks
+    // A second tracked file for animations: the GLB is the Blender-facing
+    // representation, the JSON the precise one. Both map to the same chunk.
+    let extra_records: Mutex<Vec<(String, AssetSyncEntry)>> = Mutex::new(Vec::new());
+    let mut sync_records: Vec<(String, AssetSyncEntry)> = source_chunks
         .par_iter()
         .filter_map(|(filename, data, leaf_path)| {
             let stem = Path::new(filename).file_stem()?.to_string_lossy();
@@ -93,6 +97,25 @@ pub fn export_smart_assets_with_options(
             if let Some((_, entry)) = res.as_mut() {
                 entry.leaf_path = leaf_path.clone();
                 entry.chunk_rel_path = baseline::leaf_rel_path(leaf_path, filename);
+            }
+
+            if sniffed.kind == AssetKind::Animation
+                && let Some((_, entry)) = res.as_ref()
+                && let Ok(entries) = fs::read_dir(workspace.assets_dir.join("animations"))
+            {
+                for glb in entries.flatten() {
+                    let name = glb.file_name().to_string_lossy().to_string();
+                    if name.ends_with(".glb") && name.contains(stem.as_ref()) {
+                        let bytes = fs::read(glb.path()).unwrap_or_default();
+                        let mut glb_entry = entry.clone();
+                        glb_entry.source_crc32 = calculate_crc32(&bytes);
+                        extra_records
+                            .lock()
+                            .unwrap()
+                            .push((format!("edit/animations/{name}"), glb_entry));
+                        break;
+                    }
+                }
             }
 
             // Pure derived diagnostics. They are never read back by pack, so
@@ -139,6 +162,7 @@ pub fn export_smart_assets_with_options(
             res
         })
         .collect();
+    sync_records.extend(extra_records.into_inner().unwrap());
 
     let mut cache = AssetSyncCache::default();
     for (rel_path, record) in sync_records {

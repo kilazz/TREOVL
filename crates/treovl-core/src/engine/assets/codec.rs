@@ -249,9 +249,31 @@ impl AssetCodec for AssetKind {
                         input.baseline_chunk,
                     )
                 } else {
-                    // The GLB is a visualisation of the clip, not an authoring
-                    // format; writable keyframes live in the sibling JSON.
-                    bail!("Animation GLB is a preview only; edit the .json file instead")
+                    // GLB is the Blender-facing representation. If the sibling
+                    // JSON was edited too, the precise JSON wins.
+                    if let (Some(proj), Some(rel)) = (input.project_dir, input.rel_asset_path) {
+                        let json_rel = Path::new(rel).with_extension("json");
+                        let json_path = proj.join(&json_rel);
+                        if json_path.is_file() {
+                            let bytes = std::fs::read(&json_path)?;
+                            let current = crate::engine::format::calculate_crc32(&bytes);
+                            let changed = crate::engine::container::sync::read_state(proj)?
+                                .and_then(|cache| {
+                                    cache
+                                        .entries
+                                        .get(&json_rel.to_string_lossy().replace('\\', "/"))
+                                        .map(|e| e.source_crc32 != current)
+                                })
+                                .unwrap_or(false);
+                            if changed {
+                                return Ok(input.baseline_chunk.to_vec());
+                            }
+                        }
+                    }
+                    crate::engine::assets::animation::import_animation_from_glb(
+                        input.asset_bytes,
+                        input.baseline_chunk,
+                    )
                 }
             }
             AssetKind::Dta => import_json(input.asset_bytes, "DTA JSON", |json| {
