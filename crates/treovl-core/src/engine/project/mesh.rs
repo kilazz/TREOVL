@@ -38,12 +38,21 @@ pub fn load_mesh_with_smart_texture(
     let tex_arc = resolved_diffuse.map(|t| Arc::new((t.width, t.height, t.rgba)));
     let norm_arc = resolved_normal.map(|t| Arc::new((t.width, t.height, t.rgba)));
 
-    let tangents = generate_tangents(
-        &parsed.positions,
-        &parsed.normals,
-        &parsed.uvs,
-        &parsed.indices,
-    );
+    // Prefer the tangent quaternion authored into the mesh (last 16 bytes of
+    // each 53/54-byte vertex). It matches the original normal maps; the
+    // generated fallback is only for meshes without that field.
+    let has_authored_tangents = parsed.tangents.len() == parsed.positions.len()
+        && parsed.tangents.iter().all(|t| t.w.abs() > 0.5);
+    let tangents = if has_authored_tangents {
+        parsed.tangents.clone()
+    } else {
+        generate_tangents(
+            &parsed.positions,
+            &parsed.normals,
+            &parsed.uvs,
+            &parsed.indices,
+        )
+    };
 
     let attribute_names: Vec<String> = parsed
         .attributes
@@ -70,6 +79,9 @@ pub fn load_mesh_with_smart_texture(
         has_skin_data,
         stride: parsed.stride,
         attribute_names,
+        palette_names: parsed.palette_names,
+        aux_block_ids: parsed.aux_blocks.iter().map(|b| b.id).collect(),
+        auxiliary_matrix_count: parsed.auxiliary_matrices.len(),
     })
 }
 

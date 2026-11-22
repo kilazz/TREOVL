@@ -61,4 +61,10 @@ pub struct RenderSubmesh {
     pub stride: usize,
     /// Human readable list of the mesh vertex attributes (reporting only).
     pub attribute_names: Vec<String>,
+    /// Bone names from the mesh's embedded palette table (sub-element 13).
+    pub palette_names: Vec<String>,
+    /// IDs of auxiliary mesh sub-elements that were parsed but are unused by rendering.
+    pub aux_block_ids: Vec<u32>,
+    /// Count of 4x4 matrices parsed from sub-element 15.
+    pub auxiliary_matrix_count: usize,
 }
