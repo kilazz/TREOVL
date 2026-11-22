@@ -1,0 +1,106 @@
+//! The pristine baseline of a project is the source archive itself.
+//!
+//! Leaf bytes are recovered from `baseline.prp` (or `baseline.omp`) by the same
+//! traversal order that produced the `chunk_NNNN_*` filenames. There is no
+//! second copy of every chunk on disk.
+
+use anyhow::Result;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::footer::{FOOTER_SIZE, check_footer};
+use super::header::HEADER_SIZE;
+use super::node::collect_leaves;
+
+pub const BASELINE_FILE: &str = "baseline.prp";
+pub const BASELINE_OMP_FILE: &str = "baseline.omp";
+
+fn archive_path(project_dir: &Path) -> Option<PathBuf> {
+    for name in [BASELINE_FILE, BASELINE_OMP_FILE] {
+        let path = project_dir.join(name);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn payload_of(data: &[u8]) -> Vec<u8> {
+    if data.starts_with(b"OMP") {
+        return crate::engine::assets::world::map::parse_omp_package(data)
+            .map(|p| p.raw_payload)
+            .unwrap_or_default();
+    }
+    let end = if check_footer(data).is_some() {
+        data.len().saturating_sub(FOOTER_SIZE)
+    } else {
+        data.len()
+    };
+    if end > HEADER_SIZE {
+        data[HEADER_SIZE..end].to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+/// `chunk_NNNN_id0xXX.bin` -> zero-based leaf index `NNNN - 1`.
+fn chunk_index(file_name: &str) -> Option<usize> {
+    let n = file_name.strip_prefix("chunk_")?.split('_').next()?;
+    n.parse::<usize>().ok()?.checked_sub(1)
+}
+
+/// Stores the source archive as the single pristine baseline of a project.
+pub fn store_baseline(archive_path: &Path, output_dir: &Path) -> Result<()> {
+    let data = fs::read(archive_path)?;
+    let name = if data.starts_with(b"OMP") {
+        BASELINE_OMP_FILE
+    } else {
+        BASELINE_FILE
+    };
+    fs::write(output_dir.join(name), data)?;
+    Ok(())
+}
+
+/// Reads the pristine bytes of one chunk.
+pub fn read_baseline_chunk(project_dir: &Path, chunk_file_name: &str) -> Option<Vec<u8>> {
+    let index = chunk_index(chunk_file_name)?;
+    let archive = archive_path(project_dir)?;
+    let data = fs::read(archive).ok()?;
+    let payload = payload_of(&data);
+    let leaves = collect_leaves(&payload);
+    leaves.get(index).map(|(_, bytes)| bytes.to_vec())
+}
+
+/// All baseline chunks as `(filename, bytes)`. Used by the asset exporter.
+pub fn baseline_chunks(project_dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let Some(path) = archive_path(project_dir) else {
+        return Vec::new();
+    };
+    let Ok(data) = fs::read(path) else {
+        return Vec::new();
+    };
+    let payload = payload_of(&data);
+    collect_leaves(&payload)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (id, bytes))| {
+            (
+                format!("chunk_{:04}_id0x{:X}.bin", i + 1, id),
+                bytes.to_vec(),
+            )
+        })
+        .collect()
+}
+
+/// True when a project has a pristine baseline.
+pub fn has_baseline(project_dir: &Path) -> bool {
+    archive_path(project_dir).is_some()
+}
+
+/// Restores a working chunk from the pristine baseline.
+pub fn restore_chunk(project_dir: &Path, chunk_file_name: &str) -> Result<()> {
+    let bytes = read_baseline_chunk(project_dir, chunk_file_name)
+        .ok_or_else(|| anyhow::anyhow!("no baseline for {chunk_file_name}"))?;
+    fs::write(project_dir.join("chunks").join(chunk_file_name), bytes)?;
+    Ok(())
+}

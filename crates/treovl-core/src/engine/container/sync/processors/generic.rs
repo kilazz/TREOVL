@@ -75,7 +75,7 @@ impl AssetProcessor for TypedContainerProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::TypedContainer,
-                vanilla_crc32: calculate_crc32(data),
+                source_crc32: calculate_crc32(data),
                 is_modified: false,
             },
         )))

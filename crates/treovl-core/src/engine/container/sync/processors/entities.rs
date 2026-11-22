@@ -106,7 +106,7 @@ impl AssetProcessor for CharacterProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Character,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -140,7 +140,7 @@ impl AssetProcessor for AttachmentProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Attachment,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -174,7 +174,7 @@ impl AssetProcessor for ProjectileProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Projectile,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -231,7 +231,7 @@ impl AssetProcessor for ObjectProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Object,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))

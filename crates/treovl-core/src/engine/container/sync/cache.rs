@@ -7,7 +7,7 @@ use std::collections::HashMap;
 pub struct AssetSyncEntry {
     pub chunk_rel_path: String,
     pub asset_kind: AssetKind,
-    pub vanilla_crc32: u32,
+    pub source_crc32: u32,
     #[serde(default)]
     pub is_modified: bool,
 }
@@ -15,6 +15,28 @@ pub struct AssetSyncEntry {
 #[derive(Serialize, Deserialize, Default, Debug)]
 pub struct AssetSyncCache {
     pub entries: HashMap<String, AssetSyncEntry>,
+}
+
+/// Single sync-state file: asset path -> owning chunk, kind and source hash.
+pub const STATE_FILE: &str = "state.json";
+
+pub fn read_state(project_dir: &std::path::Path) -> anyhow::Result<Option<AssetSyncCache>> {
+    let path = project_dir.join(STATE_FILE);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::from_str(&std::fs::read_to_string(path)?)?))
+}
+
+pub fn write_state(
+    project_dir: &std::path::Path,
+    cache: &AssetSyncCache,
+) -> anyhow::Result<()> {
+    std::fs::write(
+        project_dir.join(STATE_FILE),
+        serde_json::to_string_pretty(cache)?,
+    )?;
+    Ok(())
 }
 
 pub fn sanitize_filename(name: &str) -> String {

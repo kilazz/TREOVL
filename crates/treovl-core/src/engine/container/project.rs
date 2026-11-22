@@ -9,7 +9,7 @@ use super::footer::{
 };
 use super::header::{GameVersion, HEADER_SIZE, PrpHeader};
 use super::node::{PrpNode, parse_node};
-use super::sync::{export_smart_assets_with_progress, sync_assets_to_chunks_with_progress};
+use super::sync::{export_smart_assets_with_options, sync_assets_to_chunks_with_progress};
 use crate::engine::assets::map::OmpHeaderJson;
 use crate::engine::format::Endian;
 
@@ -39,6 +39,17 @@ pub fn unpack_archive_with_progress(
     archive_path: &Path,
     output_dir: &Path,
     progress: Option<ProgressCallback>,
+) -> Result<(usize, String)> {
+    unpack_archive_with_options(archive_path, output_dir, progress, false)
+}
+
+/// `diagnostics` writes the optional tag-tree/schema dumps. They are pure
+/// derived data and are off by default.
+pub fn unpack_archive_with_options(
+    archive_path: &Path,
+    output_dir: &Path,
+    progress: Option<ProgressCallback>,
+    diagnostics: bool,
 ) -> Result<(usize, String)> {
     if let Some(cb) = progress {
         cb(0.05, "Reading package into memory...");
@@ -93,7 +104,7 @@ pub fn unpack_archive_with_progress(
     }
 
     fs::create_dir_all(output_dir.join("chunks"))?;
-    fs::create_dir_all(output_dir.join("chunks_vanilla"))?;
+    super::baseline::store_baseline(archive_path, output_dir)?;
 
     let payload_end = if has_footer {
         data.len() - FOOTER_SIZE
@@ -134,7 +145,7 @@ pub fn unpack_archive_with_progress(
         );
     }
 
-    match export_smart_assets_with_progress(output_dir, progress) {
+    match export_smart_assets_with_options(output_dir, progress, diagnostics) {
         Ok(count) => {
             log.push_str(&format!(
                 "[+] Smart workspace created: {} editable assets exported to 'assets/'.\n",
@@ -282,7 +293,7 @@ pub fn pack_archive_with_progress(
         && synced > 0
     {
         println!(
-            "[*] Synced {} modified assets from 'assets/' into 'chunks/' using vanilla baseline.",
+            "[*] Synced {} modified assets from 'assets/' into 'chunks/' using baseline.prp.",
             synced
         );
     }

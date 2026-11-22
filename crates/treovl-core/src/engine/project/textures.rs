@@ -32,12 +32,9 @@ pub fn resolve_smart_textures_for_mesh(
         candidate_tags.push(normalize_asset_tag(&sniffed.display_name));
     }
 
-    if let Ok(cache_content) = fs::read_to_string(base_dir.join(".asset_cache.json"))
-        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&cache_content)
-        && let Some(entries) = v["entries"].as_object()
-    {
-        for (glb_path, entry_val) in entries {
-            let rel = entry_val["chunk_rel_path"].as_str().unwrap_or_default();
+    if let Ok(Some(cache)) = crate::engine::container::sync::read_state(base_dir) {
+        for (glb_path, entry) in &cache.entries {
+            let rel = &entry.chunk_rel_path;
             if rel.contains(mesh_stem) || mesh_stem.contains(rel) {
                 candidate_tags.push(normalize_asset_tag(glb_path));
             }

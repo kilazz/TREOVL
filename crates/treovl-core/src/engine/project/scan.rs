@@ -22,7 +22,7 @@ pub struct ScannedAsset {
     pub path: PathBuf,
     /// Size of the chunk in bytes.
     pub size_bytes: u64,
-    /// Whether the chunk differs from the vanilla baseline.
+    /// Whether the chunk differs from the pristine baseline.
     pub is_modified: bool,
     /// Lower cased haystack used by the search filter.
     pub search_token: String,
@@ -30,23 +30,12 @@ pub struct ScannedAsset {
 
 /// Returns the directory the editable chunks live in.
 pub fn chunks_dir_of(project_dir: &Path) -> PathBuf {
-    let working = project_dir.join("chunks");
-    if working.exists() {
-        working
-    } else {
-        project_dir.join("chunks_vanilla")
-    }
+    project_dir.join("chunks")
 }
 
 /// Reads the modification flags that were recorded by the last sync.
 fn read_modification_cache(project_dir: &Path) -> HashMap<String, bool> {
-    let cache_file = project_dir.join(".asset_cache.json");
-    let Ok(content) = fs::read_to_string(cache_file) else {
-        return HashMap::new();
-    };
-    let Ok(cache) =
-        serde_json::from_str::<crate::engine::container::sync::AssetSyncCache>(&content)
-    else {
+    let Ok(Some(cache)) = crate::engine::container::sync::read_state(project_dir) else {
         return HashMap::new();
     };
     cache
@@ -60,7 +49,6 @@ fn read_modification_cache(project_dir: &Path) -> HashMap<String, bool> {
 pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
     let chunks_dir = chunks_dir_of(project_dir);
     let cache_map = read_modification_cache(project_dir);
-    let vanilla_dir = project_dir.join("chunks_vanilla");
 
     let mut assets = Vec::new();
 
@@ -87,14 +75,8 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
 
         let rel_key = format!("chunks/{}", filename);
         let is_modified = cache_map.get(&rel_key).copied().unwrap_or_else(|| {
-            let vanilla_file = vanilla_dir.join(&filename);
-            if vanilla_file.exists()
-                && let Ok(v_bytes) = fs::read(vanilla_file)
-            {
-                calculate_crc32(&v_bytes) != calculate_crc32(&bytes)
-            } else {
-                false
-            }
+            crate::engine::container::baseline::read_baseline_chunk(project_dir, &filename)
+                .is_some_and(|v_bytes| calculate_crc32(&v_bytes) != calculate_crc32(&bytes))
         });
 
         let path_str = path.to_string_lossy().to_string();

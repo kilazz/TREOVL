@@ -15,7 +15,7 @@ use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
-use treovl_core::engine::container::project::{pack_archive, unpack_archive};
+use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
 use treovl_core::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
 use treovl_core::engine::container::sync::{
     clean_rebuild_project, export_smart_assets, revert_single_asset, sync_assets_to_chunks,
@@ -46,6 +46,9 @@ pub enum Commands {
         archive: PathBuf,
         /// Target project output directory
         out_dir: PathBuf,
+        /// Write derived tag-tree/schema dumps and a validation report
+        #[arg(long, default_value_t = false)]
+        diagnostics: bool,
     },
     /// Sync modified assets and pack the project directory back into an archive
     Pack {
@@ -57,17 +60,17 @@ pub enum Commands {
         #[arg(short, long, default_value_t = 0)]
         compression: u32,
     },
-    /// Sync modified files from 'assets/' into 'chunks/' using vanilla baseline
+    /// Sync modified files from 'assets/' into 'chunks/' using pristine baseline
     Sync {
         /// Project directory containing project.json
         project_dir: PathBuf,
     },
-    /// Clean rebuild all chunks from chunks_vanilla and freshly apply edits
+    /// Clean rebuild all chunks from baseline.prp and freshly apply edits
     CleanRebuild {
         /// Project directory containing project.json
         project_dir: PathBuf,
     },
-    /// Revert a specific chunk and its smart asset back to vanilla baseline
+    /// Revert a specific chunk and its smart asset back to pristine baseline
     Revert {
         /// Project directory containing project.json
         project_dir: PathBuf,
@@ -360,37 +363,42 @@ pub fn handle_cli() -> Result<()> {
             });
             println!("{}", serde_json::to_string_pretty(&json)?);
         }
-        Commands::Unpack { archive, out_dir } => {
-            let (count, log) = unpack_archive(&archive, &out_dir)?;
+        Commands::Unpack {
+            archive,
+            out_dir,
+            diagnostics,
+        } => {
+            let (count, log) = unpack_archive_with_options(&archive, &out_dir, None, diagnostics)?;
             print!("{}", log);
-            println!(
-                "[+] Extracted {} chunks (vanilla baseline preserved).",
-                count
-            );
-            let chunks_dir = out_dir.join("chunks");
-            if chunks_dir.exists() {
-                let mut reports = Vec::new();
-                for entry in walkdir::WalkDir::new(&chunks_dir) {
-                    let entry = entry?;
-                    if entry.path().extension().is_some_and(|e| e == "bin")
-                        && let Ok(data) = fs::read(entry.path())
-                        && let Some(report) = validate_container(&data)
-                    {
-                        reports.push(serde_json::json!({
-                            "path": entry.path().to_string_lossy(),
-                            "report": report,
-                        }));
+            println!("[+] Extracted {} chunks (baseline.prp preserved).", count);
+            if diagnostics {
+                let chunks_dir = out_dir.join("chunks");
+                if chunks_dir.exists() {
+                    let mut reports = Vec::new();
+                    for entry in walkdir::WalkDir::new(&chunks_dir) {
+                        let entry = entry?;
+                        if entry.path().extension().is_some_and(|e| e == "bin")
+                            && let Ok(data) = fs::read(entry.path())
+                            && let Some(report) = validate_container(&data)
+                        {
+                            reports.push(serde_json::json!({
+                                "path": entry.path().to_string_lossy(),
+                                "report": report,
+                            }));
+                        }
                     }
+                    let derived = out_dir.join(".treovl").join("derived");
+                    fs::create_dir_all(&derived)?;
+                    let report_path = derived.join("validation.json");
+                    fs::write(
+                        &report_path,
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "files": reports.len(),
+                            "reports": reports,
+                        }))?,
+                    )?;
+                    println!("[+] Validation report written to {:?}", report_path);
                 }
-                let report_path = out_dir.join("validation_report.json");
-                fs::write(
-                    &report_path,
-                    serde_json::to_string_pretty(&serde_json::json!({
-                        "files": reports.len(),
-                        "reports": reports,
-                    }))?,
-                )?;
-                println!("[+] Validation report written to {:?}", report_path);
             }
         }
         Commands::Pack {
@@ -407,7 +415,7 @@ pub fn handle_cli() -> Result<()> {
         Commands::Sync { project_dir } => {
             let count = sync_assets_to_chunks(&project_dir)?;
             println!(
-                "[+] Synced {} modified assets into chunks using vanilla baseline.",
+                "[+] Synced {} modified assets into chunks using pristine baseline.",
                 count
             );
         }
@@ -417,7 +425,7 @@ pub fn handle_cli() -> Result<()> {
         }
         Commands::Revert { project_dir, chunk } => {
             revert_single_asset(&project_dir, &chunk)?;
-            println!("[+] Reverted {:?} to pristine vanilla baseline.", chunk);
+            println!("[+] Reverted {:?} to pristine baseline.", chunk);
         }
         Commands::ExportAssets { project_dir } => {
             let count = export_smart_assets(&project_dir)?;

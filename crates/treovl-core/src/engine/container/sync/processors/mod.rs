@@ -13,7 +13,6 @@ use crate::engine::assets::sniffer::SniffedAsset;
 pub struct ProjectWorkspace<'a> {
     pub base_dir: &'a Path,
     pub chunks_dir: PathBuf,
-    pub vanilla_chunks_dir: PathBuf,
     pub assets_dir: PathBuf,
 }
 
@@ -22,7 +21,6 @@ impl<'a> ProjectWorkspace<'a> {
         Self {
             base_dir,
             chunks_dir: base_dir.join("chunks"),
-            vanilla_chunks_dir: base_dir.join("chunks_vanilla"),
             assets_dir: base_dir.join("assets"),
         }
     }

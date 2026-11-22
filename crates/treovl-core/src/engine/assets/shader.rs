@@ -328,41 +328,30 @@ pub fn import_shader_bytecode(
         std::fs::write(&path, &rebuilt)?;
 
         // `pack` re-encodes every cached asset whose JSON differs from the
-        // vanilla CRC. A shader chunk is exported as a generic TypedContainer
+        // baseline CRC. A shader chunk is exported as a generic TypedContainer
         // JSON projection, so without this the next pack rebuilds the chunk
-        // from the original baseline and silently discards our bytecode.
-        // Mark the owning asset as "unchanged" with its current CRC so sync
-        // leaves the patched chunk alone.
-        let cache_path = project_dir.join(".asset_cache.json");
-        if cache_path.is_file()
-            && let Ok(text) = std::fs::read_to_string(&cache_path)
-            && let Ok(mut cache) = serde_json::from_str::<serde_json::Value>(&text)
-        {
+        // from baseline.prp and silently discards our bytecode. Mark the
+        // owning asset as "unchanged" with its current CRC so sync leaves the
+        // patched chunk alone.
+        use crate::engine::container::sync::{read_state, write_state};
+        if let Ok(Some(mut cache)) = read_state(project_dir) {
             let chunk_name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default()
                 .to_string();
-            if let Some(entries) = cache.get_mut("entries").and_then(|e| e.as_object_mut()) {
-                for (rel, record) in entries.iter_mut() {
-                    let is_target = record
-                        .get("chunk_rel_path")
-                        .and_then(|v| v.as_str())
-                        .and_then(|p| std::path::Path::new(p).file_name())
-                        .and_then(|n| n.to_str())
-                        == Some(chunk_name.as_str());
-                    if is_target {
-                        let asset_bytes =
-                            std::fs::read(project_dir.join(rel)).unwrap_or_default();
-                        let crc = crate::engine::format::calculate_crc32(&asset_bytes);
-                        record["vanilla_crc32"] = serde_json::json!(crc);
-                        record["is_modified"] = serde_json::json!(false);
-                    }
+            for (rel, record) in cache.entries.iter_mut() {
+                let is_target = std::path::Path::new(&record.chunk_rel_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    == Some(chunk_name.as_str());
+                if is_target {
+                    let asset_bytes = std::fs::read(project_dir.join(rel)).unwrap_or_default();
+                    record.source_crc32 = crate::engine::format::calculate_crc32(&asset_bytes);
+                    record.is_modified = false;
                 }
             }
-            if let Ok(text) = serde_json::to_string_pretty(&cache) {
-                let _ = std::fs::write(&cache_path, text);
-            }
+            let _ = write_state(project_dir, &cache);
         }
 
         out.push((path, old_len, bytecode.len()));

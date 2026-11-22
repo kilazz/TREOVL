@@ -163,16 +163,15 @@ impl ModManager {
 
         for rel in &manifest.touched_files {
             let target = project_dir.join(rel);
-            // Restore the vanilla file when available, otherwise remove the
+            // Restore the pristine file when available, otherwise remove the
             // file the overlay created.
-            let vanilla = project_dir
-                .join("chunks_vanilla")
-                .join(rel.strip_prefix("chunks/").unwrap_or(rel.as_str()));
-            if vanilla.exists()
-                && let Some(parent) = target.parent()
-            {
+            let name = rel.strip_prefix("chunks/").unwrap_or(rel.as_str());
+            if let (Some(bytes), Some(parent)) = (
+                crate::engine::container::baseline::read_baseline_chunk(project_dir, name),
+                target.parent(),
+            ) {
                 let _ = fs::create_dir_all(parent);
-                let _ = fs::copy(&vanilla, &target);
+                let _ = fs::write(&target, bytes);
             } else if target.exists() {
                 let _ = fs::remove_file(&target);
             }

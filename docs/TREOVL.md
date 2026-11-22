@@ -108,21 +108,85 @@ helper additionally requires the `i686-pc-windows-msvc` target.
  .prp / .rpk archive
         │  unpack
         ▼
- chunks/*.bin  (raw container tree leaves)
- assets/*.json (v2 smart assets: schema tree + semantic_view)
+ project.json     tree structure (authoritative for layout)
+ baseline.prp     the source archive itself (single pristine baseline)
+ chunks/*.bin     leaf bytes (authoritative for what gets packed)
+ assets/**        editable projections of those leaf bytes
+ state.json       asset -> owning leaf, kind and source CRC (the sync gate)
         │  GUI edits (character inspector, viewport, etc.)
-        ▼  sync
- chunks/*.bin  (rebuilt from vanilla baseline + edits)
-        │  pack
+        ▼  sync: crc32(asset) != source_crc32 -> reencode leaf from baseline.prp
+ chunks/*.bin  (updated leaf bytes)
+        │  pack: project.json tree + chunks/*.bin
         ▼
  .prp archive  (byte-exact: 248/248 byte-identical roundtrips)
 ```
 
-- `unpack` also writes `chunks_vanilla/` as the baseline used by `sync` and revert.
+- `unpack` copies the source archive once to `baseline.prp` (or `baseline.omp`).
+  There is no per-chunk baseline folder; leaf bytes are recovered from the
+  archive by the same traversal order that named the `chunk_NNNN_*` files.
 - `pack` preserves the original footer (including `hash2`, §3.5), which is why the
   roundtrip is byte-exact.
 - Verified sweep: **248/248** archives byte-identical after `unpack → pack → SHA256`
   (results in `E:\Temp\TREOVL_rt_all`, §7.12).
+
+### 1.3.1 State ownership at a glance
+
+A `.prp`/`.psp` is **a tree, not a virtual filesystem**. There is no VFS in
+TREOVL. Its physical layout is:
+
+```
+[ HEADER 176 B ][ PAYLOAD = recursive container tree ][ FOOTER 16 B (optional) ]
+```
+
+The payload **is** the root container. Every container holds a small table of
+`(id, offset)` entries followed by its children's bytes concatenated in offset
+order. **There are no length fields**: an element's length is the difference to
+the next offset, and the last element runs to the end of the buffer. This same
+table format is reused inside typed containers.
+
+Three distinct concepts are easy to confuse:
+
+| Term | Meaning |
+|---|---|
+| container node | part of the archive tree; optional `01 01 00` magic + `(id, offset)` TOC |
+| chunk file | a **leaf** of that tree saved as `chunks/chunk_NNNN_id0xXX.bin` (`NNNN` = 1-based traversal order, `XX` = the id in the parent TOC) |
+| typed container | a **payload format** inside a leaf: `u32 type_id` + another TOC, e.g. `0x00410002` VS / `0x00410003` PS shader with sub-element 61 = bytecode |
+
+A shader leaf therefore looks like: `root(0) -> container 26 -> leaf 32 ->
+chunk_0657_id0x20.bin`, whose bytes are
+`type_id 0x00410002 + elements 20/21/61/66/62/67/19/1`, with element 1 a
+nested TOC holding the 996-byte bytecode in sub-element 61.
+
+Owner of each fact in a project directory — **one fact, one home**:
+
+| Path | Role | Read by pack? |
+|---|---|---|
+| `project.json` | tree structure, ids, order, magic flags, header/footer | **yes** — authoritative |
+| `chunks/*.bin` | leaf bytes | **yes** — authoritative |
+| `baseline.prp` / `baseline.omp` | pristine source archive | indirectly, via sync/revert |
+| `assets/**` | human-editable projections of leaf bytes | only via `state.json` |
+| `state.json` | `asset path -> {leaf, kind, source_crc32, is_modified}` | **yes** — sync gate |
+| `.treovl/derived/**` | tag trees, schema dumps, validation report | **no** — disposable, `--diagnostics` only |
+
+`pack` never reads `assets/**` directly. It walks `project.json`, runs sync
+(which reencodes changed assets from `baseline.prp` into `chunks/`), then
+serializes the tree plus the leaf bytes. Deleting `state.json` makes edits in
+`assets/` silently inert; editing a chunk directly always affects the output.
+
+Two endian fields remain deliberately distinct: `header.endian` is the byte
+order of the header fields, `project.endian` the byte order of payload and
+footer. They normally agree; the footer is allowed to override the header.
+
+**2026-11-22 workspace simplification (Phase 1).** The old layout duplicated
+every leaf into `chunks_vanilla/`, kept a dotted `.asset_cache.json`, and wrote
+`tag_trees/`, `schema/` and `validation_report.json` into the project root as
+if they were authoritative. All of that is gone: unpack writes one
+`baseline.prp`, `state.json` is the only sync index, and derived dumps live in
+`.treovl/derived/` behind the CLI `--diagnostics` flag. No legacy read paths
+were kept. Re-verified after the change: `TutorialMessages.prp` and
+`System.psp` unpack→pack are byte-identical; a material edit reaches the packed
+chunk; `import_shader` still survives pack; `clean-rebuild` and `revert` work
+from `baseline.prp`.
 
 ### 1.4 Game-version policy: tag, do not fork
 
@@ -177,7 +241,7 @@ Command names are the kebab-case forms of the clap `Commands` enum in
 |---|---|---|
 | `unpack` | `<archive> <out_dir>` | Extract `.prp`/`.pvp`/`.psp`/`.rpk` into a project folder and populate smart assets |
 | `pack` | `<project_dir> <out_archive> [-c LEVEL]` | Sync and pack a project back into an archive; compression 0=store (default), 1, 6, 9 |
-| `sync` | `<project_dir>` | Rebuild `chunks/` from edited `assets/` using the vanilla baseline |
+| `sync` | `<project_dir>` | Rebuild `chunks/` from edited `assets/` using `baseline.prp` |
 | `validate` | `<path>` | Validate typed-container structure (roundtrip, coverage, unknown tags) |
 | `cross-validate` | `<dir>` | Compare tag type signatures across many chunks |
 | `dump-tag-tree` | `<chunk> [out] [--full]` | Dump raw tag tree (offset/tag/type/raw bytes) |
@@ -632,7 +696,7 @@ root; applying copies every overlay file into the project.
 GUI actions:
 
 - **Apply Mod…** — select `mods` folder, project folder, then mod folder.
-- **Revert Mod…** — same selection; restores `chunks_vanilla/` files or removes
+- **Revert Mod…** — same selection; restores files from `baseline.prp` or removes
   overlay-created files.
 - **Apply Mod Profile…** — applies `mods_profile.json` (ordered `mods` list).
 - **Package Mod…** — zstd-compresses `manifest.json` + `overlay/` into one file.
@@ -643,7 +707,7 @@ Applied mods are recorded in `<project>/.applied_mods.json`; profiles in
 `<project>/mods_profile.json`.
 
 Limits: no virtual filesystem (mods modify unpacked project files directly);
-revert is best-effort via `touched_files` + `chunks_vanilla/`; load order exists
+revert is best-effort via `touched_files` + `baseline.prp`; load order exists
 only through profiles and there is no conflict resolution.
 
 ### 5.8 Binary asset conventions recorded in source
@@ -2465,11 +2529,11 @@ round-trip byte-for-byte through `parse_typed_container` /
 `build_typed_container`, so only the bytecode changes.
 
 Important: `pack` normally re-encodes every cached asset whose JSON CRC differs
-from the vanilla baseline. Shader chunks are exported as generic
+from its `source_crc32`. Shader chunks are exported as generic
 `assets/typed_containers/*.json` projections, which would silently rebuild the
-original chunk and discard the patch. `import_shader_bytecode()` therefore
-rewrites the owning `.asset_cache.json` entry to "unchanged" with its current
-CRC. Verified end-to-end on `System.psp`: edited
+original chunk from `baseline.prp` and discard the patch.
+`import_shader_bytecode()` therefore rewrites the owning `state.json` entry to
+"unchanged" with its current CRC. Verified end-to-end on `System.psp`: edited
 `o.color = float4(0.25 * ...)` → `0.75`, imported (1736 → 1776 B), packed,
 re-unpacked and re-decompiled — the edited constant is present in the output
 HLSL. An unedited `System.psp` unpack→pack stays byte-identical (hash match).
@@ -2914,10 +2978,11 @@ chunk_0371_id0x38  139 → 120  (-19)
 chunk_0372_id0x39  142 → 118  (-24)
 ```
 
-`chunks_vanilla` had valid 13-entry TOCs; after `sync` the working chunks still
-claimed 13 entries but only 8 slices were valid and ids were corrupted — a TOC
-re-encoding bug in the importer, not parser loss. This was subsequently fixed
-(the 248/248 sweep now passes).
+Historical finding from the pre-`baseline.prp` layout: the pristine chunk
+copies had valid 13-entry TOCs; after `sync` the working chunks still claimed 13
+entries but only 8 slices were valid and ids were corrupted — a TOC re-encoding
+bug in the importer, not parser loss. This was subsequently fixed (the 248/248
+sweep now passes).
 
 ### 7.13 Open Ghidra questions
 
@@ -3154,8 +3219,8 @@ Game (Overlord I):   E:\Games\SteamLibrary\steamapps\common\Overlord
 Game (Overlord II):  E:\Games\SteamLibrary\steamapps\common\Overlord II
 FaceFX runtime DLL:  F:\Dev\Edit\TREOVL\bin\FaceFXDLL.dll  (147456 bytes)
                      E:\Games\SteamLibrary\steamapps\common\Overlord II\FaceFXDLL.dll
-Roundtrip sweep:     E:\Temp\TREOVL_rt_all  (chunks/, chunks_vanilla/ per archive,
-                     rt_all.out, rt_all_fails.txt)
+Roundtrip sweep:     E:\Temp\TREOVL_rt_all  (legacy layout: chunks/, chunks_vanilla/
+                     per archive, rt_all.out, rt_all_fails.txt)
 Ghidra project dir:  C:\Users\Zed\AppData\Local\Temp\opencode\ghidra_proj  (project "FaceFX")
 Scripts dir:         C:\Users\Zed\AppData\Local\Temp\opencode\
                      (cmp_prp, prp_chunk_diff, find_uiscreens2, dump_char_json,

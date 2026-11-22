@@ -40,7 +40,7 @@ impl AssetProcessor for TextureProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Texture,
-                vanilla_crc32: calculate_crc32(&dds_or_tga),
+                source_crc32: calculate_crc32(&dds_or_tga),
                 is_modified: false,
             },
         )))
@@ -72,7 +72,7 @@ impl AssetProcessor for AudioProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Audio,
-                vanilla_crc32: calculate_crc32(&wav_bytes),
+                source_crc32: calculate_crc32(&wav_bytes),
                 is_modified: false,
             },
         )))
@@ -106,7 +106,7 @@ impl AssetProcessor for MaterialProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Material,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -148,7 +148,7 @@ impl AssetProcessor for MeshProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Mesh,
-                vanilla_crc32: calculate_crc32(&glb_bytes),
+                source_crc32: calculate_crc32(&glb_bytes),
                 is_modified: false,
             },
         )))
@@ -186,7 +186,7 @@ impl AssetProcessor for AnimationProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Animation,
-                vanilla_crc32: calculate_crc32(&glb_bytes),
+                source_crc32: calculate_crc32(&glb_bytes),
                 is_modified: false,
             },
         )))
@@ -221,7 +221,7 @@ impl AssetProcessor for FontProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Font,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))

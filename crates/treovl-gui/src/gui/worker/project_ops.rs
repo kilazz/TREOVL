@@ -423,7 +423,7 @@ pub fn handle_load_project(
 
     if !actual_dir.exists()
         || (!actual_dir.join("chunks").exists()
-            && !actual_dir.join("chunks_vanilla").exists()
+            && !actual_dir.join("baseline.prp").exists()
             && !actual_dir.join("project.json").exists())
     {
         logger.log(&format!(
@@ -472,7 +472,7 @@ pub fn handle_clean_rebuild(
 ) {
     let actual_dir = resolve_project_dir(&proj_dir);
     logger.log(&format!(
-        "[*] Performing clean rebuild from vanilla: {:?}",
+        "[*] Performing clean rebuild from baseline.prp: {:?}",
         actual_dir
     ));
     set_ui_busy(ui_handle, true, 0.1, "Restoring baseline chunks...");
@@ -508,18 +508,18 @@ pub fn handle_revert_asset(
     chunk_path: String,
 ) {
     let actual_dir = resolve_project_dir(&proj_dir);
-    logger.log(&format!("[*] Reverting asset to vanilla: {:?}", chunk_path));
+    logger.log(&format!("[*] Reverting asset to baseline: {:?}", chunk_path));
     match treovl_core::engine::container::sync::revert_single_asset(&actual_dir, &chunk_path) {
         Ok(_) => {
             logger.log(&format!(
-                "[+] Reverted {:?} to pristine vanilla state.",
+                "[+] Reverted {:?} to pristine baseline state.",
                 chunk_path
             ));
             refresh_project_state(
                 ui_handle,
                 state,
                 &actual_dir,
-                "Asset restored from vanilla baseline.",
+                "Asset restored from pristine baseline.",
             );
         }
         Err(e) => {

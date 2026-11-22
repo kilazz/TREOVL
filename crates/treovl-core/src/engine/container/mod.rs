@@ -1,3 +1,4 @@
+pub mod baseline;
 pub mod builder;
 pub mod footer;
 pub mod header;

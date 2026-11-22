@@ -36,7 +36,7 @@ impl AssetProcessor for TerrainPaletteProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::TerrainPalette,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -71,7 +71,7 @@ impl AssetProcessor for CollisionProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Collision,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -106,7 +106,7 @@ impl AssetProcessor for DtaProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Dta,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -141,7 +141,7 @@ impl AssetProcessor for VoicePackageProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::VoicePackage,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -176,7 +176,7 @@ impl AssetProcessor for EnvironmentProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Environment,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))

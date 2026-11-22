@@ -33,7 +33,7 @@ impl AssetProcessor for VfxProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Vfx,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -69,7 +69,7 @@ impl AssetProcessor for EventProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Event,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -147,7 +147,7 @@ impl AssetProcessor for FaceFxProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::FaceFx,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -191,7 +191,7 @@ impl AssetProcessor for LuaProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Lua,
-                vanilla_crc32: calculate_crc32(decompiled.as_bytes()),
+                source_crc32: calculate_crc32(decompiled.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -225,7 +225,7 @@ impl AssetProcessor for XmlProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Xml,
-                vanilla_crc32: calculate_crc32(xml_payload),
+                source_crc32: calculate_crc32(xml_payload),
                 is_modified: false,
             },
         )))
@@ -259,7 +259,7 @@ impl AssetProcessor for M8ldProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::M8ldMap,
-                vanilla_crc32: calculate_crc32(xml_content.as_bytes()),
+                source_crc32: calculate_crc32(xml_content.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -295,7 +295,7 @@ impl AssetProcessor for ParameterProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Parameter,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -329,7 +329,7 @@ impl AssetProcessor for UiProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::UI,
-                vanilla_crc32: calculate_crc32(json_str.as_bytes()),
+                source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
             },
         )))
@@ -357,7 +357,7 @@ impl AssetProcessor for RawProcessor {
             AssetSyncEntry {
                 chunk_rel_path: format!("chunks/{}.bin", stem),
                 asset_kind: AssetKind::Generic,
-                vanilla_crc32: calculate_crc32(data),
+                source_crc32: calculate_crc32(data),
                 is_modified: false,
             },
         )))

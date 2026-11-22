@@ -27,12 +27,11 @@ pub fn unpack_omp_to_project_with_progress(
     let parsed = parse_omp_package(&data)?;
 
     let chunks_dir = output_dir.join("chunks");
-    let vanilla_dir = output_dir.join("chunks_vanilla");
     let assets_dir = output_dir.join("assets");
     let scripts_dir = assets_dir.join("scripts");
 
     fs::create_dir_all(&chunks_dir)?;
-    fs::create_dir_all(&vanilla_dir)?;
+    crate::engine::container::baseline::store_baseline(omp_path, output_dir)?;
     fs::create_dir_all(&assets_dir)?;
     fs::create_dir_all(&scripts_dir)?;
 

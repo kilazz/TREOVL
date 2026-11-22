@@ -15,6 +15,43 @@ pub struct PrpNode {
     pub children: Vec<PrpNode>,
 }
 
+/// Shared container test. Both the unpacker and the baseline reader use this so
+/// the leaf set of an archive can never drift between them.
+/// `(id, is_large, payload)` triples returned by a container table.
+pub type ContainerSlices<'a> = Vec<(u32, bool, &'a [u8])>;
+
+pub fn container_slices(data: &[u8], is_root: bool) -> Option<(bool, ContainerSlices<'_>)> {
+    if data.is_empty() {
+        return None;
+    }
+    if !is_root && !data.starts_with(magic::CONTAINER_MAGIC) && (data[0] & 0x80) == 0 {
+        return None;
+    }
+    let table = parse_raw_container_table(data, 0, true).ok()?;
+    let slices = extract_slices_from_table(data, &table);
+    if slices.len() != table.entries.len() {
+        return None;
+    }
+    Some((table.has_magic, slices))
+}
+
+/// Every leaf of an archive payload in traversal order, as `(node id, bytes)`.
+/// The 1-based index of a leaf is exactly the `NNNN` of its `chunk_NNNN_*.bin`.
+pub fn collect_leaves(payload: &[u8]) -> Vec<(u32, &[u8])> {
+    fn walk<'a>(data: &'a [u8], node_id: u32, is_root: bool, out: &mut Vec<(u32, &'a [u8])>) {
+        if let Some((_, children)) = container_slices(data, is_root) {
+            for (id, _, slice) in children {
+                walk(slice, id, false, out);
+            }
+        } else {
+            out.push((node_id, data));
+        }
+    }
+    let mut out = Vec::new();
+    walk(payload, 0, true, &mut out);
+    out
+}
+
 pub fn parse_node(
     data: &[u8],
     node_id: u32,
@@ -23,55 +60,38 @@ pub fn parse_node(
     chunk_counter: &mut u32,
     output_dir: &Path,
 ) -> PrpNode {
-    if data.is_empty() {
-        return save_leaf(data, node_id, is_large, chunk_counter, output_dir);
-    }
-
-    if !is_root && !data.starts_with(magic::CONTAINER_MAGIC) && (data[0] & 0x80) == 0 {
-        return save_leaf(data, node_id, is_large, chunk_counter, output_dir);
-    }
-
-    let table = match parse_raw_container_table(data, 0, true) {
-        Ok(t) => t,
-        Err(_) => return save_leaf(data, node_id, is_large, chunk_counter, output_dir),
-    };
-
-    let slices = extract_slices_from_table(data, &table);
-    if slices.len() != table.entries.len() {
-        return save_leaf(data, node_id, is_large, chunk_counter, output_dir);
-    }
-
-    let mut children = Vec::with_capacity(slices.len());
-    for (child_id, child_is_large, child_slice) in slices {
-        let child_node = parse_node(
-            child_slice,
-            child_id,
-            child_is_large,
-            false,
-            chunk_counter,
-            output_dir,
-        );
-        children.push(child_node);
-    }
-
-    PrpNode {
-        id: node_id,
-        is_large,
-        is_container: true,
-        has_magic: table.has_magic,
-        file_path: None,
-        children,
+    if let Some((has_magic, children)) = container_slices(data, is_root) {
+        let mut nodes = Vec::with_capacity(children.len());
+        for (child_id, child_is_large, child_slice) in children {
+            nodes.push(parse_node(
+                child_slice,
+                child_id,
+                child_is_large,
+                false,
+                chunk_counter,
+                output_dir,
+            ));
+        }
+        PrpNode {
+            id: node_id,
+            is_large,
+            is_container: true,
+            has_magic,
+            file_path: None,
+            children: nodes,
+        }
+    } else {
+        save_leaf(data, node_id, is_large, chunk_counter, output_dir)
     }
 }
 
 fn save_leaf(data: &[u8], node_id: u32, is_large: bool, counter: &mut u32, dir: &Path) -> PrpNode {
     *counter += 1;
     let filename = format!("chunk_{:04}_id0x{:X}.bin", counter, node_id);
+    // Only the working bytes live on disk. The pristine baseline is the source
+    // archive itself (see `baseline.rs`), not a second copy of every leaf.
     let working_path = dir.join("chunks").join(&filename);
-    let vanilla_path = dir.join("chunks_vanilla").join(&filename);
-
     let _ = std::fs::write(&working_path, data);
-    let _ = std::fs::write(&vanilla_path, data);
 
     PrpNode {
         id: node_id,

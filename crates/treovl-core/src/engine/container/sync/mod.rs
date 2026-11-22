@@ -1,13 +1,17 @@
 pub mod cache;
 pub mod processors;
 
-pub use cache::{AssetSyncCache, AssetSyncEntry, calculate_crc32};
+pub use cache::{
+    AssetSyncCache, AssetSyncEntry, calculate_crc32, read_state, write_state,
+};
 pub use processors::{AssetProcessor, ProjectWorkspace};
 
-use anyhow::{Context, Result, bail};
+use crate::engine::container::baseline;
+
+use anyhow::{Context, Result, bail, anyhow};
 use rayon::prelude::*;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::engine::assets::codec::reencode_asset_to_chunk;
@@ -27,15 +31,19 @@ pub fn export_smart_assets_with_progress(
     project_dir: &Path,
     progress: Option<ProgressCallback>,
 ) -> Result<usize> {
+    export_smart_assets_with_options(project_dir, progress, false)
+}
+
+/// Exports editable assets from the pristine baseline. `diagnostics` controls
+/// the optional tag-tree/schema dumps, which are pure derived data.
+pub fn export_smart_assets_with_options(
+    project_dir: &Path,
+    progress: Option<ProgressCallback>,
+    diagnostics: bool,
+) -> Result<usize> {
     let workspace = ProjectWorkspace::new(project_dir);
 
-    let source_chunks_dir = if workspace.vanilla_chunks_dir.exists() {
-        &workspace.vanilla_chunks_dir
-    } else {
-        &workspace.chunks_dir
-    };
-
-    if !workspace.base_dir.exists() || !source_chunks_dir.exists() {
+    if !workspace.base_dir.exists() || !workspace.chunks_dir.exists() {
         bail!(
             "Project directory or chunks folder does not exist: {:?}",
             workspace.base_dir
@@ -47,24 +55,21 @@ pub fn export_smart_assets_with_progress(
     let processors = get_standard_processors();
     let raw_processor = RawProcessor;
 
-    let entries: Vec<PathBuf> = fs::read_dir(source_chunks_dir)?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && p.extension().is_some_and(|ext| ext == "bin"))
-        .collect();
+    let source_chunks = baseline::baseline_chunks(project_dir);
 
-    let total_entries = entries.len();
+    let total_entries = source_chunks.len();
     let processed_counter = AtomicUsize::new(0);
+    let derived_dir = project_dir.join(".treovl").join("derived");
 
-    let sync_records: Vec<(String, AssetSyncEntry)> = entries
+    let sync_records: Vec<(String, AssetSyncEntry)> = source_chunks
         .par_iter()
-        .filter_map(|chunk_path| {
-            let data = fs::read(chunk_path).ok()?;
-            let stem = chunk_path.file_stem()?.to_string_lossy();
-            let sniffed = sniff_asset(&data, &stem);
+        .filter_map(|(filename, data)| {
+            let stem = Path::new(filename).file_stem()?.to_string_lossy();
+            let sniffed = sniff_asset(data, &stem);
 
             let res = (|| {
                 for processor in &processors {
-                    match processor.process(&data, &stem, &sniffed, &workspace) {
+                    match processor.process(data, &stem, &sniffed, &workspace) {
                         Ok(Some(entry)) => return Some(entry),
                         Ok(None) => continue,
                         Err(e) => {
@@ -76,37 +81,38 @@ pub fn export_smart_assets_with_progress(
                         }
                     }
                 }
-                match raw_processor.process(&data, &stem, &sniffed, &workspace) {
+                match raw_processor.process(data, &stem, &sniffed, &workspace) {
                     Ok(Some(entry)) => Some(entry),
                     _ => None,
                 }
             })();
 
-            // Write a raw tag tree next to the exported JSON. JSON is a
-            // projection; the tag tree keeps offsets, raw bytes and unknown
-            // tags so nothing is silently lost.
-            let tag_tree_dir = workspace.assets_dir.join("tag_trees");
-            if let Ok(()) = fs::create_dir_all(&tag_tree_dir)
-                && let Some(tree) = build_tag_tree(&data)
-            {
-                let _ = fs::write(
-                    tag_tree_dir.join(format!("{}.tag_tree", stem)),
-                    tag_tree_dump(&tree, None),
-                );
-            }
-            let schema_dir = workspace.assets_dir.join("schema");
-            if let Ok(()) = fs::create_dir_all(&schema_dir) {
-                let type_id = if data.len() >= 4 {
-                    u32::from_le_bytes(data[0..4].try_into().unwrap_or_default())
-                } else {
-                    0
-                };
-                let parsed = parse_with_schema(type_id, &data)
-                    .or_else(|| parse_chunk_elements_as_values(&data));
-                if let Some(tree) = parsed
-                    && let Ok(json) = serde_json::to_string_pretty(&tree)
+            // Pure derived diagnostics. They are never read back by pack, so
+            // they live under `.treovl/derived/` and are opt-in.
+            if diagnostics {
+                let tag_tree_dir = derived_dir.join("tag_trees");
+                if fs::create_dir_all(&tag_tree_dir).is_ok()
+                    && let Some(tree) = build_tag_tree(data)
                 {
-                    let _ = fs::write(schema_dir.join(format!("{}.json", stem)), json);
+                    let _ = fs::write(
+                        tag_tree_dir.join(format!("{}.tag_tree", stem)),
+                        tag_tree_dump(&tree, None),
+                    );
+                }
+                let schema_dir = derived_dir.join("schema");
+                if fs::create_dir_all(&schema_dir).is_ok() {
+                    let type_id = if data.len() >= 4 {
+                        u32::from_le_bytes(data[0..4].try_into().unwrap_or_default())
+                    } else {
+                        0
+                    };
+                    let parsed = parse_with_schema(type_id, data)
+                        .or_else(|| parse_chunk_elements_as_values(data));
+                    if let Some(tree) = parsed
+                        && let Ok(json) = serde_json::to_string_pretty(&tree)
+                    {
+                        let _ = fs::write(schema_dir.join(format!("{}.json", stem)), json);
+                    }
                 }
             }
 
@@ -131,9 +137,7 @@ pub fn export_smart_assets_with_progress(
         cache.entries.insert(rel_path, record);
     }
 
-    let cache_file = project_dir.join(".asset_cache.json");
-    let serialized = serde_json::to_string_pretty(&cache)?;
-    fs::write(cache_file, serialized)?;
+    write_state(project_dir, &cache)?;
 
     let _ = crate::engine::analysis::graph::build_dependency_graph(&workspace.assets_dir);
 
@@ -148,16 +152,11 @@ pub fn sync_assets_to_chunks_with_progress(
     project_dir: &Path,
     progress: Option<ProgressCallback>,
 ) -> Result<usize> {
-    let cache_file = project_dir.join(".asset_cache.json");
-    if !cache_file.exists() {
+    let Some(mut cache) = read_state(project_dir)? else {
         return Ok(0);
-    }
-
-    let cache_data = fs::read_to_string(&cache_file)?;
-    let mut cache: AssetSyncCache = serde_json::from_str(&cache_data)?;
+    };
     let mut synced_count = 0;
 
-    let vanilla_dir = project_dir.join("chunks_vanilla");
     let working_dir = project_dir.join("chunks");
 
     let manifest_endian = project_dir
@@ -193,19 +192,16 @@ pub fn sync_assets_to_chunks_with_progress(
 
         let chunk_file_name = Path::new(&entry.chunk_rel_path)
             .file_name()
-            .context("Invalid chunk relative path")?;
-
-        let vanilla_chunk_path = if vanilla_dir.exists() {
-            vanilla_dir.join(chunk_file_name)
-        } else {
-            working_dir.join(chunk_file_name)
-        };
-        let working_chunk_path = working_dir.join(chunk_file_name);
+            .context("Invalid chunk relative path")?
+            .to_string_lossy()
+            .to_string();
+        let working_chunk_path = working_dir.join(&chunk_file_name);
         let abs_asset_path = project_dir.join(rel_asset_path);
 
         if !abs_asset_path.exists() {
-            if entry.is_modified && vanilla_chunk_path.exists() {
-                let _ = fs::copy(&vanilla_chunk_path, &working_chunk_path);
+            if entry.is_modified
+                && baseline::restore_chunk(project_dir, &chunk_file_name).is_ok()
+            {
                 entry.is_modified = false;
                 synced_count += 1;
             }
@@ -219,12 +215,9 @@ pub fn sync_assets_to_chunks_with_progress(
 
         let current_crc = calculate_crc32(&asset_bytes);
 
-        if current_crc != entry.vanilla_crc32 {
-            let baseline_chunk = if vanilla_chunk_path.exists() {
-                fs::read(&vanilla_chunk_path)?
-            } else {
-                fs::read(&working_chunk_path)?
-            };
+        if current_crc != entry.source_crc32 {
+            let baseline_chunk = baseline::read_baseline_chunk(project_dir, &chunk_file_name)
+                .ok_or_else(|| anyhow!("no baseline for {chunk_file_name}"))?;
 
             let updated_chunk = reencode_asset_to_chunk(
                 entry.asset_kind,
@@ -238,15 +231,16 @@ pub fn sync_assets_to_chunks_with_progress(
             fs::write(&working_chunk_path, updated_chunk)?;
             entry.is_modified = true;
             synced_count += 1;
-        } else if entry.is_modified && vanilla_chunk_path.exists() {
-            let _ = fs::copy(&vanilla_chunk_path, &working_chunk_path);
+        } else if entry.is_modified
+            && baseline::restore_chunk(project_dir, &chunk_file_name).is_ok()
+        {
             entry.is_modified = false;
             synced_count += 1;
         }
     }
 
     if synced_count > 0 {
-        fs::write(cache_file, serde_json::to_string_pretty(&cache)?)?;
+        write_state(project_dir, &cache)?;
     }
     Ok(synced_count)
 }
@@ -255,16 +249,10 @@ pub fn revert_single_asset(project_dir: &Path, chunk_path_str: &str) -> Result<(
     let chunk_path = Path::new(chunk_path_str);
     let chunk_file_name = chunk_path.file_name().context("Invalid chunk filename")?;
 
-    let vanilla_path = project_dir.join("chunks_vanilla").join(chunk_file_name);
-    let working_path = project_dir.join("chunks").join(chunk_file_name);
-
-    if !vanilla_path.exists() {
-        bail!("Vanilla baseline does not exist for {:?}", chunk_file_name);
-    }
-
-    fs::copy(&vanilla_path, &working_path)?;
-
-    let data = fs::read(&vanilla_path)?;
+    let name = chunk_file_name.to_string_lossy().to_string();
+    let data = baseline::read_baseline_chunk(project_dir, &name)
+        .ok_or_else(|| anyhow!("no baseline for {name}"))?;
+    baseline::restore_chunk(project_dir, &name)?;
     let stem = Path::new(chunk_file_name)
         .file_stem()
         .unwrap_or_default()
@@ -279,13 +267,9 @@ pub fn revert_single_asset(project_dir: &Path, chunk_path_str: &str) -> Result<(
         match processor.process(&data, &stem, &sniffed, &workspace) {
             Ok(Some((rel_path, mut sync_entry))) => {
                 sync_entry.is_modified = false;
-                let cache_file = project_dir.join(".asset_cache.json");
-                if cache_file.exists()
-                    && let Ok(content) = fs::read_to_string(&cache_file)
-                    && let Ok(mut cache) = serde_json::from_str::<AssetSyncCache>(&content)
-                {
+                if let Ok(Some(mut cache)) = read_state(project_dir) {
                     cache.entries.insert(rel_path, sync_entry);
-                    let _ = fs::write(cache_file, serde_json::to_string_pretty(&cache)?);
+                    let _ = write_state(project_dir, &cache);
                 }
                 break;
             }
@@ -311,20 +295,18 @@ pub fn clean_rebuild_project_with_progress(
     project_dir: &Path,
     progress: Option<ProgressCallback>,
 ) -> Result<usize> {
-    let vanilla_dir = project_dir.join("chunks_vanilla");
     let working_dir = project_dir.join("chunks");
 
-    if !vanilla_dir.exists() {
-        bail!("No chunks_vanilla/ baseline folder found in project!");
+    if !baseline::has_baseline(project_dir) {
+        bail!("No baseline archive found in project!");
     }
 
     if let Some(cb) = progress {
-        cb(0.1, "Restoring chunks from vanilla baseline...");
+        cb(0.1, "Restoring chunks from pristine baseline...");
     }
 
-    for entry in fs::read_dir(&vanilla_dir)?.flatten() {
-        let dest = working_dir.join(entry.file_name());
-        fs::copy(entry.path(), dest)?;
+    for (name, bytes) in baseline::baseline_chunks(project_dir) {
+        fs::write(working_dir.join(name), bytes)?;
     }
 
     sync_assets_to_chunks_with_progress(project_dir, progress)
