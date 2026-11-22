@@ -183,6 +183,18 @@ pub fn unpack_archive_with_progress(
                 "[+] Extracted {} compiled shaders to 'assets/shaders/'.\n",
                 shaders.len()
             ));
+            if crate::engine::assets::shader::find_decompiler().is_some() {
+                let (ok, failed) =
+                    crate::engine::assets::shader::decompile_shader_dir(&shader_dir);
+                log.push_str(&format!(
+                    "[+] Decompiled {} shaders to HLSL ({} failed).\n",
+                    ok, failed
+                ));
+            } else {
+                log.push_str(
+                    "[!] HlslDecompiler not found; only .bin shader bytecode written.\n",
+                );
+            }
         }
     }
 

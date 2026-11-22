@@ -16,6 +16,75 @@ pub struct ExtractedShader {
     pub name: String,
 }
 
+/// Locates the bundled `HlslDecompiler` helper. Resolution order:
+/// 1. `TREOVL_HLSL_DECOMPILER` environment override,
+/// 2. `<exe_dir>/HlslDecompiler/HlslDecompiler.exe`,
+/// 3. `<cwd>/bin/HlslDecompiler/HlslDecompiler.exe`.
+pub fn find_decompiler() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let mut candidates = Vec::new();
+    if let Ok(p) = std::env::var("TREOVL_HLSL_DECOMPILER") {
+        candidates.push(PathBuf::from(p));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("HlslDecompiler").join("HlslDecompiler.exe"));
+        // Debug builds run from <workspace>/target/debug/ — two levels up.
+        if let Some(workspace) = dir.parent() {
+            candidates.push(
+                workspace.parent().unwrap_or(workspace)
+                    .join("bin").join("HlslDecompiler").join("HlslDecompiler.exe"),
+            );
+        }
+    }
+    candidates.push(PathBuf::from("bin").join("HlslDecompiler").join("HlslDecompiler.exe"));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Decompiles extracted shader `.bin` files into readable `.hlsl` using the
+/// bundled helper. `InternalHLSL` entries are already source and are copied.
+/// Returns `(written, skipped)`; skipped counts shaders whose decompiler
+/// invocation failed or whose helper was unavailable.
+pub fn decompile_shader_dir(dir: &std::path::Path) -> (usize, usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return (0, 0) };
+    let mut written = 0usize;
+    let mut skipped = 0usize;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("bin") {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let hlsl = path.with_extension("hlsl");
+        if name.contains("_hlsl_") {
+            // Already readable HLSL source.
+            if std::fs::copy(&path, &hlsl).is_ok() {
+                written += 1;
+            } else {
+                skipped += 1;
+            }
+            continue;
+        }
+        let Some(decompiler) = find_decompiler() else {
+            skipped += 1;
+            continue;
+        };
+        let status = std::process::Command::new(decompiler)
+            .arg("-o")
+            .arg(&hlsl)
+            .arg(&path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        match status {
+            Ok(s) if s.success() && hlsl.is_file() => written += 1,
+            _ => skipped += 1,
+        }
+    }
+    (written, skipped)
+}
+
 /// Extracts every compiled shader from an RPK image by scanning for the three
 /// shader container type IDs. Shader containers are nested inside RPK chunks,
 /// so a raw scan is more reliable than walking only the top-level chunk table.

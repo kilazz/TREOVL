@@ -3,3 +3,6 @@
 Cargo.lock
 TREOVL.log
 __pycache__/
+# Debug symbols and test-only DLLs bundled with HlslDecompiler
+bin/HlslDecompiler/*.pdb
+bin/HlslDecompiler/nunit*.dll
