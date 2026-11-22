@@ -2371,6 +2371,18 @@ on `chunk_0019_id0x9.bin`: 1410 tangents, aux ids `[13..19]`, first palette name
 `Back_High`, 421 matrices, all tangent `w == ±1.0`. Nothing is silently skipped
 anymore.
 
+**2026-11-22 the parsed fields are now used.** `load_mesh_with_smart_texture()`
+prefers the authored tangent quaternion over `generate_tangents()` when every
+vertex has one with `|w| > 0.5` — this should make normal mapping match the
+original. The palette/matrix counts and aux IDs are carried on `RenderSubmesh`
+and printed in the Geometry Stats panel. Full chunk audit of the `zzzzzzzz`
+project (82 chunks) found every chunk recognized: Animation 25, Audio 17,
+Character 2, Event 5, FaceFx 1, Material 1, Mesh 3, Object 1, Parameter 21,
+Texture 3, Vfx 2, Xml 1 — zero `Unknown`. The 21 Parameter chunks are 4–33 byte
+resource-reference scalars; they were already exported as JSON. Animation
+element 30 (frame rate) and 31 (duration) are parsed by `parse_animation_clip`.
+No unparsed chunk category remains.
+
 **2026-11-22 experimental SmoothW toggle.** To test how the crude shipped
 weights would behave if smoothed at authoring time, added a `SmoothW: ON/OFF`
 viewport button. When on, `smooth_weights_laplacian()` averages each vertex's
