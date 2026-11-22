@@ -475,6 +475,10 @@ preserve it verbatim without any problem. A real PRP footer is
   identical container structures.
 - Version tags: Overlord I = `6.70` (`minor = 0x46`); Overlord II = `6.1700`
   (`minor = 0x6A4`). `GameVersion` lives in `engine/container/header.rs`.
+  The shipped `System.psp` shader package is `7.70` (`major = 7, minor = 70`);
+  ordinary PRP level/character packages in the same install are `6.70`. The
+  header version alone does not select the game: `GameVersion::from_extracted_dir`
+  reads the `.fxe` version (`1700` = O1, `1720` = O2) from exported FaceFX data.
 - Unpack writes the `game` tag into `project.json`; game-specific parsers are
   selected by that tag (§1.4).
 
