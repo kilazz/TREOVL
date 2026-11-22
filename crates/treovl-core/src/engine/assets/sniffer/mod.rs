@@ -1,5 +1,5 @@
 use super::parse_typed_container;
-use crate::engine::format::{magic, read_length_prefixed_string};
+use crate::engine::format::magic;
 use serde::{Deserialize, Serialize};
 
 /// Defines the asset kinds together with their stable numeric ids.
@@ -207,66 +207,10 @@ fn create_sniffed(
     }
 }
 
+/// Thin adapter: every embedded-name heuristic lives in `embedded_name_hint`.
+/// Only the two placeholder values are rejected here.
 fn extract_internal_strings(data: &[u8]) -> Option<String> {
-    if let Ok((_, elements)) = parse_typed_container(data) {
-        if let Some((_, chunk25)) = elements.iter().find(|(id, _)| *id == 25)
-            && let Some(s) = read_length_prefixed_string(chunk25)
-            && !s.is_empty()
-            && !s.starts_with('[')
-        {
-            return Some(s);
-        }
-        if let Some((_, chunk21)) = elements.iter().find(|(id, _)| *id == 21)
-            && let Some(s) = read_length_prefixed_string(chunk21)
-            && !s.is_empty()
-            && !s.starts_with('[')
-            && s != "noname"
-            && s != "Item"
-        {
-            return Some(s);
-        }
-    }
-
-    let scan_limit = data.len().min(4096);
-    let header_slice = &data[..scan_limit];
-
-    let mut best_candidate = None;
-    let mut i = 0;
-
-    while i + 8 <= header_slice.len() {
-        let len =
-            u32::from_le_bytes(header_slice[i..i + 4].try_into().unwrap_or_default()) as usize;
-        if (3..=120).contains(&len) && i + 4 + len <= header_slice.len() {
-            let slice = &header_slice[i + 4..i + 4 + len];
-            if slice.iter().all(|&b| (0x20..=0x7E).contains(&b)) {
-                let clean = std::str::from_utf8(slice).unwrap_or_default().trim();
-                if clean.ends_with(".dds")
-                    || clean.ends_with(".wav")
-                    || clean.ends_with(".tga")
-                    || clean.ends_with(".xml")
-                    || clean.ends_with(".clb")
-                    || clean.ends_with(".env")
-                    || clean.ends_with(".dta")
-                    || clean.ends_with(".debug-vpk")
-                    || clean.ends_with(".vpk")
-                    || clean.ends_with(".8ld")
-                    || clean.ends_with(".fxe")
-                    || clean.ends_with(".fxa")
-                    || clean.ends_with(".map")
-                {
-                    return Some(clean.to_string());
-                }
-                if (clean.starts_with('[') && clean.contains(']'))
-                    || (best_candidate.is_none() && clean.len() >= 3 && clean != "17040")
-                {
-                    best_candidate = Some(clean.to_string());
-                }
-            }
-        }
-        i += 1;
-    }
-
-    best_candidate
+    crate::engine::assets::embedded_name_hint(data).filter(|s| s != "noname" && s != "Item")
 }
 
 #[cfg(test)]
@@ -286,6 +230,21 @@ mod tests {
         assert_eq!(
             sniff_asset(&data, "chunk_1618_id0x2D").kind,
             AssetKind::Parameter
+        );
+    }
+
+    #[test]
+    fn nested_embedded_name_is_used_as_display_name() {
+        let inner = crate::engine::assets::build_typed_container(
+            0x0073_0034,
+            &[(21, crate::engine::format::write_length_prefixed_string("[OBSOLETE] Shield (Shield)"))],
+        );
+        let leaf = crate::engine::assets::build_typed_container(0x0073_0034, &[(1, inner)]);
+        let sniffed = sniff_asset(&leaf, "chunk_0178_id0xAE");
+        assert!(
+            sniffed.display_name.contains("OBSOLETE"),
+            "unexpected display name: {}",
+            sniffed.display_name
         );
     }
 
