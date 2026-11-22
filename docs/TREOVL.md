@@ -2383,6 +2383,21 @@ resource-reference scalars; they were already exported as JSON. Animation
 element 30 (frame rate) and 31 (duration) are parsed by `parse_animation_clip`.
 No unparsed chunk category remains.
 
+**2026-11-22 what sub-element 15's 421 matrices are.** Data analysis of
+`chunk_0019_id0x9.bin`: the 421×64-byte blob has **421 unique translations**, all
+inside the mesh's own bounds (`[-1.257,-0.220,-1.211]..[1.265,0.121,-0.010]`
+vs mesh `[-1.275,-0.250,-1.241]..[1.275,0.155,0.002]`). They do **not** coincide
+with mesh vertices (0/421 within 0.002) and only 89/421 are near a mesh bone.
+Count scales with the mesh: 421 matrices/1135 tris, 659/1470, 413/1001.
+Nested element 22 holds ~4 bytes per index with a run of consecutive u16
+values — a remap/index table. The 3×3 part is not orthonormal, so these are
+not conventional bone rotations. Combined with the executable's
+`Deform VL` / `TREDeformVLM` / `Deform Vertex Lighting` strings, the evidence
+points to **spatial vertex-lighting / deformation clusters with a per-triangle
+index remap**, one cluster per roughly three vertices — not skinning data.
+Exact semantic confirmation would need RE of the engine's deform-VL code;
+the parsed values are available as `ParsedMeshData::auxiliary_matrices`.
+
 **2026-11-22 experimental SmoothW toggle.** To test how the crude shipped
 weights would behave if smoothed at authoring time, added a `SmoothW: ON/OFF`
 viewport button. When on, `smooth_weights_laplacian()` averages each vertex's
