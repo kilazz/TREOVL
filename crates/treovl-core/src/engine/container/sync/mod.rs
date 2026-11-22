@@ -92,6 +92,7 @@ pub fn export_smart_assets_with_options(
             let mut res = res;
             if let Some((_, entry)) = res.as_mut() {
                 entry.leaf_path = leaf_path.clone();
+                entry.chunk_rel_path = baseline::leaf_rel_path(leaf_path, filename);
             }
 
             // Pure derived diagnostics. They are never read back by pack, so
@@ -164,8 +165,6 @@ pub fn sync_assets_to_chunks_with_progress(
     };
     let mut synced_count = 0;
 
-    let working_dir = project_dir.join("data");
-
     let manifest_endian = project_dir
         .join("project.json")
         .exists()
@@ -202,12 +201,20 @@ pub fn sync_assets_to_chunks_with_progress(
             .context("Invalid chunk relative path")?
             .to_string_lossy()
             .to_string();
-        let working_chunk_path = working_dir.join(&chunk_file_name);
+        let working_chunk_path = project_dir.join(&entry.chunk_rel_path);
+        if let Some(parent) = working_chunk_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         let abs_asset_path = project_dir.join(rel_asset_path);
 
         if !abs_asset_path.exists() {
             if entry.is_modified
-                && baseline::restore_chunk(project_dir, &chunk_file_name).is_ok()
+                && baseline::restore_chunk_at(
+                    project_dir,
+                    &entry.chunk_rel_path,
+                    &chunk_file_name,
+                )
+                .is_ok()
             {
                 entry.is_modified = false;
                 synced_count += 1;
@@ -239,7 +246,8 @@ pub fn sync_assets_to_chunks_with_progress(
             entry.is_modified = true;
             synced_count += 1;
         } else if entry.is_modified
-            && baseline::restore_chunk(project_dir, &chunk_file_name).is_ok()
+            && baseline::restore_chunk_at(project_dir, &entry.chunk_rel_path, &chunk_file_name)
+                .is_ok()
         {
             entry.is_modified = false;
             synced_count += 1;
@@ -255,11 +263,22 @@ pub fn sync_assets_to_chunks_with_progress(
 pub fn revert_single_asset(project_dir: &Path, chunk_path_str: &str) -> Result<()> {
     let chunk_path = Path::new(chunk_path_str);
     let chunk_file_name = chunk_path.file_name().context("Invalid chunk filename")?;
-
     let name = chunk_file_name.to_string_lossy().to_string();
+
+    let chunk_rel_path = if chunk_path_str.starts_with("data/") {
+        chunk_path_str.replace('\\', "/")
+    } else {
+        let found = baseline::data_path_of(project_dir, &name)
+            .ok_or_else(|| anyhow!("{name} is not in the project data tree"))?;
+        found
+            .strip_prefix(project_dir)
+            .unwrap_or(&found)
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
     let data = baseline::read_baseline_chunk(project_dir, &name)
         .ok_or_else(|| anyhow!("no baseline for {name}"))?;
-    baseline::restore_chunk(project_dir, &name)?;
+    baseline::restore_chunk_at(project_dir, &chunk_rel_path, &name)?;
     let stem = Path::new(chunk_file_name)
         .file_stem()
         .unwrap_or_default()
@@ -275,6 +294,12 @@ pub fn revert_single_asset(project_dir: &Path, chunk_path_str: &str) -> Result<(
             Ok(Some((rel_path, mut sync_entry))) => {
                 sync_entry.is_modified = false;
                 if let Ok(Some(mut cache)) = read_state(project_dir) {
+                    // Keep the structural link from the existing entry; the
+                    // processor only knows the flat filename.
+                    if let Some(old) = cache.entries.get(&rel_path) {
+                        sync_entry.chunk_rel_path = old.chunk_rel_path.clone();
+                        sync_entry.leaf_path = old.leaf_path.clone();
+                    }
                     cache.entries.insert(rel_path, sync_entry);
                     let _ = write_state(project_dir, &cache);
                 }
@@ -302,8 +327,6 @@ pub fn clean_rebuild_project_with_progress(
     project_dir: &Path,
     progress: Option<ProgressCallback>,
 ) -> Result<usize> {
-    let working_dir = project_dir.join("data");
-
     if !baseline::has_baseline(project_dir) {
         bail!("No baseline archive found in project!");
     }
@@ -312,8 +335,12 @@ pub fn clean_rebuild_project_with_progress(
         cb(0.1, "Restoring chunks from pristine baseline...");
     }
 
-    for (name, bytes, _) in baseline::baseline_chunks(project_dir) {
-        fs::write(working_dir.join(name), bytes)?;
+    for (name, bytes, leaf) in baseline::baseline_chunks(project_dir) {
+        let target = project_dir.join(baseline::leaf_rel_path(&leaf, &name));
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(target, bytes)?;
     }
 
     sync_assets_to_chunks_with_progress(project_dir, progress)

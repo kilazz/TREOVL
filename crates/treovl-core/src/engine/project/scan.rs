@@ -41,32 +41,26 @@ fn read_sync_meta(project_dir: &Path) -> (HashMap<String, bool>, HashMap<String,
     let mut modified = HashMap::new();
     let mut leaves = HashMap::new();
     for entry in cache.entries.values() {
-        modified.insert(entry.chunk_rel_path.clone(), entry.is_modified);
-        leaves.insert(entry.chunk_rel_path.clone(), entry.leaf_path.clone());
+        let name = Path::new(&entry.chunk_rel_path)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        modified.insert(name.clone(), entry.is_modified);
+        leaves.insert(name, entry.leaf_path.clone());
     }
     (modified, leaves)
 }
 
 /// Lists every editable chunk of the project.
 pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
-    let chunks_dir = chunks_dir_of(project_dir);
     let (cache_map, leaf_map) = read_sync_meta(project_dir);
 
     let mut assets = Vec::new();
+    let mut paths = crate::engine::container::baseline::data_chunk_files(project_dir);
+    paths.sort();
 
-    let Ok(entries) = fs::read_dir(&chunks_dir) else {
-        return assets;
-    };
-
-    let mut sorted_entries: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-    sorted_entries.sort_by_key(|e| e.file_name());
-
-    for entry in sorted_entries {
-        let path = entry.path();
-        if !path.is_file() || !path.extension().is_some_and(|e| e == "bin") {
-            continue;
-        }
-
+    for path in paths {
         let filename = path
             .file_name()
             .unwrap_or_default()
@@ -75,7 +69,7 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
         let bytes = fs::read(&path).unwrap_or_default();
         let sniffed = sniff_asset(&bytes, &filename);
 
-        let rel_key = format!("data/{}", filename);
+        let rel_key = filename.clone();
         let is_modified = cache_map.get(&rel_key).copied().unwrap_or_else(|| {
             crate::engine::container::baseline::read_baseline_chunk(project_dir, &filename)
                 .is_some_and(|v_bytes| calculate_crc32(&v_bytes) != calculate_crc32(&bytes))

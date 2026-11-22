@@ -255,11 +255,7 @@ fn sanitize_shader_name(s: &str) -> String {
 pub fn find_shader_profile(project_dir: &std::path::Path, name: &str) -> Result<&'static str> {
     let chunks = project_dir.join("data");
     let wanted = sanitize_shader_name(name);
-    for entry in std::fs::read_dir(&chunks)? {
-        let path = entry?.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("bin") {
-            continue;
-        }
+    for path in crate::engine::container::baseline::data_chunk_files(project_dir) {
         let data = std::fs::read(&path)?;
         let Ok((ty, elems)) = parse_typed_container(&data) else {
             continue;
@@ -289,11 +285,7 @@ pub fn import_shader_bytecode(
     let chunks = project_dir.join("data");
     let wanted = sanitize_shader_name(name);
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(&chunks)? {
-        let path = entry?.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("bin") {
-            continue;
-        }
+    for path in crate::engine::container::baseline::data_chunk_files(project_dir) {
         let data = std::fs::read(&path)?;
         let Ok((ty, mut elems)) = parse_typed_container(&data) else {
             continue;

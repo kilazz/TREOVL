@@ -117,19 +117,16 @@ pub fn unpack_omp_to_project_with_progress(
         parsed.spawners
     } else {
         let mut sp = Vec::new();
-        if let Ok(entries) = fs::read_dir(&chunks_dir) {
-            for e in entries.flatten() {
-                let p = e.path();
-                if let Ok(meta) = p.metadata()
-                    && meta.len() > 10_000
-                    && meta.len() < 200_000
-                    && let Ok(bytes) = fs::read(&p)
-                {
-                    let extracted = parse_omp_spawners(&bytes);
-                    if !extracted.is_empty() {
-                        sp = extracted;
-                        break;
-                    }
+        for p in crate::engine::container::baseline::data_chunk_files(output_dir) {
+            if let Ok(meta) = p.metadata()
+                && meta.len() > 10_000
+                && meta.len() < 200_000
+                && let Ok(bytes) = fs::read(&p)
+            {
+                let extracted = parse_omp_spawners(&bytes);
+                if !extracted.is_empty() {
+                    sp = extracted;
+                    break;
                 }
             }
         }

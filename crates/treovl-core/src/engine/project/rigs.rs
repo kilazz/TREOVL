@@ -131,7 +131,6 @@ pub fn discover_all_project_rigs(
     };
 
     let objects_dir = base_dir.join("edit").join("objects");
-    let chunks_dir = base_dir.join("data");
 
     // 2. Discover rigs from edit/objects/*.json
     if objects_dir.exists()
@@ -173,11 +172,7 @@ pub fn discover_all_project_rigs(
     // Face rigs are appended last so GUI rig 0 stays a body/mesh rig for Composite
     // Full and root motion.
     let mut face_candidates: Vec<(String, Vec<ObjectBone>)> = Vec::new();
-    if chunks_dir.exists()
-        && let Ok(entries) = fs::read_dir(&chunks_dir)
-    {
-        for e in entries.flatten() {
-            let p = e.path();
+    for p in crate::engine::container::baseline::data_chunk_files(base_dir) {
             let stem = p
                 .file_stem()
                 .unwrap_or_default()
@@ -222,7 +217,6 @@ pub fn discover_all_project_rigs(
                     });
                 }
             }
-        }
     }
 
     // Keep only distinct face rigs. A face candidate that repeats another face
@@ -305,8 +299,7 @@ pub fn find_master_skeleton_for_mesh(
     ];
 
     for c in &candidates {
-        let p = chunks_dir.join(c);
-        if p.exists()
+        if let Some(p) = crate::engine::container::baseline::data_path_of(base_dir, c)
             && let Ok(bytes) = fs::read(&p)
             && let Ok(bones) = parse_object_bone_container(&bytes)
             && bones.len() >= 40
@@ -316,22 +309,17 @@ pub fn find_master_skeleton_for_mesh(
     }
 
     let mut fallback = None;
-    if let Ok(entries) = fs::read_dir(&chunks_dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_file()
-                && p.extension().is_some_and(|e| e == "bin")
-                && let Ok(bytes) = fs::read(&p)
-                && let Ok(bones) = parse_object_bone_container(&bytes)
-                && !bones.is_empty()
-            {
-                let len = bones.len();
-                if len >= 40 {
-                    return Some(bones);
-                }
-                if fallback.is_none() {
-                    fallback = Some(bones);
-                }
+    for p in crate::engine::container::baseline::data_chunk_files(base_dir) {
+        if let Ok(bytes) = fs::read(&p)
+            && let Ok(bones) = parse_object_bone_container(&bytes)
+            && !bones.is_empty()
+        {
+            let len = bones.len();
+            if len >= 40 {
+                return Some(bones);
+            }
+            if fallback.is_none() {
+                fallback = Some(bones);
             }
         }
     }
@@ -563,7 +551,7 @@ mod tests {
     #[test]
     fn discovers_facefx_master_rig_from_chunks() {
         let dir = std::env::temp_dir().join(format!("treovl_face_rig_test_{}", std::process::id()));
-        let chunks = dir.join("data");
+        let chunks = dir.join("data").join("0").join("1");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&chunks).expect("chunks dir");
 

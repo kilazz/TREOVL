@@ -165,7 +165,10 @@ impl ModManager {
             let target = project_dir.join(rel);
             // Restore the pristine file when available, otherwise remove the
             // file the overlay created.
-            let name = rel.strip_prefix("data/").unwrap_or(rel.as_str());
+            let name = std::path::Path::new(rel)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(rel.as_str());
             if let (Some(bytes), Some(parent)) = (
                 crate::engine::container::baseline::read_baseline_chunk(project_dir, name),
                 target.parent(),

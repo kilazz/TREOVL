@@ -110,13 +110,13 @@ helper additionally requires the `i686-pc-windows-msvc` target.
         ▼
  project.json     tree structure (authoritative for layout)
  baseline.prp     the source archive itself (single pristine baseline)
- data/*.bin       leaf bytes (authoritative for what gets packed)
+ data/0/26/32/..  leaf bytes, directory tree mirrors the archive tree
  edit/**          editable projections of those leaf bytes
  state.json       asset -> {leaf path, kind, source CRC} (the sync gate)
         │  GUI edits (character inspector, viewport, etc.)
         ▼  sync: crc32(asset) != source_crc32 -> reencode leaf from baseline.prp
- data/*.bin    (updated leaf bytes)
-        │  pack: project.json tree + data/*.bin
+ data/0/26/32/..  (updated leaf bytes)
+        │  pack: project.json tree + data/**/*.bin
         ▼
  .prp archive  (byte-exact: 248/248 byte-identical roundtrips)
 ```
@@ -149,7 +149,7 @@ Three distinct concepts are easy to confuse:
 | Term | Meaning |
 |---|---|
 | container node | part of the archive tree; optional `01 01 00` magic + `(id, offset)` TOC |
-| chunk file | a **leaf** of that tree saved as `data/chunk_NNNN_id0xXX.bin` (`NNNN` = 1-based traversal order, `XX` = the id in the parent TOC) |
+| chunk file | a **leaf** of that tree saved as `data/<leaf_path>/chunk_NNNN_id0xXX.bin`, e.g. `data/0/26/32/chunk_0657_id0x20.bin` (`NNNN` = 1-based traversal order, `XX` = the id in the parent TOC) |
 | typed container | a **payload format** inside a leaf: `u32 type_id` + another TOC, e.g. `0x00410002` VS / `0x00410003` PS shader with sub-element 61 = bytecode |
 
 A shader leaf therefore looks like: `root(0) -> container 26 -> leaf 32 ->
@@ -162,10 +162,10 @@ Owner of each fact in a project directory — **one fact, one home**:
 | Path | Role | Read by pack? |
 |---|---|---|
 | `project.json` | tree structure, ids, order, magic flags, header/footer | **yes** — authoritative |
-| `data/*.bin` | leaf bytes | **yes** — authoritative |
+| `data/**/*.bin` | leaf bytes, nested exactly like the archive tree | **yes** — authoritative |
 | `baseline.prp` / `baseline.omp` | pristine source archive | indirectly, via sync/revert |
 | `edit/**` | human-editable projections of leaf bytes | only via `state.json` |
-| `state.json` | `asset path -> {leaf_path, leaf file, kind, source_crc32, is_modified}` | **yes** — sync gate |
+| `state.json` | `asset path -> {leaf_path, nested leaf file, kind, source_crc32, is_modified}` | **yes** — sync gate |
 | `.treovl/derived/**` | tag trees, schema dumps, validation report | **no** — disposable, `--diagnostics` only |
 
 `pack` never reads `edit/**` directly. It walks `project.json`, runs sync
@@ -175,11 +175,12 @@ serializes the tree plus the leaf bytes. Deleting `state.json` makes edits in
 
 Each `state.json` entry carries `leaf_path`, the slash-joined node ids from the
 root, e.g. `0/26/32` for the shader above. It is computed by the same
-`collect_leaves()` walk that names the chunk files, so an asset is linked to
-its exact position in the archive tree rather than to a traversal-order
-filename. `import_shader` resolves the owning asset by `leaf_path` first and
-falls back to the filename; the GUI asset list includes `leaf_path` in its
-search token.
+`collect_leaves()` walk that names the chunk files, and it **is** the directory
+path under `data/` — `data/0/26/32/chunk_0657_id0x20.bin`. `chunk_rel_path`
+stores the same full path. Consumers that used to scan `data/` flat now use
+`baseline::data_chunk_files()` (recursive) or `baseline::data_path_of(name)`.
+`import_shader` resolves the owning asset by `leaf_path` first and falls back
+to the filename; the GUI asset list includes `leaf_path` in its search token.
 
 Two endian fields remain deliberately distinct: `header.endian` is the byte
 order of the header fields, `project.endian` the byte order of payload and
@@ -203,6 +204,16 @@ No legacy names are read. Re-verified: byte-identical roundtrips for both
 `TutorialMessages.prp` and `System.psp`, material edit reaches the packed chunk,
 `import_shader` edit survives pack, `clean-rebuild`/`revert`/`--diagnostics` all
 work with the new paths.
+
+**2026-11-22 nested tree mirror (Phase 2b).** `data/` is no longer flat: each
+leaf now lives at `data/<leaf_path>/chunk_NNNN_id0xXX.bin`, so the working tree
+on disk is a 1:1 mirror of the archive tree (the other two layers being
+`project.json` for structure and `baseline.prp` for pristine bytes). All flat
+`read_dir("data")` scans were replaced by `baseline::data_chunk_files()` and
+`baseline::data_path_of()`. Re-verified: byte-identical roundtrips for
+`TutorialMessages.prp` and `System.psp`, material edit reaches the nested chunk,
+`import_shader` survives pack, `clean-rebuild` and `revert` resolve nested
+paths.
 
 ### 1.4 Game-version policy: tag, do not fork
 

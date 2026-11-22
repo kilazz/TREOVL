@@ -109,10 +109,43 @@ pub fn has_baseline(project_dir: &Path) -> bool {
     archive_path(project_dir).is_some()
 }
 
-/// Restores a working chunk from the pristine baseline.
-pub fn restore_chunk(project_dir: &Path, chunk_file_name: &str) -> Result<()> {
+/// Relative path of a leaf under `data/`, mirroring the archive tree.
+pub fn leaf_rel_path(leaf_path: &str, chunk_file_name: &str) -> String {
+    format!("data/{leaf_path}/{chunk_file_name}")
+}
+
+/// All leaf files under `data/`, recursively. The directory tree mirrors the
+/// archive tree, so the old flat `read_dir("data")` scans no longer apply.
+pub fn data_chunk_files(project_dir: &Path) -> Vec<PathBuf> {
+    let root = project_dir.join("data");
+    if !root.is_dir() {
+        return Vec::new();
+    }
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_type().is_file() && e.path().extension().is_some_and(|x| x == "bin")
+        })
+        .map(|e| e.into_path())
+        .collect()
+}
+
+/// Finds the on-disk file of a leaf by its `chunk_NNNN_*` filename.
+pub fn data_path_of(project_dir: &Path, chunk_file_name: &str) -> Option<PathBuf> {
+    data_chunk_files(project_dir)
+        .into_iter()
+        .find(|p| p.file_name().and_then(|n| n.to_str()) == Some(chunk_file_name))
+}
+
+/// Restores a working chunk from the pristine baseline to its nested path.
+pub fn restore_chunk_at(project_dir: &Path, chunk_rel_path: &str, chunk_file_name: &str) -> Result<()> {
     let bytes = read_baseline_chunk(project_dir, chunk_file_name)
         .ok_or_else(|| anyhow::anyhow!("no baseline for {chunk_file_name}"))?;
-    fs::write(project_dir.join("data").join(chunk_file_name), bytes)?;
+    let target = project_dir.join(chunk_rel_path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(target, bytes)?;
     Ok(())
 }

@@ -35,22 +35,14 @@ pub fn discover_body_animations(
     };
     let mut clips = Vec::new();
     let mut all_clips = Vec::new();
-    let chunks_dir = base_dir.join("data");
-    if chunks_dir.exists()
-        && let Ok(entries) = fs::read_dir(&chunks_dir)
-    {
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.is_file()
-                && path.extension().is_some_and(|ext| ext == "bin")
-                && let Ok(bytes) = fs::read(&path)
-                && let Ok(clip) = parse_animation_clip(&bytes)
-            {
+    for path in crate::engine::container::baseline::data_chunk_files(base_dir) {
+        if let Ok(bytes) = fs::read(&path)
+            && let Ok(clip) = parse_animation_clip(&bytes)
+        {
                 if clip_matches(display_name, mesh_stem, &clip) {
                     clips.push(clip.clone());
                 }
                 all_clips.push(clip);
-            }
         }
     }
     if clips.is_empty() {
@@ -861,38 +853,23 @@ pub fn discover_companion_animations(
     };
 
     let mut clips = Vec::new();
-    let chunks_dir = base_dir.join("data");
+    let paths = crate::engine::container::baseline::data_chunk_files(base_dir);
 
-    if chunks_dir.exists()
-        && let Ok(entries) = fs::read_dir(&chunks_dir)
-    {
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.is_file()
-                && path.extension().is_some_and(|ext| ext == "bin")
-                && let Ok(bytes) = fs::read(&path)
+    for path in &paths {
+        if let Ok(bytes) = fs::read(path)
+            && let Ok(clip) = parse_animation_clip(&bytes)
+            && clip_matches(display_name, mesh_stem, &clip)
+        {
+            clips.push(clip);
+        }
+    }
+
+    if clips.is_empty() {
+        for path in &paths {
+            if let Ok(bytes) = fs::read(path)
                 && let Ok(clip) = parse_animation_clip(&bytes)
-                && clip_matches(display_name, mesh_stem, &clip)
             {
                 clips.push(clip);
-            }
-        }
-
-        if clips.is_empty() {
-            for e in fs::read_dir(&chunks_dir)
-                .ok()
-                .into_iter()
-                .flatten()
-                .flatten()
-            {
-                let path = e.path();
-                if path.is_file()
-                    && path.extension().is_some_and(|ext| ext == "bin")
-                    && let Ok(bytes) = fs::read(&path)
-                    && let Ok(clip) = parse_animation_clip(&bytes)
-                {
-                    clips.push(clip);
-                }
             }
         }
     }

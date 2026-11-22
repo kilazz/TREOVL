@@ -105,7 +105,6 @@ pub fn build_composite_mesh_assembly(
 
     let assets_dir = base_dir.join("edit");
     let meshes_dir = assets_dir.join("meshes");
-    let chunks_dir = base_dir.join("data");
 
     let mut submeshes = Vec::new();
 
@@ -137,7 +136,9 @@ pub fn build_composite_mesh_assembly(
                         .find(|s| s.starts_with("chunk"))
                         .map(|s| s.to_string())
                 });
-            let chunk_file = chunk_name.map(|c| chunks_dir.join(format!("{c}.bin")));
+            let chunk_file = chunk_name.and_then(|c| {
+                crate::engine::container::baseline::data_path_of(base_dir, &format!("{c}.bin"))
+            });
 
             let bytes_opt = if let Some(ref cf) = chunk_file
                 && cf.exists()

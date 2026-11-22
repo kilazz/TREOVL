@@ -71,14 +71,28 @@ pub fn parse_node(
     chunk_counter: &mut u32,
     output_dir: &Path,
 ) -> PrpNode {
+    parse_node_at(data, node_id, is_large, is_root, "0", chunk_counter, output_dir)
+}
+
+fn parse_node_at(
+    data: &[u8],
+    node_id: u32,
+    is_large: bool,
+    is_root: bool,
+    path: &str,
+    chunk_counter: &mut u32,
+    output_dir: &Path,
+) -> PrpNode {
     if let Some((has_magic, children)) = container_slices(data, is_root) {
         let mut nodes = Vec::with_capacity(children.len());
         for (child_id, child_is_large, child_slice) in children {
-            nodes.push(parse_node(
+            let child_path = format!("{path}/{child_id}");
+            nodes.push(parse_node_at(
                 child_slice,
                 child_id,
                 child_is_large,
                 false,
+                &child_path,
                 chunk_counter,
                 output_dir,
             ));
@@ -92,24 +106,31 @@ pub fn parse_node(
             children: nodes,
         }
     } else {
-        save_leaf(data, node_id, is_large, chunk_counter, output_dir)
+        save_leaf(data, node_id, is_large, path, chunk_counter, output_dir)
     }
 }
 
-fn save_leaf(data: &[u8], node_id: u32, is_large: bool, counter: &mut u32, dir: &Path) -> PrpNode {
+fn save_leaf(
+    data: &[u8],
+    node_id: u32,
+    is_large: bool,
+    path: &str,
+    counter: &mut u32,
+    dir: &Path,
+) -> PrpNode {
     *counter += 1;
     let filename = format!("chunk_{:04}_id0x{:X}.bin", counter, node_id);
-    // Only the working bytes live on disk. The pristine baseline is the source
-    // archive itself (see `baseline.rs`), not a second copy of every leaf.
-    let working_path = dir.join("data").join(&filename);
-    let _ = std::fs::write(&working_path, data);
+    // `data/` mirrors the archive tree: 0/26/32/chunk_0657_id0x20.bin.
+    let folder = dir.join("data").join(path);
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = std::fs::write(folder.join(&filename), data);
 
     PrpNode {
         id: node_id,
         is_large,
         is_container: false,
         has_magic: false,
-        file_path: Some(format!("data/{}", filename)),
+        file_path: Some(format!("data/{path}/{filename}")),
         children: Vec::new(),
     }
 }
