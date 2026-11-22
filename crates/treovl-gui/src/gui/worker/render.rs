@@ -223,9 +223,15 @@ pub(crate) fn smooth_weights_laplacian(
     for tri in indices.as_chunks::<3>().0 {
         let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
         for &(x, y) in &[(a, b), (b, c), (c, a)] {
-            if x >= n || y >= n { continue; }
-            if !adjacency[x].contains(&y) { adjacency[x].push(y); }
-            if !adjacency[y].contains(&x) { adjacency[y].push(x); }
+            if x >= n || y >= n {
+                continue;
+            }
+            if !adjacency[x].contains(&y) {
+                adjacency[x].push(y);
+            }
+            if !adjacency[y].contains(&x) {
+                adjacency[y].push(x);
+            }
         }
     }
     let s = strength.clamp(0.0, 1.0);
@@ -233,12 +239,16 @@ pub(crate) fn smooth_weights_laplacian(
     let mut out_w = weights[..n].to_vec();
     for v in 0..n {
         let neighbors = &adjacency[v];
-        if neighbors.is_empty() { continue; }
+        if neighbors.is_empty() {
+            continue;
+        }
         // Gather joint -> weight: own contribution + neighbor average.
         let mut acc: std::collections::HashMap<u16, f32> = std::collections::HashMap::new();
         let own = [weights[v].x, weights[v].y, weights[v].z, weights[v].w];
         for k in 0..4 {
-            if own[k] > 1e-6 { *acc.entry(joints[v][k]).or_default() += own[k] * (1.0 - s); }
+            if own[k] > 1e-6 {
+                *acc.entry(joints[v][k]).or_default() += own[k] * (1.0 - s);
+            }
         }
         let share = s / neighbors.len() as f32;
         for &nb in neighbors {
@@ -265,7 +275,12 @@ pub(crate) fn smooth_weights_laplacian(
                 nw[k] = 0.0;
             }
         }
-        out_w[v] = Vector4 { x: nw[0], y: nw[1], z: nw[2], w: nw[3] };
+        out_w[v] = Vector4 {
+            x: nw[0],
+            y: nw[1],
+            z: nw[2],
+            w: nw[3],
+        };
     }
     (out_j, out_w)
 }
@@ -676,7 +691,10 @@ pub fn evaluate_and_render_animated_frame(
             .map(|sm| {
                 if sm.has_skin_data {
                     Some(smooth_weights_laplacian(
-                        &sm.indices, &sm.joints, &sm.weights, 0.6,
+                        &sm.indices,
+                        &sm.joints,
+                        &sm.weights,
+                        0.6,
                     ))
                 } else {
                     None
@@ -698,10 +716,16 @@ pub fn evaluate_and_render_animated_frame(
                 normals: &sm.rest_normals,
                 tangents: &sm.rest_tangents,
                 uvs: &sm.uvs,
-                joints: smoothed.get(index).and_then(|s| s.as_ref())
-                    .map(|s| s.0.as_slice()).unwrap_or(&sm.joints),
-                weights: smoothed.get(index).and_then(|s| s.as_ref())
-                    .map(|s| s.1.as_slice()).unwrap_or(&sm.weights),
+                joints: smoothed
+                    .get(index)
+                    .and_then(|s| s.as_ref())
+                    .map(|s| s.0.as_slice())
+                    .unwrap_or(&sm.joints),
+                weights: smoothed
+                    .get(index)
+                    .and_then(|s| s.as_ref())
+                    .map(|s| s.1.as_slice())
+                    .unwrap_or(&sm.weights),
                 has_skin_data: sm.has_skin_data,
                 joint_remap: joint_remaps.get(index).and_then(|r| r.as_deref()),
                 texture: sm.texture.as_ref().map(|t| TextureData {
@@ -868,13 +892,32 @@ mod tests {
         // weight with joint 2 and all sums must stay 1.
         let joints = [[1u16, 0, 0, 0], [2, 0, 0, 0], [2, 0, 0, 0]];
         let weights = [
-            Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
-            Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
-            Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            },
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            },
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            },
         ];
         let (j, w) = smooth_weights_laplacian(&[0, 1, 2], &joints, &weights, 0.5);
         assert!(j[0].contains(&1) && j[0].contains(&2), "joints {:?}", j[0]);
-        assert!(w[0].x > 0.1 && w[0].y > 0.1, "own+neighbor weights {:?}", w[0]);
+        assert!(
+            w[0].x > 0.1 && w[0].y > 0.1,
+            "own+neighbor weights {:?}",
+            w[0]
+        );
         for row in &w {
             let sum = row.x + row.y + row.z + row.w;
             assert!((sum - 1.0).abs() < 1e-5, "sum {sum}");
