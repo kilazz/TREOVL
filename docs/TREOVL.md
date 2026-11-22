@@ -487,6 +487,24 @@ preserve it verbatim without any problem. A real PRP footer is
 - `type_id` in a chunk header is a game class identifier (§7.2). Several ids belong
   to the same family, which is why different `type_id_hex` values can yield nearly
   identical container structures.
+- The shader include library is stored as four HLSL-source chunks of type
+  `0x004100BB` with `[SHADERS]IS\N` addresses: `VSTypes` (`chunk_0658_id0x21`,
+  tag 21), `VSProc` (`chunk_0660_id0x23`, tag 50), `PSTypes` (`chunk_0691_id0x42`)
+  and `PSProc` (`chunk_0709_id0x54`). Verified contents:
+  - `VSTypes` defines `TDirectionalLight { float3 Dir; float4 Color; }`,
+    `TPointLight { float4 Color; float3 Pos; float4 Att; }` and `TShadowInfo`
+    with `SettingsA.x = FadeStart`, `.y = FadeRange`, `.z = ShadowStrength`,
+    `.w = ShadowBias`; macros `siFADE_START`, `siFADE_RANGE`,
+    `siSHADOW_STRENGTH`, `siSHADOW_BIAS_Z` map onto those fields.
+  - `VSProc` defines `DoDirectionalLight`, `DoPointLight`, `CalcAttenuation`,
+    `DoPointLightPP`, `GenerateShadowBlendValue`, `GenerateShadowBias` and
+    `TransformToTangentSpace`. The original shadow-bias formula is
+    `Bias = clamp((Bias-0.6)/0.4,0,1); return Bias*0.02+0.002;`.
+  - `PSProc` defines saturating variants of the light helpers plus
+    `ColumnMatrixTransform`.
+  The engine passes this source to `D3DXCompileShader` at runtime (§1.4), which
+  is why the SM2 register bindings are conventional and why the shader source
+  lives inside the archive rather than in the executable.
 - Version tags: Overlord I = `6.70` (`minor = 0x46`); Overlord II = `6.1700`
   (`minor = 0x6A4`). `GameVersion` lives in `engine/container/header.rs`.
   The shipped `System.psp` shader package is `7.70` (`major = 7, minor = 70`);
