@@ -100,7 +100,7 @@ fn the_translations_become_offsets_to_the_rest_pose() {
 #[test]
 fn the_clips_of_a_project_are_discovered() {
     let dir = TempDir::new("clips");
-    let facefx = dir.0.join("assets").join("facefx");
+    let facefx = dir.0.join("edit").join("facefx");
     fs::create_dir_all(&facefx).expect("facefx dir");
     let json = serde_json::to_string(&sample_set()).expect("json");
     fs::write(facefx.join("minionmaster.facefx.json"), json).expect("write");

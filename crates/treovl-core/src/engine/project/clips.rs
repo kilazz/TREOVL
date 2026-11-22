@@ -35,7 +35,7 @@ pub fn discover_body_animations(
     };
     let mut clips = Vec::new();
     let mut all_clips = Vec::new();
-    let chunks_dir = base_dir.join("chunks");
+    let chunks_dir = base_dir.join("data");
     if chunks_dir.exists()
         && let Ok(entries) = fs::read_dir(&chunks_dir)
     {
@@ -82,7 +82,7 @@ pub fn discover_facefx_animations(
 
 /// Loads face-rig rest transforms. Looks for `<rig>.facebones.json` (written
 /// from the character PRP's master bone list) next to the FXE, then falls back
-/// to the body rig's `assets/objects/<rig>*.json` — both give the same rest
+/// to the body rig's `edit/objects/<rig>*.json` — both give the same rest
 /// frame for shipped O1/O2 rigs.
 fn load_face_rig_rest(fxe_path: &Path, rig_name: &str) -> Vec<FaceRigBone> {
     let Some(parent) = fxe_path.parent() else {
@@ -364,7 +364,7 @@ pub fn build_static_facefx_animation_set(
 /// shipped rigs. This is the static-parser bridge for the 24-byte contribution
 /// records, which store only the numeric source-node id.
 pub fn facefx_curve_name_for_type(project_dir: &Path, rig: &str, type_id: u32) -> Option<String> {
-    let face_dir = project_dir.join("assets").join("facefx");
+    let face_dir = project_dir.join("edit").join("facefx");
     let maps = load_type_maps(&face_dir);
     if let Some(curve) = curve_for_type(rig, type_id, &maps) {
         return Some(curve);
@@ -399,7 +399,7 @@ pub fn facefx_curve_name_for_type(project_dir: &Path, rig: &str, type_id: u32) -
 /// The sets are the files the FaceFX helper writes next to the `.fxe` files: the lip
 /// sync of the characters is not part of the animation chunks of the game.
 fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
-    let mut facefx_dir = base_dir.join("assets").join("facefx");
+    let mut facefx_dir = base_dir.join("edit").join("facefx");
     if !facefx_dir.exists()
         || fs::read_dir(&facefx_dir)
             .ok()
@@ -407,7 +407,7 @@ fn discover_facefx_clips(base_dir: &Path) -> Vec<AnimationClip> {
             .is_none()
     {
         // O2 keeps FaceFX data in Resources/FaceFX (loose .fxe/.fxa animation
-        // sets) rather than the extracted-project assets/facefx layout.
+        // sets) rather than the extracted-project edit/facefx layout.
         let alt = base_dir.join("Resources").join("FaceFX");
         if alt.exists() {
             facefx_dir = alt;
@@ -861,7 +861,7 @@ pub fn discover_companion_animations(
     };
 
     let mut clips = Vec::new();
-    let chunks_dir = base_dir.join("chunks");
+    let chunks_dir = base_dir.join("data");
 
     if chunks_dir.exists()
         && let Ok(entries) = fs::read_dir(&chunks_dir)

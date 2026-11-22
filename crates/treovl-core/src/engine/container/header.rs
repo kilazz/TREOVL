@@ -38,7 +38,7 @@ impl GameVersion {
     /// (verified on 3 O1 and 24 O2 archives). Returns `Unknown` when no FXE is
     /// present, so callers can keep the header-derived fallback.
     pub fn from_extracted_dir(project_dir: &std::path::Path) -> Self {
-        let dir = project_dir.join("assets").join("facefx");
+        let dir = project_dir.join("edit").join("facefx");
         let Ok(entries) = std::fs::read_dir(&dir) else {
             return Self::Unknown;
         };
@@ -170,7 +170,7 @@ mod tests {
     fn game_detected_from_facefx_version_in_extracted_project() {
         let base =
             std::env::temp_dir().join(format!("treovl_fxe_game_test_{}", std::process::id()));
-        let dir = base.join("assets/facefx");
+        let dir = base.join("edit/facefx");
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&dir).expect("facefx dir");
 

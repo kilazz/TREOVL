@@ -92,7 +92,7 @@ pub fn handle_select_asset(
         if st.project.dependency_graph.is_none()
             && let Some(ref proj) = st.project.current_proj_dir
         {
-            let graph_path = proj.join("assets").join("dependency_graph.json");
+            let graph_path = proj.join("edit").join("dependency_graph.json");
             if graph_path.exists()
                 && let Ok(content) = fs::read_to_string(&graph_path)
                 && let Ok(g) = serde_json::from_str(&content)

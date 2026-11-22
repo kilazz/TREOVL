@@ -1,7 +1,7 @@
 //! Skeleton of a mod manager.
 //!
 //! A mod is a directory with a `manifest.json` and an `overlay/` tree that mirrors
-//! the project layout (`chunks/`, `assets/`, ...). Applying a mod copies the overlay
+//! the project layout (`data/`, `edit/`, ...). Applying a mod copies the overlay
 //! on top of a project; reverting removes the files recorded in the manifest.
 
 use serde::{Deserialize, Serialize};
@@ -165,7 +165,7 @@ impl ModManager {
             let target = project_dir.join(rel);
             // Restore the pristine file when available, otherwise remove the
             // file the overlay created.
-            let name = rel.strip_prefix("chunks/").unwrap_or(rel.as_str());
+            let name = rel.strip_prefix("data/").unwrap_or(rel.as_str());
             if let (Some(bytes), Some(parent)) = (
                 crate::engine::container::baseline::read_baseline_chunk(project_dir, name),
                 target.parent(),
@@ -276,13 +276,13 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let mods_dir = tmp.path().join("mods");
         let mod_dir = mods_dir.join("test_mod");
-        fs::create_dir_all(mod_dir.join("overlay/chunks")).unwrap();
+        fs::create_dir_all(mod_dir.join("overlay/data")).unwrap();
         fs::write(
             mod_dir.join("manifest.json"),
-            r#"{"id":"test_mod","name":"Test","version":"1.0","touched_files":["chunks/a.bin"],"dependencies":[]}"#,
+            r#"{"id":"test_mod","name":"Test","version":"1.0","touched_files":["data/a.bin"],"dependencies":[]}"#,
         )
         .unwrap();
-        fs::write(mod_dir.join("overlay/chunks/a.bin"), b"hello").unwrap();
+        fs::write(mod_dir.join("overlay/data/a.bin"), b"hello").unwrap();
 
         let project_dir = tmp.path().join("project");
         fs::create_dir_all(&project_dir).unwrap();
@@ -294,11 +294,11 @@ mod tests {
 
         mm.apply_mod(&project_dir, "test_mod").unwrap();
         assert_eq!(
-            fs::read(project_dir.join("chunks/a.bin")).unwrap(),
+            fs::read(project_dir.join("data/a.bin")).unwrap(),
             b"hello"
         );
 
         mm.revert_mod(&project_dir, "test_mod").unwrap();
-        assert!(!project_dir.join("chunks/a.bin").exists());
+        assert!(!project_dir.join("data/a.bin").exists());
     }
 }

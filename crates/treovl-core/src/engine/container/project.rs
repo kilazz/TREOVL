@@ -103,7 +103,7 @@ pub fn unpack_archive_with_options(
         ));
     }
 
-    fs::create_dir_all(output_dir.join("chunks"))?;
+    fs::create_dir_all(output_dir.join("data"))?;
     super::baseline::store_baseline(archive_path, output_dir)?;
 
     let payload_end = if has_footer {
@@ -125,7 +125,7 @@ pub fn unpack_archive_with_options(
     // absent from the body rig such as Head25 and Lips_Lower_C3).
     let face_bones = crate::engine::assets::media::face_rest::parse_face_rig_bones(&data);
     if !face_bones.is_empty() {
-        let face_dir = output_dir.join("assets").join("facefx");
+        let face_dir = output_dir.join("edit").join("facefx");
         let _ = fs::create_dir_all(&face_dir);
         let stem = archive_path
             .file_stem()
@@ -148,7 +148,7 @@ pub fn unpack_archive_with_options(
     match export_smart_assets_with_options(output_dir, progress, diagnostics) {
         Ok(count) => {
             log.push_str(&format!(
-                "[+] Smart workspace created: {} editable assets exported to 'assets/'.\n",
+                "[+] Smart workspace created: {} editable assets exported to 'edit/'.\n",
                 count
             ));
         }
@@ -161,14 +161,14 @@ pub fn unpack_archive_with_options(
     }
 
     // Shader archive: when the unpacked file itself is a `.psp` (an RPK with
-    // compiled shaders), extract them into `assets/shaders/`. A plain PRP does
+    // compiled shaders), extract them into `edit/shaders/`. A plain PRP does
     // not pull in a sibling System.psp — that is an explicit separate unpack.
     if archive_path.extension().and_then(|e| e.to_str()) == Some("psp")
         && let Ok(psp_data) = fs::read(archive_path)
     {
         let shaders = crate::engine::assets::shader::extract_shaders_from_archive(&psp_data);
         if !shaders.is_empty() {
-            let shader_dir = output_dir.join("assets").join("shaders");
+            let shader_dir = output_dir.join("edit").join("shaders");
             let _ = fs::create_dir_all(&shader_dir);
             for (i, sh) in shaders.iter().enumerate() {
                 let tag = match sh.kind {
@@ -191,7 +191,7 @@ pub fn unpack_archive_with_options(
                 let _ = fs::write(&path, &sh.bytes);
             }
             log.push_str(&format!(
-                "[+] Extracted {} compiled shaders to 'assets/shaders/'.\n",
+                "[+] Extracted {} compiled shaders to 'edit/shaders/'.\n",
                 shaders.len()
             ));
             if crate::engine::assets::shader::find_decompiler().is_some() {
@@ -293,7 +293,7 @@ pub fn pack_archive_with_progress(
         && synced > 0
     {
         println!(
-            "[*] Synced {} modified assets from 'assets/' into 'chunks/' using baseline.prp.",
+            "[*] Synced {} modified assets from 'edit/' into 'data/' using baseline.prp.",
             synced
         );
     }

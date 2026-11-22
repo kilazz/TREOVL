@@ -112,8 +112,8 @@ pub fn register(ui: &AppWindow, tx: Sender<WorkerCommand>, logger: UiLogger) {
 
     ui.on_open_assets_folder(move |proj_str| {
         let proj = PathBuf::from(proj_str.as_str());
-        let target_dir = if proj.join("assets").exists() {
-            proj.join("assets")
+        let target_dir = if proj.join("edit").exists() {
+            proj.join("edit")
         } else {
             proj
         };

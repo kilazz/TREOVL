@@ -110,13 +110,13 @@ helper additionally requires the `i686-pc-windows-msvc` target.
         ▼
  project.json     tree structure (authoritative for layout)
  baseline.prp     the source archive itself (single pristine baseline)
- chunks/*.bin     leaf bytes (authoritative for what gets packed)
- assets/**        editable projections of those leaf bytes
- state.json       asset -> owning leaf, kind and source CRC (the sync gate)
+ data/*.bin       leaf bytes (authoritative for what gets packed)
+ edit/**          editable projections of those leaf bytes
+ state.json       asset -> {leaf path, kind, source CRC} (the sync gate)
         │  GUI edits (character inspector, viewport, etc.)
         ▼  sync: crc32(asset) != source_crc32 -> reencode leaf from baseline.prp
- chunks/*.bin  (updated leaf bytes)
-        │  pack: project.json tree + chunks/*.bin
+ data/*.bin    (updated leaf bytes)
+        │  pack: project.json tree + data/*.bin
         ▼
  .prp archive  (byte-exact: 248/248 byte-identical roundtrips)
 ```
@@ -149,7 +149,7 @@ Three distinct concepts are easy to confuse:
 | Term | Meaning |
 |---|---|
 | container node | part of the archive tree; optional `01 01 00` magic + `(id, offset)` TOC |
-| chunk file | a **leaf** of that tree saved as `chunks/chunk_NNNN_id0xXX.bin` (`NNNN` = 1-based traversal order, `XX` = the id in the parent TOC) |
+| chunk file | a **leaf** of that tree saved as `data/chunk_NNNN_id0xXX.bin` (`NNNN` = 1-based traversal order, `XX` = the id in the parent TOC) |
 | typed container | a **payload format** inside a leaf: `u32 type_id` + another TOC, e.g. `0x00410002` VS / `0x00410003` PS shader with sub-element 61 = bytecode |
 
 A shader leaf therefore looks like: `root(0) -> container 26 -> leaf 32 ->
@@ -162,16 +162,24 @@ Owner of each fact in a project directory — **one fact, one home**:
 | Path | Role | Read by pack? |
 |---|---|---|
 | `project.json` | tree structure, ids, order, magic flags, header/footer | **yes** — authoritative |
-| `chunks/*.bin` | leaf bytes | **yes** — authoritative |
+| `data/*.bin` | leaf bytes | **yes** — authoritative |
 | `baseline.prp` / `baseline.omp` | pristine source archive | indirectly, via sync/revert |
-| `assets/**` | human-editable projections of leaf bytes | only via `state.json` |
-| `state.json` | `asset path -> {leaf, kind, source_crc32, is_modified}` | **yes** — sync gate |
+| `edit/**` | human-editable projections of leaf bytes | only via `state.json` |
+| `state.json` | `asset path -> {leaf_path, leaf file, kind, source_crc32, is_modified}` | **yes** — sync gate |
 | `.treovl/derived/**` | tag trees, schema dumps, validation report | **no** — disposable, `--diagnostics` only |
 
-`pack` never reads `assets/**` directly. It walks `project.json`, runs sync
-(which reencodes changed assets from `baseline.prp` into `chunks/`), then
+`pack` never reads `edit/**` directly. It walks `project.json`, runs sync
+(which reencodes changed assets from `baseline.prp` into `data/`), then
 serializes the tree plus the leaf bytes. Deleting `state.json` makes edits in
-`assets/` silently inert; editing a chunk directly always affects the output.
+`edit/` silently inert; editing a chunk directly always affects the output.
+
+Each `state.json` entry carries `leaf_path`, the slash-joined node ids from the
+root, e.g. `0/26/32` for the shader above. It is computed by the same
+`collect_leaves()` walk that names the chunk files, so an asset is linked to
+its exact position in the archive tree rather than to a traversal-order
+filename. `import_shader` resolves the owning asset by `leaf_path` first and
+falls back to the filename; the GUI asset list includes `leaf_path` in its
+search token.
 
 Two endian fields remain deliberately distinct: `header.endian` is the byte
 order of the header fields, `project.endian` the byte order of payload and
@@ -188,6 +196,14 @@ were kept. Re-verified after the change: `TutorialMessages.prp` and
 chunk; `import_shader` still survives pack; `clean-rebuild` and `revert` work
 from `baseline.prp`.
 
+**2026-11-22 structural linkage (Phase 2).** The workspace directories are now
+named by role: `chunks/` -> `data/`, `assets/` -> `edit/`. `state.json` entries
+gained `leaf_path`, the structural path of the owning leaf in the archive tree.
+No legacy names are read. Re-verified: byte-identical roundtrips for both
+`TutorialMessages.prp` and `System.psp`, material edit reaches the packed chunk,
+`import_shader` edit survives pack, `clean-rebuild`/`revert`/`--diagnostics` all
+work with the new paths.
+
 ### 1.4 Game-version policy: tag, do not fork
 
 Overlord I and II share the container engine. TREOVL keeps **one codebase** and tags
@@ -202,7 +218,7 @@ the game instead of splitting crates:
   `.fxe` header (§6.6), not the PRP container.
 - **Fixed:** after smart-asset export, `unpack` calls
   `GameVersion::from_extracted_dir()`, which reads the version from
-  `assets/facefx/*.fxe` (`FACE` + u32: **1700 = Overlord I**, **1720 = Overlord II**;
+  `edit/facefx/*.fxe` (`FACE` + u32: **1700 = Overlord I**, **1720 = Overlord II**;
   verified on 3 O1 and 24 O2 archives). The header value remains only a fallback
   when no FXE exists. End-to-end verified: `Char Empire - Regular.prp` →
   `"overlord2"`, `Character Beetle.prp` → `"overlord1"`.
@@ -241,7 +257,7 @@ Command names are the kebab-case forms of the clap `Commands` enum in
 |---|---|---|
 | `unpack` | `<archive> <out_dir>` | Extract `.prp`/`.pvp`/`.psp`/`.rpk` into a project folder and populate smart assets |
 | `pack` | `<project_dir> <out_archive> [-c LEVEL]` | Sync and pack a project back into an archive; compression 0=store (default), 1, 6, 9 |
-| `sync` | `<project_dir>` | Rebuild `chunks/` from edited `assets/` using `baseline.prp` |
+| `sync` | `<project_dir>` | Rebuild `data/` from edited `edit/` using `baseline.prp` |
 | `validate` | `<path>` | Validate typed-container structure (roundtrip, coverage, unknown tags) |
 | `cross-validate` | `<dir>` | Compare tag type signatures across many chunks |
 | `dump-tag-tree` | `<chunk> [out] [--full]` | Dump raw tag tree (offset/tag/type/raw bytes) |
@@ -518,7 +534,7 @@ textures, shaders, terrain, collisions, maps, UI screens, lighting sets (`.dta`)
 and Lua bytecode. The CLI exposes the corresponding export/import/inspect commands
 (§2.2).
 
-`ObjectProcessor` writes `assets/objects/*.json`. Its skeleton used to be lost:
+`ObjectProcessor` writes `edit/objects/*.json`. Its skeleton used to be lost:
 `export_object()` puts the 116 bones in `ExtractedObject::bones`, while
 `ObjectEntityJson::bones` is skipped when empty, and the processor serialized the
 entity directly. All JSON exports now go through
@@ -554,7 +570,7 @@ and now contains all 116 bones (the matching `*_MASTER_RIG.glb` had them all alo
 
 ### 5.4 Rig discovery
 
-`discover_all_project_rigs` scans `chunks/*.bin` and exposes rigs to the GUI. Order
+`discover_all_project_rigs` scans `data/*.bin` and exposes rigs to the GUI. Order
 is deliberate:
 
 1. **Mesh (body) rigs first.**
@@ -685,8 +701,8 @@ A mod is a folder that mirrors the project root:
 mods/<mod_id>/
   manifest.json
   overlay/
-    chunks/chunk_XXXX_id0xY.bin
-    assets/textures/...
+    data/chunk_XXXX_id0xY.bin
+    edit/textures/...
 ```
 
 `manifest.json` fields: `id`, `name`, `version`, `author`, `description`,
@@ -797,8 +813,8 @@ compiled graph) plus an animation set of lip-sync clips.
 
 | File | Size | Content |
 |---|---|---|
-| `assets/facefx/chunk_0063_id0x0_face.fxe` | 33 KB | face **graph** of the character, embedded in the character chunk (element 166) |
-| `assets/facefx/minionmaster.fxe` | 1 MB | **animation set** of the actor, 389 lip-sync clips |
+| `edit/facefx/chunk_0063_id0x0_face.fxe` | 33 KB | face **graph** of the character, embedded in the character chunk (element 166) |
+| `edit/facefx/minionmaster.fxe` | 1 MB | **animation set** of the actor, 389 lip-sync clips |
 
 Both start with the same header:
 
@@ -901,7 +917,7 @@ FXE parse chain in the DLL: `FFXActorLoadFromFile` @ `0x100015c0` →
 ### 6.4 Lip sync in the viewport
 
 `media/facefx_animation.rs` reads the dump and produces viewport clips;
-`discover_companion_animations()` picks dumps from `assets/facefx/`, so lip sync
+`discover_companion_animations()` picks dumps from `edit/facefx/`, so lip sync
 appears next to game clips in the mesh's animation list.
 
 FaceFX and mesh rotations agree (local rotation identical, identity at rest).
@@ -2256,7 +2272,7 @@ transforms from the FACE archive's master bone list.
 `rebase_rotation()` implementing `body_delta = body_rest⁻¹ ∘ face_rest ∘ delta`.
 During dump generation `build_static_facefx_animation_set()` now loads rest
 transforms from `<rig>.facebones.json` (written from the character PRP) or,
-as fallback, from `assets/objects/<rig>*.json` in the project, stores them in
+as fallback, from `edit/objects/<rig>*.json` in the project, stores them in
 `FaceFxAnimationSet.bones`, and writes **absolute** face-rig key positions
 (`rest + delta`) so `offset_of()` recovers the true delta. Verified on the O1
 `minionmaster` project: 187 bones with real rest (Jaw `(0, 0.324591, 0.156977)`,
@@ -2274,7 +2290,7 @@ damping was tightened from `0.06 / 25°` to `0.035 / 12°`; constants are at the
 top of `sanitize_facefx_clip()` and can be tuned further.
 
 **2026-11-22 native-vs-DLL differential (`minionmaster__028_d1_main_206_40`).**
-A direct comparison of `assets/facefx/native/` vs `assets/facefx/dll/` found:
+A direct comparison of `edit/facefx/native/` vs `edit/facefx/dll/` found:
 - **Rotations match almost exactly**: max deviation 0.0004 (modulo `q`/`-q`)
   across all 28 common tracks — the quaternion pipeline is correct.
 - **Translations use a different axis convention**: DLL is Z-up, native is
@@ -2297,7 +2313,7 @@ the practical mitigation.
 **2026-11-22 one-time calibration closes the gap.** Added
 `face_rest::calibrate_from_dll_dumps()` (Z-up→Y-up via `(x,z,−y)` and quaternion
 conjugation by the −90° X rotation) and CLI `facefx_calibrate <dll_dir>
-<facefx_dir>`. Running it on the shipped `assets/facefx/dll/` produced
+<facefx_dir>`. Running it on the shipped `edit/facefx/dll/` produced
 `dll_calibration.facebones.json` (29 bones) with the previously missing rest
 positions: `Back_High_Attach (0, 0.135, −1.198)`, `Head25 (0, 0.310, −0.027)`,
 `Lips_Lower_C3 (0, 0.013, 0.129)`, `_K_Eye_L_END1 (0.003, 0.114, 0)`. The dump
@@ -2530,7 +2546,7 @@ round-trip byte-for-byte through `parse_typed_container` /
 
 Important: `pack` normally re-encodes every cached asset whose JSON CRC differs
 from its `source_crc32`. Shader chunks are exported as generic
-`assets/typed_containers/*.json` projections, which would silently rebuild the
+`edit/typed_containers/*.json` projections, which would silently rebuild the
 original chunk from `baseline.prp` and discard the patch.
 `import_shader_bytecode()` therefore rewrites the owning `state.json` entry to
 "unchanged" with its current CRC. Verified end-to-end on `System.psp`: edited
@@ -2544,9 +2560,10 @@ top-level elements 20 `[SHADERS]`, 21 short name, 61 bytecode size (u32),
 subs 60, **61 = bytecode**, 65, 66 = CTAB/library. `InternalHLSL` uses type
 `0x004100BB`.
 
-**2026-11-22 verified edit→repack through `assets/` and fixed a real bug.**
+**2026-11-22 verified edit→repack through the editable projection and fixed a
+real bug.** (At the time the folder was `assets/`; Phase 2 renamed it to `edit/`.)
 End-to-end test on `TutorialMessages.prp`: unpack → pack with no edits gives a
-byte-identical PRP (hash match). Editing `assets/materials/<name>.json`
+byte-identical PRP (hash match). Editing `edit/materials/<name>.json`
 (`blocks[id=21].value`: "Back menu" → "Back menu EDITED") originally had **no
 effect** because v2 JSON contains both `schema.children[].raw` (hex snapshot)
 and semantic `blocks`, and `import_material_from_json_with_endian()` rebuilt

@@ -60,7 +60,7 @@ pub enum Commands {
         #[arg(short, long, default_value_t = 0)]
         compression: u32,
     },
-    /// Sync modified files from 'assets/' into 'chunks/' using pristine baseline
+    /// Sync modified files from 'edit/' into 'data/' using pristine baseline
     Sync {
         /// Project directory containing project.json
         project_dir: PathBuf,
@@ -77,9 +77,9 @@ pub enum Commands {
         /// Relative path or filename of the chunk (e.g. chunk_0001_id0x0.bin)
         chunk: String,
     },
-    /// Re-export all smart editable assets into 'assets/' from raw chunks
+    /// Re-export all smart editable assets into 'edit/' from raw chunks
     ExportAssets {
-        /// Project directory containing chunks/
+        /// Project directory containing data/
         project_dir: PathBuf,
     },
     /// Export 3D mesh chunk to glTF 2.0 Binary (.glb)
@@ -372,7 +372,7 @@ pub fn handle_cli() -> Result<()> {
             print!("{}", log);
             println!("[+] Extracted {} chunks (baseline.prp preserved).", count);
             if diagnostics {
-                let chunks_dir = out_dir.join("chunks");
+                let chunks_dir = out_dir.join("data");
                 if chunks_dir.exists() {
                     let mut reports = Vec::new();
                     for entry in walkdir::WalkDir::new(&chunks_dir) {
@@ -429,7 +429,7 @@ pub fn handle_cli() -> Result<()> {
         }
         Commands::ExportAssets { project_dir } => {
             let count = export_smart_assets(&project_dir)?;
-            println!("[+] Exported {} smart assets into 'assets/' folder.", count);
+            println!("[+] Exported {} smart assets into 'edit/' folder.", count);
         }
         Commands::ExportGlb { mesh, output } => {
             let stats = service::export_mesh(&mesh, &output, true)?;

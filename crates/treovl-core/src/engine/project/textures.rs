@@ -19,7 +19,7 @@ pub fn resolve_smart_textures_for_mesh(
         None => return (None, None),
     };
 
-    let assets_dir = base_dir.join("assets");
+    let assets_dir = base_dir.join("edit");
     let textures_dir = assets_dir.join("textures");
     let objects_dir = assets_dir.join("objects");
     let materials_dir = assets_dir.join("materials");

@@ -67,7 +67,7 @@ impl AssetProcessor for CharacterProcessor {
                 let luac_path = scripts_dir.join(format!("{}.luac", file_base));
                 let _ = fs::write(luac_path, &extracted.embedded_lua_bytecode);
             }
-            extracted.character.lua_script_file = Some(format!("assets/scripts/{}.lua", file_base));
+            extracted.character.lua_script_file = Some(format!("edit/scripts/{}.lua", file_base));
         }
 
         if !extracted.embedded_facefx.is_empty() {
@@ -84,10 +84,10 @@ impl AssetProcessor for CharacterProcessor {
                 extracted
                     .character
                     .embedded_facefx_files
-                    .push(format!("assets/facefx/{}", fxe_name));
+                    .push(format!("edit/facefx/{}", fxe_name));
                 if i == 0 {
                     extracted.character.embedded_facefx_file =
-                        Some(format!("assets/facefx/{}", fxe_name));
+                        Some(format!("edit/facefx/{}", fxe_name));
                 }
             }
         }
@@ -102,9 +102,10 @@ impl AssetProcessor for CharacterProcessor {
         fs::write(char_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/characters/{}", out_name),
+            format!("edit/characters/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Character,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -136,9 +137,10 @@ impl AssetProcessor for AttachmentProcessor {
         fs::write(attach_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/attachments/{}", out_name),
+            format!("edit/attachments/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Attachment,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -170,9 +172,10 @@ impl AssetProcessor for ProjectileProcessor {
         fs::write(proj_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/projectiles/{}", out_name),
+            format!("edit/projectiles/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Projectile,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -227,9 +230,10 @@ impl AssetProcessor for ObjectProcessor {
 
         fs::write(obj_dir.join(&out_name), json_str.as_bytes())?;
         Ok(Some((
-            format!("assets/objects/{}", out_name),
+            format!("edit/objects/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Object,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,

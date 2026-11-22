@@ -632,7 +632,7 @@ fn test_projectile_pure_in_memory_roundtrip() {
 #[test]
 fn test_logic_marker_environment_cross_linking() {
     let temp_dir = tempfile::tempdir().unwrap();
-    let assets_dir = temp_dir.path().join("assets");
+    let assets_dir = temp_dir.path().join("edit");
     let obj_dir = assets_dir.join("objects");
     let env_dir = assets_dir.join("environments");
 

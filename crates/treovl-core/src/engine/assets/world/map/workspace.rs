@@ -26,8 +26,8 @@ pub fn unpack_omp_to_project_with_progress(
     let data = fs::read(omp_path).with_context(|| format!("Failed to read {:?}", omp_path))?;
     let parsed = parse_omp_package(&data)?;
 
-    let chunks_dir = output_dir.join("chunks");
-    let assets_dir = output_dir.join("assets");
+    let chunks_dir = output_dir.join("data");
+    let assets_dir = output_dir.join("edit");
     let scripts_dir = assets_dir.join("scripts");
 
     fs::create_dir_all(&chunks_dir)?;
@@ -185,7 +185,7 @@ pub fn unpack_omp_to_project_with_progress(
          • Cinematic Cutscenes: {}\n\
          • Quest & Trigger Logic: {}\n\
          • Dependencies: {} archives\n\
-         • Standalone Lua scripts saved to 'assets/scripts/*.lua'\n",
+         • Standalone Lua scripts saved to 'edit/scripts/*.lua'\n",
         final_manifest.map_name,
         parsed.header.header_size,
         final_manifest.spawner_count,

@@ -36,9 +36,10 @@ impl AssetProcessor for TextureProcessor {
 
         fs::write(tex_dir.join(&out_name), &dds_or_tga)?;
         Ok(Some((
-            format!("assets/textures/{}", out_name),
+            format!("edit/textures/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Texture,
                 source_crc32: calculate_crc32(&dds_or_tga),
                 is_modified: false,
@@ -68,9 +69,10 @@ impl AssetProcessor for AudioProcessor {
 
         fs::write(aud_dir.join(&out_name), &wav_bytes)?;
         Ok(Some((
-            format!("assets/audio/{}", out_name),
+            format!("edit/audio/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Audio,
                 source_crc32: calculate_crc32(&wav_bytes),
                 is_modified: false,
@@ -102,9 +104,10 @@ impl AssetProcessor for MaterialProcessor {
 
         fs::write(mat_dir.join(&out_name), json_str.as_bytes())?;
         Ok(Some((
-            format!("assets/materials/{}", out_name),
+            format!("edit/materials/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Material,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -144,9 +147,10 @@ impl AssetProcessor for MeshProcessor {
         }
 
         Ok(Some((
-            format!("assets/meshes/{}", out_name),
+            format!("edit/meshes/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Mesh,
                 source_crc32: calculate_crc32(&glb_bytes),
                 is_modified: false,
@@ -182,9 +186,10 @@ impl AssetProcessor for AnimationProcessor {
         }
 
         Ok(Some((
-            format!("assets/animations/{}", out_name),
+            format!("edit/animations/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Animation,
                 source_crc32: calculate_crc32(&glb_bytes),
                 is_modified: false,
@@ -217,9 +222,10 @@ impl AssetProcessor for FontProcessor {
         fs::write(font_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/fonts/{}", out_name),
+            format!("edit/fonts/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Font,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,

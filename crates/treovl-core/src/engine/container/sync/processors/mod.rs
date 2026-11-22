@@ -20,8 +20,8 @@ impl<'a> ProjectWorkspace<'a> {
     pub fn new(base_dir: &'a Path) -> Self {
         Self {
             base_dir,
-            chunks_dir: base_dir.join("chunks"),
-            assets_dir: base_dir.join("assets"),
+            chunks_dir: base_dir.join("data"),
+            assets_dir: base_dir.join("edit"),
         }
     }
 }

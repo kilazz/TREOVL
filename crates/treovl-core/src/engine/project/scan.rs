@@ -30,25 +30,27 @@ pub struct ScannedAsset {
 
 /// Returns the directory the editable chunks live in.
 pub fn chunks_dir_of(project_dir: &Path) -> PathBuf {
-    project_dir.join("chunks")
+    project_dir.join("data")
 }
 
-/// Reads the modification flags that were recorded by the last sync.
-fn read_modification_cache(project_dir: &Path) -> HashMap<String, bool> {
+/// Reads modification flags and structural leaf paths from `state.json`.
+fn read_sync_meta(project_dir: &Path) -> (HashMap<String, bool>, HashMap<String, String>) {
     let Ok(Some(cache)) = crate::engine::container::sync::read_state(project_dir) else {
-        return HashMap::new();
+        return (HashMap::new(), HashMap::new());
     };
-    cache
-        .entries
-        .values()
-        .map(|e| (e.chunk_rel_path.clone(), e.is_modified))
-        .collect()
+    let mut modified = HashMap::new();
+    let mut leaves = HashMap::new();
+    for entry in cache.entries.values() {
+        modified.insert(entry.chunk_rel_path.clone(), entry.is_modified);
+        leaves.insert(entry.chunk_rel_path.clone(), entry.leaf_path.clone());
+    }
+    (modified, leaves)
 }
 
 /// Lists every editable chunk of the project.
 pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
     let chunks_dir = chunks_dir_of(project_dir);
-    let cache_map = read_modification_cache(project_dir);
+    let (cache_map, leaf_map) = read_sync_meta(project_dir);
 
     let mut assets = Vec::new();
 
@@ -73,16 +75,17 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
         let bytes = fs::read(&path).unwrap_or_default();
         let sniffed = sniff_asset(&bytes, &filename);
 
-        let rel_key = format!("chunks/{}", filename);
+        let rel_key = format!("data/{}", filename);
         let is_modified = cache_map.get(&rel_key).copied().unwrap_or_else(|| {
             crate::engine::container::baseline::read_baseline_chunk(project_dir, &filename)
                 .is_some_and(|v_bytes| calculate_crc32(&v_bytes) != calculate_crc32(&bytes))
         });
 
         let path_str = path.to_string_lossy().to_string();
+        let leaf_path = leaf_map.get(&rel_key).map(String::as_str).unwrap_or_default();
         let search_token = format!(
-            "{} {} {}",
-            sniffed.display_name, sniffed.kind_name, path_str
+            "{} {} {} {}",
+            sniffed.display_name, sniffed.kind_name, path_str, leaf_path
         )
         .to_lowercase();
 
@@ -104,7 +107,7 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
 /// Scans a workspace that may contain several unpacked packages.
 ///
 /// Returns one entry per package directory that looks like a project (has
-/// `chunks/` or `project.json`), together with its assets.
+/// `data/` or `project.json`), together with its assets.
 pub fn scan_workspace(workspace_dir: &Path) -> Vec<(String, Vec<ScannedAsset>)> {
     let mut out = Vec::new();
     if !workspace_dir.exists() {
@@ -112,7 +115,7 @@ pub fn scan_workspace(workspace_dir: &Path) -> Vec<(String, Vec<ScannedAsset>)> 
     }
 
     // A workspace may either be a single project or a folder of projects.
-    if workspace_dir.join("chunks").exists() || workspace_dir.join("project.json").exists() {
+    if workspace_dir.join("data").exists() || workspace_dir.join("project.json").exists() {
         let name = workspace_dir
             .file_name()
             .unwrap_or_default()
@@ -130,7 +133,7 @@ pub fn scan_workspace(workspace_dir: &Path) -> Vec<(String, Vec<ScannedAsset>)> 
             .collect();
         dirs.sort();
         for dir in dirs {
-            if dir.join("chunks").exists() || dir.join("project.json").exists() {
+            if dir.join("data").exists() || dir.join("project.json").exists() {
                 let name = dir
                     .file_name()
                     .unwrap_or_default()

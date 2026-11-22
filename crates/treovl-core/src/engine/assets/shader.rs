@@ -253,7 +253,7 @@ fn sanitize_shader_name(s: &str) -> String {
 /// Returns the fxc profile (`vs_2_0` / `ps_2_0`) for the shader container whose
 /// name matches `name`.
 pub fn find_shader_profile(project_dir: &std::path::Path, name: &str) -> Result<&'static str> {
-    let chunks = project_dir.join("chunks");
+    let chunks = project_dir.join("data");
     let wanted = sanitize_shader_name(name);
     for entry in std::fs::read_dir(&chunks)? {
         let path = entry?.path();
@@ -286,7 +286,7 @@ pub fn import_shader_bytecode(
     bytecode: &[u8],
 ) -> Result<Vec<(std::path::PathBuf, usize, usize)>> {
     use super::{build_chunk_from_elements, build_typed_container};
-    let chunks = project_dir.join("chunks");
+    let chunks = project_dir.join("data");
     let wanted = sanitize_shader_name(name);
     let mut out = Vec::new();
     for entry in std::fs::read_dir(&chunks)? {
@@ -340,11 +340,14 @@ pub fn import_shader_bytecode(
                 .and_then(|n| n.to_str())
                 .unwrap_or_default()
                 .to_string();
+            let leaf = crate::engine::container::baseline::leaf_path_of(project_dir, &chunk_name);
             for (rel, record) in cache.entries.iter_mut() {
-                let is_target = std::path::Path::new(&record.chunk_rel_path)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    == Some(chunk_name.as_str());
+                // Structural link first (tree path), filename as a fallback.
+                let is_target = leaf.as_ref().is_some_and(|p| p == &record.leaf_path)
+                    || std::path::Path::new(&record.chunk_rel_path)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        == Some(chunk_name.as_str());
                 if is_target {
                     let asset_bytes = std::fs::read(project_dir.join(rel)).unwrap_or_default();
                     record.source_crc32 = crate::engine::format::calculate_crc32(&asset_bytes);

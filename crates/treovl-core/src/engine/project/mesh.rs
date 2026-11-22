@@ -103,9 +103,9 @@ pub fn build_composite_mesh_assembly(
         None => return (Vec::new(), false),
     };
 
-    let assets_dir = base_dir.join("assets");
+    let assets_dir = base_dir.join("edit");
     let meshes_dir = assets_dir.join("meshes");
-    let chunks_dir = base_dir.join("chunks");
+    let chunks_dir = base_dir.join("data");
 
     let mut submeshes = Vec::new();
 

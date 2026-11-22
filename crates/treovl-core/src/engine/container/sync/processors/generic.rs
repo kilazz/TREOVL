@@ -67,13 +67,14 @@ impl AssetProcessor for TypedContainerProcessor {
         });
         let json_str = serde_json::to_string_pretty(&doc)?;
         let out_name = format!("{}.json", stem);
-        let rel = format!("assets/typed_containers/{}", out_name);
+        let rel = format!("edit/typed_containers/{}", out_name);
         fs::write(out_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
             rel,
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::TypedContainer,
                 source_crc32: calculate_crc32(data),
                 is_modified: false,

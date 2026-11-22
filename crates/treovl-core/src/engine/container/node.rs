@@ -35,20 +35,31 @@ pub fn container_slices(data: &[u8], is_root: bool) -> Option<(bool, ContainerSl
     Some((table.has_magic, slices))
 }
 
-/// Every leaf of an archive payload in traversal order, as `(node id, bytes)`.
-/// The 1-based index of a leaf is exactly the `NNNN` of its `chunk_NNNN_*.bin`.
-pub fn collect_leaves(payload: &[u8]) -> Vec<(u32, &[u8])> {
-    fn walk<'a>(data: &'a [u8], node_id: u32, is_root: bool, out: &mut Vec<(u32, &'a [u8])>) {
+/// One leaf: its node id, its structural path from the root (`0/26/32`) and its
+/// bytes. The 1-based index of a leaf is exactly the `NNNN` of its
+/// `chunk_NNNN_*.bin` file.
+pub type Leaf<'a> = (u32, String, &'a [u8]);
+
+/// Every leaf of an archive payload in traversal order.
+pub fn collect_leaves(payload: &[u8]) -> Vec<Leaf<'_>> {
+    fn walk<'a>(
+        data: &'a [u8],
+        node_id: u32,
+        path: String,
+        is_root: bool,
+        out: &mut Vec<Leaf<'a>>,
+    ) {
         if let Some((_, children)) = container_slices(data, is_root) {
             for (id, _, slice) in children {
-                walk(slice, id, false, out);
+                let child_path = format!("{path}/{id}");
+                walk(slice, id, child_path, false, out);
             }
         } else {
-            out.push((node_id, data));
+            out.push((node_id, path, data));
         }
     }
     let mut out = Vec::new();
-    walk(payload, 0, true, &mut out);
+    walk(payload, 0, "0".to_string(), true, &mut out);
     out
 }
 
@@ -90,7 +101,7 @@ fn save_leaf(data: &[u8], node_id: u32, is_large: bool, counter: &mut u32, dir: 
     let filename = format!("chunk_{:04}_id0x{:X}.bin", counter, node_id);
     // Only the working bytes live on disk. The pristine baseline is the source
     // archive itself (see `baseline.rs`), not a second copy of every leaf.
-    let working_path = dir.join("chunks").join(&filename);
+    let working_path = dir.join("data").join(&filename);
     let _ = std::fs::write(&working_path, data);
 
     PrpNode {
@@ -98,7 +109,7 @@ fn save_leaf(data: &[u8], node_id: u32, is_large: bool, counter: &mut u32, dir: 
         is_large,
         is_container: false,
         has_magic: false,
-        file_path: Some(format!("chunks/{}", filename)),
+        file_path: Some(format!("data/{}", filename)),
         children: Vec::new(),
     }
 }

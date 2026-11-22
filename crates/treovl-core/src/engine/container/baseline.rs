@@ -68,11 +68,22 @@ pub fn read_baseline_chunk(project_dir: &Path, chunk_file_name: &str) -> Option<
     let data = fs::read(archive).ok()?;
     let payload = payload_of(&data);
     let leaves = collect_leaves(&payload);
-    leaves.get(index).map(|(_, bytes)| bytes.to_vec())
+    leaves.get(index).map(|(_, _, bytes)| bytes.to_vec())
 }
 
-/// All baseline chunks as `(filename, bytes)`. Used by the asset exporter.
-pub fn baseline_chunks(project_dir: &Path) -> Vec<(String, Vec<u8>)> {
+/// Structural path (`0/26/32`) of a leaf in the archive tree.
+pub fn leaf_path_of(project_dir: &Path, chunk_file_name: &str) -> Option<String> {
+    let index = chunk_index(chunk_file_name)?;
+    let archive = archive_path(project_dir)?;
+    let data = fs::read(archive).ok()?;
+    let payload = payload_of(&data);
+    collect_leaves(&payload)
+        .get(index)
+        .map(|(_, path, _)| path.clone())
+}
+
+/// All baseline chunks as `(filename, bytes, leaf path)`. Used by the exporter.
+pub fn baseline_chunks(project_dir: &Path) -> Vec<(String, Vec<u8>, String)> {
     let Some(path) = archive_path(project_dir) else {
         return Vec::new();
     };
@@ -83,10 +94,11 @@ pub fn baseline_chunks(project_dir: &Path) -> Vec<(String, Vec<u8>)> {
     collect_leaves(&payload)
         .into_iter()
         .enumerate()
-        .map(|(i, (id, bytes))| {
+        .map(|(i, (id, path, bytes))| {
             (
                 format!("chunk_{:04}_id0x{:X}.bin", i + 1, id),
                 bytes.to_vec(),
+                path,
             )
         })
         .collect()
@@ -101,6 +113,6 @@ pub fn has_baseline(project_dir: &Path) -> bool {
 pub fn restore_chunk(project_dir: &Path, chunk_file_name: &str) -> Result<()> {
     let bytes = read_baseline_chunk(project_dir, chunk_file_name)
         .ok_or_else(|| anyhow::anyhow!("no baseline for {chunk_file_name}"))?;
-    fs::write(project_dir.join("chunks").join(chunk_file_name), bytes)?;
+    fs::write(project_dir.join("data").join(chunk_file_name), bytes)?;
     Ok(())
 }

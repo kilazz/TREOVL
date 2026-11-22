@@ -27,7 +27,7 @@ pub(super) fn inspect_mesh(ctx: &mut InspectorContext) {
     {
         let (_, has_composite) = project::build_composite_mesh_assembly(&stem, proj_dir.as_deref());
 
-        // Discover all project rigs (embedded mesh rig, objects/*.json, and chunks/*.bin)
+        // Discover all project rigs (embedded mesh rig, objects/*.json, and data/*.bin)
         let mut discovered_rigs =
             project::discover_all_project_rigs(&submesh.bones, proj_dir.as_deref());
         let has_rigs = !discovered_rigs.is_empty();

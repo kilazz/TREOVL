@@ -63,7 +63,7 @@ pub fn export_smart_assets_with_options(
 
     let sync_records: Vec<(String, AssetSyncEntry)> = source_chunks
         .par_iter()
-        .filter_map(|(filename, data)| {
+        .filter_map(|(filename, data, leaf_path)| {
             let stem = Path::new(filename).file_stem()?.to_string_lossy();
             let sniffed = sniff_asset(data, &stem);
 
@@ -86,6 +86,13 @@ pub fn export_smart_assets_with_options(
                     _ => None,
                 }
             })();
+
+            // Link the exported asset to its exact position in the archive
+            // tree instead of relying on the traversal-ordered filename.
+            let mut res = res;
+            if let Some((_, entry)) = res.as_mut() {
+                entry.leaf_path = leaf_path.clone();
+            }
 
             // Pure derived diagnostics. They are never read back by pack, so
             // they live under `.treovl/derived/` and are opt-in.
@@ -157,7 +164,7 @@ pub fn sync_assets_to_chunks_with_progress(
     };
     let mut synced_count = 0;
 
-    let working_dir = project_dir.join("chunks");
+    let working_dir = project_dir.join("data");
 
     let manifest_endian = project_dir
         .join("project.json")
@@ -295,7 +302,7 @@ pub fn clean_rebuild_project_with_progress(
     project_dir: &Path,
     progress: Option<ProgressCallback>,
 ) -> Result<usize> {
-    let working_dir = project_dir.join("chunks");
+    let working_dir = project_dir.join("data");
 
     if !baseline::has_baseline(project_dir) {
         bail!("No baseline archive found in project!");
@@ -305,7 +312,7 @@ pub fn clean_rebuild_project_with_progress(
         cb(0.1, "Restoring chunks from pristine baseline...");
     }
 
-    for (name, bytes) in baseline::baseline_chunks(project_dir) {
+    for (name, bytes, _) in baseline::baseline_chunks(project_dir) {
         fs::write(working_dir.join(name), bytes)?;
     }
 

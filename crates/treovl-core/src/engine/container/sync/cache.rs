@@ -5,8 +5,13 @@ use std::collections::HashMap;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct AssetSyncEntry {
+    /// Path of the leaf file, e.g. `data/chunk_0657_id0x20.bin`.
     pub chunk_rel_path: String,
+    /// Structural path of the same leaf in the archive tree, e.g. `0/26/32`.
+    #[serde(default)]
+    pub leaf_path: String,
     pub asset_kind: AssetKind,
+    /// CRC32 of the asset file at export time; a mismatch means "user edited".
     pub source_crc32: u32,
     #[serde(default)]
     pub is_modified: bool,

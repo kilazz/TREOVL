@@ -234,7 +234,7 @@ pub fn handle_generate_facefx_dumps(
         })
         .map(PathBuf::from);
 
-    let face_dir = project_dir.join("assets/facefx");
+    let face_dir = project_dir.join("edit/facefx");
     let _ = std::fs::create_dir_all(&face_dir);
 
     // Pair face graphs with animation sets in the same folder.
@@ -374,7 +374,7 @@ pub fn handle_unpack_archive(
             // Make FaceFX type maps appear automatically for known rigs. This
             // writes <rig>.types.json from the embedded tables without running
             // the expensive differential probe.
-            let face_dir = dst.join("assets").join("facefx");
+            let face_dir = dst.join("edit").join("facefx");
             let maps = generate_embedded_type_maps(&face_dir);
             if !maps.is_empty() {
                 logger.log(&format!(
@@ -422,12 +422,12 @@ pub fn handle_load_project(
     set_ui_busy(ui_handle, true, 0.2, "Scanning project resources...");
 
     if !actual_dir.exists()
-        || (!actual_dir.join("chunks").exists()
+        || (!actual_dir.join("data").exists()
             && !actual_dir.join("baseline.prp").exists()
             && !actual_dir.join("project.json").exists())
     {
         logger.log(&format!(
-            "[!] Error: {:?} is not a valid project folder (missing project.json or chunks/)",
+            "[!] Error: {:?} is not a valid project folder (missing project.json or data/)",
             actual_dir
         ));
         set_ui_error(

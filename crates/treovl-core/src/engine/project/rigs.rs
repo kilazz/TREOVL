@@ -108,7 +108,7 @@ fn rigs_are_same(a: &[ObjectBone], b: &[ObjectBone]) -> bool {
     shared * 5 >= smaller * 4
 }
 
-/// Discovers all unique rigs across the project: embedded mesh bones, objects/*.json, and binary bone containers in chunks/.
+/// Discovers all unique rigs across the project: embedded mesh bones, objects/*.json, and binary bone containers in data/.
 pub fn discover_all_project_rigs(
     mesh_embedded_bones: &[ObjectBone],
     project_dir: Option<&Path>,
@@ -130,10 +130,10 @@ pub fn discover_all_project_rigs(
         None => return rigs,
     };
 
-    let objects_dir = base_dir.join("assets").join("objects");
-    let chunks_dir = base_dir.join("chunks");
+    let objects_dir = base_dir.join("edit").join("objects");
+    let chunks_dir = base_dir.join("data");
 
-    // 2. Discover rigs from assets/objects/*.json
+    // 2. Discover rigs from edit/objects/*.json
     if objects_dir.exists()
         && let Ok(entries) = fs::read_dir(&objects_dir)
     {
@@ -165,7 +165,7 @@ pub fn discover_all_project_rigs(
         }
     }
 
-    // 3. Discover rigs directly from chunks/*.bin
+    // 3. Discover rigs directly from data/*.bin
     // A run of 144-byte records can be a body/master skeleton, a FaceFX master-bone
     // list, or garbage. Classifying it by name patterns and deduping by name overlap
     // prevents a single character skeleton from appearing twice (once as a body rig,
@@ -251,8 +251,8 @@ pub fn find_master_skeleton_for_mesh(
     project_dir: Option<&Path>,
 ) -> Option<Vec<ObjectBone>> {
     let base_dir = project_dir?;
-    let chunks_dir = base_dir.join("chunks");
-    let assets_dir = base_dir.join("assets");
+    let chunks_dir = base_dir.join("data");
+    let assets_dir = base_dir.join("edit");
 
     if !chunks_dir.exists() {
         return None;
@@ -563,7 +563,7 @@ mod tests {
     #[test]
     fn discovers_facefx_master_rig_from_chunks() {
         let dir = std::env::temp_dir().join(format!("treovl_face_rig_test_{}", std::process::id()));
-        let chunks = dir.join("chunks");
+        let chunks = dir.join("data");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&chunks).expect("chunks dir");
 

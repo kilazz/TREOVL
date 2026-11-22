@@ -32,9 +32,10 @@ impl AssetProcessor for TerrainPaletteProcessor {
         fs::write(tp_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/terrain_palettes/{}", out_name),
+            format!("edit/terrain_palettes/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::TerrainPalette,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -67,9 +68,10 @@ impl AssetProcessor for CollisionProcessor {
         fs::write(col_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/collisions/{}", out_name),
+            format!("edit/collisions/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Collision,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -102,9 +104,10 @@ impl AssetProcessor for DtaProcessor {
         fs::write(dta_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/lightsets/{}", out_name),
+            format!("edit/lightsets/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Dta,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -137,9 +140,10 @@ impl AssetProcessor for VoicePackageProcessor {
         fs::write(vpk_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/voice_packages/{}", out_name),
+            format!("edit/voice_packages/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::VoicePackage,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,
@@ -172,9 +176,10 @@ impl AssetProcessor for EnvironmentProcessor {
         fs::write(env_dir.join(&out_name), json_str.as_bytes())?;
 
         Ok(Some((
-            format!("assets/environments/{}", out_name),
+            format!("edit/environments/{}", out_name),
             AssetSyncEntry {
-                chunk_rel_path: format!("chunks/{}.bin", stem),
+                chunk_rel_path: format!("data/{}.bin", stem),
+                leaf_path: String::new(),
                 asset_kind: AssetKind::Environment,
                 source_crc32: calculate_crc32(json_str.as_bytes()),
                 is_modified: false,

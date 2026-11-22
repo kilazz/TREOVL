@@ -50,7 +50,7 @@ pub use world::{dta, environment, map, terrain, terrain_palette};
 //                      `sniff_asset`.
 // 2. `codec.rs`     - add the import arm to `reencode_asset_to_chunk`.
 // 3. `service.rs`   - add the export/import wrappers used by the GUI.
-// 4. `processors/`  - add the processor that writes the asset into `assets/`.
+// 4. `processors/`  - add the processor that writes the asset into `edit/`.
 // 5. `gui/worker/inspectors.rs` - add the inspector that shows the edited JSON.
 //
 // The numeric kind id is what the Slint UI uses to pick an inspector, so it has to
