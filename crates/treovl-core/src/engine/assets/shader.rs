@@ -347,12 +347,16 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
     let mut largest_chunk = Vec::new();
     let mut shader_name = String::from("unknown_shader");
 
-    for (_, chunk) in &elements {
+    for (id, chunk) in &elements {
         if chunk.len() > largest_chunk.len() {
             largest_chunk = chunk.clone();
         }
 
-        if let Some(s) = read_length_prefixed_string(chunk)
+        // Only tags 20/21 are names. Tag 50 is the HLSL source itself and is
+        // also length-prefixed: for short sources it used to overwrite the
+        // name with the first lines of HLSL.
+        if matches!(*id, 20 | 21)
+            && let Some(s) = read_length_prefixed_string(chunk)
             && !s.starts_with("[SHADERS]")
             && s.len() > 2
         {
@@ -383,10 +387,29 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
     }
 
     if shader_type == ShaderType::InternalHLSL {
-        // Search the raw container for a length-prefixed block of HLSL source.
-        // The chunk table does not expose it reliably, but the source always
-        // starts with `struct`/`float`/`void` after a u32 length.
+        // The source lives in element 50 as a u32 length prefix followed by
+        // the exact HLSL text. Scanning raw bytes for a "printable block"
+        // mistakes the container TOC (0x83 0x02 -> 643) for a length and
+        // truncates the source mid-function.
         let mut best: Option<Vec<u8>> = None;
+        if let Ok((_, elements)) = parse_typed_container(chunk_data)
+            && let Some((_, payload)) = elements.iter().find(|(id, _)| *id == 50)
+            && payload.len() >= 4
+        {
+            let len = u32::from_le_bytes(payload[0..4].try_into().unwrap_or_default()) as usize;
+            if len > 0 && 4 + len <= payload.len() {
+                let text = &payload[4..4 + len];
+                let printable = text
+                    .iter()
+                    .filter(|b| **b == b'\r' || **b == b'\n' || **b == b'\t' || **b >= 0x20)
+                    .count();
+                if printable * 10 >= text.len() * 9 {
+                    best = Some(text.to_vec());
+                }
+            }
+        }
+        // Fallback for archives without element 50: scan, but require the
+        // block to look like a complete HLSL translation unit.
         let mut pos = 0usize;
         while pos + 8 <= chunk_data.len() {
             let len = u32::from_le_bytes(chunk_data[pos..pos + 4].try_into().unwrap_or_default())
@@ -403,6 +426,8 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
                     && (text.windows(6).any(|w| w == b"struct")
                         || text.windows(5).any(|w| w == b"float")
                         || text.windows(4).any(|w| w == b"void"))
+                    && text.iter().copied().rev().find(|b| !b.is_ascii_whitespace())
+                        == Some(b'}')
                     && best.is_none()
                 {
                     best = Some(text.to_vec());
@@ -589,6 +614,29 @@ mod tests {
         assert!(out.contains("DL[0] + DL[2]"));
         assert!(!out.contains("struct1"));
         assert!(out.contains("float4 FogValues : register(c8);"));
+    }
+
+    #[test]
+    fn internal_hlsl_uses_element_50_and_keeps_the_real_name() {
+        use crate::engine::assets::build_typed_container;
+        use crate::engine::format::write_length_prefixed_string;
+        let source = b"struct TLight { float3 Dir; };\r\n";
+        let mut source_element = (source.len() as u32).to_le_bytes().to_vec();
+        source_element.extend_from_slice(source);
+        let chunk = build_typed_container(
+            0x0041_00BB,
+            &[
+                (20, write_length_prefixed_string("[SHADERS]VS\\0")),
+                (21, write_length_prefixed_string("VSTypes")),
+                (50, source_element),
+                (19, vec![0xff; 4]),
+                (1, vec![0]),
+            ],
+        );
+        let (bytes, kind, name) = super::export_shader(&chunk).unwrap();
+        assert_eq!(kind, super::ShaderType::InternalHLSL);
+        assert_eq!(name, "VSTypes");
+        assert_eq!(bytes, source);
     }
 
     #[test]

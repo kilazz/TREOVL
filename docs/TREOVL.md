@@ -2557,8 +2557,14 @@ library). New CLI `extract_shaders <archive.psp> <out_dir>` writes all 149.
 `<exe_dir>/HlslDecompiler/`, then `<workspace>/bin/HlslDecompiler/`. When
 unpacking a `.psp`, after writing the 149 `.bin` bytecode files the unpacker
 now runs the helper on each: `vs`/`ps` files become readable `.hlsl`,
-`InternalHLSL` entries are copied as-is. Verified end-to-end: unpack of
-`System.psp` → 147 `.hlsl` + 147 `.bin`, **0 failures**; e.g.
+`InternalHLSL` entries are copied as-is. Those sources live in element 50 as a
+u32 length prefix followed by the exact text; the old raw-byte scan used the
+container TOC (`0x83 0x02` = 643) as a fake length and produced a binary-laden,
+truncated file. `export_shader()` now reads element 50 directly, and names come
+only from tags 20/21 (tag 50 is also length-prefixed and used to overwrite the
+name with the first lines of HLSL, causing two of the four helper files to
+collide). Verified end-to-end: unpack of `System.psp` → 149 `.hlsl` + 149
+`.bin`, **0 failures**; e.g.
 `0005_vs_VS_DefaultVL.fva.hlsl` (1227 B) starts with the recovered `struct1
 { float3 Dir; float4 Color; }`, `DL[4] : register(c2)`, `VPM`, `WM`.
 If the helper is missing, unpack still succeeds and logs a warning — only
@@ -2586,8 +2592,8 @@ struct1 DL[4]`), giving the array an 8-register stride that overlaps
 `sanitize_hlsl_for_fxc()` now collapses such single-member struct arrays to
 `float3 DL[4] : register(c2)` in a temporary copy (the source file is untouched);
 structs with several used members, e.g. `struct2 PL[5]`, are left alone. Result:
-**145 of 147** compile with `vs_2_0`/`ps_2_0`. The two remaining files are
-`InternalHLSL` helper snippets (`VSProc`, a directional-light struct dump), not
+**145 of 149** compile with `vs_2_0`/`ps_2_0`. The four remaining files are
+`InternalHLSL` helper snippets (`VSTypes`, `VSProc`, `PSTypes`, `PSProc`), not
 full shaders. Verified that the sanitized `DefaultVL` recompile addresses the
 same constant registers as the original (`DL[0]`=c2, `DL[2]`=c4, `FogValues`=c8).
 
@@ -3225,11 +3231,11 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | Gap | Status | Effort | Where to look |
 |---|---|---|---|
 | Animation re-import | ✅ **works** — `import_animation_from_json()` rebuilds the ANIM_CLIP container from the edited `AnimationClip` JSON with the baseline as template; unknown elements/fields are preserved, translation keys use 16-byte records with explicit micros, rotations use 6-byte quantized keys + sign bitmask. Both `edit/animations/*.json` (precise keyframes) and `*.glb` (Blender roundtrip) are tracked in `state.json` against the same chunk; if both changed, JSON wins. `import_animation_from_glb()` reads GLB JSON+BIN chunks, accessors and animation channels, converts root-bone axis/quaternion basis back, and feeds the same writer. Verified on `Character Archie.prp`: edited translation x survived pack → unpack; untouched GLB reproduced every quaternion exactly (quantization ~1.5e-5) | — closed | `animation/import.rs`, `animation/gltf_import.rs`, `sync/mod.rs`, `codec.rs::reencode` |
-| HLSL -> SM2 recompile of VL shaders | ✅ **closed** — `sanitize_hlsl_for_fxc()` collapses single-member struct arrays that decompiler invented; 145/147 files compile (the 2 failures are `InternalHLSL` helper snippets, not shaders) | — closed | `shader.rs::sanitize_hlsl_for_fxc`, §shader section |
+| HLSL -> SM2 recompile of VL shaders | ✅ **closed** — `sanitize_hlsl_for_fxc()` collapses single-member struct arrays that decompiler invented; 145/149 files compile (the 4 failures are `InternalHLSL` helper snippets, not shaders) | — closed | `shader.rs::sanitize_hlsl_for_fxc`, §shader section |
 | WAV -> PRP import | ✅ **works** — `replace_wav()` handles raw RIFF, `AUDIO_WAV` and typed-container wrappers; verified by editing `edit/audio/*.wav`, packing and re-unpacking the changed sample byte | — closed | `media/audio.rs`, `codec.rs::reencode` |
 | FXE -> PRP import | ✅ **fixed** — importer now reads `fxe_filename` from the FaceFX metadata JSON instead of guessing the file name from the JSON stem, and preserves trailing bytes using `fxe_size`; verified byte change roundtrip | — closed | `codec.rs::reencode`, `logic.rs::FaceFxProcessor` |
 | XML -> PRP import | ✅ **works** — `XmlProcessor` exports `edit/xml/*.xml`, `import_xml_payload()` splices it back at `<?xml`; verified in `Character Beetle.prp` | — closed | `xml.rs`, `codec.rs::reencode` |
-| `export-shader` on a real chunk | ✅ verified end-to-end via the `.psp` shader workflow (149 shaders extracted, 147 decompiled, 145 recompilable) | — closed | shader section above |
+| `export-shader` on a real chunk | ✅ verified end-to-end via the `.psp` shader workflow (149 shaders extracted, 149 `.hlsl` written, 145 recompilable) | — closed | shader section above |
 
 ### 8.5 Regression guard
 
