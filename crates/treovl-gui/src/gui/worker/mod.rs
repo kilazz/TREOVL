@@ -28,6 +28,7 @@ pub struct BackgroundWorker {
     state: Arc<Mutex<AppState>>,
     gpu_renderer: Option<WgpuRenderer>,
     pub(crate) native_tree: Vec<crate::TreeRow>,
+    pub(crate) native_tree_all: Vec<crate::TreeRow>,
     pub(crate) native_leaf: Option<treovl_core::engine::container::native_edit::NativeLeaf>,
 }
 
@@ -57,6 +58,7 @@ impl BackgroundWorker {
             state,
             gpu_renderer,
             native_tree: Vec::new(),
+            native_tree_all: Vec::new(),
             native_leaf: None,
         }
     }

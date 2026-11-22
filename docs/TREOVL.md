@@ -227,13 +227,26 @@ field for the entire leaf. "Apply element" rebuilds the container via
 "Restore element" reloads one tag from the original bytes. All three mark the
 owning `state.json` entry as native via `sync::mark_leaf_custom()`, so the next
 `pack` keeps the edit instead of rebuilding from `baseline.prp`. The commands
-are `NativeCmd::{RefreshTree, SelectTreeRow, SelectElement, ApplyElement,
-RestoreElement, ApplyLeaf}` dispatched through `WorkerCommand::Native`.
+are `NativeCmd::{RefreshTree, FilterTree, SelectTreeRow, SelectElement,
+ApplyElement, RestoreElement, ApplyLeaf}` dispatched through
+`WorkerCommand::Native`.
 Headless CLI `native_leaf dump|save <project> <chunk_rel_path> [edited.json]`
 exercises the same core API. Verified: an element's length-prefixed string was
 changed from `Back menu` to `Back menu EDITED` through `native_leaf save`,
 packed and re-unpacked with the edit intact; unmodified roundtrips remain
 byte-identical.
+
+**Readable tree without a second source of truth.** The numeric `data/`
+directory tree is faithful to the archive but unreadable (1983 folders in
+`System.psp`). No index file is written: labels are derived on demand by
+`embedded_name_hint()` (length-prefixed strings inside the chunk), falling back
+to the asset path in `state.json` and then `sniff_asset()`. The CLI
+`chunk_tree <project_dir> [filter]` prints the hierarchy with those labels,
+sizes and `[MOD]` flags, pruning branches that do not match; e.g. `chunk_tree
+... "VS\Metal"` shows only the two Metal shaders and their ancestors. The Native
+Editor tree uses the same labels and has a live filter field. Both work on
+`project.json` + `state.json` + chunk bytes that already exist, so nothing can
+drift out of sync.
 
 ### 1.4 Game-version policy: tag, do not fork
 

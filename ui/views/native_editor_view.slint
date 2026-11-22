@@ -1,4 +1,4 @@
-import { ListView, TextEdit } from "std-widgets.slint";
+import { LineEdit, ListView, TextEdit } from "std-widgets.slint";
 import { CustomButton } from "../components/buttons.slint";
 import { SectionTitle } from "../components/common.slint";
 
@@ -23,7 +23,9 @@ export component NativeEditorView inherits HorizontalLayout {
     in-out property <string> leaf_hex: "";
     in-out property <int> selected_tree: -1;
     in-out property <int> selected_element: -1;
+    in-out property <string> tree_filter: "";
 
+    callback filter_tree(string);
     callback select_tree(int);
     callback select_element(int);
     callback apply_element();
@@ -46,6 +48,12 @@ export component NativeEditorView inherits HorizontalLayout {
             SectionTitle {
                 text: "CONTAINER TREE";
                 text-color: #f0b132;
+            }
+
+            LineEdit {
+                placeholder-text: "Filter by name or path...";
+                text <=> root.tree_filter;
+                edited(text) => { root.filter_tree(text); }
             }
 
             HorizontalLayout {

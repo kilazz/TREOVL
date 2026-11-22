@@ -316,6 +316,7 @@ pub enum SystemCmd {
 /// Commands for the native container/byte editor tab.
 pub enum NativeCmd {
     RefreshTree,
+    FilterTree { query: String },
     SelectTreeRow { index: usize },
     SelectElement { index: usize },
     ApplyElement { hex: String },

@@ -125,6 +125,7 @@ export component AppWindow inherits Window {
     in-out property <string> native_leaf_hex: "";
     in-out property <int> native_selected_tree: -1;
     in-out property <int> native_selected_element: -1;
+    in-out property <string> native_tree_filter: "";
 
     in-out property <string> status_msg: "Ready.";
     in-out property <bool> status_is_error: false;
@@ -262,6 +263,7 @@ export component AppWindow inherits Window {
     // Native container editor callbacks
     callback open_native_editor();
     callback native_refresh_tree();
+    callback native_filter_tree(string);
     callback native_select_tree(int);
     callback native_select_element(int);
     callback native_apply_element();
@@ -2610,6 +2612,8 @@ export component AppWindow inherits Window {
                 leaf_hex <=> root.native_leaf_hex;
                 selected_tree <=> root.native_selected_tree;
                 selected_element <=> root.native_selected_element;
+                tree_filter <=> root.native_tree_filter;
+                filter-tree(text) => { root.native_filter_tree(text); }
                 select-tree(idx) => { root.native_select_tree(idx); }
                 select-element(idx) => { root.native_select_element(idx); }
                 apply-element => { root.native_apply_element(); }

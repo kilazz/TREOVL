@@ -21,6 +21,7 @@ impl NativeCmd {
     pub(crate) fn execute(self, worker: &mut BackgroundWorker) {
         match self {
             NativeCmd::RefreshTree => worker.refresh_native_tree(),
+            NativeCmd::FilterTree { query } => worker.filter_native_tree(&query),
             NativeCmd::SelectTreeRow { index } => worker.select_native_tree(index),
             NativeCmd::SelectElement { index } => worker.select_native_element(index),
             NativeCmd::ApplyElement { hex } => worker.apply_native_element(&hex),
@@ -57,12 +58,28 @@ impl BackgroundWorker {
             }
         };
         let mut rows = Vec::new();
-        flatten_node(&manifest.root, 0, &mut rows);
-        self.native_tree = rows;
+        flatten_node(&manifest.root, 0, &dir, &mut rows);
+        self.native_tree_all = rows;
+        self.native_tree = self.native_tree_all.clone();
         self.logger.log(&format!(
-            "[+] Native tree: {} rows from project.json",
+            "[+] Native tree: {} leaves from project.json",
             self.native_tree.len()
         ));
+        self.push_native_ui();
+    }
+
+    fn filter_native_tree(&mut self, query: &str) {
+        let q = query.trim().to_lowercase();
+        self.native_tree = if q.is_empty() {
+            self.native_tree_all.clone()
+        } else {
+            self.native_tree_all
+                .iter()
+                .filter(|row| row.label.to_lowercase().contains(&q)
+                    || row.file_path.to_lowercase().contains(&q))
+                .cloned()
+                .collect()
+        };
         self.push_native_ui();
     }
 
@@ -305,7 +322,7 @@ impl BackgroundWorker {
     }
 }
 
-fn flatten_node(node: &PrpNode, depth: i32, out: &mut Vec<TreeRow>) {
+fn flatten_node(node: &PrpNode, depth: i32, project_dir: &Path, out: &mut Vec<TreeRow>) {
     if node.is_container {
         out.push(TreeRow {
             label: format!(
@@ -319,14 +336,13 @@ fn flatten_node(node: &PrpNode, depth: i32, out: &mut Vec<TreeRow>) {
             is_leaf: false,
         });
         for child in &node.children {
-            flatten_node(child, depth + 1, out);
+            flatten_node(child, depth + 1, project_dir, out);
         }
     } else if let Some(path) = &node.file_path {
-        let name = Path::new(path)
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
+        // The label is derived from the chunk bytes / state.json at display
+        // time. No name is ever stored a second time.
+        let bytes = std::fs::read(project_dir.join(path)).unwrap_or_default();
+        let name = treovl_core::engine::project::scan::leaf_label(project_dir, path, &bytes);
         out.push(TreeRow {
             label: format!("[{:02X}] {name}", node.id).into(),
             depth,

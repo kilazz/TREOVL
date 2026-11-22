@@ -28,6 +28,33 @@ pub struct ScannedAsset {
     pub search_token: String,
 }
 
+/// Human-readable label for a chunk, derived on demand from the binary and
+/// `state.json`. No label is stored anywhere, so there is no second source of
+/// truth to drift out of sync.
+pub fn leaf_label(project_dir: &Path, chunk_rel_path: &str, bytes: &[u8]) -> String {
+    if let Some(name) = crate::engine::assets::embedded_name_hint(bytes) {
+        return name;
+    }
+    let stem = Path::new(chunk_rel_path)
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    if let Ok(Some(cache)) = crate::engine::container::sync::read_state(project_dir) {
+        for (asset, entry) in &cache.entries {
+            if entry.chunk_rel_path == chunk_rel_path {
+                let raw = Path::new(asset)
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                return raw.split("_chunk_").next().unwrap_or(&raw).to_string();
+            }
+        }
+    }
+    sniff_asset(bytes, &stem).display_name
+}
+
 /// Returns the directory the editable chunks live in.
 pub fn chunks_dir_of(project_dir: &Path) -> PathBuf {
     project_dir.join("data")

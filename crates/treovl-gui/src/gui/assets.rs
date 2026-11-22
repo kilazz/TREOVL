@@ -50,6 +50,13 @@ pub fn register(
     });
 
     let tx_tree = tx.clone();
+    ui.on_native_filter_tree(move |text| {
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::FilterTree {
+            query: text.to_string(),
+        }));
+    });
+
+    let tx_tree = tx.clone();
     ui.on_native_select_tree(move |index| {
         if index < 0 {
             return;

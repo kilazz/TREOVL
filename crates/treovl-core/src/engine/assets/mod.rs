@@ -63,3 +63,37 @@ pub use treovl_base::{
     build_typed_container, build_typed_container_with_endian, parse_chunk_elements,
     parse_typed_container,
 };
+
+/// Picks a human-readable name out of a leaf's embedded length-prefixed
+/// strings. Derived on demand from the binary itself — nothing is stored.
+pub fn embedded_name_hint(data: &[u8]) -> Option<String> {
+    let mut candidates: Vec<String> = Vec::new();
+    if let Ok((_, elements)) = parse_typed_container(data) {
+        for (_, payload) in elements {
+            collect_name(&payload, &mut candidates);
+        }
+    } else if let Ok((_, elements)) = parse_chunk_elements(data) {
+        for (_, payload) in elements {
+            collect_name(&payload, &mut candidates);
+        }
+    }
+    // Prefer path-like names (VS\DefaultVL.fva, textures\foo.dds), then the
+    // longest plain name.
+    candidates
+        .iter()
+        .find(|s| s.contains('\\') || s.contains('/') || s.contains('.'))
+        .or_else(|| candidates.iter().max_by_key(|s| s.len()))
+        .cloned()
+}
+
+fn collect_name(payload: &[u8], out: &mut Vec<String>) {
+    if let Some(s) = crate::engine::format::read_length_prefixed_string(payload) {
+        let valid = s.len() >= 3
+            && s.len() <= 120
+            && !s.starts_with('[')
+            && s.chars().all(|c| c.is_ascii_graphic() || c == ' ');
+        if valid {
+            out.push(s);
+        }
+    }
+}
