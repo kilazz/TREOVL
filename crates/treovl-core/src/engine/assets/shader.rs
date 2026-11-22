@@ -645,9 +645,22 @@ pub fn import_shader_bytecode(
             .unwrap_or_else(|| bytecode.to_vec());
         let final_len = final_code.len();
         new_subs[sub].1 = final_code;
-        elems[root].1 = build_chunk_from_elements(false, &new_subs);
-        if let Some((_, size)) = elems.iter_mut().find(|(id, _)| *id == 61) {
+        // Sub-element 60 also declares the bytecode size; it lives inside the
+        // nested container, not at the top level.
+        if let Some((_, size)) = new_subs.iter_mut().find(|(id, _)| *id == 60)
+            && size.len() == 4
+        {
             *size = (final_len as u32).to_le_bytes().to_vec();
+        }
+        elems[root].1 = build_chunk_from_elements(false, &new_subs);
+        // Element 60 duplicates the bytecode size, element 61 declares it too.
+        // Leaving 60 stale makes the game read a truncated shader and abort.
+        for id in [60u32, 61] {
+            if let Some((_, size)) = elems.iter_mut().find(|(eid, _)| *eid == id)
+                && size.len() == 4
+            {
+                *size = (final_len as u32).to_le_bytes().to_vec();
+            }
         }
         let rebuilt = build_typed_container(ty, &elems);
         std::fs::write(&path, &rebuilt)?;
