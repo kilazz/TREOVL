@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail};
+use std::path::Path;
 
 use crate::engine::assets::field_schema;
 use crate::engine::assets::sniffer::AssetKind;
@@ -201,18 +202,40 @@ impl AssetCodec for AssetKind {
                 )
             }),
             AssetKind::FaceFx => {
-                if let Some(proj) = input.project_dir
-                    && let Some(rel) = input.rel_asset_path
-                {
-                    let fxe_path = proj.join(rel).with_extension("fxe");
-                    if fxe_path.exists() {
-                        let fxe_data = std::fs::read(&fxe_path)?;
-                        if let Some(pos) =
-                            input.baseline_chunk.windows(4).position(|w| w == b"FACE")
-                        {
-                            let mut new_chunk = input.baseline_chunk[..pos].to_vec();
-                            new_chunk.extend_from_slice(&fxe_data);
-                            return Ok(new_chunk);
+                if let (Some(proj), Some(rel)) = (input.project_dir, input.rel_asset_path) {
+                    // The exported FXE is named by the metadata field, not by
+                    // the metadata JSON file name (e.g. `archy.fxe` next to
+                    // `archie_chunk_0051_id0x0.json`).
+                    let metadata: Value = serde_json::from_slice(input.asset_bytes)?;
+                    let fxe_name = metadata
+                        .get("fxe_filename")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default();
+                    if !fxe_name.is_empty() {
+                        let fxe_path = Path::new(rel)
+                            .parent()
+                            .unwrap_or_else(|| Path::new(""))
+                            .join(fxe_name);
+                        let fxe_path = proj.join(fxe_path);
+                        if fxe_path.is_file() {
+                            let fxe_data = std::fs::read(&fxe_path)?;
+                            if let Some(pos) = input
+                                .baseline_chunk
+                                .windows(4)
+                                .position(|w| w == b"FACE")
+                            {
+                                let old_size = metadata
+                                    .get("fxe_size")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(fxe_data.len() as u64)
+                                    as usize;
+                                let payload_end =
+                                    (pos + old_size).min(input.baseline_chunk.len());
+                                let mut new_chunk = input.baseline_chunk[..pos].to_vec();
+                                new_chunk.extend_from_slice(&fxe_data);
+                                new_chunk.extend_from_slice(&input.baseline_chunk[payload_end..]);
+                                return Ok(new_chunk);
+                            }
                         }
                     }
                 }

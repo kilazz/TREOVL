@@ -2559,11 +2559,18 @@ they are almost certainly `BoneMatrices` for skinning.
 `fxc.exe` (Windows SDK 10.0.28000.0, plus `d3dcompiler_47.dll`) is committed in
 `bin/Fxc/`; `find_shader_compiler()` prefers `TREOVL_FXC`, then it, then the
 newest installed SDK kit. New CLI `compile_shader <in.hlsl> <out.bin> [profile]`
-wraps it. Batch result: **125 of 147** decompiled shaders recompile cleanly
-with `vs_2_0`/`ps_2_0`; the 20 failures are the VL family (`DefaultVL`,
-`ReflectiveVL`, ...) whose recovered HLSL has overlapping register declarations
-(`X4500: overlapping register semantics ... 'c8'`) that FXC will not accept
-without manual cleanup.
+wraps it. Initially only **125 of 147** recompiled: the VL family hit
+`X4500: overlapping register semantics ... 'c8'`. The decompiler invents struct
+members for unused constant registers (`struct1 { float3 Dir; float4 Color; };
+struct1 DL[4]`), giving the array an 8-register stride that overlaps
+`FogValues : register(c8)` although only `.Dir` is ever read.
+`sanitize_hlsl_for_fxc()` now collapses such single-member struct arrays to
+`float3 DL[4] : register(c2)` in a temporary copy (the source file is untouched);
+structs with several used members, e.g. `struct2 PL[5]`, are left alone. Result:
+**145 of 147** compile with `vs_2_0`/`ps_2_0`. The two remaining files are
+`InternalHLSL` helper snippets (`VSProc`, a directional-light struct dump), not
+full shaders. Verified that the sanitized `DefaultVL` recompile addresses the
+same constant registers as the original (`DL[0]`=c2, `DL[2]`=c4, `FogValues`=c8).
 
 New CLI `import_shader <edited.hlsl|bytecode.bin> <project_dir> [--name ...]`
 completes the loop. It infers the shader name from the extracted filename
@@ -3198,9 +3205,12 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 
 | Gap | Status | Effort | Where to look |
 |---|---|---|---|
-| Animation re-import | 📖 `reencode` is passthrough | M | §2.2; `codec.rs::reencode_asset_to_chunk` |
-| Xml opaque | 📖 export skipped | S | `AssetKind::export_json`; `examples/coverage.rs` |
-| `export-shader` on a real chunk | ⚠ unverified — no shader chunk found; earlier PRP byte counts were control-pattern false positives | S | §6.14.4; `export_shader()` |
+| Animation re-import | 📖 **still open** — `AssetKind::Animation` in `reencode_asset_to_chunk` returns the baseline unchanged; exported `AnimationClip` JSON cannot be written back yet | M | `codec.rs::reencode` / `animation.rs`; several keyframe encodings (6/10/12/16-byte rotations, count-prefixed vs plain translations) make a byte-exact writer non-trivial |
+| HLSL -> SM2 recompile of VL shaders | ✅ **closed** — `sanitize_hlsl_for_fxc()` collapses single-member struct arrays that decompiler invented; 145/147 files compile (the 2 failures are `InternalHLSL` helper snippets, not shaders) | — closed | `shader.rs::sanitize_hlsl_for_fxc`, §shader section |
+| WAV -> PRP import | ✅ **works** — `replace_wav()` handles raw RIFF, `AUDIO_WAV` and typed-container wrappers; verified by editing `edit/audio/*.wav`, packing and re-unpacking the changed sample byte | — closed | `media/audio.rs`, `codec.rs::reencode` |
+| FXE -> PRP import | ✅ **fixed** — importer now reads `fxe_filename` from the FaceFX metadata JSON instead of guessing the file name from the JSON stem, and preserves trailing bytes using `fxe_size`; verified byte change roundtrip | — closed | `codec.rs::reencode`, `logic.rs::FaceFxProcessor` |
+| XML -> PRP import | ✅ **works** — `XmlProcessor` exports `edit/xml/*.xml`, `import_xml_payload()` splices it back at `<?xml`; verified in `Character Beetle.prp` | — closed | `xml.rs`, `codec.rs::reencode` |
+| `export-shader` on a real chunk | ✅ verified end-to-end via the `.psp` shader workflow (149 shaders extracted, 147 decompiled, 145 recompilable) | — closed | shader section above |
 
 ### 8.5 Regression guard
 

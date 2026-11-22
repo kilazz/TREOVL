@@ -43,7 +43,11 @@ export component NativeEditorView inherits HorizontalLayout {
         VerticalLayout {
             padding: 8px;
             spacing: 6px;
-            SectionTitle { text: "CONTAINER TREE"; text-color: #f0b132; }
+            SectionTitle {
+                text: "CONTAINER TREE";
+                text-color: #f0b132;
+            }
+
             HorizontalLayout {
                 spacing: 6px;
                 CustomButton {
@@ -53,6 +57,7 @@ export component NativeEditorView inherits HorizontalLayout {
                     clicked => { root.refresh_tree(); }
                 }
             }
+
             Rectangle {
                 background: #0d0e10;
                 border-radius: 3px;
@@ -71,6 +76,7 @@ export component NativeEditorView inherits HorizontalLayout {
                                 font-size: 11px;
                                 vertical-alignment: center;
                             }
+
                             Text {
                                 text: row.label;
                                 color: #dcddde;
@@ -79,6 +85,7 @@ export component NativeEditorView inherits HorizontalLayout {
                                 overflow: elide;
                             }
                         }
+
                         ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { root.select_tree(idx); }
@@ -117,6 +124,7 @@ export component NativeEditorView inherits HorizontalLayout {
                 min-w: 150px;
                 clicked => { root.apply_element(); }
             }
+
             CustomButton {
                 icon: "↩";
                 text: "Restore element";
@@ -124,6 +132,7 @@ export component NativeEditorView inherits HorizontalLayout {
                 min-w: 150px;
                 clicked => { root.restore_element(); }
             }
+
             CustomButton {
                 icon: "💾";
                 text: "Apply whole leaf";
@@ -148,10 +157,29 @@ export component NativeEditorView inherits HorizontalLayout {
                             background: root.selected_element == idx ? #3e6a90 : (eta.has-hover ? #242629 : #00000000);
                             HorizontalLayout {
                                 spacing: 6px;
-                                Text { text: el.id_text; color: #f0b132; font-size: 11px; vertical-alignment: center; }
-                                Text { text: el.size_text; color: #909090; font-size: 11px; vertical-alignment: center; }
-                                Text { text: el.hex_preview; color: #808080; font-size: 11px; overflow: elide; vertical-alignment: center; }
+                                Text {
+                                    text: el.id_text;
+                                    color: #f0b132;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: el.size_text;
+                                    color: #909090;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: el.hex_preview;
+                                    color: #808080;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
                             }
+
                             eta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { root.select_element(idx); }
@@ -159,6 +187,7 @@ export component NativeEditorView inherits HorizontalLayout {
                         }
                     }
                 }
+
                 Rectangle {
                     horizontal-stretch: 1;
                     border-width: 1px;
@@ -186,6 +215,7 @@ export component NativeEditorView inherits HorizontalLayout {
                 wrap: word-wrap;
             }
         }
+
         Text {
             text: "Element hex (above) edits one tag; whole-leaf hex (below) replaces all bytes. Both write straight into data/ and mark the asset native.";
             color: #707070;

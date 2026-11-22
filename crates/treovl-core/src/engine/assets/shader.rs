@@ -43,8 +43,147 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
     None
 }
 
+/// Rewrites decompiler struct arrays that would make FXC reject the shader
+/// with `X4500: overlapping register semantics`.
+///
+/// `HlslDecompiler` invents struct members for unused constant registers. When
+/// only one member is actually read (very common in the VL shader family —
+/// `struct1 { float3 Dir; float4 Color; }; struct1 DL[4]`), the struct stride
+/// is too large and the array overlaps the next declaration. Collapsing that
+/// array to its single used member restores the original register layout.
+/// Arrays using several members are left untouched.
+type StructDef = (String, String, Vec<(String, String)>);
+
+pub fn sanitize_hlsl_for_fxc(src: &str) -> String {
+    let mut out = src.to_string();
+    let mut structs: Vec<StructDef> = Vec::new();
+    let mut cursor = 0;
+    while let Some(rel) = out[cursor..].find("struct ") {
+        let start = cursor + rel;
+        let name_start = start + "struct ".len();
+        let Some(open_rel) = out[name_start..].find('{') else { break };
+        let open = name_start + open_rel;
+        let name = out[name_start..open].trim();
+        if name.is_empty() || name.contains('(') || name.contains(';') {
+            cursor = name_start;
+            continue;
+        }
+        let Some(close_rel) = out[open..].find('}') else { break };
+        let close = open + close_rel;
+        let semi = out[close + 1..]
+            .find(';')
+            .map(|r| close + 1 + r + 1)
+            .unwrap_or(close + 1);
+        let mut members = Vec::new();
+        for line in out[open + 1..close].split(';') {
+            let clean = line.split(':').next().unwrap_or(line).trim();
+            let words: Vec<&str> = clean.split_whitespace().collect();
+            if words.len() >= 2 {
+                members.push((words[..words.len() - 1].join(" "), words[words.len() - 1].to_string()));
+            }
+        }
+        structs.push((name.to_string(), out[start..semi].to_string(), members));
+        cursor = semi;
+    }
+
+    let mut collapsed: Vec<String> = Vec::new();
+    for (struct_name, _, members) in &structs {
+        let mut search = 0;
+        while let Some(rel) = out[search..].find(&format!("{struct_name} ")) {
+            let decl_start = search + rel;
+            let after = decl_start + struct_name.len() + 1;
+            let Some(open_br) = out[after..].find('[') else {
+                search = after;
+                continue;
+            };
+            let arr_start = after;
+            let arr_end = after + open_br;
+            let var = out[arr_start..arr_end].trim().to_string();
+            let Some(close_br) = out[arr_end..].find(']') else {
+                search = arr_end;
+                continue;
+            };
+            let Some(close_paren) = out[arr_end + close_br..].find(')') else {
+                search = arr_end;
+                continue;
+            };
+            let semi_rel = out[arr_end + close_br + close_paren..]
+                .find(';')
+                .map(|r| r + 1)
+                .unwrap_or(1);
+            let decl_end = arr_end + close_br + close_paren + semi_rel;
+
+            let mut used: Vec<String> = Vec::new();
+            let mut pos = 0;
+            while let Some(u) = out[pos..].find(&format!("{var}["))
+                && u + decl_end > decl_start
+            {
+                let p = pos + u + var.len() + 1;
+                let Some(rb) = out[p..].find(']') else { break };
+                let after_rb = p + rb + 1;
+                if out[after_rb..].starts_with('.') {
+                    let mut e = after_rb + 1;
+                    while e < out.len()
+                        && out.as_bytes()[e].is_ascii_alphanumeric()
+                        || (e < out.len() && out.as_bytes()[e] == b'_')
+                    {
+                        e += 1;
+                    }
+                    used.push(out[after_rb + 1..e].to_string());
+                }
+                pos = after_rb;
+            }
+            used.sort();
+            used.dedup();
+            if used.len() != 1 {
+                search = decl_end;
+                continue;
+            }
+            let Some((ty, _)) = members.iter().find(|(_, m)| m == &used[0]) else {
+                search = decl_end;
+                continue;
+            };
+            let decl = out[decl_start..decl_end].to_string();
+            let decl_owned = decl.clone();
+            let count = &out[arr_end + 1..arr_end + open_br];
+            let reg = decl
+                .split("register(")
+                .nth(1)
+                .and_then(|s| s.split(')').next())
+                .unwrap_or("c0");
+            let replacement = format!("{ty} {var}[{count}] : register({reg});");
+            out = out.replacen(&decl_owned, &replacement, 1);
+            // Strip `.Member` only after this array's own `var[i]`.
+            let suffix = format!("].{}", used[0]);
+            let mut scan = 0;
+            while let Some(u) = out[scan..].find(&format!("{var}[")) {
+                let p = scan + u + var.len() + 1;
+                let Some(rb) = out[p..].find(']') else { break };
+                let rb_abs = p + rb;
+                if out.is_char_boundary(rb_abs)
+                    && rb_abs + suffix.len() <= out.len()
+                    && out[rb_abs..rb_abs + suffix.len()] == suffix
+                {
+                    out.replace_range(rb_abs..rb_abs + suffix.len(), "]");
+                }
+                scan = rb_abs + 1;
+            }
+            collapsed.push(struct_name.clone());
+            search = decl_start + replacement.len();
+        }
+    }
+    for (name, block, _) in &structs {
+        if collapsed.contains(name) {
+            out = out.replacen(block, "", 1);
+        }
+    }
+    out
+}
+
 /// Compiles an HLSL file into D3D9 bytecode with the given profile
 /// (`vs_2_0` / `ps_2_0`). Returns the path to the compiled `.fxc` output.
+/// Decompiler artifacts are sanitized in a temporary copy; the source file
+/// on disk is never modified.
 pub fn compile_hlsl(
     hlsl: &std::path::Path,
     out: &std::path::Path,
@@ -52,6 +191,14 @@ pub fn compile_hlsl(
 ) -> Result<(), String> {
     let fxc =
         find_shader_compiler().ok_or_else(|| "fxc.exe (Windows SDK) not found".to_string())?;
+    let source = std::fs::read_to_string(hlsl).map_err(|e| format!("read HLSL: {e}"))?;
+    let sanitized = sanitize_hlsl_for_fxc(&source);
+    let tmp = std::env::temp_dir().join(format!(
+        "treovl_hlsl_{}_{}.hlsl",
+        std::process::id(),
+        hlsl.file_stem().and_then(|s| s.to_str()).unwrap_or("shader")
+    ));
+    std::fs::write(&tmp, sanitized).map_err(|e| format!("write temp HLSL: {e}"))?;
     let status = std::process::Command::new(fxc)
         .arg("/T")
         .arg(profile)
@@ -59,9 +206,10 @@ pub fn compile_hlsl(
         .arg("main")
         .arg("/Fo")
         .arg(out)
-        .arg(hlsl)
+        .arg(&tmp)
         .output()
         .map_err(|e| format!("failed to run fxc: {e}"))?;
+    let _ = std::fs::remove_file(&tmp);
     if status.status.success() && out.is_file() {
         Ok(())
     } else {
@@ -415,5 +563,34 @@ pub fn shader_name_from_filename(file_name: &str) -> Option<String> {
         None
     } else {
         Some(inferred.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_hlsl_for_fxc;
+
+    #[test]
+    fn collapses_a_single_member_struct_array() {
+        let src = "struct struct1\n{\n float3 Dir;\n float4 Color;\n};\n\
+                   float4 FogValues : register(c8);\n\
+                   struct1 DL[4] : register(c2);\n\
+                   float3 t = DL[0].Dir + DL[2].Dir + FogValues.xyz;\n";
+        let out = sanitize_hlsl_for_fxc(src);
+        assert!(out.contains("float3 DL[4] : register(c2);"));
+        assert!(out.contains("DL[0] + DL[2]"));
+        assert!(!out.contains("struct1"));
+        assert!(out.contains("float4 FogValues : register(c8);"));
+    }
+
+    #[test]
+    fn keeps_structs_with_several_used_members() {
+        let src = "struct struct2\n{\n float4 Color;\n float3 Pos;\n};\n\
+                   struct2 PL[5] : register(c21);\n\
+                   float3 x = PL[0].Pos + PL[1].Color.xyz;\n";
+        let out = sanitize_hlsl_for_fxc(src);
+        assert!(out.contains("struct2 PL[5] : register(c21);"));
+        assert!(out.contains("PL[0].Pos"));
+        assert!(out.contains("PL[1].Color"));
     }
 }
