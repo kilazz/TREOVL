@@ -27,12 +27,24 @@ fn main() {
         let safe: String = shader
             .name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let path = out.join(format!("{:04}_{}_{}.bin", count, tag, safe));
         let _ = std::fs::write(&path, &shader.bytes);
         if count < 12 {
-            println!("{:?} {:32} {} bytes -> {}", shader.kind, shader.name, shader.bytes.len(), path.display());
+            println!(
+                "{:?} {:32} {} bytes -> {}",
+                shader.kind,
+                shader.name,
+                shader.bytes.len(),
+                path.display()
+            );
         }
     }
     println!("extracted {} shaders to {}", shaders.len(), out.display());

@@ -88,10 +88,39 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
         bail!("Shader payload not found in container");
     }
 
-    if shader_type == ShaderType::InternalHLSL && largest_chunk.len() > 4 {
-        largest_chunk = largest_chunk[4..].to_vec();
-        while largest_chunk.last() == Some(&0) {
-            largest_chunk.pop();
+    if shader_type == ShaderType::InternalHLSL {
+        // Search the raw container for a length-prefixed block of HLSL source.
+        // The chunk table does not expose it reliably, but the source always
+        // starts with `struct`/`float`/`void` after a u32 length.
+        let mut best: Option<Vec<u8>> = None;
+        let mut pos = 0usize;
+        while pos + 8 <= chunk_data.len() {
+            let len = u32::from_le_bytes(chunk_data[pos..pos + 4].try_into().unwrap_or_default()) as usize;
+            // The real source is a small block (a few KB) right after the
+            // shader name; cap the size to avoid matching whole-library blobs.
+            if (32..=64_000).contains(&len) && pos + 4 + len <= chunk_data.len() {
+                let text = &chunk_data[pos + 4..pos + 4 + len];
+                let printable = text.iter()
+                    .filter(|b| **b == b'\r' || **b == b'\n' || **b == b'\t' || **b >= 0x20)
+                    .count();
+                if printable * 10 >= text.len() * 9
+                    && (text.windows(6).any(|w| w == b"struct")
+                        || text.windows(5).any(|w| w == b"float")
+                        || text.windows(4).any(|w| w == b"void"))
+                    && best.is_none()
+                {
+                    best = Some(text.to_vec());
+                }
+            }
+            pos += 1;
+        }
+        if let Some(source) = best {
+            largest_chunk = source;
+        } else if largest_chunk.len() > 4 {
+            largest_chunk = largest_chunk[4..].to_vec();
+            while largest_chunk.last() == Some(&0) {
+                largest_chunk.pop();
+            }
         }
     }
 
