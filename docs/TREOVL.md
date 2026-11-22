@@ -58,6 +58,32 @@ the Ghidra findings that back the tag tables.
   textures, skeletons), FaceFX lip sync, a dependency graph, and a mod manager.
 - One codebase for both games; the game is **tagged**, not split into forks (§1.4).
 
+#### 1.1.1 Four-layer workspace architecture
+
+The project directory has four distinct layers. Only the third is edited; the
+first is byte-exact and must never be hand-edited.
+
+| Layer | Path | Role | Written by |
+|---|---|---|---|
+| Storage | `baseline.prp`, `data/<leaf_path>/chunk_NNNN.bin`, `project.json` | Byte-exact mirror of the archive tree; pack source | `unpack`, never edited |
+| Identity | `named_map.json` | `canonical path -> {chunk, leaf_path, key, category, source}`; the tag20 string is the engine's own resource key (§3.6) | `export_named` |
+| Edit | `named/<category>/<group>/<index>_<Name>.<ext>` | Human-readable editable assets; no `_chunk_NNNN` suffix | `migrate_edit_names`, then the user |
+| State | `state.json` | `named path -> {chunk_rel_path, leaf_path, kind, CRC, is_modified}` | `pack`/`import` |
+
+Tools (all verified end-to-end on the shipped `System.psp`):
+
+```
+export_named <project>                     # build named_map.json (read-only on storage)
+migrate_edit_names <project> [--dry-run]   # rename edit/ -> named/ using the map
+import_named <project> <named_path>        # resolve a named path back to a chunk
+pack <project> <out.prp>                   # reads edit assets via state.json keys
+```
+
+Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
+(1798), sibling container name (150), structural type/value (37). Verified:
+migrating all 1985 keys and re-packing produced a **SHA-256 identical** archive
+(`System_final.prp` == `System_final2.prp`, `24B38A0B...`).
+
 ### 1.2 Workspace layout
 
 The root `Cargo.toml` declares a six-member workspace plus a root package:
