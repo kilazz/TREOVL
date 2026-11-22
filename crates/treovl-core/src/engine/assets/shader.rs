@@ -9,6 +9,37 @@ pub enum ShaderType {
     InternalHLSL,
 }
 
+/// One shader extracted from an RPK archive such as `Resources\System.psp`.
+pub struct ExtractedShader {
+    pub bytes: Vec<u8>,
+    pub kind: ShaderType,
+    pub name: String,
+}
+
+/// Extracts every compiled shader from an RPK image by scanning for the three
+/// shader container type IDs. Shader containers are nested inside RPK chunks,
+/// so a raw scan is more reliable than walking only the top-level chunk table.
+pub fn extract_shaders_from_archive(data: &[u8]) -> Vec<ExtractedShader> {
+    let mut offsets = Vec::new();
+    for id in [0x00410002u32, 0x00410003, 0x004100BB] {
+        let pat = id.to_le_bytes();
+        let mut pos = 0usize;
+        while let Some(rel) = data[pos..].windows(4).position(|w| w == pat) {
+            let off = pos + rel;
+            pos = off + 4;
+            offsets.push(off);
+        }
+    }
+    offsets.sort_unstable();
+    let mut out = Vec::new();
+    for off in offsets {
+        if let Ok((bytes, kind, name)) = export_shader(&data[off..]) {
+            out.push(ExtractedShader { bytes, kind, name });
+        }
+    }
+    out
+}
+
 pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)> {
     let (type_id, elements) = parse_typed_container(chunk_data)?;
 
