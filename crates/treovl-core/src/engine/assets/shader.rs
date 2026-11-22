@@ -70,6 +70,46 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
     None
 }
 
+/// End of the CTAB/constant-table region: just after the compiler-name string,
+/// rounded up to a DWORD. Everything after it is the instruction stream.
+fn ctab_region_end(code: &[u8]) -> Option<usize> {
+    let needle = b"Compiler";
+    let pos = code
+        .windows(needle.len())
+        .position(|w| w == needle)?;
+    let mut end = pos + needle.len();
+    while end < code.len() && code[end] != 0 {
+        end += 1;
+    }
+    if end < code.len() {
+        end += 1;
+    }
+    Some((end + 3) & !3)
+}
+
+/// Keep the game's original CTAB byte-for-byte and replace only the
+/// instruction stream. The D3DX9 compiler and fxc 9.30 assign the same
+/// constant registers for the decompiled source, so the original name table
+/// stays valid while the new keyframe/lighting code is used.
+pub fn splice_original_ctab(compiled: &[u8], original: &[u8]) -> Option<Vec<u8>> {
+    if compiled.len() < 8 || original.len() < 8 {
+        return None;
+    }
+    if compiled[0..4] != original[0..4] {
+        return None;
+    }
+    let orig_end = ctab_region_end(original)?;
+    let new_end = ctab_region_end(compiled)?;
+    if orig_end > original.len() || new_end > compiled.len() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(orig_end + compiled.len() - new_end);
+    // Version token + CTAB descriptor word come from the original shader.
+    out.extend_from_slice(&original[..orig_end]);
+    out.extend_from_slice(&compiled[new_end..]);
+    Some(out)
+}
+
 /// Rewrites decompiler struct arrays that would make FXC reject the shader
 /// with `X4500: overlapping register semantics`.
 ///
@@ -578,10 +618,36 @@ pub fn import_shader_bytecode(
             .ok_or_else(|| anyhow!("shader {name} has no bytecode sub-element"))?;
         let old_len = subs[sub].1.len();
         let mut new_subs = subs;
-        new_subs[sub].1 = bytecode.to_vec();
+        // Preserve the pristine CTAB from baseline.prp: the game binds shader
+        // constants by name, and even small CTAB differences make it abort.
+        let chunk_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let original_code = crate::engine::container::baseline::read_baseline_chunk(
+            project_dir, &chunk_name,
+        )
+        .and_then(|baseline| parse_typed_container(&baseline).ok())
+        .and_then(|(_, els)| {
+            els.iter()
+                .find(|(id, _)| *id == 1)
+                .and_then(|(_, blob)| parse_chunk_elements(blob).ok())
+                .and_then(|(_, subs)| {
+                    subs.iter()
+                        .find(|(id, _)| *id == 61)
+                        .map(|(_, code)| code.clone())
+                })
+        });
+        let final_code = original_code
+            .as_deref()
+            .and_then(|original| splice_original_ctab(bytecode, original))
+            .unwrap_or_else(|| bytecode.to_vec());
+        let final_len = final_code.len();
+        new_subs[sub].1 = final_code;
         elems[root].1 = build_chunk_from_elements(false, &new_subs);
         if let Some((_, size)) = elems.iter_mut().find(|(id, _)| *id == 61) {
-            *size = (bytecode.len() as u32).to_le_bytes().to_vec();
+            *size = (final_len as u32).to_le_bytes().to_vec();
         }
         let rebuilt = build_typed_container(ty, &elems);
         std::fs::write(&path, &rebuilt)?;
@@ -616,7 +682,7 @@ pub fn import_shader_bytecode(
             let _ = write_state(project_dir, &cache);
         }
 
-        out.push((path, old_len, bytecode.len()));
+        out.push((path, old_len, final_len));
     }
     if out.is_empty() {
         bail!(
