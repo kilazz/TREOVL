@@ -2580,6 +2580,30 @@ CTAB constant names include `BoneMatrices`, `CameraPos`, `FogValues`,
 deformation math** in it, so the 421 mesh matrices are not VL deform matrices;
 they are almost certainly `BoneMatrices` for skinning.
 
+**2026-11-22 the actual deform formula IS in the shaders — in the InternalHLSL
+helpers.** `edit/shaders/0003_hlsl_VSProc.hlsl` (tag 50 of `0x004100BB`)
+contains `GetDeformOffset(float4 pPos, float pTime, float pStrength,
+float pAmplitude, float2 pWindVector, float pFactor)`:
+
+```
+Dot       = pTime + dot(pPos.xyz, 1.0)
+Swirling  = pStrength * float3(cos(3.0*Dot), cos(2.5*Dot), cos(3.5*Dot))
+Gush      = 70.0*pStrength + 0.87*pAmplitude
+DirVector = Gush * float3(pWindVector.x + 3.75*Swirling.x,
+                          3.75*Swirling.y,
+                          pWindVector.y + 3.75*Swirling.z)
+Offset    = pFactor * (DirVector + Swirling)
+```
+
+This is inlined in `0021_vs_Tree.hlsl` (`DeformSettings1 : c26`,
+`DeformSettings2 : c27`) and in `0023_vs_DeformVL.hlsl`
+(`DeformSettings1 : c90`, `DeformSettings2 : c91`, `DeformTime : c95`).
+So the wind/vegetation deformation is fully known and CPU-reproducible.
+**It does not use the 421-matrix block** — that data still has no shader
+constant and remains unresolved (see §sub-element-15 note above). The two
+systems are distinct: the helpers sway geometry, the matrix blob is likely
+vertex-lighting/cluster data.
+
 **2026-11-22 verified HLSL → SM2 → PRP authoring roundtrip.** A portable
 `fxc.exe` (Windows SDK 10.0.28000.0, plus `d3dcompiler_47.dll`) is committed in
 `bin/Fxc/`; `find_shader_compiler()` prefers `TREOVL_FXC`, then it, then the

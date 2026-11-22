@@ -279,8 +279,14 @@ mod tests {
         // 0x40400000 = 3.0f. Bytes 1..3 are 00 00 40, which used to satisfy
         // probe_material's loose type-id check and produced "export failed".
         let data = 3.0f32.to_le_bytes();
-        assert_ne!(sniff_asset(&data, "chunk_1618_id0x2D").kind, AssetKind::Material);
-        assert_eq!(sniff_asset(&data, "chunk_1618_id0x2D").kind, AssetKind::Parameter);
+        assert_ne!(
+            sniff_asset(&data, "chunk_1618_id0x2D").kind,
+            AssetKind::Material
+        );
+        assert_eq!(
+            sniff_asset(&data, "chunk_1618_id0x2D").kind,
+            AssetKind::Parameter
+        );
     }
 
     #[test]

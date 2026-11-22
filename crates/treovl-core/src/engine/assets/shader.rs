@@ -426,7 +426,11 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
                     && (text.windows(6).any(|w| w == b"struct")
                         || text.windows(5).any(|w| w == b"float")
                         || text.windows(4).any(|w| w == b"void"))
-                    && text.iter().copied().rev().find(|b| !b.is_ascii_whitespace())
+                    && text
+                        .iter()
+                        .copied()
+                        .rev()
+                        .find(|b| !b.is_ascii_whitespace())
                         == Some(b'}')
                     && best.is_none()
                 {
