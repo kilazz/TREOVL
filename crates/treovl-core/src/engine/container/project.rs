@@ -149,11 +149,12 @@ pub fn unpack_archive_with_progress(
         }
     }
 
-    // Shader archive: `System.psp` is an RPK living next to the PRP. Extract
-    // its compiled shaders so the project actually contains them.
-    if let Some(parent) = archive_path.parent() {
-        let psp = parent.join("System.psp");
-        if let Ok(psp_data) = fs::read(&psp) {
+    // Shader archive: when the unpacked file itself is a `.psp` (an RPK with
+    // compiled shaders), extract them into `assets/shaders/`. A plain PRP does
+    // not pull in a sibling System.psp — that is an explicit separate unpack.
+    if archive_path.extension().and_then(|e| e.to_str()) == Some("psp")
+        && let Ok(psp_data) = fs::read(archive_path)
+    {
             let shaders = crate::engine::assets::shader::extract_shaders_from_archive(&psp_data);
             if !shaders.is_empty() {
                 let shader_dir = output_dir.join("assets").join("shaders");
@@ -171,11 +172,10 @@ pub fn unpack_archive_with_progress(
                     let _ = fs::write(&path, &sh.bytes);
                 }
                 log.push_str(&format!(
-                    "[+] Extracted {} compiled shaders from System.psp to 'assets/shaders/'.\n",
+                    "[+] Extracted {} compiled shaders to 'assets/shaders/'.\n",
                     shaders.len()
                 ));
             }
-        }
     }
 
     // The PRP header is `6.70` in both games, so it mislabels Overlord II as
