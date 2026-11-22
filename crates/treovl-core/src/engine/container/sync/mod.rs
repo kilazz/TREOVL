@@ -2,7 +2,7 @@ pub mod cache;
 pub mod processors;
 
 pub use cache::{
-    AssetSyncCache, AssetSyncEntry, calculate_crc32, read_state, write_state,
+    AssetSyncCache, AssetSyncEntry, calculate_crc32, mark_leaf_custom, read_state, write_state,
 };
 pub use processors::{AssetProcessor, ProjectWorkspace};
 

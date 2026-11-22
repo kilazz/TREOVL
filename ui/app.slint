@@ -18,8 +18,10 @@ import {
     CollisionInspectorView,
 } from "./views/inspectors/collision_view.slint";
 import { PropertyGridView } from "./views/inspectors/property_grid_view.slint";
+import { NativeEditorView, TreeRow, ElementRow } from "./views/native_editor_view.slint";
 
 export { BoneLabel }
+export { TreeRow, ElementRow }
 export struct AssetItem {
     display_name: string,
     kind_name: string,
@@ -110,6 +112,16 @@ export component AppWindow inherits Window {
     in-out property <int> selected_index: -1;
     in-out property <int> active_kind_id: 5;
     in-out property <string> active_file_path: "";
+
+    // Native container editor state
+    in-out property <[TreeRow]> native_tree_rows: [];
+    in-out property <[ElementRow]> native_element_rows: [];
+    in-out property <string> native_leaf_info: "No leaf selected.";
+    in-out property <string> native_element_hex: "";
+    in-out property <string> native_leaf_hex: "";
+    in-out property <int> native_selected_tree: -1;
+    in-out property <int> native_selected_element: -1;
+
     in-out property <string> status_msg: "Ready.";
     in-out property <bool> status_is_error: false;
     in-out property <string> log_text: "System Ready.\n";
@@ -242,6 +254,15 @@ export component AppWindow inherits Window {
     callback install_mod_package(string, string);
     callback select_asset(int);
     callback filter_changed(string);
+
+    // Native container editor callbacks
+    callback open_native_editor();
+    callback native_refresh_tree();
+    callback native_select_tree(int);
+    callback native_select_element(int);
+    callback native_apply_element();
+    callback native_restore_element();
+    callback native_apply_leaf();
 
     // Interactive 3D Viewport Orbit & Camera Callbacks
     callback rotate_mesh_viewport(float, float);
@@ -576,6 +597,13 @@ export component AppWindow inherits Window {
                 active: root.active_tab == 1;
                 accent-color: #3e6a90;
                 clicked => { root.active_tab = 1; }
+            }
+
+            TabButton {
+                text: "Native Editor";
+                active: root.active_tab == 2;
+                accent-color: #23a55a;
+                clicked => { root.active_tab = 2; root.open_native_editor(); }
             }
 
             Rectangle {
@@ -2560,6 +2588,30 @@ export component AppWindow inherits Window {
                     font-family: "Consolas";
                     font-size: 12px;
                 }
+            }
+        }
+
+        // TAB 2: NATIVE CONTAINER EDITOR
+        if root.active_tab == 2: Rectangle {
+            background: #2b2d31;
+            border-color: #1f2023;
+            border-width: 1px;
+            border-radius: 4px;
+
+            NativeEditorView {
+                tree_rows <=> root.native_tree_rows;
+                element_rows <=> root.native_element_rows;
+                leaf_info <=> root.native_leaf_info;
+                element_hex <=> root.native_element_hex;
+                leaf_hex <=> root.native_leaf_hex;
+                selected_tree <=> root.native_selected_tree;
+                selected_element <=> root.native_selected_element;
+                select-tree(idx) => { root.native_select_tree(idx); }
+                select-element(idx) => { root.native_select_element(idx); }
+                apply-element => { root.native_apply_element(); }
+                restore-element => { root.native_restore_element(); }
+                apply-leaf => { root.native_apply_leaf(); }
+                refresh-tree => { root.native_refresh_tree(); }
             }
         }
 

@@ -215,6 +215,26 @@ on disk is a 1:1 mirror of the archive tree (the other two layers being
 `import_shader` survives pack, `clean-rebuild` and `revert` resolve nested
 paths.
 
+**2026-11-22 native container editor (Phase 3).** A third GUI tab, *Native
+Editor*, works on leaves directly with no JSON projection. Its left pane is a
+flattened `PrpNode` tree read from `project.json` (containers and leaves with
+depth indentation); selecting a leaf calls
+`native_edit::open_leaf(project_dir, "data/0/26/32/chunk_0657_id0x20.bin")`.
+The right pane shows the decoded element table (tag id, payload size, first
+bytes as hex), an editable hex field for the selected element and a second
+field for the entire leaf. "Apply element" rebuilds the container via
+`native_edit::save_leaf()`; "Apply whole leaf" calls `write_leaf_bytes()`;
+"Restore element" reloads one tag from the original bytes. All three mark the
+owning `state.json` entry as native via `sync::mark_leaf_custom()`, so the next
+`pack` keeps the edit instead of rebuilding from `baseline.prp`. The commands
+are `NativeCmd::{RefreshTree, SelectTreeRow, SelectElement, ApplyElement,
+RestoreElement, ApplyLeaf}` dispatched through `WorkerCommand::Native`.
+Headless CLI `native_leaf dump|save <project> <chunk_rel_path> [edited.json]`
+exercises the same core API. Verified: an element's length-prefixed string was
+changed from `Back menu` to `Back menu EDITED` through `native_leaf save`,
+packed and re-unpacked with the edit intact; unmodified roundtrips remain
+byte-identical.
+
 ### 1.4 Game-version policy: tag, do not fork
 
 Overlord I and II share the container engine. TREOVL keeps **one codebase** and tags

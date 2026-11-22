@@ -2,6 +2,7 @@ pub mod baseline;
 pub mod builder;
 pub mod footer;
 pub mod header;
+pub mod native_edit;
 pub mod node;
 pub mod project;
 pub mod schema;

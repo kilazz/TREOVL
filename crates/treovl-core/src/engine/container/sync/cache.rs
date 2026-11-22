@@ -44,6 +44,27 @@ pub fn write_state(
     Ok(())
 }
 
+/// Marks the asset owning a leaf as unchanged, with its current source CRC.
+/// Used when a leaf is edited directly (native byte editor, shader import) so
+/// the next `pack` does not rebuild it from the pristine baseline.
+pub fn mark_leaf_custom(
+    project_dir: &std::path::Path,
+    chunk_rel_path: &str,
+) -> anyhow::Result<()> {
+    let Some(mut cache) = read_state(project_dir)? else {
+        return Ok(());
+    };
+    for (rel, entry) in cache.entries.iter_mut() {
+        if entry.chunk_rel_path == chunk_rel_path {
+            let asset = project_dir.join(rel);
+            let bytes = std::fs::read(&asset).unwrap_or_default();
+            entry.source_crc32 = calculate_crc32(&bytes);
+            entry.is_modified = false;
+        }
+    }
+    write_state(project_dir, &cache)
+}
+
 pub fn sanitize_filename(name: &str) -> String {
     let clean: String = name
         .chars()

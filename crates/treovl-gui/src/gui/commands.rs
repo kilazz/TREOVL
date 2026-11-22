@@ -313,6 +313,16 @@ pub enum SystemCmd {
     FilterAssets { query: String, generation: u64 },
 }
 
+/// Commands for the native container/byte editor tab.
+pub enum NativeCmd {
+    RefreshTree,
+    SelectTreeRow { index: usize },
+    SelectElement { index: usize },
+    ApplyElement { hex: String },
+    RestoreElement,
+    ApplyLeaf { hex: String },
+}
+
 pub enum WorkerCommand {
     Archive(ArchiveCmd),
     Mod(ModCmd),
@@ -320,4 +330,5 @@ pub enum WorkerCommand {
     Asset(AssetCmd),
     DirectTool(DirectToolCmd),
     System(SystemCmd),
+    Native(NativeCmd),
 }

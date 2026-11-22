@@ -4,6 +4,7 @@ pub mod direct;
 pub mod direct_tools;
 pub mod inspectors;
 pub mod mods;
+pub mod native;
 pub mod project_ops;
 pub mod render;
 pub mod stats;
@@ -26,6 +27,10 @@ pub struct BackgroundWorker {
     logger: UiLogger,
     state: Arc<Mutex<AppState>>,
     gpu_renderer: Option<WgpuRenderer>,
+    pub(crate) native_tree: Vec<crate::TreeRow>,
+    pub(crate) native_leaf: Option<
+        treovl_core::engine::container::native_edit::NativeLeaf,
+    >,
 }
 
 impl BackgroundWorker {
@@ -53,6 +58,8 @@ impl BackgroundWorker {
             logger,
             state,
             gpu_renderer,
+            native_tree: Vec::new(),
+            native_leaf: None,
         }
     }
 
@@ -74,6 +81,7 @@ impl BackgroundWorker {
             WorkerCommand::Viewport(c) => c.execute(self),
             WorkerCommand::Asset(c) => c.execute(self),
             WorkerCommand::DirectTool(c) => c.execute(self),
+            WorkerCommand::Native(c) => c.execute(self),
         }
     }
 

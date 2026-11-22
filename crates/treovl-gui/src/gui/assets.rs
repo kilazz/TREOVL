@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc::Sender};
 
 use crate::AppWindow;
-use crate::gui::commands::{ArchiveCmd, AssetCmd, DirectToolCmd, ViewportCmd, WorkerCommand};
+use crate::gui::commands::{
+    ArchiveCmd, AssetCmd, DirectToolCmd, NativeCmd, ViewportCmd, WorkerCommand,
+};
 use crate::gui::{AppState, resolve_project_dir};
 use treovl_core::utils::logger::UiLogger;
 
@@ -34,6 +36,62 @@ pub fn register(
                 kind,
             }));
         }
+    });
+
+    // Native container editor (tree + raw element/byte editing).
+    let tx_tree = tx.clone();
+    ui.on_open_native_editor(move || {
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::RefreshTree));
+    });
+
+    let tx_tree = tx.clone();
+    ui.on_native_refresh_tree(move || {
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::RefreshTree));
+    });
+
+    let tx_tree = tx.clone();
+    ui.on_native_select_tree(move |index| {
+        if index < 0 {
+            return;
+        }
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::SelectTreeRow {
+            index: index as usize,
+        }));
+    });
+
+    let tx_tree = tx.clone();
+    ui.on_native_select_element(move |index| {
+        if index < 0 {
+            return;
+        }
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::SelectElement {
+            index: index as usize,
+        }));
+    });
+
+    let tx_tree = tx.clone();
+    let weak_editor = ui.as_weak();
+    ui.on_native_apply_element(move || {
+        let hex = weak_editor
+            .upgrade()
+            .map(|u| u.get_native_element_hex().to_string())
+            .unwrap_or_default();
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::ApplyElement { hex }));
+    });
+
+    let tx_tree = tx.clone();
+    ui.on_native_restore_element(move || {
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::RestoreElement));
+    });
+
+    let tx_tree = tx.clone();
+    let weak_editor_leaf = ui.as_weak();
+    ui.on_native_apply_leaf(move || {
+        let hex = weak_editor_leaf
+            .upgrade()
+            .map(|u| u.get_native_leaf_hex().to_string())
+            .unwrap_or_default();
+        let _ = tx_tree.send(WorkerCommand::Native(NativeCmd::ApplyLeaf { hex }));
     });
 
     let tx_nav = tx.clone();
