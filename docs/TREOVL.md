@@ -505,6 +505,26 @@ preserve it verbatim without any problem. A real PRP footer is
   The engine passes this source to `D3DXCompileShader` at runtime (§1.4), which
   is why the SM2 register bindings are conventional and why the shader source
   lives inside the archive rather than in the executable.
+- **Runtime resource resolution of tag20 addresses (REA, `Overlord.exe.unpacked.exe`):**
+  the `[CATEGORY]GROUP\INDEX` string is used directly as a lookup key.
+  `FUN_0044cf70(char *addr)` walks a registry backwards with `stricmp` and
+  returns an integer index:
+  ```c
+  for (i = count-1; i >= 0; i--)
+      if (!stricmp(entries[i]->name, addr)) return i;
+  ```
+  Callers (13 incoming refs) then dereference `*(void**)(*(int*)(registry+8) + i*4)`
+  and log `"Not Found:"` + the address on failure before aborting. Verified
+  call sites: `FUN_00461b30` pushes `[SYSTEM]TX\17` at `0x461c0d` before calling
+  `FUN_0044cf70`; `FUN_00526130` resolves `[INTERFACE]IMG\103`;
+  `FUN_0061b410` resolves `[SYSTEM]TX\20`. 17 literal addresses exist in the
+  executable, with categories `[PACK]` (7), `[SYSTEM]` (3), `[INTERFACE]` (2),
+  `[INTERFACE]RH` (1), `[PARTICLES]` (1), `[UNUSED]` (2), `[OLD]` (1).
+  Numeric categories such as `[15]` and `[SHADERS]` are built at runtime and do
+  not appear as literals. This closes the question of how `[15]0\1` resolves:
+  it is a **case-insensitive linear string lookup**, not numeric or hashed.
+  Consequently a human-readable export should preserve the tag20 string as
+  the canonical resource key; the numeric leaf path is only the storage layout.
 - Version tags: Overlord I = `6.70` (`minor = 0x46`); Overlord II = `6.1700`
   (`minor = 0x6A4`). `GameVersion` lives in `engine/container/header.rs`.
   The shipped `System.psp` shader package is `7.70` (`major = 7, minor = 70`);
