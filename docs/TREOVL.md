@@ -2434,14 +2434,51 @@ now runs the helper on each: `vs`/`ps` files become readable `.hlsl`,
 If the helper is missing, unpack still succeeds and logs a warning — only
 `.bin` is written. The runtime executable, its `.deps.json`/`.runtimeconfig.json`
 and the main `.dll` are committed; `.pdb` and nunit test DLLs are gitignored.
-`HlslDecompiler` cannot recompile HLSL back to SM2 bytecode, so this is a
-read-only analysis aid, not an authoring roundtrip.
+`HlslDecompiler` cannot recompile HLSL back to SM2 bytecode, so a separate
+compiler is needed for an authoring roundtrip (below).
 CTAB constant names include `BoneMatrices`, `CameraPos`, `FogValues`,
-`Material.PL.Color.Pos.Att`, `VPM`, `WM`. This confirms the VL data is consumed
-by the vertex shader. A minimal token-level decode did not reliably parse the
-non-standard CTAB layout, so recovering the exact formula still needs a proper
-D3D9 shader disassembler — but the bytecode is now in hand, which is the
-critical missing piece.
+`Material.PL.Color.Pos.Att`, `VPM`, `WM`. The recovered HLSL for
+`VS\DefaultVL.fva` is plain world/view-projection transform plus lighting:
+`row_major float3x4 WM : register(c16)`, `VPM : register(c9)`,
+`struct1 DL[4] : register(c2)`, `normalize`, `max`, `mad`. There is **no
+deformation math** in it, so the 421 mesh matrices are not VL deform matrices;
+they are almost certainly `BoneMatrices` for skinning.
+
+**2026-11-22 verified HLSL → SM2 → PRP authoring roundtrip.** A portable
+`fxc.exe` (Windows SDK 10.0.28000.0, plus `d3dcompiler_47.dll`) is committed in
+`bin/Fxc/`; `find_shader_compiler()` prefers `TREOVL_FXC`, then it, then the
+newest installed SDK kit. New CLI `compile_shader <in.hlsl> <out.bin> [profile]`
+wraps it. Batch result: **125 of 147** decompiled shaders recompile cleanly
+with `vs_2_0`/`ps_2_0`; the 20 failures are the VL family (`DefaultVL`,
+`ReflectiveVL`, ...) whose recovered HLSL has overlapping register declarations
+(`X4500: overlapping register semantics ... 'c8'`) that FXC will not accept
+without manual cleanup.
+
+New CLI `import_shader <edited.hlsl|bytecode.bin> <project_dir> [--name ...]`
+completes the loop. It infers the shader name from the extracted filename
+(`0005_vs_VS_Metal.fva.hlsl` → `VS\DefaultVL`-style path), picks `vs_2_0` or
+`ps_2_0` from the container type id (`0x00410002`/`0x00410003`), compiles when
+given HLSL, locates the shader container chunk by its length-prefixed name,
+replaces sub-element 61 (version token + CTAB + instructions), and updates
+top-level element 61 (declared bytecode size). Packed chunk containers
+round-trip byte-for-byte through `parse_typed_container` /
+`build_typed_container`, so only the bytecode changes.
+
+Important: `pack` normally re-encodes every cached asset whose JSON CRC differs
+from the vanilla baseline. Shader chunks are exported as generic
+`assets/typed_containers/*.json` projections, which would silently rebuild the
+original chunk and discard the patch. `import_shader_bytecode()` therefore
+rewrites the owning `.asset_cache.json` entry to "unchanged" with its current
+CRC. Verified end-to-end on `System.psp`: edited
+`o.color = float4(0.25 * ...)` → `0.75`, imported (1736 → 1776 B), packed,
+re-unpacked and re-decompiled — the edited constant is present in the output
+HLSL. An unedited `System.psp` unpack→pack stays byte-identical (hash match).
+
+Shader container layout (chunk type `0x00410002` VS / `0x00410003` PS):
+top-level elements 20 `[SHADERS]`, 21 short name, 61 bytecode size (u32),
+66 CTAB size (u32), 62/67 full path, 19 `0xFFFFFFFF`, 1 nested container with
+subs 60, **61 = bytecode**, 65, 66 = CTAB/library. `InternalHLSL` uses type
+`0x004100BB`.
 
 **2026-11-22 verified edit→repack through `assets/` and fixed a real bug.**
 End-to-end test on `TutorialMessages.prp`: unpack → pack with no edits gives a
