@@ -82,6 +82,11 @@ pub fn load_mesh_with_smart_texture(
         palette_names: parsed.palette_names,
         aux_block_ids: parsed.aux_blocks.iter().map(|b| b.id).collect(),
         auxiliary_matrix_count: parsed.auxiliary_matrices.len(),
+        deform_centers: parsed
+            .auxiliary_matrices
+            .iter()
+            .map(|m| Vector3 { x: m[12], y: m[13], z: m[14] })
+            .collect(),
     })
 }
 

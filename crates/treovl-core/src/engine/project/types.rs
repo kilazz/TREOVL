@@ -67,4 +67,6 @@ pub struct RenderSubmesh {
     pub aux_block_ids: Vec<u32>,
     /// Count of 4x4 matrices parsed from sub-element 15.
     pub auxiliary_matrix_count: usize,
+    /// Translations of the vertex-lighting deformation clusters (sub-element 15).
+    pub deform_centers: Vec<Vector3>,
 }

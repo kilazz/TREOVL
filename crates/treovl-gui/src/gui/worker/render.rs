@@ -359,6 +359,7 @@ pub fn evaluate_and_render_animated_frame(
         skin_debug,
         skin_debug_bone,
         smooth_weights,
+        show_deform_clusters,
         surface_wire,
         wire_opacity,
     ) = {
@@ -376,6 +377,7 @@ pub fn evaluate_and_render_animated_frame(
             st.viewport.skin_debug,
             st.viewport.skin_debug_bone,
             st.viewport.smooth_weights,
+            st.viewport.show_deform_clusters,
             st.viewport.surface_wire,
             st.viewport.wire_opacity,
         )
@@ -564,6 +566,36 @@ pub fn evaluate_and_render_animated_frame(
                 position: [child_pos[0], child_pos[1], child_pos[2] + dummy_size],
                 color: joint_color,
             });
+        }
+    }
+
+    // Optional debug overlay: centers of the vertex-lighting deformation
+    // clusters parsed from mesh sub-element 15 (three-axis crosses).
+    if show_deform_clusters {
+        for sm in &preview.submeshes {
+            for center in &sm.deform_centers {
+                let p = map_mesh_coords(glam::Vec3::from(*center), cam.up_axis);
+                let s = 0.02f32;
+                let c = [1.0, 0.65, 0.1, 1.0];
+                debug_lines.push(GridVertex {
+                    position: [p[0] - s, p[1], p[2]], color: c,
+                });
+                debug_lines.push(GridVertex {
+                    position: [p[0] + s, p[1], p[2]], color: c,
+                });
+                debug_lines.push(GridVertex {
+                    position: [p[0], p[1] - s, p[2]], color: c,
+                });
+                debug_lines.push(GridVertex {
+                    position: [p[0], p[1] + s, p[2]], color: c,
+                });
+                debug_lines.push(GridVertex {
+                    position: [p[0], p[1], p[2] - s], color: c,
+                });
+                debug_lines.push(GridVertex {
+                    position: [p[0], p[1], p[2] + s], color: c,
+                });
+            }
         }
     }
 

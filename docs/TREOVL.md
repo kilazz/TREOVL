@@ -2398,6 +2398,12 @@ index remap**, one cluster per roughly three vertices — not skinning data.
 Exact semantic confirmation would need RE of the engine's deform-VL code;
 the parsed values are available as `ParsedMeshData::auxiliary_matrices`.
 
+Since the deformation formula is unknown, the only actionable use is a
+diagnostic overlay: `deform_centers` are carried on `RenderSubmesh` and the
+**VL: ON/OFF** viewport button draws each cluster's translation as a small
+three-axis cross. This shows the spatial distribution directly; applying the
+matrices to geometry would be guesswork without the engine's deform-VL code.
+
 **2026-11-22 experimental SmoothW toggle.** To test how the crude shipped
 weights would behave if smoothed at authoring time, added a `SmoothW: ON/OFF`
 viewport button. When on, `smooth_weights_laplacian()` averages each vertex's

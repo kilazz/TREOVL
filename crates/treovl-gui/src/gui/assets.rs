@@ -189,6 +189,11 @@ pub fn register(
         let _ = tx_surface_wire.send(WorkerCommand::Viewport(ViewportCmd::ToggleSurfaceWire));
     });
 
+    let tx_deform = tx.clone();
+    ui.on_toggle_deform_clusters(move || {
+        let _ = tx_deform.send(WorkerCommand::Viewport(ViewportCmd::ToggleDeformClusters));
+    });
+
     let tx_smooth_w = tx.clone();
     ui.on_toggle_smooth_weights(move || {
         let _ = tx_smooth_w.send(WorkerCommand::Viewport(ViewportCmd::ToggleSmoothWeights));

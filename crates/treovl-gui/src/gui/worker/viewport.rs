@@ -58,6 +58,7 @@ impl ViewportCmd {
             ViewportCmd::ToggleGrid => worker.toggle_grid(),
             ViewportCmd::ToggleSkinDebug => worker.toggle_skin_debug(),
             ViewportCmd::ToggleSmoothWeights => worker.toggle_smooth_weights(),
+            ViewportCmd::ToggleDeformClusters => worker.toggle_deform_clusters(),
             ViewportCmd::SetSkinDebugBone { slot } => worker.set_skin_debug_bone(slot),
             ViewportCmd::ToggleSurfaceWire => worker.toggle_surface_wire(),
             ViewportCmd::SetWireOpacity { value } => worker.set_wire_opacity(value),
@@ -333,6 +334,16 @@ impl BackgroundWorker {
             st.viewport.skin_debug
         };
         self.push_toggle_to_ui(val, |ui, v| ui.set_skin_debug(v));
+        self.render_active_preview();
+    }
+
+    fn toggle_deform_clusters(&mut self) {
+        let val = {
+            let mut st = self.state.lock();
+            st.viewport.show_deform_clusters = !st.viewport.show_deform_clusters;
+            st.viewport.show_deform_clusters
+        };
+        self.push_toggle_to_ui(val, |ui, v| ui.set_show_deform_clusters(v));
         self.render_active_preview();
     }
 
