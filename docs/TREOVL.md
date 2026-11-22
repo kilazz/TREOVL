@@ -2349,6 +2349,18 @@ any runtime blur/smoothing pass over vertex weights. Result: **no evidence**.
 Conclusion: the engine skins with the on-disk weights as-is. The spiky
 gradients are authored data, not a filter we failed to replicate.
 
+**2026-11-22 what the mesh parser skips (and what it does not).** Dumped the
+raw structure of `chunk_0019_id0x9.bin`: mesh type `0x00410035`, 6 top-level
+elements; element 1 has 9 sub-elements. We read only **10** (indices) and **11**
+(vertex buffer); skipped: 13 (bone palette, 48 names), 14/16 (60-byte float
+blocks), 15 (26944 B = 421×64 matrices), 17/18/19 (1-byte flags). The vertex
+buffer holds 1410 verts × **53 bytes**. We parse 37 bytes: pos(0..12),
+normal(12..24), UV(24..32), joints(32..35), weights(35..37, third derived as
+`1-w0-w1`). The remaining **16 bytes (37..53)** are three f32 plus a final f32
+of exactly `+1.0/-1.0` — a tangent-frame quaternion, **not** extra weights.
+So the skipped fields do not hide a smoothing/weight stream; the shipped skin
+weights really are only the 3 influences we read.
+
 **2026-11-22 experimental SmoothW toggle.** To test how the crude shipped
 weights would behave if smoothed at authoring time, added a `SmoothW: ON/OFF`
 viewport button. When on, `smooth_weights_laplacian()` averages each vertex's
