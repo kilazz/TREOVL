@@ -2420,6 +2420,22 @@ shaders**, among them the vertex-lighting family:
 (the real bytecode, ~1–3 KB with a D3D9 version token `0xFFFE0200` = `vs_2_0`
 and a `CTAB` constant table) instead of sub-element 66 (a 2.7 MB shared shader
 library). New CLI `extract_shaders <archive.psp> <out_dir>` writes all 149.
+
+**2026-11-22 HLSL decompilation built into unpack.** The user supplied a built
+`HlslDecompiler` (C#, `AndresTraks` upstream) in `bin/HlslDecompiler/`.
+`find_decompiler()` resolves it via `TREOVL_HLSL_DECOMPILER` env override, then
+`<exe_dir>/HlslDecompiler/`, then `<workspace>/bin/HlslDecompiler/`. When
+unpacking a `.psp`, after writing the 149 `.bin` bytecode files the unpacker
+now runs the helper on each: `vs`/`ps` files become readable `.hlsl`,
+`InternalHLSL` entries are copied as-is. Verified end-to-end: unpack of
+`System.psp` → 147 `.hlsl` + 147 `.bin`, **0 failures**; e.g.
+`0005_vs_VS_DefaultVL.fva.hlsl` (1227 B) starts with the recovered `struct1
+{ float3 Dir; float4 Color; }`, `DL[4] : register(c2)`, `VPM`, `WM`.
+If the helper is missing, unpack still succeeds and logs a warning — only
+`.bin` is written. The runtime executable, its `.deps.json`/`.runtimeconfig.json`
+and the main `.dll` are committed; `.pdb` and nunit test DLLs are gitignored.
+`HlslDecompiler` cannot recompile HLSL back to SM2 bytecode, so this is a
+read-only analysis aid, not an authoring roundtrip.
 CTAB constant names include `BoneMatrices`, `CameraPos`, `FogValues`,
 `Material.PL.Color.Pos.Att`, `VPM`, `WM`. This confirms the VL data is consumed
 by the vertex shader. A minimal token-level decode did not reliably parse the
