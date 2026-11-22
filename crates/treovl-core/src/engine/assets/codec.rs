@@ -241,7 +241,19 @@ impl AssetCodec for AssetKind {
                 }
                 Ok(input.baseline_chunk.to_vec())
             }
-            AssetKind::Animation => Ok(input.baseline_chunk.to_vec()),
+            AssetKind::Animation => {
+                if input.rel_asset_path.is_some_and(|p| p.ends_with(".json")) {
+                    let json = decode_text(input.asset_bytes, "Animation JSON")?;
+                    crate::engine::assets::animation::import_animation_from_json(
+                        json,
+                        input.baseline_chunk,
+                    )
+                } else {
+                    // The GLB is a visualisation of the clip, not an authoring
+                    // format; writable keyframes live in the sibling JSON.
+                    bail!("Animation GLB is a preview only; edit the .json file instead")
+                }
+            }
             AssetKind::Dta => import_json(input.asset_bytes, "DTA JSON", |json| {
                 crate::engine::assets::dta::import_dta_from_json(json, input.baseline_chunk)
             }),

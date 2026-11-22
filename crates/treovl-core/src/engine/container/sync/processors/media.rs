@@ -176,22 +176,29 @@ impl AssetProcessor for AnimationProcessor {
         fs::create_dir_all(&anim_dir)?;
 
         let glb_bytes = export_animation_to_glb(data)?;
-        let out_name = build_asset_filename(&sniffed.display_name, stem, "glb");
-        let glb_path = anim_dir.join(&out_name);
-        fs::write(&glb_path, &glb_bytes)?;
+        let glb_name = build_asset_filename(&sniffed.display_name, stem, "glb");
+        let _ = fs::write(anim_dir.join(&glb_name), &glb_bytes);
 
-        if let Ok(json_str) = export_animation_to_json(data) {
+        // The JSON is the editable representation: the sync cache must point
+        // at it, otherwise keyframe edits would never reach the importer. The
+        // GLB stays as a read-only preview.
+        let json_str = export_animation_to_json(data).ok();
+        let (rel_path, source) = if let Some(ref js) = json_str {
             let json_name = build_asset_filename(&sniffed.display_name, stem, "json");
-            let _ = fs::write(anim_dir.join(json_name), json_str.as_bytes());
-        }
+            fs::write(anim_dir.join(&json_name), js.as_bytes())?;
+            (format!("edit/animations/{}", json_name), js.as_bytes().to_vec())
+        } else {
+            (format!("edit/animations/{}", glb_name), glb_bytes)
+        };
+        let source_crc32 = calculate_crc32(&source);
 
         Ok(Some((
-            format!("edit/animations/{}", out_name),
+            rel_path,
             AssetSyncEntry {
                 chunk_rel_path: format!("data/{}.bin", stem),
                 leaf_path: String::new(),
                 asset_kind: AssetKind::Animation,
-                source_crc32: calculate_crc32(&glb_bytes),
+                source_crc32,
                 is_modified: false,
             },
         )))
