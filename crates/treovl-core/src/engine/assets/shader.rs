@@ -639,10 +639,16 @@ pub fn import_shader_bytecode(
                         .map(|(_, code)| code.clone())
                 })
         });
-        let final_code = original_code
-            .as_deref()
-            .and_then(|original| splice_original_ctab(bytecode, original))
-            .unwrap_or_else(|| bytecode.to_vec());
+        // TREOVL_NO_CTAB_SPLICE=1 keeps the compiler's own CTAB. Useful to test
+        // whether a newer compiler's name table is accepted by the runtime.
+        let final_code = if std::env::var_os("TREOVL_NO_CTAB_SPLICE").is_some() {
+            bytecode.to_vec()
+        } else {
+            original_code
+                .as_deref()
+                .and_then(|original| splice_original_ctab(bytecode, original))
+                .unwrap_or_else(|| bytecode.to_vec())
+        };
         let final_len = final_code.len();
         new_subs[sub].1 = final_code;
         // Sub-element 60 also declares the bytecode size; it lives inside the
