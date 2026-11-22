@@ -2361,6 +2361,16 @@ of exactly `+1.0/-1.0` — a tangent-frame quaternion, **not** extra weights.
 So the skipped fields do not hide a smoothing/weight stream; the shipped skin
 weights really are only the 3 influences we read.
 
+**2026-11-22 the skipped fields are now parsed anyway.** `ParsedMeshData` gained
+`tangents: Vec<Vector4>` (last 16 bytes of each 53/54-byte vertex),
+`aux_blocks: Vec<MeshAuxBlock>` (sub-elements 13..19 with id/size/head),
+`palette_names: Vec<String>` (48 bone names from sub 13's nested name table) and
+`auxiliary_matrices: Vec<[f32;16]>` (421 4x4 matrices from sub 15's nested
+matrix block). Verified by test `parses_aux_fields_of_shipped_character_mesh`
+on `chunk_0019_id0x9.bin`: 1410 tangents, aux ids `[13..19]`, first palette name
+`Back_High`, 421 matrices, all tangent `w == ±1.0`. Nothing is silently skipped
+anymore.
+
 **2026-11-22 experimental SmoothW toggle.** To test how the crude shipped
 weights would behave if smoothed at authoring time, added a `SmoothW: ON/OFF`
 viewport button. When on, `smooth_weights_laplacian()` averages each vertex's

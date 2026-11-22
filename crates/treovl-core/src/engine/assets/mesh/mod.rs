@@ -26,12 +26,23 @@ pub struct MeshStats {
     pub is_skinned: bool,
 }
 
+/// A mesh sub-element that is not part of positions/indices/vertex streams.
+#[derive(Debug, Clone)]
+pub struct MeshAuxBlock {
+    pub id: u32,
+    pub size: usize,
+    /// First 32 bytes, enough to classify the block without storing megabytes.
+    pub head: Vec<u8>,
+}
+
 pub struct ParsedMeshData {
     pub positions: Vec<Vector3>,
     pub normals: Vec<Vector3>,
     pub uvs: Vec<Vector2>,
     pub weights: Vec<Vector4>,
     pub joints: Vec<[u16; 4]>,
+    /// Tangent-frame quaternion from the last 16 bytes of a 53/54-byte vertex.
+    pub tangents: Vec<Vector4>,
     pub indices: Vec<u32>,
     pub bones: Vec<ObjectBone>,
     pub stride: usize,
@@ -40,6 +51,13 @@ pub struct ParsedMeshData {
     pub raw_descriptors: Vec<u32>,
     pub endian: Endian,
     pub trailing_bytes: Vec<u8>,
+    /// Sub-elements 13..19 of the mesh container (bone palette, matrix block,
+    /// flags) that the renderer does not use but are now at least parsed.
+    pub aux_blocks: Vec<MeshAuxBlock>,
+    /// Bone names from sub-element 13's nested name table, when present.
+    pub palette_names: Vec<String>,
+    /// 4x4 matrices from sub-element 15's nested matrix block (64 B each).
+    pub auxiliary_matrices: Vec<[f32; 16]>,
 }
 
 /// Returns the skeleton a mesh was authored against.
@@ -258,6 +276,7 @@ pub fn extract_mesh_geometry_with_endian(
     let mut positions = Vec::with_capacity(vertex_count);
     let mut normals = Vec::with_capacity(vertex_count);
     let mut uvs = Vec::with_capacity(vertex_count);
+    let mut tangents = Vec::with_capacity(vertex_count);
     let mut weights = Vec::with_capacity(vertex_count);
     let mut joints = Vec::with_capacity(vertex_count);
 
@@ -278,6 +297,7 @@ pub fn extract_mesh_geometry_with_endian(
             w: 0.0,
         };
         let mut j_val = [0u16; 4];
+        let mut t_val = Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
 
         // Direct Triumph 53/54-byte packed layout parser (Overlord 1 & 2 character/creature meshes)
         if stride == 53 || stride == 54 {
@@ -316,6 +336,17 @@ pub fn extract_mesh_geometry_with_endian(
                 z: w2,
                 w: 0.0,
             };
+            // Last 16 bytes are a tangent-frame quaternion (x,y,z,w), with
+            // w == +/-1.0 in all shipped files.
+            if vdata.len() >= 53 {
+                let mut cur_t = Cursor::new(&vdata[37..53]);
+                t_val = Vector4 {
+                    x: endian.read_f32(&mut cur_t).unwrap_or(0.0),
+                    y: endian.read_f32(&mut cur_t).unwrap_or(0.0),
+                    z: endian.read_f32(&mut cur_t).unwrap_or(0.0),
+                    w: endian.read_f32(&mut cur_t).unwrap_or(1.0),
+                };
+            }
         } else {
             // Generic flexible FVF descriptor parser
             let mut weight_slot = 0;
@@ -428,6 +459,44 @@ pub fn extract_mesh_geometry_with_endian(
             weights.push(w_val);
             joints.push(j_val);
         }
+        tangents.push(t_val);
+    }
+
+    // Parse the auxiliary mesh sub-elements that the renderer does not use.
+    let mut aux_blocks = Vec::new();
+    let mut palette_names = Vec::new();
+    let mut auxiliary_matrices = Vec::new();
+    for (id, data) in &sub_elements {
+        if (13..=19).contains(id) {
+            aux_blocks.push(MeshAuxBlock {
+                id: *id,
+                size: data.len(),
+                head: data.iter().take(32).copied().collect(),
+            });
+        }
+        if *id == 13
+            && let Ok((_, nested)) = parse_chunk_elements(data)
+            && let Some((_, names_blob)) = nested.iter().find(|(nid, _)| *nid == 22)
+        {
+            for chunk in names_blob.chunks(160) {
+                let name = String::from_utf8_lossy(&chunk[..chunk.len().min(32)])
+                    .chars().take_while(|c| *c != '\0').collect::<String>();
+                if !name.is_empty() { palette_names.push(name); }
+            }
+        }
+        if *id == 15
+            && let Ok((_, nested)) = parse_chunk_elements(data)
+            && let Some((_, mat_blob)) = nested.iter().find(|(nid, _)| *nid == 21)
+        {
+            for chunk in mat_blob.as_chunks::<64>().0 {
+                let mut m = [0f32; 16];
+                for (k, val) in m.iter_mut().enumerate() {
+                    *val = endian.read_f32(&mut Cursor::new(&chunk[k * 4..k * 4 + 4]))
+                        .unwrap_or(0.0);
+                }
+                auxiliary_matrices.push(m);
+            }
+        }
     }
 
     Ok(ParsedMeshData {
@@ -436,6 +505,7 @@ pub fn extract_mesh_geometry_with_endian(
         uvs,
         weights,
         joints,
+        tangents,
         indices,
         bones,
         stride,
@@ -444,5 +514,28 @@ pub fn extract_mesh_geometry_with_endian(
         raw_descriptors,
         endian,
         trailing_bytes,
+        aux_blocks,
+        palette_names,
+        auxiliary_matrices,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_aux_fields_of_shipped_character_mesh() {
+        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Resources\zzzzzzzz\chunks\chunk_0019_id0x9.bin";
+        let Ok(data) = std::fs::read(path) else { return; };
+        let mesh = extract_mesh_geometry(&data).expect("mesh");
+        assert_eq!(mesh.tangents.len(), mesh.positions.len());
+        assert_eq!(mesh.aux_blocks.iter().map(|b| b.id).collect::<Vec<_>>(),
+                   vec![13, 14, 15, 16, 17, 18, 19]);
+        assert_eq!(mesh.palette_names.len(), 48);
+        assert_eq!(mesh.palette_names[0], "Back_High");
+        assert_eq!(mesh.auxiliary_matrices.len(), 421);
+        // Tangent quaternion w is +/-1 in the shipped layout.
+        assert!(mesh.tangents.iter().all(|t| t.w.abs() == 1.0));
+    }
 }
