@@ -296,10 +296,7 @@ mod tests {
         assert_eq!(mods[0].id, "test_mod");
 
         mm.apply_mod(&project_dir, "test_mod").unwrap();
-        assert_eq!(
-            fs::read(project_dir.join("data/a.bin")).unwrap(),
-            b"hello"
-        );
+        assert_eq!(fs::read(project_dir.join("data/a.bin")).unwrap(), b"hello");
 
         mm.revert_mod(&project_dir, "test_mod").unwrap();
         assert!(!project_dir.join("data/a.bin").exists());

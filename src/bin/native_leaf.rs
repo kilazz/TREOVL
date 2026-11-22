@@ -17,7 +17,10 @@ fn main() {
     match args[1].as_str() {
         "dump" => match open_leaf(&project, rel) {
             Ok(leaf) => println!("{}", serde_json::to_string_pretty(&leaf).unwrap()),
-            Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
         },
         "save" => {
             let Some(json_path) = args.get(4) else {
@@ -26,11 +29,17 @@ fn main() {
             };
             let text = match std::fs::read_to_string(json_path) {
                 Ok(t) => t,
-                Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
             };
             let value: serde_json::Value = match serde_json::from_str(&text) {
                 Ok(v) => v,
-                Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
             };
             let type_id = value
                 .get("type_id")
@@ -64,11 +73,23 @@ fn main() {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            match save_leaf(&project, Path::new(rel).to_str().unwrap_or(rel), type_id, has_magic, &elements) {
+            match save_leaf(
+                &project,
+                Path::new(rel).to_str().unwrap_or(rel),
+                type_id,
+                has_magic,
+                &elements,
+            ) {
                 Ok(()) => println!("[+] wrote {rel}"),
-                Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
             }
         }
-        other => { eprintln!("unknown command {other}"); std::process::exit(2); }
+        other => {
+            eprintln!("unknown command {other}");
+            std::process::exit(2);
+        }
     }
 }

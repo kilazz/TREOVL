@@ -76,7 +76,10 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
         });
 
         let path_str = path.to_string_lossy().to_string();
-        let leaf_path = leaf_map.get(&rel_key).map(String::as_str).unwrap_or_default();
+        let leaf_path = leaf_map
+            .get(&rel_key)
+            .map(String::as_str)
+            .unwrap_or_default();
         let search_token = format!(
             "{} {} {} {}",
             sniffed.display_name, sniffed.kind_name, path_str, leaf_path

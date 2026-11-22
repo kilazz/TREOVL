@@ -286,8 +286,12 @@ pub fn import_material_from_json_with_endian(json_str: &str, endian: Endian) -> 
         // are kept untouched for unmodified elements).
         if let Some(blocks) = json_value.get("blocks").and_then(|b| b.as_array()) {
             for block in blocks {
-                let Some(id) = block.get("id").and_then(|v| v.as_u64()).map(|v| v as u32) else { continue };
-                let Some(btype) = block.get("btype").and_then(|v| v.as_str()) else { continue };
+                let Some(id) = block.get("id").and_then(|v| v.as_u64()).map(|v| v as u32) else {
+                    continue;
+                };
+                let Some(btype) = block.get("btype").and_then(|v| v.as_str()) else {
+                    continue;
+                };
                 let rebuilt: Option<Vec<u8>> = match btype {
                     "string" => block.get("value").and_then(|v| v.as_str()).map(|s| {
                         let b = s.as_bytes();
@@ -306,7 +310,9 @@ pub fn import_material_from_json_with_endian(json_str: &str, endian: Endian) -> 
                         let _ = endian.write_u32(&mut out, u as u32);
                         out
                     }),
-                    "raw" => block.get("value").and_then(|v| v.as_str())
+                    "raw" => block
+                        .get("value")
+                        .and_then(|v| v.as_str())
                         .and_then(|h| hex::decode(h.trim()).ok()),
                     _ => None,
                 };

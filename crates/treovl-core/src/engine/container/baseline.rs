@@ -124,9 +124,7 @@ pub fn data_chunk_files(project_dir: &Path) -> Vec<PathBuf> {
     walkdir::WalkDir::new(root)
         .into_iter()
         .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.file_type().is_file() && e.path().extension().is_some_and(|x| x == "bin")
-        })
+        .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|x| x == "bin"))
         .map(|e| e.into_path())
         .collect()
 }
@@ -139,7 +137,11 @@ pub fn data_path_of(project_dir: &Path, chunk_file_name: &str) -> Option<PathBuf
 }
 
 /// Restores a working chunk from the pristine baseline to its nested path.
-pub fn restore_chunk_at(project_dir: &Path, chunk_rel_path: &str, chunk_file_name: &str) -> Result<()> {
+pub fn restore_chunk_at(
+    project_dir: &Path,
+    chunk_rel_path: &str,
+    chunk_file_name: &str,
+) -> Result<()> {
     let bytes = read_baseline_chunk(project_dir, chunk_file_name)
         .ok_or_else(|| anyhow::anyhow!("no baseline for {chunk_file_name}"))?;
     let target = project_dir.join(chunk_rel_path);

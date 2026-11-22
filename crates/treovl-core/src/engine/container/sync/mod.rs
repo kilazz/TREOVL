@@ -8,7 +8,7 @@ pub use processors::{AssetProcessor, ProjectWorkspace};
 
 use crate::engine::container::baseline;
 
-use anyhow::{Context, Result, bail, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
@@ -209,12 +209,8 @@ pub fn sync_assets_to_chunks_with_progress(
 
         if !abs_asset_path.exists() {
             if entry.is_modified
-                && baseline::restore_chunk_at(
-                    project_dir,
-                    &entry.chunk_rel_path,
-                    &chunk_file_name,
-                )
-                .is_ok()
+                && baseline::restore_chunk_at(project_dir, &entry.chunk_rel_path, &chunk_file_name)
+                    .is_ok()
             {
                 entry.is_modified = false;
                 synced_count += 1;

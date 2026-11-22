@@ -1,6 +1,6 @@
 use super::{parse_chunk_elements, parse_typed_container};
 use crate::engine::format::read_length_prefixed_string;
-use anyhow::{Result, bail, anyhow};
+use anyhow::{Result, anyhow, bail};
 
 #[derive(Debug, PartialEq)]
 pub enum ShaderType {
@@ -22,10 +22,13 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     if let Ok(p) = std::env::var("TREOVL_FXC") {
         let path = PathBuf::from(p);
-        if path.is_file() { return Some(path); }
+        if path.is_file() {
+            return Some(path);
+        }
     }
     let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10\bin");
-    let mut versions: Vec<PathBuf> = std::fs::read_dir(&kits).ok()?
+    let mut versions: Vec<PathBuf> = std::fs::read_dir(&kits)
+        .ok()?
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_dir())
@@ -33,19 +36,29 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
     versions.sort_by(|a, b| b.file_name().cmp(&a.file_name())); // newest first
     for kit in versions {
         let fxc = kit.join("x64").join("fxc.exe");
-        if fxc.is_file() { return Some(fxc); }
+        if fxc.is_file() {
+            return Some(fxc);
+        }
     }
     None
 }
 
 /// Compiles an HLSL file into D3D9 bytecode with the given profile
 /// (`vs_2_0` / `ps_2_0`). Returns the path to the compiled `.fxc` output.
-pub fn compile_hlsl(hlsl: &std::path::Path, out: &std::path::Path, profile: &str) -> Result<(), String> {
-    let fxc = find_shader_compiler().ok_or_else(|| "fxc.exe (Windows SDK) not found".to_string())?;
+pub fn compile_hlsl(
+    hlsl: &std::path::Path,
+    out: &std::path::Path,
+    profile: &str,
+) -> Result<(), String> {
+    let fxc =
+        find_shader_compiler().ok_or_else(|| "fxc.exe (Windows SDK) not found".to_string())?;
     let status = std::process::Command::new(fxc)
-        .arg("/T").arg(profile)
-        .arg("/E").arg("main")
-        .arg("/Fo").arg(out)
+        .arg("/T")
+        .arg(profile)
+        .arg("/E")
+        .arg("main")
+        .arg("/Fo")
+        .arg(out)
         .arg(hlsl)
         .output()
         .map_err(|e| format!("failed to run fxc: {e}"))?;
@@ -53,7 +66,11 @@ pub fn compile_hlsl(hlsl: &std::path::Path, out: &std::path::Path, profile: &str
         Ok(())
     } else {
         let msg = String::from_utf8_lossy(&status.stderr);
-        let msg = if msg.trim().is_empty() { String::from_utf8_lossy(&status.stdout) } else { msg };
+        let msg = if msg.trim().is_empty() {
+            String::from_utf8_lossy(&status.stdout)
+        } else {
+            msg
+        };
         Err(format!("fxc failed: {}", msg.trim()))
     }
 }
@@ -75,12 +92,20 @@ pub fn find_decompiler() -> Option<std::path::PathBuf> {
         // Debug builds run from <workspace>/target/debug/ — two levels up.
         if let Some(workspace) = dir.parent() {
             candidates.push(
-                workspace.parent().unwrap_or(workspace)
-                    .join("bin").join("HlslDecompiler").join("HlslDecompiler.exe"),
+                workspace
+                    .parent()
+                    .unwrap_or(workspace)
+                    .join("bin")
+                    .join("HlslDecompiler")
+                    .join("HlslDecompiler.exe"),
             );
         }
     }
-    candidates.push(PathBuf::from("bin").join("HlslDecompiler").join("HlslDecompiler.exe"));
+    candidates.push(
+        PathBuf::from("bin")
+            .join("HlslDecompiler")
+            .join("HlslDecompiler.exe"),
+    );
     candidates.into_iter().find(|p| p.is_file())
 }
 
@@ -89,7 +114,9 @@ pub fn find_decompiler() -> Option<std::path::PathBuf> {
 /// Returns `(written, skipped)`; skipped counts shaders whose decompiler
 /// invocation failed or whose helper was unavailable.
 pub fn decompile_shader_dir(dir: &std::path::Path) -> (usize, usize) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return (0, 0) };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return (0, 0);
+    };
     let mut written = 0usize;
     let mut skipped = 0usize;
     for entry in entries.flatten() {
@@ -206,12 +233,14 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
         let mut best: Option<Vec<u8>> = None;
         let mut pos = 0usize;
         while pos + 8 <= chunk_data.len() {
-            let len = u32::from_le_bytes(chunk_data[pos..pos + 4].try_into().unwrap_or_default()) as usize;
+            let len = u32::from_le_bytes(chunk_data[pos..pos + 4].try_into().unwrap_or_default())
+                as usize;
             // The real source is a small block (a few KB) right after the
             // shader name; cap the size to avoid matching whole-library blobs.
             if (32..=64_000).contains(&len) && pos + 4 + len <= chunk_data.len() {
                 let text = &chunk_data[pos + 4..pos + 4 + len];
-                let printable = text.iter()
+                let printable = text
+                    .iter()
                     .filter(|b| **b == b'\r' || **b == b'\n' || **b == b'\t' || **b >= 0x20)
                     .count();
                 if printable * 10 >= text.len() * 9
@@ -265,10 +294,17 @@ pub fn find_shader_profile(project_dir: &std::path::Path, name: &str) -> Result<
                 .is_some_and(|s| s == name || sanitize_shader_name(&s) == wanted)
         });
         if matched {
-            return Ok(if ty == 0x0041_0002 { "vs_2_0" } else { "ps_2_0" });
+            return Ok(if ty == 0x0041_0002 {
+                "vs_2_0"
+            } else {
+                "ps_2_0"
+            });
         }
     }
-    bail!("no shader container in {} matched {name:?}", chunks.display())
+    bail!(
+        "no shader container in {} matched {name:?}",
+        chunks.display()
+    )
 }
 
 /// Replaces the compiled bytecode (sub-element 61) of every shader container
@@ -352,7 +388,10 @@ pub fn import_shader_bytecode(
         out.push((path, old_len, bytecode.len()));
     }
     if out.is_empty() {
-        bail!("no shader container in {} matched {name:?}", chunks.display());
+        bail!(
+            "no shader container in {} matched {name:?}",
+            chunks.display()
+        );
     }
     Ok(out)
 }

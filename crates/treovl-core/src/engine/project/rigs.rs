@@ -173,50 +173,50 @@ pub fn discover_all_project_rigs(
     // Full and root motion.
     let mut face_candidates: Vec<(String, Vec<ObjectBone>)> = Vec::new();
     for p in crate::engine::container::baseline::data_chunk_files(base_dir) {
-            let stem = p
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            if !p.is_file() || !p.extension().is_some_and(|ext| ext == "bin") {
+        let stem = p
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if !p.is_file() || !p.extension().is_some_and(|ext| ext == "bin") {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&p) else {
+            continue;
+        };
+
+        let strict = parse_object_bone_container(&bytes).ok();
+        let loose = parse_facefx_master_bones(&bytes);
+
+        // Prefer the strict parse, but fall back to the loose one for blobs the
+        // strict validator rejects (unaligned FaceFX master-bone lists).
+        let bones = strict.filter(|b| b.len() >= 3).or_else(|| {
+            loose
+                .clone()
+                .filter(|b| is_plausible_face_rig(b) && !looks_like_body_skeleton(b))
+        });
+        if let Some(bones) = bones {
+            if is_plausible_face_rig(&bones) && !looks_like_body_skeleton(&bones) {
+                face_candidates.push((stem, bones));
                 continue;
             }
-            let Ok(bytes) = fs::read(&p) else {
-                continue;
-            };
-
-            let strict = parse_object_bone_container(&bytes).ok();
-            let loose = parse_facefx_master_bones(&bytes);
-
-            // Prefer the strict parse, but fall back to the loose one for blobs the
-            // strict validator rejects (unaligned FaceFX master-bone lists).
-            let bones = strict.filter(|b| b.len() >= 3).or_else(|| {
-                loose
-                    .clone()
-                    .filter(|b| is_plausible_face_rig(b) && !looks_like_body_skeleton(b))
-            });
-            if let Some(bones) = bones {
-                if is_plausible_face_rig(&bones) && !looks_like_body_skeleton(&bones) {
-                    face_candidates.push((stem, bones));
-                    continue;
-                }
-                let already_has = rigs.iter().any(|r| rigs_are_same(&r.bones, &bones));
-                if !already_has {
-                    let sniffed = crate::engine::assets::sniffer::sniff_asset(&bytes, &stem);
-                    let clean_title = sniffed
-                        .display_name
-                        .split('(')
-                        .next()
-                        .unwrap_or(&stem)
-                        .trim();
-                    rigs.push(AvailableRig {
-                        name: format!("{} [{}] ({} bones)", clean_title, stem, bones.len()),
-                        bone_count: bones.len(),
-                        bones,
-                        source_file: format!("{}.bin", stem),
-                    });
-                }
+            let already_has = rigs.iter().any(|r| rigs_are_same(&r.bones, &bones));
+            if !already_has {
+                let sniffed = crate::engine::assets::sniffer::sniff_asset(&bytes, &stem);
+                let clean_title = sniffed
+                    .display_name
+                    .split('(')
+                    .next()
+                    .unwrap_or(&stem)
+                    .trim();
+                rigs.push(AvailableRig {
+                    name: format!("{} [{}] ({} bones)", clean_title, stem, bones.len()),
+                    bone_count: bones.len(),
+                    bones,
+                    source_file: format!("{}.bin", stem),
+                });
             }
+        }
     }
 
     // Keep only distinct face rigs. A face candidate that repeats another face

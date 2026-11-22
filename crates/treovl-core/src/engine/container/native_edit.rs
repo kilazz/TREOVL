@@ -44,7 +44,10 @@ fn endian_of(project_dir: &Path) -> Endian {
     std::fs::read_to_string(project_dir.join("project.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.get("endian").and_then(|e| serde_json::from_value::<Endian>(e.clone()).ok()))
+        .and_then(|v| {
+            v.get("endian")
+                .and_then(|e| serde_json::from_value::<Endian>(e.clone()).ok())
+        })
         .unwrap_or(Endian::Little)
 }
 
@@ -55,7 +58,11 @@ pub fn open_leaf(project_dir: &Path, chunk_rel_path: &str) -> Result<NativeLeaf>
     let leaf_path = std::path::Path::new(chunk_rel_path)
         .parent()
         .and_then(|p| p.strip_prefix("data").ok())
-        .map(|p| p.to_string_lossy().trim_matches(['/', '\\']).replace('\\', "/"))
+        .map(|p| {
+            p.to_string_lossy()
+                .trim_matches(['/', '\\'])
+                .replace('\\', "/")
+        })
         .unwrap_or_default();
 
     let mut leaf = NativeLeaf {
@@ -103,10 +110,7 @@ pub fn save_leaf(
     elements: &[NativeElement],
 ) -> Result<()> {
     let endian = endian_of(project_dir);
-    let entries: Vec<(u32, Vec<u8>)> = elements
-        .iter()
-        .map(|e| (e.id, e.raw.clone()))
-        .collect();
+    let entries: Vec<(u32, Vec<u8>)> = elements.iter().map(|e| (e.id, e.raw.clone())).collect();
     let bytes = if let Some(id) = type_id {
         let refs: Vec<(u32, bool, &[u8])> = entries
             .iter()
@@ -114,10 +118,7 @@ pub fn save_leaf(
             .collect();
         let mut out = Vec::new();
         let _ = endian.write_u32(&mut out, id);
-        out.extend(crate::engine::format::serialize_container_payload_with_endian(
-            refs,
-            endian,
-        ));
+        out.extend(crate::engine::format::serialize_container_payload_with_endian(refs, endian));
         out
     } else {
         build_chunk_from_elements_with_endian(has_magic, &entries, endian)
@@ -127,11 +128,7 @@ pub fn save_leaf(
 
 /// Writes raw bytes to a leaf and marks its cached asset as unchanged so the
 /// next `pack` does not rebuild it from the pristine baseline.
-pub fn write_leaf_bytes(
-    project_dir: &Path,
-    chunk_rel_path: &str,
-    bytes: &[u8],
-) -> Result<()> {
+pub fn write_leaf_bytes(project_dir: &Path, chunk_rel_path: &str, bytes: &[u8]) -> Result<()> {
     if !chunk_rel_path.starts_with("data/") {
         bail!("leaf path must start with data/: {chunk_rel_path}");
     }
@@ -182,10 +179,7 @@ mod tests {
         fs::create_dir_all(full.parent().unwrap()).unwrap();
         let original = build_typed_container(
             0x0041_0002,
-            &[
-                (20, b"name".to_vec()),
-                (61, vec![1, 2, 3, 4]),
-            ],
+            &[(20, b"name".to_vec()), (61, vec![1, 2, 3, 4])],
         );
         fs::write(&full, &original).unwrap();
 

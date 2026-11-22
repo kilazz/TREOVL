@@ -15,6 +15,9 @@ fn main() {
     let profile = args.get(3).map(String::as_str).unwrap_or("vs_2_0");
     match compile_hlsl(hlsl, out, profile) {
         Ok(()) => println!("compiled {hlsl:?} -> {out:?} ({profile})"),
-        Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
     }
 }

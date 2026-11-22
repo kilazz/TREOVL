@@ -15,12 +15,17 @@ use treovl_core::engine::assets::shader::{
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage: import_shader <input.hlsl|input.bin> <project_dir> [--name <shader_name>]");
+        eprintln!(
+            "usage: import_shader <input.hlsl|input.bin> <project_dir> [--name <shader_name>]"
+        );
         std::process::exit(2);
     }
     let input = PathBuf::from(&args[1]);
     let project = PathBuf::from(&args[2]);
-    let explicit = args.iter().position(|a| a == "--name").and_then(|i| args.get(i + 1));
+    let explicit = args
+        .iter()
+        .position(|a| a == "--name")
+        .and_then(|i| args.get(i + 1));
     let name = explicit.cloned().or_else(|| {
         input
             .file_name()
@@ -28,31 +33,41 @@ fn main() {
             .and_then(shader_name_from_filename)
     });
     let Some(name) = name else {
-        eprintln!("could not infer shader name from {:?}; pass --name", input.file_name());
+        eprintln!(
+            "could not infer shader name from {:?}; pass --name",
+            input.file_name()
+        );
         std::process::exit(2);
     };
 
     let bytecode = if input.extension().and_then(|e| e.to_str()) == Some("hlsl") {
         let profile = match find_shader_profile(&project, &name) {
             Ok(p) => p.to_string(),
-            Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
         };
-        let tmp = std::env::temp_dir().join(format!(
-            "treovl_import_{}.fxc",
-            std::process::id()
-        ));
+        let tmp = std::env::temp_dir().join(format!("treovl_import_{}.fxc", std::process::id()));
         if let Err(e) = compile_hlsl(&input, &tmp, &profile) {
             eprintln!("{e}");
             std::process::exit(1);
         }
         let bytes = std::fs::read(&tmp).unwrap_or_default();
         let _ = std::fs::remove_file(&tmp);
-        println!("[+] compiled {:?} -> {} bytes ({profile})", input.file_name(), bytes.len());
+        println!(
+            "[+] compiled {:?} -> {} bytes ({profile})",
+            input.file_name(),
+            bytes.len()
+        );
         bytes
     } else {
         match std::fs::read(&input) {
             Ok(b) => b,
-            Err(e) => { eprintln!("read {:?}: {e}", input); std::process::exit(1); }
+            Err(e) => {
+                eprintln!("read {:?}: {e}", input);
+                std::process::exit(1);
+            }
         }
     };
     if bytecode.is_empty() {
@@ -66,13 +81,19 @@ fn main() {
                 println!(
                     "[+] patched {} in {}: {} -> {} bytes",
                     name,
-                    Path::new(&chunk).file_name().unwrap_or_default().to_string_lossy(),
+                    Path::new(&chunk)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy(),
                     old,
                     new
                 );
             }
             println!("[+] now run: pack <project_dir> <output.prp>");
         }
-        Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
     }
 }

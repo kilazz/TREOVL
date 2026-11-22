@@ -37,13 +37,15 @@ impl BackgroundWorker {
 
     fn refresh_native_tree(&mut self) {
         let Some(dir) = self.native_project_dir() else {
-            self.logger.log("[!] No project loaded for the native editor.");
+            self.logger
+                .log("[!] No project loaded for the native editor.");
             return;
         };
         let text = match std::fs::read_to_string(dir.join("project.json")) {
             Ok(t) => t,
             Err(e) => {
-                self.logger.log(&format!("[!] Cannot read project.json: {e}"));
+                self.logger
+                    .log(&format!("[!] Cannot read project.json: {e}"));
                 return;
             }
         };
@@ -83,7 +85,11 @@ impl BackgroundWorker {
                 let info = format!(
                     "{}  |  leaf {}  |  type {}  |  {} elements  |  {} bytes",
                     rel,
-                    if leaf.leaf_path.is_empty() { "?" } else { &leaf.leaf_path },
+                    if leaf.leaf_path.is_empty() {
+                        "?"
+                    } else {
+                        &leaf.leaf_path
+                    },
                     leaf.type_id
                         .map(|id| format!("0x{id:08X}"))
                         .unwrap_or_else(|| "plain".to_string()),
@@ -139,15 +145,10 @@ impl BackgroundWorker {
         element.raw = raw;
         let element_id = element.id;
         let rel = leaf.chunk_rel_path.clone();
-        match save_leaf(
-            &dir,
-            &rel,
-            leaf.type_id,
-            leaf.has_magic,
-            &leaf.elements,
-        ) {
+        match save_leaf(&dir, &rel, leaf.type_id, leaf.has_magic, &leaf.elements) {
             Ok(()) => {
-                self.logger.log(&format!("[+] Applied element {element_id:02X} to {rel}"));
+                self.logger
+                    .log(&format!("[+] Applied element {element_id:02X} to {rel}"));
                 self.reload_native_leaf();
             }
             Err(e) => self.logger.log(&format!("[!] Save element failed: {e}")),
@@ -181,7 +182,8 @@ impl BackgroundWorker {
             leaf.has_magic,
             &leaf.elements,
         ) {
-            self.logger.log(&format!("[!] Save restored element failed: {e}"));
+            self.logger
+                .log(&format!("[!] Save restored element failed: {e}"));
             return;
         }
         self.logger.log(&format!("[+] Restored element {id:02X}"));
@@ -204,7 +206,11 @@ impl BackgroundWorker {
         };
         match write_leaf_bytes(&dir, &leaf.chunk_rel_path, &bytes) {
             Ok(()) => {
-                self.logger.log(&format!("[+] Wrote {} bytes to {}", bytes.len(), leaf.chunk_rel_path));
+                self.logger.log(&format!(
+                    "[+] Wrote {} bytes to {}",
+                    bytes.len(),
+                    leaf.chunk_rel_path
+                ));
                 self.reload_native_leaf();
             }
             Err(e) => self.logger.log(&format!("[!] Save leaf failed: {e}")),
@@ -247,7 +253,11 @@ impl BackgroundWorker {
                 format!(
                     "{}  |  leaf {}  |  type {}  |  {} elements  |  {} bytes",
                     l.chunk_rel_path,
-                    if l.leaf_path.is_empty() { "?" } else { &l.leaf_path },
+                    if l.leaf_path.is_empty() {
+                        "?"
+                    } else {
+                        &l.leaf_path
+                    },
                     l.type_id
                         .map(|id| format!("0x{id:08X}"))
                         .unwrap_or_else(|| "plain".to_string()),
@@ -298,7 +308,12 @@ impl BackgroundWorker {
 fn flatten_node(node: &PrpNode, depth: i32, out: &mut Vec<TreeRow>) {
     if node.is_container {
         out.push(TreeRow {
-            label: format!("[{:02X}] container ({} children)", node.id, node.children.len()).into(),
+            label: format!(
+                "[{:02X}] container ({} children)",
+                node.id,
+                node.children.len()
+            )
+            .into(),
             depth,
             file_path: String::new().into(),
             is_leaf: false,

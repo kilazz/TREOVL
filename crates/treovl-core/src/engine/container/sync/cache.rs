@@ -33,10 +33,7 @@ pub fn read_state(project_dir: &std::path::Path) -> anyhow::Result<Option<AssetS
     Ok(Some(serde_json::from_str(&std::fs::read_to_string(path)?)?))
 }
 
-pub fn write_state(
-    project_dir: &std::path::Path,
-    cache: &AssetSyncCache,
-) -> anyhow::Result<()> {
+pub fn write_state(project_dir: &std::path::Path, cache: &AssetSyncCache) -> anyhow::Result<()> {
     std::fs::write(
         project_dir.join(STATE_FILE),
         serde_json::to_string_pretty(cache)?,
@@ -47,10 +44,7 @@ pub fn write_state(
 /// Marks the asset owning a leaf as unchanged, with its current source CRC.
 /// Used when a leaf is edited directly (native byte editor, shader import) so
 /// the next `pack` does not rebuild it from the pristine baseline.
-pub fn mark_leaf_custom(
-    project_dir: &std::path::Path,
-    chunk_rel_path: &str,
-) -> anyhow::Result<()> {
+pub fn mark_leaf_custom(project_dir: &std::path::Path, chunk_rel_path: &str) -> anyhow::Result<()> {
     let Some(mut cache) = read_state(project_dir)? else {
         return Ok(());
     };

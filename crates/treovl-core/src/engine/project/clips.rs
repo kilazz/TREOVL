@@ -39,10 +39,10 @@ pub fn discover_body_animations(
         if let Ok(bytes) = fs::read(&path)
             && let Ok(clip) = parse_animation_clip(&bytes)
         {
-                if clip_matches(display_name, mesh_stem, &clip) {
-                    clips.push(clip.clone());
-                }
-                all_clips.push(clip);
+            if clip_matches(display_name, mesh_stem, &clip) {
+                clips.push(clip.clone());
+            }
+            all_clips.push(clip);
         }
     }
     if clips.is_empty() {

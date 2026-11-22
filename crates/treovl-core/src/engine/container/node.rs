@@ -71,7 +71,15 @@ pub fn parse_node(
     chunk_counter: &mut u32,
     output_dir: &Path,
 ) -> PrpNode {
-    parse_node_at(data, node_id, is_large, is_root, "0", chunk_counter, output_dir)
+    parse_node_at(
+        data,
+        node_id,
+        is_large,
+        is_root,
+        "0",
+        chunk_counter,
+        output_dir,
+    )
 }
 
 fn parse_node_at(

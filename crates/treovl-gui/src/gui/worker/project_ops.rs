@@ -508,7 +508,10 @@ pub fn handle_revert_asset(
     chunk_path: String,
 ) {
     let actual_dir = resolve_project_dir(&proj_dir);
-    logger.log(&format!("[*] Reverting asset to baseline: {:?}", chunk_path));
+    logger.log(&format!(
+        "[*] Reverting asset to baseline: {:?}",
+        chunk_path
+    ));
     match treovl_core::engine::container::sync::revert_single_asset(&actual_dir, &chunk_path) {
         Ok(_) => {
             logger.log(&format!(
