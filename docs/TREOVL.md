@@ -265,6 +265,20 @@ the game instead of splitting crates:
   `edit/facefx/*.fxe` (`FACE` + u32: **1700 = Overlord I**, **1720 = Overlord II**;
   verified on 3 O1 and 24 O2 archives). The header value remains only a fallback
   when no FXE exists. End-to-end verified: `Char Empire - Regular.prp` →
+- The shipped `System.psp` shader package is `7.70` (`major = 7`), unlike the
+  `6.70` level/character PRPs in the same install.
+- **Engine runtime shader compilation (REA, `Overlord.exe.unpacked.exe`,
+  sha256 `f73684ae...`):** the executable imports `D3DX9_29.DLL::D3DXCompileShader`
+  and calls it from `FUN_0046dc80` with `vs_2_0`/`ps_2_0` and defines
+  `NUMEXTRAFILTERSAMPLES=4`, `USEFILTERNOISE=0`. HLSL source is read from a
+  virtual method at device vtable offset `0x8c`. The chunks `VSTypes`, `VSProc`,
+  `PSTypes`, `PSProc` (type `0x004100BB`, tags 20 `[SHADERS]IS\N`) contain raw
+  HLSL text, confirmed in `chunk_0658_id0x21.bin`: `struct TDirection ...`.
+  The engine also calls `D3DXCompileShader` from `FUN_004124f0` for two built-in
+  shaders. There is no `RPK\0` literal in the executable: package parsing is
+  positional. The RPK loader `FUN_00415f00` references `System Content1.rpk`,
+  `System Content2.rpk`, `Interface.rpk`, `TutorialMessages.rpk`, `PC Pack.rpk`.
+  End-to-end verified: `Char Empire - Regular.prp` →
   `"overlord2"`, `Character Beetle.prp` → `"overlord1"`.
 - `unpack` writes `"game": "overlord1" | "overlord2" | "unknown"` into
   `project.json` (`ProjectManifest::game`, `#[serde(default)]` so old manifests
