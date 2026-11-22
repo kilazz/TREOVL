@@ -525,6 +525,27 @@ preserve it verbatim without any problem. A real PRP footer is
   it is a **case-insensitive linear string lookup**, not numeric or hashed.
   Consequently a human-readable export should preserve the tag20 string as
   the canonical resource key; the numeric leaf path is only the storage layout.
+- **Unnamed leaves are fields, not junk.** Of 1985 leaves, 1798 expose a direct
+  tag20/tag21 name. The remaining 187 split into:
+  - **150** leaves that are fields inside a container whose sibling already has
+    a name (e.g. container `0/60` holds `Resurrectable Minion - Blue Only` plus
+    36 unnamed field leaves 19B/4B/1B; top sibling names also include
+    `SYSTEM_RPK@ARMORY_DESCRIPTIONS@UPGRADE_ITEM_DESC` (43 fields),
+    `System` (21), `Nuberia` (15), `Fire_Small_Outside` (13)). These should be
+    named `<sibling-name>/field_<leaf_id>`.
+  - **37** true orphans with no named sibling, in three groups:
+    - 25 raw 4-byte floats under `0/66` (values 50.0, 0.3, 0.7, 1.5, 9.0, 40.0,
+      6.0, 4.0, 15.0, 0.25, 30.0, 12.0, 1.0 ...): character physics/AI fields;
+      the float value is self-documenting, name as `f32_<leaf_id>_<value>`.
+    - 9 identical 19-byte typed containers type `0x24002103` under `0/81/51..59`,
+      payload `03 21 00 24 04 28 08 AA AA AA 00 00 00 80 BF 00` (8x `0xAA`,
+      `0xBF800000` = -1.0f): entity defaults / "unset" sentinels.
+    - 3 coefficient tables under `0/81/48..50` (types `0x22002109/08/05`,
+      55/49/31 bytes) with tag-offset pairs `04 23 08 24 0C 25 10 26 ...`:
+      progressive detail-level curves.
+  All 1985 leaves therefore have a meaningful name under a three-tier resolver:
+  direct tag → sibling container → structural type/value. No leaf needs a
+  bare `node_<id>.bin` fallback.
 - Version tags: Overlord I = `6.70` (`minor = 0x46`); Overlord II = `6.1700`
   (`minor = 0x6A4`). `GameVersion` lives in `engine/container/header.rs`.
   The shipped `System.psp` shader package is `7.70` (`major = 7, minor = 70`);
