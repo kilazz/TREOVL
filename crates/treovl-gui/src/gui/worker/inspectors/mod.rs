@@ -86,31 +86,26 @@ pub fn handle_select_asset(
         st.selection.active_mesh = None;
     }
 
-    // Resolve and populate interactive Asset Links from dependency graph
+    // Resolve and populate interactive Asset Links from the resource graph.
     let links: Vec<crate::AssetLinkItem> = {
         let mut st = state.lock();
-        if st.project.dependency_graph.is_none()
+        if st.project.resource_graph.is_none()
             && let Some(ref proj) = st.project.current_proj_dir
+            && let Ok(g) = treovl_core::engine::analysis::resource_graph::ResourceGraph::build(proj)
         {
-            let graph_path = proj.join("edit").join("dependency_graph.json");
-            if graph_path.exists()
-                && let Ok(content) = fs::read_to_string(&graph_path)
-                && let Ok(g) = serde_json::from_str(&content)
-            {
-                st.project.dependency_graph = Some(g);
-            }
+            st.project.resource_graph = Some(g);
         }
 
-        if let Some(ref graph) = st.project.dependency_graph {
+        if let Some(ref graph) = st.project.resource_graph {
             let stem = path.file_stem().unwrap_or_default().to_string_lossy();
             graph
-                .find_links_for_asset(&stem)
+                .compat_links_for_stem(&stem)
                 .into_iter()
-                .map(|l| crate::AssetLinkItem {
-                    label: l.label.into(),
-                    target_name: l.target_name.into(),
-                    category: l.category.into(),
-                    icon: l.icon.into(),
+                .map(|(label, target, category)| crate::AssetLinkItem {
+                    label: label.into(),
+                    target_name: target.into(),
+                    category: category.into(),
+                    icon: "🔗".into(),
                 })
                 .collect()
         } else {

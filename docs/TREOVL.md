@@ -67,22 +67,27 @@ first is byte-exact and must never be hand-edited.
 |---|---|---|---|
 | Storage | `baseline.prp`, `data/<leaf_path>/chunk_NNNN.bin`, `project.json` | Byte-exact mirror of the archive tree; pack source | `unpack`, never edited |
 | Identity | `named_map.json` | `canonical path -> {chunk, leaf_path, key, category, source}`; the tag20 string is the engine's own resource key (§3.6) | `export_named` |
-| Edit | `named/<category>/<group>/<index>_<Name>.<ext>` | Human-readable editable assets; no `_chunk_NNNN` suffix | `migrate_edit_names`, then the user |
-| State | `state.json` | `named path -> {chunk_rel_path, leaf_path, kind, CRC, is_modified}` | `pack`/`import` |
+| Edit | `edit/<kind>/<Name>.<ext>` | Human-readable editable assets inside the original `<kind>` folders; `_chunk_NNNN` suffix removed for unique names | `migrate_edit_names`, then the user |
+| State | `state.json` | `edit path -> {chunk_rel_path, leaf_path, kind, CRC, is_modified}` | `pack`/`import` |
+| Graph | `ResourceGraph` (in-memory, CLI dump) | Identity-aware dependency model: chunk vertices + typed edges + tag20 `by_key` | `resource_graph` CLI / GUI on demand |
 
 Tools (all verified end-to-end on the shipped `System.psp`):
 
 ```
 export_named <project>                     # build named_map.json (read-only on storage)
-migrate_edit_names <project> [--dry-run]   # rename edit/ -> named/ using the map
+migrate_edit_names <project> [--dry-run]   # rename edit/<kind>/ files in place using the map
 import_named <project> <named_path>        # resolve a named path back to a chunk
+resource_graph <project> [--key k] [--json out]  # dump the identity-aware graph
 pack <project> <out.prp>                   # reads edit assets via state.json keys
 ```
 
 Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
 (1798), sibling container name (150), structural type/value (37). Verified:
-migrating all 1985 keys and re-packing produced a **SHA-256 identical** archive
-(`System_final.prp` == `System_final2.prp`, `24B38A0B...`).
+migrating 1651 names in `edit/<kind>/` (334 case-insensitive collisions keep the
+chunk suffix) and re-packing produced a **byte-identical** archive (changed=0
+chunks vs baseline). `ResourceGraph` replaced the legacy `DependencyGraph`:
+1983 nodes, ~5758 edges, 1533 tag20 keys; `[15]0\1` resolves to
+`chunk_0004_id0x0.bin` (`Burning_Head_Normal`).
 
 ### 1.2 Workspace layout
 

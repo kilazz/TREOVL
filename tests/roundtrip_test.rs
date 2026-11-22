@@ -1,4 +1,3 @@
-use TREOVL::engine::analysis::graph::build_dependency_graph;
 use TREOVL::engine::assets::attachment::{
     ItemAttachmentJson, ItemFlagsJson, ItemPhysicsConfigJson, ItemSocketConfigJson,
     export_attachment_to_json, import_attachment_from_json_with_endian,
@@ -629,83 +628,6 @@ fn test_projectile_pure_in_memory_roundtrip() {
     assert!(re_exported_json.contains("0x4D00001C"));
 }
 
-#[test]
-fn test_logic_marker_environment_cross_linking() {
-    let temp_dir = tempfile::tempdir().unwrap();
-    let assets_dir = temp_dir.path().join("edit");
-    let obj_dir = assets_dir.join("objects");
-    let env_dir = assets_dir.join("environments");
-
-    std::fs::create_dir_all(&obj_dir).unwrap();
-    std::fs::create_dir_all(&env_dir).unwrap();
-
-    // 1. Write an environment with flags_hex "0300004D"
-    let env_json = serde_json::json!({
-        "_engine_metadata": {
-            "is_typed_container": true,
-            "type_id_hex": "04000083"
-        },
-        "profile_name": "Endscene7DOOM",
-        "flags_hex": "0300004D",
-        "fog_near": 20.0,
-        "fog_far": 40.0,
-        "fog_color": "#377479",
-        "ambient_color": "#0D1015",
-        "sun_direction": [0.0, 1.0, 0.0],
-        "sun_color": "#FFFFFF",
-        "fill_direction": [0.0, -1.0, 0.0],
-        "fill_color": "#000000",
-        "fill_range": 10.0,
-        "gamma": 2.2,
-        "exposure": 0.3,
-        "bloom_threshold": 0.05,
-        "bloom_intensity": 1.5,
-        "water_tint": "#FFFFFF",
-        "far_clip": 64.0,
-        "flow_vector": [0.0, 0.0]
-    });
-    std::fs::write(
-        env_dir.join("Endscene7DOOM_chunk_0023_id0x3.json"),
-        env_json.to_string(),
-    )
-    .unwrap();
-
-    // 2. Write a logic marker object with raw_hex_id "0300004D"
-    let marker_json = serde_json::json!({
-        "_engine_metadata": {
-            "type_id_hex": "00462103",
-            "class_name": "TRELogicMarker",
-            "raw_fallbacks": []
-        },
-        "entity_name": "DOOM",
-        "logic_event_link": {
-            "target_event": "Endscene7DOOM",
-            "raw_hex_id": "0300004D"
-        }
-    });
-    std::fs::write(
-        obj_dir.join("DOOM_chunk_1900_id0x0.json"),
-        marker_json.to_string(),
-    )
-    .unwrap();
-
-    // 3. Build graph and assert bidirectional cross-links
-    let graph = build_dependency_graph(&assets_dir).expect("Graph building must succeed");
-
-    let links_from_doom = graph.find_links_for_asset("DOOM_chunk_1900_id0x0");
-    assert!(
-        links_from_doom
-            .iter()
-            .any(|l| l.target_name.contains("Endscene7DOOM"))
-    );
-
-    let links_from_env = graph.find_links_for_asset("Endscene7DOOM_chunk_0023_id0x3");
-    assert!(
-        links_from_env
-            .iter()
-            .any(|l| l.target_name.contains("DOOM"))
-    );
-}
 
 #[test]
 fn test_chunk_1881_jester_slot_descriptor_roundtrip() {

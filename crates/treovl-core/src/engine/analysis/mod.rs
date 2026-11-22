@@ -1,3 +1,3 @@
 pub mod dictionary;
-pub mod graph;
 pub mod pattern;
+pub mod resource_graph;

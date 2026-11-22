@@ -171,7 +171,8 @@ pub fn export_smart_assets_with_options(
 
     write_state(project_dir, &cache)?;
 
-    let _ = crate::engine::analysis::graph::build_dependency_graph(&workspace.assets_dir);
+    // Resource graph is built on demand by the GUI/CLI via named_map.json;
+    // it no longer writes a derived dependency_graph.json during export.
 
     Ok(cache.entries.len())
 }

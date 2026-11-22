@@ -14,7 +14,7 @@ use std::thread;
 
 use crate::{AppWindow, AssetItem};
 use commands::{SystemCmd, WorkerCommand};
-use treovl_core::engine::analysis::graph::DependencyGraph;
+use treovl_core::engine::analysis::resource_graph::ResourceGraph;
 use treovl_core::engine::assets::animation::AnimationClip;
 use treovl_core::engine::project::scan::scan_project_assets;
 use treovl_core::engine::project::types::{AvailableRig, CachedAsset, RenderSubmesh};
@@ -47,7 +47,7 @@ pub struct ProjectState {
     pub all_search_haystack: Vec<String>,
     pub visible_indices: Vec<usize>,
     pub current_proj_dir: Option<PathBuf>,
-    pub dependency_graph: Option<DependencyGraph>,
+    pub resource_graph: Option<ResourceGraph>,
     pub filter_generation: u64,
 }
 
