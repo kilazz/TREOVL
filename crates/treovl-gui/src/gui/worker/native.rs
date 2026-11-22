@@ -75,8 +75,10 @@ impl BackgroundWorker {
         } else {
             self.native_tree_all
                 .iter()
-                .filter(|row| row.label.to_lowercase().contains(&q)
-                    || row.file_path.to_lowercase().contains(&q))
+                .filter(|row| {
+                    row.label.to_lowercase().contains(&q)
+                        || row.file_path.to_lowercase().contains(&q)
+                })
                 .cloned()
                 .collect()
         };

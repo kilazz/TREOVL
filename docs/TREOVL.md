@@ -571,6 +571,12 @@ chunk (*.bin)
 JSON are raw bytes; `type_id` and masks are decoded directly, `flags_hex` is
 byte-encoded little-endian (§5.6).
 
+`probe_material` requires a real typed container (at least 16 bytes and at
+least one element). Previously its loose `data[1..3]` check matched bare
+4-byte floats such as `0x40400000` (3.0f) in `System.psp`, producing seven
+`Shader Material: export failed` errors during unpack; those chunks are now
+correctly exported as `Parameter`. Guard test: `sniffer::tests::bare_float_is_not_a_material`.
+
 ### 5.2 Processors
 
 Asset-specific processors handle meshes, skeletons, animations, characters,

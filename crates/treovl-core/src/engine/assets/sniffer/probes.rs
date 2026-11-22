@@ -477,6 +477,19 @@ pub(super) fn probe_material(data: &[u8], filename_hint: &str) -> Option<Sniffed
     if !found {
         return None;
     }
+    // A bare 4-byte float can have bytes 1..3 = 00 00 40 and used to be
+    // misclassified as a material (the "Shader Material: export failed"
+    // errors on System.psp). Real materials are typed containers with at
+    // least one element.
+    if data.len() < 16 {
+        return None;
+    }
+    let Ok((_, elements)) = parse_typed_container(data) else {
+        return None;
+    };
+    if elements.is_empty() {
+        return None;
+    }
     Some(create_sniffed(
         AssetKind::Material,
         "Shader Material",

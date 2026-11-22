@@ -275,6 +275,15 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn bare_float_is_not_a_material() {
+        // 0x40400000 = 3.0f. Bytes 1..3 are 00 00 40, which used to satisfy
+        // probe_material's loose type-id check and produced "export failed".
+        let data = 3.0f32.to_le_bytes();
+        assert_ne!(sniff_asset(&data, "chunk_1618_id0x2D").kind, AssetKind::Material);
+        assert_eq!(sniff_asset(&data, "chunk_1618_id0x2D").kind, AssetKind::Parameter);
+    }
+
+    #[test]
     fn every_kind_has_a_unique_id() {
         let mut seen = HashSet::new();
         for kind in ALL_ASSET_KINDS {
