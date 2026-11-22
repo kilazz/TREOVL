@@ -274,12 +274,49 @@ pub fn import_material_from_json_with_endian(json_str: &str, endian: Endian) -> 
         .and_then(Value::as_u64)
         .unwrap_or(1);
     if version >= 2
-        && let Some(elements) = elements_from_json(&json_value)
+        && let Some(mut elements) = elements_from_json(&json_value)
         && let Some(type_id_hex) = json_value
             .get("_engine_metadata")
             .and_then(|m| m.get("type_id_hex"))
             .and_then(Value::as_str)
     {
+        // v2 JSON stores both raw schema bytes and semantic `blocks`. If the
+        // user edited a semantic value in `blocks`, rebuild that element from
+        // the block so the edit actually reaches the chunk (raw schema bytes
+        // are kept untouched for unmodified elements).
+        if let Some(blocks) = json_value.get("blocks").and_then(|b| b.as_array()) {
+            for block in blocks {
+                let Some(id) = block.get("id").and_then(|v| v.as_u64()).map(|v| v as u32) else { continue };
+                let Some(btype) = block.get("btype").and_then(|v| v.as_str()) else { continue };
+                let rebuilt: Option<Vec<u8>> = match btype {
+                    "string" => block.get("value").and_then(|v| v.as_str()).map(|s| {
+                        let b = s.as_bytes();
+                        let mut out = Vec::with_capacity(4 + b.len());
+                        let _ = endian.write_u32(&mut out, b.len() as u32);
+                        out.extend_from_slice(b);
+                        out
+                    }),
+                    "float" => block.get("float_value").and_then(|v| v.as_f64()).map(|f| {
+                        let mut out = Vec::new();
+                        let _ = endian.write_f32(&mut out, f as f32);
+                        out
+                    }),
+                    "uint" => block.get("uint_value").and_then(|v| v.as_u64()).map(|u| {
+                        let mut out = Vec::new();
+                        let _ = endian.write_u32(&mut out, u as u32);
+                        out
+                    }),
+                    "raw" => block.get("value").and_then(|v| v.as_str())
+                        .and_then(|h| hex::decode(h.trim()).ok()),
+                    _ => None,
+                };
+                if let Some(bytes) = rebuilt
+                    && let Some((_, _, raw)) = elements.iter_mut().find(|(eid, _, _)| *eid == id)
+                {
+                    *raw = bytes;
+                }
+            }
+        }
         let type_id =
             u32::from_str_radix(type_id_hex.trim_start_matches("0x"), 16).unwrap_or(0x00410608);
         let mut out = Vec::new();
