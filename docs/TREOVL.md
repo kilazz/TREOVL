@@ -2605,21 +2605,22 @@ systems are distinct: the helpers sway geometry, the matrix blob is likely
 vertex-lighting/cluster data.
 
 **2026-11-22 verified HLSL → SM2 → PRP authoring roundtrip.** `find_shader_compiler()`
-prefers `TREOVL_FXC`, then the bundled **`bin/Fxc9/fxc.exe`** (compiler 9.30,
-`d3dcompiler_46.dll`), then Kits 8.0 x86, then the newest SDK kit.
+prefers `TREOVL_FXC`, then the bundled `bin/Fxc/fxc.exe`, then the newest SDK
+kit. The modern compiler (10.1) is fine: its CTAB drops struct-member names
+(`Dir`/`Color`) compared to the original D3DX9 9.08 table, but the game accepts
+it. That CTAB difference was a red herring.
 
-**Critical: use the D3DX9-era compiler, not the modern one.** Original shaders
-were built by `D3DX9 Shader Compiler 9.08` and their CTAB contains struct-member
-names `Dir` and `Color` that Overlord looks up by name. `fxc` 10.1 drops them
-(`Ambient, DL, DiffuseS, NormalMapS`) and the game aborts with a CRT runtime
-error. Compiler 9.30 emits the full set (`Ambient, Dir, Color, DiffuseS,
-NormalMapS`) and preserves register assignments (`c0`, `c1` def, `c2`/`c4`
-lights, `s0`/`s1`), so recompiled shaders are runtime-compatible.
+**The actual cause of the CRT abort was a duplicated size field.** A shader
+container stores the bytecode length twice: top-level element 61 **and**
+sub-element 60 inside element 1. Editing only 61 left 60 at the old value, so
+the game read a truncated instruction stream and aborted. `import_shader_bytecode()`
+now updates both; verified in-game with `TREOVL_NO_CTAB_SPLICE=1` and compiler
+10.1 (`sub60 = sub61 = top61 = 920`). No CTAB splicing or legacy compiler is
+needed.
 
 `sanitize_hlsl_for_fxc()` (which collapses single-member struct arrays to fix
-`X4500`) also removes `Dir` from CTAB, so it must NOT be applied with compiler
-9.30. `compile_hlsl()` now compiles the original text first and only falls back
-to sanitization if that fails. New CLI `compile_shader <in.hlsl> <out.bin> [profile]`
+`X4500`) is a fallback only: `compile_hlsl()` compiles the original HLSL first
+and sanitizes only if that fails. New CLI `compile_shader <in.hlsl> <out.bin> [profile]`
 wraps it. Initially only **125 of 147** recompiled: the VL family hit
 `X4500: overlapping register semantics ... 'c8'`. The decompiler invents struct
 members for unused constant registers (`struct1 { float3 Dir; float4 Color; };

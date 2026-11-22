@@ -17,7 +17,7 @@ pub struct ExtractedShader {
 }
 
 /// Locates a D3D9-capable HLSL compiler (`fxc.exe` from the Windows SDK).
-/// Prefers the newest installed SDK kit.
+/// The bundled modern compiler is preferred; `TREOVL_FXC` overrides it.
 pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     if let Ok(p) = std::env::var("TREOVL_FXC") {
@@ -30,25 +30,19 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        candidates.push(dir.join("Fxc9").join("fxc.exe"));
+        candidates.push(dir.join("Fxc").join("fxc.exe"));
         if let Some(workspace) = dir.parent() {
             candidates.push(
                 workspace
                     .parent()
                     .unwrap_or(workspace)
                     .join("bin")
-                    .join("Fxc9")
+                    .join("Fxc")
                     .join("fxc.exe"),
             );
         }
     }
-    candidates.push(PathBuf::from("bin").join("Fxc9").join("fxc.exe"));
-    // Windows Kits 8.0 ships compiler 9.30, which emits D3DX9-compatible CTAB
-    // constant names (Dir/Color) that Overlord binds by name. The Kits 10
-    // compiler drops struct members and makes the game abort.
-    candidates.push(
-        PathBuf::from(r"C:\Program Files (x86)\Windows Kits\8.0\bin\x86\fxc.exe"),
-    );
+    candidates.push(PathBuf::from("bin").join("Fxc").join("fxc.exe"));
     if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
         return Some(found);
     }
@@ -68,46 +62,6 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
         }
     }
     None
-}
-
-/// End of the CTAB/constant-table region: just after the compiler-name string,
-/// rounded up to a DWORD. Everything after it is the instruction stream.
-fn ctab_region_end(code: &[u8]) -> Option<usize> {
-    let needle = b"Compiler";
-    let pos = code
-        .windows(needle.len())
-        .position(|w| w == needle)?;
-    let mut end = pos + needle.len();
-    while end < code.len() && code[end] != 0 {
-        end += 1;
-    }
-    if end < code.len() {
-        end += 1;
-    }
-    Some((end + 3) & !3)
-}
-
-/// Keep the game's original CTAB byte-for-byte and replace only the
-/// instruction stream. The D3DX9 compiler and fxc 9.30 assign the same
-/// constant registers for the decompiled source, so the original name table
-/// stays valid while the new keyframe/lighting code is used.
-pub fn splice_original_ctab(compiled: &[u8], original: &[u8]) -> Option<Vec<u8>> {
-    if compiled.len() < 8 || original.len() < 8 {
-        return None;
-    }
-    if compiled[0..4] != original[0..4] {
-        return None;
-    }
-    let orig_end = ctab_region_end(original)?;
-    let new_end = ctab_region_end(compiled)?;
-    if orig_end > original.len() || new_end > compiled.len() {
-        return None;
-    }
-    let mut out = Vec::with_capacity(orig_end + compiled.len() - new_end);
-    // Version token + CTAB descriptor word come from the original shader.
-    out.extend_from_slice(&original[..orig_end]);
-    out.extend_from_slice(&compiled[new_end..]);
-    Some(out)
 }
 
 /// Rewrites decompiler struct arrays that would make FXC reject the shader
@@ -618,37 +572,7 @@ pub fn import_shader_bytecode(
             .ok_or_else(|| anyhow!("shader {name} has no bytecode sub-element"))?;
         let old_len = subs[sub].1.len();
         let mut new_subs = subs;
-        // Preserve the pristine CTAB from baseline.prp: the game binds shader
-        // constants by name, and even small CTAB differences make it abort.
-        let chunk_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_string();
-        let original_code = crate::engine::container::baseline::read_baseline_chunk(
-            project_dir, &chunk_name,
-        )
-        .and_then(|baseline| parse_typed_container(&baseline).ok())
-        .and_then(|(_, els)| {
-            els.iter()
-                .find(|(id, _)| *id == 1)
-                .and_then(|(_, blob)| parse_chunk_elements(blob).ok())
-                .and_then(|(_, subs)| {
-                    subs.iter()
-                        .find(|(id, _)| *id == 61)
-                        .map(|(_, code)| code.clone())
-                })
-        });
-        // TREOVL_NO_CTAB_SPLICE=1 keeps the compiler's own CTAB. Useful to test
-        // whether a newer compiler's name table is accepted by the runtime.
-        let final_code = if std::env::var_os("TREOVL_NO_CTAB_SPLICE").is_some() {
-            bytecode.to_vec()
-        } else {
-            original_code
-                .as_deref()
-                .and_then(|original| splice_original_ctab(bytecode, original))
-                .unwrap_or_else(|| bytecode.to_vec())
-        };
+        let final_code = bytecode.to_vec();
         let final_len = final_code.len();
         new_subs[sub].1 = final_code;
         // Sub-element 60 also declares the bytecode size; it lives inside the
