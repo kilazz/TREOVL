@@ -42,19 +42,29 @@ pub fn build_stats_lines(submeshes: &[RenderSubmesh]) -> Vec<slint::SharedString
     stats_lines.push(format!("Bounds Max: [{:.2}, {:.2}, {:.2}]", max.x, max.y, max.z).into());
 
     // Surface the fields that used to be silently skipped by the mesh parser.
-    let authored_tangents: usize = submeshes.iter()
+    let authored_tangents: usize = submeshes
+        .iter()
         .filter(|sm| sm.rest_tangents.len() == sm.rest_positions.len())
         .count();
     stats_lines.push(
-        format!("Authored tangents: {}/{} submeshes", authored_tangents, submeshes.len()).into(),
+        format!(
+            "Authored tangents: {}/{} submeshes",
+            authored_tangents,
+            submeshes.len()
+        )
+        .into(),
     );
     for (i, sm) in submeshes.iter().enumerate() {
         if !sm.palette_names.is_empty() || !sm.aux_block_ids.is_empty() {
             stats_lines.push(
                 format!(
                     "Mesh [{}] palette: {} bones, aux ids {:?}, matrices {}",
-                    i, sm.palette_names.len(), sm.aux_block_ids, sm.auxiliary_matrix_count,
-                ).into(),
+                    i,
+                    sm.palette_names.len(),
+                    sm.aux_block_ids,
+                    sm.auxiliary_matrix_count,
+                )
+                .into(),
             );
         }
     }

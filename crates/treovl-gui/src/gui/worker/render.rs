@@ -578,22 +578,28 @@ pub fn evaluate_and_render_animated_frame(
                 let s = 0.02f32;
                 let c = [1.0, 0.65, 0.1, 1.0];
                 debug_lines.push(GridVertex {
-                    position: [p[0] - s, p[1], p[2]], color: c,
+                    position: [p[0] - s, p[1], p[2]],
+                    color: c,
                 });
                 debug_lines.push(GridVertex {
-                    position: [p[0] + s, p[1], p[2]], color: c,
+                    position: [p[0] + s, p[1], p[2]],
+                    color: c,
                 });
                 debug_lines.push(GridVertex {
-                    position: [p[0], p[1] - s, p[2]], color: c,
+                    position: [p[0], p[1] - s, p[2]],
+                    color: c,
                 });
                 debug_lines.push(GridVertex {
-                    position: [p[0], p[1] + s, p[2]], color: c,
+                    position: [p[0], p[1] + s, p[2]],
+                    color: c,
                 });
                 debug_lines.push(GridVertex {
-                    position: [p[0], p[1], p[2] - s], color: c,
+                    position: [p[0], p[1], p[2] - s],
+                    color: c,
                 });
                 debug_lines.push(GridVertex {
-                    position: [p[0], p[1], p[2] + s], color: c,
+                    position: [p[0], p[1], p[2] + s],
+                    color: c,
                 });
             }
         }

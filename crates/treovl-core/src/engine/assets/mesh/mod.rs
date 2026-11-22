@@ -297,7 +297,12 @@ pub fn extract_mesh_geometry_with_endian(
             w: 0.0,
         };
         let mut j_val = [0u16; 4];
-        let mut t_val = Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+        let mut t_val = Vector4 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 1.0,
+        };
 
         // Direct Triumph 53/54-byte packed layout parser (Overlord 1 & 2 character/creature meshes)
         if stride == 53 || stride == 54 {
@@ -480,8 +485,12 @@ pub fn extract_mesh_geometry_with_endian(
         {
             for chunk in names_blob.chunks(160) {
                 let name = String::from_utf8_lossy(&chunk[..chunk.len().min(32)])
-                    .chars().take_while(|c| *c != '\0').collect::<String>();
-                if !name.is_empty() { palette_names.push(name); }
+                    .chars()
+                    .take_while(|c| *c != '\0')
+                    .collect::<String>();
+                if !name.is_empty() {
+                    palette_names.push(name);
+                }
             }
         }
         if *id == 15
@@ -491,7 +500,8 @@ pub fn extract_mesh_geometry_with_endian(
             for chunk in mat_blob.as_chunks::<64>().0 {
                 let mut m = [0f32; 16];
                 for (k, val) in m.iter_mut().enumerate() {
-                    *val = endian.read_f32(&mut Cursor::new(&chunk[k * 4..k * 4 + 4]))
+                    *val = endian
+                        .read_f32(&mut Cursor::new(&chunk[k * 4..k * 4 + 4]))
                         .unwrap_or(0.0);
                 }
                 auxiliary_matrices.push(m);
@@ -527,11 +537,15 @@ mod tests {
     #[test]
     fn parses_aux_fields_of_shipped_character_mesh() {
         let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Resources\zzzzzzzz\chunks\chunk_0019_id0x9.bin";
-        let Ok(data) = std::fs::read(path) else { return; };
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
         let mesh = extract_mesh_geometry(&data).expect("mesh");
         assert_eq!(mesh.tangents.len(), mesh.positions.len());
-        assert_eq!(mesh.aux_blocks.iter().map(|b| b.id).collect::<Vec<_>>(),
-                   vec![13, 14, 15, 16, 17, 18, 19]);
+        assert_eq!(
+            mesh.aux_blocks.iter().map(|b| b.id).collect::<Vec<_>>(),
+            vec![13, 14, 15, 16, 17, 18, 19]
+        );
         assert_eq!(mesh.palette_names.len(), 48);
         assert_eq!(mesh.palette_names[0], "Back_High");
         assert_eq!(mesh.auxiliary_matrices.len(), 421);

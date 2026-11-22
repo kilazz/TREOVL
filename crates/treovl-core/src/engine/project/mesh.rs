@@ -85,7 +85,11 @@ pub fn load_mesh_with_smart_texture(
         deform_centers: parsed
             .auxiliary_matrices
             .iter()
-            .map(|m| Vector3 { x: m[12], y: m[13], z: m[14] })
+            .map(|m| Vector3 {
+                x: m[12],
+                y: m[13],
+                z: m[14],
+            })
             .collect(),
     })
 }
