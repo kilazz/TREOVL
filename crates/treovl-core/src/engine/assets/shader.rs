@@ -1,4 +1,4 @@
-use super::parse_typed_container;
+use super::{parse_chunk_elements, parse_typed_container};
 use crate::engine::format::read_length_prefixed_string;
 use anyhow::{Result, bail};
 
@@ -22,17 +22,32 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
     let mut largest_chunk = Vec::new();
     let mut shader_name = String::from("unknown_shader");
 
-    for (_, chunk) in elements {
+    for (_, chunk) in &elements {
         if chunk.len() > largest_chunk.len() {
             largest_chunk = chunk.clone();
         }
 
-        if let Some(s) = read_length_prefixed_string(&chunk)
+        if let Some(s) = read_length_prefixed_string(chunk)
             && !s.starts_with("[SHADERS]")
             && s.len() > 2
         {
             shader_name = s;
         }
+    }
+
+    // The shader container's element 1 is itself a chunk container. Its
+    // sub-element 61 holds the actual compiled shader (version token + CTAB);
+    // sub-element 66 is a multi-megabyte shared shader library. Prefer 61.
+    if let Some((_, blob)) = elements.iter().find(|(id, _)| *id == 1)
+        && let Ok((_, subs)) = parse_chunk_elements(blob)
+        && let Some((_, payload)) = subs.iter().find(|(id, data)| {
+            *id == 61 && data.len() >= 8
+                && (data.windows(4).any(|w| w == b"CTAB")
+                    || u32::from_le_bytes(data[0..4].try_into().unwrap_or_default()) >> 16 == 0xffff
+                    || u32::from_le_bytes(data[0..4].try_into().unwrap_or_default()) >> 16 == 0xfffe)
+        })
+    {
+        largest_chunk = payload.clone();
     }
 
     if largest_chunk.is_empty() {
