@@ -2411,6 +2411,22 @@ the formula is most likely **in the original vertex shader**, which would
 receive the matrix block as a GPU resource — so no portable CPU formula can be
 recovered from these artifacts without a working shader disassembly.
 
+**2026-11-22 FOUND: the shaders are in `Resources\System.psp`.** That file is
+an RPK container (magic `RPK\0`, version 6.70) despite the `.psp` extension;
+our earlier scans filtered by `.prp` and missed it. It contains **149 compiled
+shaders**, among them the vertex-lighting family:
+`VS\DefaultVL.fva`, `VS\DefaultVL_PL4.fva`, `VS\DefaultVL_W2.fva`,
+`VS\ReflectiveVL.fva`, etc. `export_shader()` was fixed to pull sub-element 61
+(the real bytecode, ~1–3 KB with a D3D9 version token `0xFFFE0200` = `vs_2_0`
+and a `CTAB` constant table) instead of sub-element 66 (a 2.7 MB shared shader
+library). New CLI `extract_shaders <archive.psp> <out_dir>` writes all 149.
+CTAB constant names include `BoneMatrices`, `CameraPos`, `FogValues`,
+`Material.PL.Color.Pos.Att`, `VPM`, `WM`. This confirms the VL data is consumed
+by the vertex shader. A minimal token-level decode did not reliably parse the
+non-standard CTAB layout, so recovering the exact formula still needs a proper
+D3D9 shader disassembler — but the bytecode is now in hand, which is the
+critical missing piece.
+
 Since the deformation formula is unknown, the only actionable use is a
 diagnostic overlay: `deform_centers` are carried on `RenderSubmesh` and the
 **VL: ON/OFF** viewport button draws each cluster's translation as a small
