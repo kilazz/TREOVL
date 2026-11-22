@@ -41,10 +41,13 @@ pub fn export_shader(chunk_data: &[u8]) -> Result<(Vec<u8>, ShaderType, String)>
     if let Some((_, blob)) = elements.iter().find(|(id, _)| *id == 1)
         && let Ok((_, subs)) = parse_chunk_elements(blob)
         && let Some((_, payload)) = subs.iter().find(|(id, data)| {
-            *id == 61 && data.len() >= 8
+            *id == 61
+                && data.len() >= 8
                 && (data.windows(4).any(|w| w == b"CTAB")
-                    || u32::from_le_bytes(data[0..4].try_into().unwrap_or_default()) >> 16 == 0xffff
-                    || u32::from_le_bytes(data[0..4].try_into().unwrap_or_default()) >> 16 == 0xfffe)
+                    || u32::from_le_bytes(data[0..4].try_into().unwrap_or_default()) >> 16
+                        == 0xffff
+                    || u32::from_le_bytes(data[0..4].try_into().unwrap_or_default()) >> 16
+                        == 0xfffe)
         })
     {
         largest_chunk = payload.clone();

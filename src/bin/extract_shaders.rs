@@ -33,7 +33,9 @@ fn main() {
     }
     hits.sort_unstable();
     for off in hits {
-        let Ok((bytes, kind, name)) = export_shader(&data[off..]) else { continue };
+        let Ok((bytes, kind, name)) = export_shader(&data[off..]) else {
+            continue;
+        };
         let tag = match kind {
             ShaderType::VertexDXBC => "vs",
             ShaderType::PixelDXBC => "ps",
@@ -41,12 +43,24 @@ fn main() {
         };
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let path = out.join(format!("{:04}_{}_{}.bin", count, tag, safe));
         let _ = std::fs::write(&path, &bytes);
         if count < 12 {
-            println!("{:?} {:32} {} bytes -> {}", kind, name, bytes.len(), path.display());
+            println!(
+                "{:?} {:32} {} bytes -> {}",
+                kind,
+                name,
+                bytes.len(),
+                path.display()
+            );
         }
         count += 1;
     }
