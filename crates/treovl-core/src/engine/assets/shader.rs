@@ -26,6 +26,33 @@ pub fn find_shader_compiler() -> Option<std::path::PathBuf> {
             return Some(path);
         }
     }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("Fxc9").join("fxc.exe"));
+        if let Some(workspace) = dir.parent() {
+            candidates.push(
+                workspace
+                    .parent()
+                    .unwrap_or(workspace)
+                    .join("bin")
+                    .join("Fxc9")
+                    .join("fxc.exe"),
+            );
+        }
+    }
+    candidates.push(PathBuf::from("bin").join("Fxc9").join("fxc.exe"));
+    // Windows Kits 8.0 ships compiler 9.30, which emits D3DX9-compatible CTAB
+    // constant names (Dir/Color) that Overlord binds by name. The Kits 10
+    // compiler drops struct members and makes the game abort.
+    candidates.push(
+        PathBuf::from(r"C:\Program Files (x86)\Windows Kits\8.0\bin\x86\fxc.exe"),
+    );
+    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+        return Some(found);
+    }
+
     let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10\bin");
     let mut versions: Vec<PathBuf> = std::fs::read_dir(&kits)
         .ok()?
@@ -198,7 +225,6 @@ pub fn compile_hlsl(
     let fxc =
         find_shader_compiler().ok_or_else(|| "fxc.exe (Windows SDK) not found".to_string())?;
     let source = std::fs::read_to_string(hlsl).map_err(|e| format!("read HLSL: {e}"))?;
-    let sanitized = sanitize_hlsl_for_fxc(&source);
     let tmp = std::env::temp_dir().join(format!(
         "treovl_hlsl_{}_{}.hlsl",
         std::process::id(),
@@ -206,29 +232,49 @@ pub fn compile_hlsl(
             .and_then(|s| s.to_str())
             .unwrap_or("shader")
     ));
-    std::fs::write(&tmp, sanitized).map_err(|e| format!("write temp HLSL: {e}"))?;
-    let status = std::process::Command::new(fxc)
-        .arg("/T")
-        .arg(profile)
-        .arg("/E")
-        .arg("main")
-        .arg("/Fo")
-        .arg(out)
-        .arg(&tmp)
-        .output()
-        .map_err(|e| format!("failed to run fxc: {e}"))?;
-    let _ = std::fs::remove_file(&tmp);
-    if status.status.success() && out.is_file() {
-        Ok(())
-    } else {
-        let msg = String::from_utf8_lossy(&status.stderr);
-        let msg = if msg.trim().is_empty() {
-            String::from_utf8_lossy(&status.stdout)
+
+    let compile_once = |text: &str| -> Result<(), String> {
+        std::fs::write(&tmp, text).map_err(|e| format!("write temp HLSL: {e}"))?;
+        let status = std::process::Command::new(&fxc)
+            .arg("/T")
+            .arg(profile)
+            .arg("/E")
+            .arg("main")
+            .arg("/Fo")
+            .arg(out)
+            .arg(&tmp)
+            .output()
+            .map_err(|e| format!("failed to run fxc: {e}"))?;
+        if status.status.success() && out.is_file() {
+            Ok(())
         } else {
-            msg
-        };
-        Err(format!("fxc failed: {}", msg.trim()))
-    }
+            let msg = String::from_utf8_lossy(&status.stderr);
+            let msg = if msg.trim().is_empty() {
+                String::from_utf8_lossy(&status.stdout)
+            } else {
+                msg
+            };
+            Err(format!("fxc failed: {}", msg.trim()))
+        }
+    };
+
+    // Compile the original text first: the D3DX9-era compiler preserves the
+    // struct-member CTAB names (Dir/Color) that the game binds by name.
+    // Sanitization drops those names, so it is only a fallback for compilers
+    // that reject the decompiler's overlapping struct arrays.
+    let result = match compile_once(&source) {
+        Ok(()) => Ok(()),
+        Err(original_error) => {
+            let sanitized = sanitize_hlsl_for_fxc(&source);
+            if sanitized == source {
+                Err(original_error)
+            } else {
+                compile_once(&sanitized)
+            }
+        }
+    };
+    let _ = std::fs::remove_file(&tmp);
+    result
 }
 
 /// Locates the bundled `HlslDecompiler` helper. Resolution order:

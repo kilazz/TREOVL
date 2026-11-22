@@ -2604,10 +2604,22 @@ constant and remains unresolved (see §sub-element-15 note above). The two
 systems are distinct: the helpers sway geometry, the matrix blob is likely
 vertex-lighting/cluster data.
 
-**2026-11-22 verified HLSL → SM2 → PRP authoring roundtrip.** A portable
-`fxc.exe` (Windows SDK 10.0.28000.0, plus `d3dcompiler_47.dll`) is committed in
-`bin/Fxc/`; `find_shader_compiler()` prefers `TREOVL_FXC`, then it, then the
-newest installed SDK kit. New CLI `compile_shader <in.hlsl> <out.bin> [profile]`
+**2026-11-22 verified HLSL → SM2 → PRP authoring roundtrip.** `find_shader_compiler()`
+prefers `TREOVL_FXC`, then the bundled **`bin/Fxc9/fxc.exe`** (compiler 9.30,
+`d3dcompiler_46.dll`), then Kits 8.0 x86, then the newest SDK kit.
+
+**Critical: use the D3DX9-era compiler, not the modern one.** Original shaders
+were built by `D3DX9 Shader Compiler 9.08` and their CTAB contains struct-member
+names `Dir` and `Color` that Overlord looks up by name. `fxc` 10.1 drops them
+(`Ambient, DL, DiffuseS, NormalMapS`) and the game aborts with a CRT runtime
+error. Compiler 9.30 emits the full set (`Ambient, Dir, Color, DiffuseS,
+NormalMapS`) and preserves register assignments (`c0`, `c1` def, `c2`/`c4`
+lights, `s0`/`s1`), so recompiled shaders are runtime-compatible.
+
+`sanitize_hlsl_for_fxc()` (which collapses single-member struct arrays to fix
+`X4500`) also removes `Dir` from CTAB, so it must NOT be applied with compiler
+9.30. `compile_hlsl()` now compiles the original text first and only falls back
+to sanitization if that fails. New CLI `compile_shader <in.hlsl> <out.bin> [profile]`
 wraps it. Initially only **125 of 147** recompiled: the VL family hit
 `X4500: overlapping register semantics ... 'c8'`. The decompiler invents struct
 members for unused constant registers (`struct1 { float3 Dir; float4 Color; };
