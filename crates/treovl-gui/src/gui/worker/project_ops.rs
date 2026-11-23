@@ -602,10 +602,17 @@ pub fn handle_new_project(
     name: String,
 ) {
     use treovl_core::engine::container::authoring::{NewProjectOptions, new_project};
-    let opts = NewProjectOptions { name: name.clone(), ..Default::default() };
+    let opts = NewProjectOptions {
+        name: name.clone(),
+        ..Default::default()
+    };
     match new_project(&dir, &opts) {
         Ok(_) => {
-            logger.log(&format!("[+] Created project '{}' at {}", name, dir.display()));
+            logger.log(&format!(
+                "[+] Created project '{}' at {}",
+                name,
+                dir.display()
+            ));
             state.lock().project.current_proj_dir = Some(dir.clone());
             refresh_project_state(ui_handle, state, &dir, "New project created.");
         }
@@ -624,7 +631,10 @@ pub fn handle_add_leaf(
     use treovl_core::engine::container::authoring::add_leaf;
     match add_leaf(&proj_dir, &bin_file, &parent, None) {
         Ok(path) => {
-            logger.log(&format!("[+] Added leaf {path} from {}", bin_file.display()));
+            logger.log(&format!(
+                "[+] Added leaf {path} from {}",
+                bin_file.display()
+            ));
             refresh_project_state(ui_handle, state, &proj_dir, "Leaf added.");
         }
         Err(e) => set_ui_error(ui_handle, format!("Add leaf failed: {e}")),

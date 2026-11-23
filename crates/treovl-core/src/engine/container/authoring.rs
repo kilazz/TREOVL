@@ -132,7 +132,14 @@ pub fn add_leaf(dir: &Path, src: &Path, parent: &str, id: Option<u32>) -> Result
     let parent_path = if parent_parts.is_empty() {
         "0".to_string()
     } else {
-        format!("0/{}", parent_parts.iter().map(|i| i.to_string()).collect::<Vec<_>>().join("/"))
+        format!(
+            "0/{}",
+            parent_parts
+                .iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join("/")
+        )
     };
 
     // append to tree first, then renumber all leaves so chunk indices stay stable
@@ -155,7 +162,10 @@ pub fn add_leaf(dir: &Path, src: &Path, parent: &str, id: Option<u32>) -> Result
     // write staged bytes into the final path of the new node
     let final_node = find_node(&manifest.root, &parent_parts, node_id)
         .ok_or_else(|| anyhow::anyhow!("new node vanished"))?;
-    let rel = final_node.file_path.as_ref().context("new node has no file_path")?;
+    let rel = final_node
+        .file_path
+        .as_ref()
+        .context("new node has no file_path")?;
     let dest = dir.join(rel);
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).with_context(|| format!("create {:?}", parent))?;
@@ -169,7 +179,10 @@ pub fn add_leaf(dir: &Path, src: &Path, parent: &str, id: Option<u32>) -> Result
 pub fn add_container(dir: &Path, parent: &str, id: Option<u32>) -> Result<String> {
     let mut manifest = load_manifest(dir)?;
     let parent_parts: Vec<u32> = parent
-        .split('/').filter(|s| !s.is_empty() && *s != "0").filter_map(|s| s.parse().ok()).collect();
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != "0")
+        .filter_map(|s| s.parse().ok())
+        .collect();
     let next_id = max_id(&manifest.root).saturating_add(1);
     let parent_node = walk_mut(&mut manifest.root, &parent_parts)
         .ok_or_else(|| anyhow::anyhow!("parent node not found: {parent}"))?;
@@ -192,7 +205,14 @@ pub fn add_container(dir: &Path, parent: &str, id: Option<u32>) -> Result<String
     let prefix = if parent_parts.is_empty() {
         String::new()
     } else {
-        format!("{}/", parent_parts.iter().map(|i| i.to_string()).collect::<Vec<_>>().join("/"))
+        format!(
+            "{}/",
+            parent_parts
+                .iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join("/")
+        )
     };
     Ok(format!("0/{prefix}{node_id}"))
 }
@@ -208,7 +228,12 @@ fn find_node<'a>(root: &'a PrpNode, parent: &[u32], id: u32) -> Option<&'a PrpNo
 /// Renumber every leaf 1..N in traversal order and rename data files accordingly.
 fn renumber_chunks(dir: &Path, manifest: &mut ProjectManifest) -> Result<()> {
     let mut renames: Vec<(String, String)> = Vec::new();
-    fn visit(node: &mut PrpNode, parent_path: &str, counter: &mut usize, renames: &mut Vec<(String, String)>) {
+    fn visit(
+        node: &mut PrpNode,
+        parent_path: &str,
+        counter: &mut usize,
+        renames: &mut Vec<(String, String)>,
+    ) {
         if !node.is_container {
             *counter += 1;
             let name = format!("chunk_{:04}_id0x{:X}.bin", *counter, node.id);
@@ -237,7 +262,9 @@ fn renumber_chunks(dir: &Path, manifest: &mut ProjectManifest) -> Result<()> {
         let from = dir.join(old);
         let to = dir.join(new);
         if from.exists() {
-            if let Some(parent) = to.parent() { fs::create_dir_all(parent)?; }
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent)?;
+            }
             fs::rename(from, to)?;
         }
     }
@@ -245,7 +272,9 @@ fn renumber_chunks(dir: &Path, manifest: &mut ProjectManifest) -> Result<()> {
     // update state.json chunk_rel_path values by old path
     if let Some(mut cache) = read_state(dir)? {
         let mut remap: HashMap<String, String> = HashMap::new();
-        for (old, new) in &renames { remap.insert(old.clone(), new.clone()); }
+        for (old, new) in &renames {
+            remap.insert(old.clone(), new.clone());
+        }
         for entry in cache.entries.values_mut() {
             if let Some(new) = remap.get(&entry.chunk_rel_path) {
                 entry.chunk_rel_path = new.clone();

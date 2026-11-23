@@ -53,17 +53,36 @@ impl IdentityMap {
                 } else {
                     let label = sanitize(hint.as_deref().unwrap_or("resource"));
                     let p = if a.index.is_empty() {
-                        format!("{}/{}_{}.{}", clean_cat(&a.category), sanitize(&a.group), label, ext)
+                        format!(
+                            "{}/{}_{}.{}",
+                            clean_cat(&a.category),
+                            sanitize(&a.group),
+                            label,
+                            ext
+                        )
                     } else {
-                        format!("{}/{}/{}_{}.{}", clean_cat(&a.category), sanitize(&a.group), sanitize(&a.index), label, ext)
+                        format!(
+                            "{}/{}/{}_{}.{}",
+                            clean_cat(&a.category),
+                            sanitize(&a.group),
+                            sanitize(&a.index),
+                            label,
+                            ext
+                        )
                     };
                     (p, "tag20")
                 }
             } else if let Some(sib) = sibling.get(&parent_of(lp)) {
                 let leaf_id = lp.rsplit('/').next().unwrap_or("0");
-                (format!("_fields/{}/field_{}.{}", sanitize(sib), leaf_id, ext), "sibling")
+                (
+                    format!("_fields/{}/field_{}.{}", sanitize(sib), leaf_id, ext),
+                    "sibling",
+                )
             } else {
-                (format!("_structural/{}.{}", name.trim_end_matches(".bin"), ext), "structural")
+                (
+                    format!("_structural/{}.{}", name.trim_end_matches(".bin"), ext),
+                    "structural",
+                )
             };
 
             let count = used.entry(canonical.clone()).or_default();
@@ -74,19 +93,25 @@ impl IdentityMap {
                 canonical.replacen(&format!(".{}", ext), &format!("__{}.{}", *count, ext), 1)
             };
 
-            entries.insert(final_path.clone(), serde_json::json!({
-                "chunk": name,
-                "leaf_path": lp,
-                "key": addr.as_ref().map(|a| a.key.clone()).unwrap_or_default(),
-                "category": addr.as_ref().map(|a| a.category.clone()).unwrap_or_default(),
-                "source": source,
-                "name": hint.unwrap_or_default(),
-                "kind": sniffed.kind_name,
-            }));
+            entries.insert(
+                final_path.clone(),
+                serde_json::json!({
+                    "chunk": name,
+                    "leaf_path": lp,
+                    "key": addr.as_ref().map(|a| a.key.clone()).unwrap_or_default(),
+                    "category": addr.as_ref().map(|a| a.category.clone()).unwrap_or_default(),
+                    "source": source,
+                    "name": hint.unwrap_or_default(),
+                    "kind": sniffed.kind_name,
+                }),
+            );
             *stats.entry(source.to_string()).or_default() += 1;
         }
         let _ = stats;
-        Ok(IdentityMap { version: 1, entries })
+        Ok(IdentityMap {
+            version: 1,
+            entries,
+        })
     }
 
     pub fn save(&self, project_dir: &Path) -> Result<()> {
@@ -104,11 +129,19 @@ impl IdentityMap {
         // chunk filename -> clean label from canonical path's final segment
         let mut label: HashMap<String, String> = HashMap::new();
         for v in self.entries.values() {
-            let Some(chunk) = v["chunk"].as_str() else { continue };
+            let Some(chunk) = v["chunk"].as_str() else {
+                continue;
+            };
             let name = v["name"].as_str().unwrap_or("");
             let base = if name.is_empty() {
-                Path::new(chunk).file_stem().unwrap_or_default().to_string_lossy().to_string()
-            } else { name.to_string() };
+                Path::new(chunk)
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string()
+            } else {
+                name.to_string()
+            };
             label.insert(chunk.to_string(), sanitize(&base));
         }
 
@@ -117,13 +150,24 @@ impl IdentityMap {
         for key in cache.entries.keys() {
             let p = project_dir.join(key);
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("json");
-            let folder = p.parent().unwrap_or(project_dir)
-                .strip_prefix(project_dir).unwrap_or(Path::new(""))
-                .to_string_lossy().to_string();
+            let folder = p
+                .parent()
+                .unwrap_or(project_dir)
+                .strip_prefix(project_dir)
+                .unwrap_or(Path::new(""))
+                .to_string_lossy()
+                .to_string();
             let chunk = Path::new(&cache.entries[key].chunk_rel_path)
-                .file_name().unwrap_or_default().to_string_lossy().to_string();
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             if let Some(l) = label.get(&chunk) {
-                let t = if folder.is_empty() { format!("{l}.{ext}") } else { format!("{folder}/{l}.{ext}") };
+                let t = if folder.is_empty() {
+                    format!("{l}.{ext}")
+                } else {
+                    format!("{folder}/{l}.{ext}")
+                };
                 *folded.entry(t.to_lowercase()).or_default() += 1;
             }
         }
@@ -135,81 +179,150 @@ impl IdentityMap {
 
         for (old_key, entry) in &cache.entries {
             let old_path = project_dir.join(old_key);
-            let ext = old_path.extension().and_then(|e| e.to_str()).unwrap_or("json");
-            let folder = old_path.parent().unwrap_or(project_dir)
-                .strip_prefix(project_dir).unwrap_or(Path::new(""))
-                .to_string_lossy().to_string();
+            let ext = old_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("json");
+            let folder = old_path
+                .parent()
+                .unwrap_or(project_dir)
+                .strip_prefix(project_dir)
+                .unwrap_or(Path::new(""))
+                .to_string_lossy()
+                .to_string();
             let chunk = Path::new(&entry.chunk_rel_path)
-                .file_name().unwrap_or_default().to_string_lossy().to_string();
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
 
             let target_rel = if let Some(l) = label.get(&chunk) {
                 let plain = format!("{}.{}", l, ext);
-                let folded_path = if folder.is_empty() { plain.clone() } else { format!("{folder}/{plain}") };
-                let count = folded.get(&folded_path.to_lowercase()).copied().unwrap_or(1);
+                let folded_path = if folder.is_empty() {
+                    plain.clone()
+                } else {
+                    format!("{folder}/{plain}")
+                };
+                let count = folded
+                    .get(&folded_path.to_lowercase())
+                    .copied()
+                    .unwrap_or(1);
                 let file = if count > 1 {
                     let stem = old_path.file_stem().unwrap_or_default().to_string_lossy();
                     let suffix = stem.rsplit_once("_chunk_").map(|(_, s)| s).unwrap_or(&stem);
                     format!("{l}_chunk_{suffix}.{ext}")
-                } else { plain };
-                if folder.is_empty() { file } else { format!("{folder}/{file}") }
-            } else { old_key.clone() };
+                } else {
+                    plain
+                };
+                if folder.is_empty() {
+                    file
+                } else {
+                    format!("{folder}/{file}")
+                }
+            } else {
+                old_key.clone()
+            };
 
             let target_path: PathBuf = project_dir.join(&target_rel);
             if target_path != old_path {
                 if old_path.exists() && !target_path.exists() {
-                    if let Some(parent) = target_path.parent() { std::fs::create_dir_all(parent)?; }
+                    if let Some(parent) = target_path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
                     std::fs::rename(&old_path, &target_path)?;
                 }
                 renamed += 1;
-            } else { kept += 1; }
+            } else {
+                kept += 1;
+            }
             if !seen.insert(target_rel.to_lowercase()) {
                 bail!("duplicate target after migration: {target_rel}");
             }
             new_entries.insert(target_rel, entry.clone());
         }
-        write_state(project_dir, &AssetSyncCache { entries: new_entries })?;
+        write_state(
+            project_dir,
+            &AssetSyncCache {
+                entries: new_entries,
+            },
+        )?;
         Ok((renamed, kept))
     }
 }
 
-fn clean_cat(cat: &str) -> String { cat.trim_matches(&['[', ']'][..]).to_string() }
+fn clean_cat(cat: &str) -> String {
+    cat.trim_matches(&['[', ']'][..]).to_string()
+}
 fn parent_of(lp: &str) -> String {
     let mut p: Vec<&str> = lp.split('/').collect();
     p.pop();
     p.join("/")
 }
 fn sanitize(s: &str) -> String {
-    s.chars().map(|c| match c {
-        '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-        _ => c,
-    }).collect::<String>().trim_matches('_').to_string()
+    s.chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            _ => c,
+        })
+        .collect::<String>()
+        .trim_matches('_')
+        .to_string()
 }
 fn ext_for(kind: AssetKind) -> &'static str {
     match kind {
-        AssetKind::Texture => "dds", AssetKind::Audio => "wav", AssetKind::Material => "json",
-        AssetKind::Mesh | AssetKind::Animation => "glb", AssetKind::Lua => "lua",
-        AssetKind::Generic => "bin", AssetKind::UI => "json", AssetKind::Object => "json",
-        AssetKind::TerrainPalette => "json", AssetKind::Collision => "clb",
-        AssetKind::Environment => "json", AssetKind::M8ldMap => "map",
-        AssetKind::UiSprite => "cptx", AssetKind::Dta => "dta",
-        AssetKind::VoicePackage => "vpk", AssetKind::Attachment => "json",
-        AssetKind::FaceFx => "json", AssetKind::Character => "json",
-        AssetKind::Event => "json", AssetKind::Xml => "xml", AssetKind::Parameter => "json",
-        AssetKind::Vfx => "json", AssetKind::Font => "ttf", AssetKind::Behavior => "json",
-        AssetKind::Projectile => "json", AssetKind::TypedContainer => "json",
+        AssetKind::Texture => "dds",
+        AssetKind::Audio => "wav",
+        AssetKind::Material => "json",
+        AssetKind::Mesh | AssetKind::Animation => "glb",
+        AssetKind::Lua => "lua",
+        AssetKind::Generic => "bin",
+        AssetKind::UI => "json",
+        AssetKind::Object => "json",
+        AssetKind::TerrainPalette => "json",
+        AssetKind::Collision => "clb",
+        AssetKind::Environment => "json",
+        AssetKind::M8ldMap => "map",
+        AssetKind::UiSprite => "cptx",
+        AssetKind::Dta => "dta",
+        AssetKind::VoicePackage => "vpk",
+        AssetKind::Attachment => "json",
+        AssetKind::FaceFx => "json",
+        AssetKind::Character => "json",
+        AssetKind::Event => "json",
+        AssetKind::Xml => "xml",
+        AssetKind::Parameter => "json",
+        AssetKind::Vfx => "json",
+        AssetKind::Font => "ttf",
+        AssetKind::Behavior => "json",
+        AssetKind::Projectile => "json",
+        AssetKind::TypedContainer => "json",
     }
 }
 
-struct Addr { key: String, category: String, group: String, index: String, file_hint: String }
+struct Addr {
+    key: String,
+    category: String,
+    group: String,
+    index: String,
+    file_hint: String,
+}
 fn parse_addr(data: &[u8]) -> Option<Addr> {
     let (_, els) = parse_typed_container(data).ok()?;
-    let field = |tag: u32| els.iter().find(|(t, _)| *t == tag)
-        .and_then(|(_, p)| read_length_prefixed_string(p));
+    let field = |tag: u32| {
+        els.iter()
+            .find(|(t, _)| *t == tag)
+            .and_then(|(_, p)| read_length_prefixed_string(p))
+    };
     let key = field(20)?;
     let (category, tail) = if let Some(rest) = key.strip_prefix('[') {
         let end = rest.find(']')?;
-        (format!("[{}]", &rest[..end]), rest[end + 1..].trim_start_matches('\\').to_string())
-    } else { ("[MISC]".to_string(), key.clone()) };
+        (
+            format!("[{}]", &rest[..end]),
+            rest[end + 1..].trim_start_matches('\\').to_string(),
+        )
+    } else {
+        ("[MISC]".to_string(), key.clone())
+    };
     let parts: Vec<&str> = tail.split('\\').collect();
     Some(Addr {
         key,
