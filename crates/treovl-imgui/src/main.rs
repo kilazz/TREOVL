@@ -362,7 +362,8 @@ fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
         (color[2] + 0.15).min(1.0),
         1.0,
     ]);
-    ui.button(label)
+    let w = ui.calc_text_size(label)[0] + 20.0;
+    ui.button_with_size(label, [w, 30.0])
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -431,20 +432,20 @@ fn draw_studio_workspace(
     }
     ui.separator();
 
-    // ---- Three-column editor area ----------------------------------------
-    let avail_h = ui.content_region_avail()[1] - 28.0;
+    // ---- Three-column editor area (fills remaining height) ---------------
+    let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
             // Left: resource explorer
             ui.child_window("##resources_col")
-                .size([300.0, 0.0])
+                .size([320.0, 0.0])
                 .border(true)
                 .build(ui, || draw_resources(ui, resources, selected, filter));
             ui.same_line();
 
             // Center: editor / viewport
-            let center_w = ui.content_region_avail()[0] - 260.0;
+            let center_w = ui.content_region_avail()[0] - 290.0;
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
@@ -521,14 +522,42 @@ fn draw_studio_workspace(
 
             // Right: inspector
             ui.child_window("##inspector_col")
-                .size([250.0, 0.0])
+                .size([280.0, 0.0])
                 .border(true)
                 .build(ui, || {
                     bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
                     ui.separator();
+                    if let Some(idx) = *selected {
+                        if let Some(r) = resources.get(idx) {
+                            ui.text(&r.display_name);
+                        }
+                    } else {
+                        ui.text("No selection");
+                    }
+                    ui.separator();
                     ui.text_colored(theme::accent::MINT, "PROPERTIES");
                     ui.separator();
                     draw_inspector(ui, resources, *selected, project, on_load_mesh);
+                    ui.separator();
+                    ui.text_colored(theme::accent::MINT, "PATH");
+                    ui.separator();
+                    if let Some(idx) = *selected {
+                        if let Some(r) = resources.get(idx) {
+                            ui.text_wrapped(&r.path);
+                        }
+                    } else {
+                        ui.text("No resource selected");
+                    }
+                    ui.separator();
+                    ui.text_colored(theme::accent::MINT, "LINKS");
+                    ui.separator();
+                    ui.child_window("##links")
+                        .size([0.0, 120.0])
+                        .border(true)
+                        .build(ui, || {
+                            ui.text("No links");
+                        });
+                    ui.text("FaceFX clips: 0");
                 });
         });
     // ---- Status bar -------------------------------------------------------
@@ -604,7 +633,7 @@ fn draw_resources(
     filter: &mut String,
 ) {
     ui.input_text("##filter", filter)
-        .hint("Filter resources by name, ID or type...")
+        .hint("(?) Filter resources by name, ID or type...")
         .build();
     ui.separator();
     let f = filter.to_lowercase();
