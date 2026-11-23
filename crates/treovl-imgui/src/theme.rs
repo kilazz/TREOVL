@@ -1,4 +1,4 @@
-﻿//! Slint-era theme ported to Dear ImGui.
+//! Slint-era theme ported to Dear ImGui.
 //!
 //! Color values are taken verbatim from the deleted `ui/app.slint`
 //! (`git show 1a9a24b^:ui/app.slint`). Role mapping:
@@ -16,10 +16,30 @@ use dear_imgui_rs::{Context, FontId, StbTrueTypeFontData, StyleColor};
 
 /// Semantic accents from the Slint theme, as straight RGBA for `text_colored`.
 pub mod accent {
-    pub const GOLD: [f32; 4] = [0xf0 as f32 / 255.0, 0xb1 as f32 / 255.0, 0x32 as f32 / 255.0, 1.0];
-    pub const GREEN: [f32; 4] = [0x4c as f32 / 255.0, 0xaf as f32 / 255.0, 0x50 as f32 / 255.0, 1.0];
-    pub const RED: [f32; 4] = [0xff as f32 / 255.0, 0x55 as f32 / 255.0, 0x55 as f32 / 255.0, 1.0];
-    pub const MINT: [f32; 4] = [0x63 as f32 / 255.0, 0xd2 as f32 / 255.0, 0x97 as f32 / 255.0, 1.0];
+    pub const GOLD: [f32; 4] = [
+        0xf0 as f32 / 255.0,
+        0xb1 as f32 / 255.0,
+        0x32 as f32 / 255.0,
+        1.0,
+    ];
+    pub const GREEN: [f32; 4] = [
+        0x4c as f32 / 255.0,
+        0xaf as f32 / 255.0,
+        0x50 as f32 / 255.0,
+        1.0,
+    ];
+    pub const RED: [f32; 4] = [
+        0xff as f32 / 255.0,
+        0x55 as f32 / 255.0,
+        0x55 as f32 / 255.0,
+        1.0,
+    ];
+    pub const MINT: [f32; 4] = [
+        0x63 as f32 / 255.0,
+        0xd2 as f32 / 255.0,
+        0x97 as f32 / 255.0,
+        1.0,
+    ];
 }
 
 #[inline]
@@ -37,25 +57,30 @@ pub fn load_mono_font(imgui: &Context) -> Option<FontId> {
     let path = std::path::Path::new("C:\\Windows\\Fonts\\consola.ttf");
     let bytes = std::fs::read(path).ok()?;
     let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
-    Some(imgui.font_atlas().add_font(&[FontSource::stb_truetype_with_size(data, 12.0)]))
+    Some(
+        imgui
+            .font_atlas()
+            .add_font(&[FontSource::stb_truetype_with_size(data, 12.0)]),
+    )
 }
 
 /// Apply the Slint color palette to the ImGui context.
 pub fn apply(imgui: &mut Context) {
     let s = imgui.style_mut();
 
-    // Surfaces
-    s.set_color(StyleColor::WindowBg, c(0x2b2d31));
-    s.set_color(StyleColor::ChildBg, c(0x242932));
-    s.set_color(StyleColor::PopupBg, c(0x2b2d31));
-    s.set_color(StyleColor::MenuBarBg, c(0x1f2023));
-    s.set_color(StyleColor::Border, c(0x3f4248));
+    // Surfaces — matched to the Slint screenshot: near-black shell (#141414)
+    // with slightly lighter panels (#18191b) and hairline borders (#353535).
+    s.set_color(StyleColor::WindowBg, c(0x141414));
+    s.set_color(StyleColor::ChildBg, c(0x18191b));
+    s.set_color(StyleColor::PopupBg, c(0x1e2024));
+    s.set_color(StyleColor::MenuBarBg, c(0x141414));
+    s.set_color(StyleColor::Border, c(0x353535));
     s.set_color(StyleColor::BorderShadow, [0.0, 0.0, 0.0, 0.0]);
 
-    // Titles (docked tab bars use the TitleBg* colors)
-    s.set_color(StyleColor::TitleBg, c(0x202124));
-    s.set_color(StyleColor::TitleBgActive, c(0x3e6a90));
-    s.set_color(StyleColor::TitleBgCollapsed, c(0x18191b));
+    // Titles
+    s.set_color(StyleColor::TitleBg, c(0x141414));
+    s.set_color(StyleColor::TitleBgActive, c(0x18191b));
+    s.set_color(StyleColor::TitleBgCollapsed, c(0x141414));
 
     // Inputs / frames
     s.set_color(StyleColor::FrameBg, c(0x1e2024));
@@ -126,4 +151,3 @@ pub fn apply(imgui: &mut Context) {
     s.set_frame_padding([6.0, 4.0]);
     s.set_item_spacing([8.0, 4.0]);
 }
-

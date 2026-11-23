@@ -267,108 +267,64 @@ fn draw_ui(
     on_apply_element: &dyn Fn(usize, String),
     on_restore_element: &dyn Fn(usize),
 ) {
-    // Declarative Blender-style dock layout: left = Resources + Native Editor,
-    // center = Viewport, right = Inspector, bottom = Terminal Log.
-    use dear_imgui_rs::{DockLayout, DockLayoutApply, DockSplit, WindowKey};
-    let k_res = WindowKey::new("resources", "Resources").expect("key");
-    let k_nat = WindowKey::new("native", "Native Editor").expect("key");
-    let k_view = WindowKey::new("viewport", "Viewport").expect("key");
-    let k_insp = WindowKey::new("inspector", "Inspector").expect("key");
-    let k_log = WindowKey::new("log", "Terminal Log").expect("key");
-    let layout = DockLayout::split(
-        DockSplit::Up,
-        0.80,
-        DockLayout::split(
-            DockSplit::Left,
-            0.22,
-            DockLayout::tabs([k_res.clone(), k_nat.clone()]),
-            DockLayout::split(
-                DockSplit::Right,
-                0.25,
-                DockLayout::tabs([k_insp.clone()]),
-                DockLayout::tabs([k_view.clone()]),
-            ),
-        ),
-        DockLayout::tabs([k_log.clone()]),
-    );
-    let _ = ui
-        .dockspace()
-        .main_viewport()
-        .layout(&layout, DockLayoutApply::Replace)
-        .build();
+    // Slint-style workspace: one full-window surface with a top menu bar,
+    // three workspace tabs, a colored Toolbox and a three-column editor area.
+    draw_menu_bar(ui, status, on_pack, on_open, show_new_project, catalog, project, resources.len());
 
-    draw_menu_bar(ui, status, on_pack, on_open, show_new_project, catalog);
-
-    ui.window(k_res.label("Resources"))
-        .size([280.0, 600.0], Condition::FirstUseEver)
-        .build(|| draw_resources(ui, resources, selected, filter));
-
-    ui.window(k_view.label("Viewport"))
-        .size([640.0, 600.0], Condition::FirstUseEver)
+    let avail = ui.io().display_size();
+    // Leave room for the main menu bar drawn before this window.
+    let menu_h = 20.0;
+    let root_flags = dear_imgui_rs::WindowFlags::NO_TITLE_BAR
+        | dear_imgui_rs::WindowFlags::NO_RESIZE
+        | dear_imgui_rs::WindowFlags::NO_MOVE
+        | dear_imgui_rs::WindowFlags::NO_COLLAPSE;
+    ui.window("##workspace_root")
+        .position([0.0, menu_h], Condition::Always)
+        .size([avail[0], avail[1] - menu_h], Condition::Always)
+        .flags(root_flags)
         .build(|| {
-            if let Some(tex) = scene_tex {
-                let avail = ui.content_region_avail();
-                ui.image(tex.texture_id(), [avail[0].max(64.0), avail[1].max(64.0)]);
-                if ui.is_item_hovered() && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
-                    let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-                    on_orbit(d[0], d[1]);
-                    ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
+                if let Some(_tab) = ui.tab_item("Studio Workspace") {
+                    draw_studio_workspace(
+                        ui,
+                        resources,
+                        selected,
+                        filter,
+                        scene_tex,
+                        scene_info,
+                        on_orbit,
+                        on_zoom,
+                        on_load_anim,
+                        on_load_texture,
+                        on_toggle_play,
+                        on_set_time,
+                        project,
+                        on_load_mesh,
+                        on_pack,
+                        catalog,
+                        status,
+                    );
                 }
-                if ui.is_item_hovered() {
-                    let wheel = ui.get_mouse_wheel();
-                    if wheel != 0.0 {
-                        on_zoom(wheel);
-                    }
+                if let Some(_tab) = ui.tab_item("Terminal Log") {
+                    draw_log(ui, log, mono_font);
                 }
-            } else {
-                ui.text("No mesh loaded. Select a Mesh resource then click 'Load into Viewport'.");
-            }
-            ui.separator();
-            if ui.button("Load Animation...") {
-                on_load_anim();
-            }
-            ui.same_line();
-            if ui.button("Load Texture...") {
-                on_load_texture();
-            }
-            if let Some((playing, t, dur, fps)) = scene_info {
-                ui.same_line();
-                if ui.button(if playing { "Pause" } else { "Play" }) {
-                    on_toggle_play();
-                }
-                ui.text(format!("t={:.2}s / {:.2}s @ {:.0}fps", t, dur, fps));
-                let mut scrub = t;
-                if ui.slider("##timeline", 0.0, dur, &mut scrub) {
-                    on_set_time(scrub);
+                if let Some(_tab) = ui.tab_item("Native Editor") {
+                    draw_native_editor(
+                        ui,
+                        native_leaves,
+                        native_filter,
+                        native_leaf,
+                        selected_native,
+                        element_hex,
+                        element_msg,
+                        mono_font,
+                        on_open_leaf,
+                        on_apply_element,
+                        on_restore_element,
+                    );
                 }
             }
         });
-
-    ui.window(k_insp.label("Inspector"))
-        .size([300.0, 600.0], Condition::FirstUseEver)
-        .build(|| draw_inspector(ui, resources, *selected, project, on_load_mesh));
-
-    ui.window(k_nat.label("Native Editor"))
-        .size([420.0, 600.0], Condition::FirstUseEver)
-        .build(|| {
-            draw_native_editor(
-                ui,
-                native_leaves,
-                native_filter,
-                native_leaf,
-                selected_native,
-                element_hex,
-                element_msg,
-                mono_font,
-                on_open_leaf,
-                on_apply_element,
-                on_restore_element,
-            )
-        });
-
-    ui.window(k_log.label("Terminal Log"))
-        .size([1000.0, 160.0], Condition::FirstUseEver)
-        .build(|| draw_log(ui, log, mono_font));
 
     if *show_new_project {
         ui.open_popup("New Project");
@@ -390,6 +346,197 @@ fn draw_ui(
     }
 }
 
+/// Colored button helper matching the Slint toolbox/action rows.
+fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
+    let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);
+    let _h = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonHovered, [
+        (color[0] + 0.15).min(1.0),
+        (color[1] + 0.15).min(1.0),
+        (color[2] + 0.15).min(1.0),
+        1.0,
+    ]);
+    ui.button(label)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_studio_workspace(
+    ui: &Ui,
+    resources: &[ResourceEntry],
+    selected: &mut Option<usize>,
+    filter: &mut String,
+    scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+    scene_info: Option<(bool, f32, f32, f32)>,
+    on_orbit: &dyn Fn(f32, f32),
+    on_zoom: &dyn Fn(f32),
+    on_load_anim: &dyn Fn(),
+    on_load_texture: &dyn Fn(),
+    on_toggle_play: &dyn Fn(),
+    on_set_time: &dyn Fn(f32),
+    project: Option<&PathBuf>,
+    on_load_mesh: &dyn Fn(),
+    on_pack: &dyn Fn(),
+    catalog: &i18n::Catalog,
+    status: &str,
+) {
+    // ---- Toolbox row: 5 colored category tabs ----------------------------
+    ui.text("Toolbox:");
+    ui.same_line();
+    let tabs = [
+        ("Localization", 0x3e6a90u32),
+        ("Lighting & Env", 0xd28e1b),
+        ("3D & Maps", 0x23a55a),
+        ("Collision & Fonts", 0x5865f2),
+        ("Textures & Audio", 0xb57a16),
+    ];
+    for (i, (label, col)) in tabs.iter().enumerate() {
+        if i > 0 {
+            ui.same_line();
+        }
+        let r = ((col >> 16) & 0xff) as f32 / 255.0;
+        let g = ((col >> 8) & 0xff) as f32 / 255.0;
+        let b = (col & 0xff) as f32 / 255.0;
+        let _ = accent_button(ui, label, [r, g, b, 1.0]);
+    }
+    ui.separator();
+
+    // ---- Action buttons row ----------------------------------------------
+    let actions = [
+        ("8LD -> XML (1 file)", 0xd28e1bu32),
+        ("8LD -> XML (Batch)", 0xd28e1b),
+        ("XML -> 8LD (1 file)", 0x1c8849),
+        ("XML -> 8LD (Batch)", 0x1c8849),
+        ("VPK -> JSON", 0x3e6a90),
+        ("JSON -> VPK", 0x23a55a),
+    ];
+    for (i, (label, col)) in actions.iter().enumerate() {
+        if i > 0 {
+            ui.same_line();
+        }
+        let r = ((col >> 16) & 0xff) as f32 / 255.0;
+        let g = ((col >> 8) & 0xff) as f32 / 255.0;
+        let b = (col & 0xff) as f32 / 255.0;
+        if accent_button(ui, label, [r, g, b, 1.0]) {
+            // These actions are performed by the CLI; pack is wired for now.
+            if label.contains("VPK -> JSON") {
+                on_pack();
+            }
+        }
+    }
+    ui.separator();
+
+    // ---- Three-column editor area ----------------------------------------
+    let avail_h = ui.content_region_avail()[1] - 28.0;
+    ui.child_window("##editor_area")
+        .size([0.0, avail_h.max(120.0)])
+        .build(ui, || {
+            // Left: resource explorer
+            ui.child_window("##resources_col")
+                .size([300.0, 0.0])
+                .border(true)
+                .build(ui, || draw_resources(ui, resources, selected, filter));
+            ui.same_line();
+
+            // Center: editor / viewport
+            let center_w = ui.content_region_avail()[0] - 260.0;
+            ui.child_window("##center_col")
+                .size([center_w.max(120.0), 0.0])
+                .border(true)
+                .build(ui, || {
+                    if let Some(idx) = *selected {
+                        if let Some(r) = resources.get(idx) {
+                            ui.text_colored(theme::accent::GOLD, &r.display_name);
+                            ui.separator();
+                            if let Some(tex) = scene_tex {
+                                let a = ui.content_region_avail();
+                                ui.image(tex.texture_id(), [a[0].max(64.0), a[1].max(64.0)]);
+                                if ui.is_item_hovered()
+                                    && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left)
+                                {
+                                    let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                                    on_orbit(d[0], d[1]);
+                                    ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                                }
+                                if ui.is_item_hovered() && ui.get_mouse_wheel() != 0.0 {
+                                    on_zoom(ui.get_mouse_wheel());
+                                }
+                            } else {
+                                ui.text_colored(
+                                    theme::accent::MINT,
+                                    "Select any item from the left resource explorer to inspect and edit.",
+                                );
+                            }
+                            ui.separator();
+                            if ui.button(if scene_info.map(|s| s.0).unwrap_or(false) {
+                                "Pause"
+                            } else {
+                                "Play"
+                            }) {
+                                on_toggle_play();
+                            }
+                            ui.same_line();
+                            if ui.button("Load Animation...") {
+                                on_load_anim();
+                            }
+                            ui.same_line();
+                            if ui.button("Load Texture...") {
+                                on_load_texture();
+                            }
+                            if let Some((playing, t, dur, fps)) = scene_info {
+                                ui.text(format!("{playing} t={t:.2}/{dur:.2}s @ {fps:.0}fps"));
+                                let mut scrub = t;
+                                if ui.slider("##timeline", 0.0, dur, &mut scrub) {
+                                    on_set_time(scrub);
+                                }
+                            }
+                        }
+                    } else {
+                        ui.text_colored(theme::accent::GOLD, "No Resource Selected");
+                        ui.separator();
+                        let msg = "Select any item from the left resource explorer to inspect and edit.";
+                        let tw = ui.calc_text_size(msg)[0];
+                        let cw = ui.content_region_avail()[0];
+                        ui.set_cursor_pos_x((cw - tw) * 0.5);
+                        ui.text_colored(theme::accent::MINT, msg);
+                        ui.new_line();
+                        let msg2 = "No resource selected. Click an item in the left explorer.";
+                        let tw2 = ui.calc_text_size(msg2)[0];
+                        ui.set_cursor_pos_x((cw - tw2) * 0.5);
+                        ui.text_colored([0.5, 0.5, 0.5, 1.0], msg2);
+                        ui.new_line();
+                        if accent_button(ui, "? Validate Chunk", theme::accent::GOLD) {
+                            on_pack();
+                        }
+                        ui.same_line();
+                        let _ = accent_button(ui, "? Dump Tag Tree", [0x3e as f32/255.0, 0x6a as f32/255.0, 0x90 as f32/255.0, 1.0]);
+                    }
+                });
+            ui.same_line();
+
+            // Right: inspector
+            ui.child_window("##inspector_col")
+                .size([250.0, 0.0])
+                .border(true)
+                .build(ui, || {
+                    ui.text_colored(theme::accent::GOLD, "INSPECTOR");
+                    ui.separator();
+                    ui.text_colored(theme::accent::MINT, "PROPERTIES");
+                    ui.separator();
+                    draw_inspector(ui, resources, *selected, project, on_load_mesh);
+                });
+        });
+    // ---- Status bar -------------------------------------------------------
+    ui.separator();
+    let status_color = if status.contains('!') || status.to_lowercase().contains("error") {
+        theme::accent::RED
+    } else {
+        [0x4c as f32/255.0, 0xaf as f32/255.0, 0x50 as f32/255.0, 1.0]
+    };
+    ui.text_colored(status_color, catalog.tr("menu.project"));
+    ui.same_line();
+    ui.text_colored(status_color, status);
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_menu_bar(
     ui: &Ui,
     status: &str,
@@ -397,6 +544,8 @@ fn draw_menu_bar(
     on_open: &dyn Fn(),
     show_new_project: &mut bool,
     catalog: &i18n::Catalog,
+    project: Option<&PathBuf>,
+    item_count: usize,
 ) {
     if let Some(_bar) = ui.begin_main_menu_bar() {
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.file")) {
@@ -418,12 +567,26 @@ fn draw_menu_bar(
             }
             menu.end();
         }
-        let status_color = if status.contains("!") || status.contains("error") || status.contains("failed") {
-            theme::accent::RED
+        if let Some(menu) = ui.begin_menu("Mods") {
+            ui.menu_item("Install / manage mods (CLI)");
+            menu.end();
+        }
+        if let Some(menu) = ui.begin_menu("Tools") {
+            ui.menu_item("Shader compiler");
+            ui.menu_item("FaceFX editor");
+            menu.end();
+        }
+        // Right-aligned project summary, as in the Slint screenshot.
+        let info = if let Some(p) = project {
+            format!("Project: {}   items: {}", p.display(), item_count)
         } else {
-            theme::accent::MINT
+            "No project loaded".to_string()
         };
-        ui.text_colored(status_color, status);
+        let w = ui.calc_text_size(&info)[0];
+        let bar_w = ui.content_region_avail()[0];
+        ui.set_cursor_pos_x(bar_w - w - 8.0);
+        ui.text_colored(theme::accent::GOLD, &info);
+        let _ = status;
     }
 }
 
