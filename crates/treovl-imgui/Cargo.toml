@@ -17,4 +17,5 @@ wgpu = "30.0.2"
 pollster = "0.4"
 parking_lot = "0.13"
 serde_json = "1.0"
+rfd = "0.18"
 treovl-core = { path = "../treovl-core" }
