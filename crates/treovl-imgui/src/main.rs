@@ -82,6 +82,7 @@ pub struct ViewportSettings {
     pub select_mode: u8,       // 0 Select Box, 1 Circle, 2 Lasso
     pub active_tool: u8,       // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
     pub selected_object: bool, // true when the cube is selected via viewport click
+    pub gizmo_drag_axis: Option<usize>, // latched gizmo axis while dragging
 }
 
 impl Default for ViewportSettings {
@@ -105,6 +106,7 @@ impl Default for ViewportSettings {
             select_mode: 0,
             active_tool: 2,
             selected_object: false,
+            gizmo_drag_axis: None,
         }
     }
 }
@@ -342,7 +344,7 @@ fn draw_ui(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
-    on_gizmo_drag: &dyn Fn(usize, f32, u8),
+    on_gizmo_drag: &dyn Fn(usize, f32, u8, f32),
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
@@ -559,7 +561,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
 
 /// Draw a Blender-style transform gizmo on the selected object (cube at origin).
 /// `scene` provides worldâ†’NDC projection; `view_pos/size` map NDC to screen pixels.
-#[allow(clippy::collapsible_if)]
+#[allow(clippy::collapsible_if, clippy::too_many_arguments)]
 fn draw_transform_gizmo(
     ui: &Ui,
     scene: &scene::SceneRenderer,
@@ -567,7 +569,8 @@ fn draw_transform_gizmo(
     view_size: [f32; 2],
     tool: u8,
     selected: bool,
-    on_drag: &dyn Fn(usize, f32, u8),
+    drag_axis: &mut Option<usize>,
+    on_drag: &dyn Fn(usize, f32, u8, f32), // (axis, delta, tool, screen_dir_sign)
 ) -> bool {
     if !selected { return false; }
     let mut dragging = false;
@@ -585,7 +588,7 @@ fn draw_transform_gizmo(
     ];
     let orange = [1.0, 0.62, 0.12, 1.0];
     for (a, b) in EDGES {
-        dl.add_line(cs[a], cs[b], orange).build();
+        dl.add_line(cs[a], cs[b], orange).thickness(2.0).build();
     }
 
     if tool != 2 && tool != 3 && tool != 4 { drop(dl); return false; }
@@ -593,7 +596,14 @@ fn draw_transform_gizmo(
     let o = scr(scene.world_to_ndc(scene.object_position()));
     let axis_col = [[0.85,0.25,0.25,1.0], [0.30,0.75,0.35,1.0], [0.30,0.50,0.95,1.0]];
     let ends: [[f32;3];3] = [[1.0,0.0,0.0], [0.0,1.0,0.0], [0.0,0.0,1.0]];
-    let mut drag_axis: Option<usize> = None;
+    // Clear the latched axis once the mouse button is released.
+    if !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left) {
+        *drag_axis = None;
+    }
+    // Screen-space direction of the latched axis (for correct drag sign).
+    let mut latched_dir: [f32; 2] = [1.0, 0.0];
+    // Hit-test only when not dragging; while dragging we keep the latched axis.
+    let hittest = !ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left);
 
     if tool == 2 {
         for i in 0..3 {
@@ -602,19 +612,20 @@ fn draw_transform_gizmo(
                 scene.object_position()[1] + ends[i][1],
                 scene.object_position()[2] + ends[i][2],
             ]));
-            dl.add_line(o, e, axis_col[i]).build();
+            dl.add_line(o, e, axis_col[i]).thickness(4.0).build();
             let dx = e[0]-o[0]; let dy = e[1]-o[1];
             let l = (dx*dx+dy*dy).sqrt().max(1.0);
             let ux = dx/l; let uy = dy/l;
+            if *drag_axis == Some(i) { latched_dir = [ux, uy]; }
             let hx = e[0]-ux*12.0; let hy = e[1]-uy*12.0;
-            dl.add_line(e,[hx-uy*6.0,hy+ux*6.0],axis_col[i]).build();
-            dl.add_line(e,[hx+uy*6.0,hy-ux*6.0],axis_col[i]).build();
+            dl.add_line(e,[hx-uy*6.0,hy+ux*6.0],axis_col[i]).thickness(3.0).build();
+            dl.add_line(e,[hx+uy*6.0,hy-ux*6.0],axis_col[i]).thickness(3.0).build();
             // Hit-test: click near the axis line segment.
             let mp = ui.mouse_pos();
             let t = ((mp[0]-o[0])*dx + (mp[1]-o[1])*dy) / (l*l);
             if t > 0.15 && t < 1.15 {
                 let px = o[0]+dx*t; let py = o[1]+dy*t;
-                if ((mp[0]-px).powi(2)+(mp[1]-py).powi(2)).sqrt() < 10.0 { drag_axis = Some(i); }
+                if ((mp[0]-px).powi(2)+(mp[1]-py).powi(2)).sqrt() < 22.0 { if hittest { *drag_axis = Some(i); } }
             }
         }
     } else if tool == 3 {
@@ -628,7 +639,7 @@ fn draw_transform_gizmo(
             dl.add_circle(o, r, axis_col[i]).build();
             let mp = ui.mouse_pos();
             let md = ((mp[0]-o[0]).powi(2)+(mp[1]-o[1]).powi(2)).sqrt();
-            if (md-r).abs() < 8.0 { drag_axis = Some(i); }
+            if (md-r).abs() < 14.0 { if hittest { *drag_axis = Some(i); } }
         }
     } else if tool == 4 {
         for i in 0..3 {
@@ -637,20 +648,27 @@ fn draw_transform_gizmo(
                 scene.object_position()[1] + ends[i][1],
                 scene.object_position()[2] + ends[i][2],
             ]));
-            dl.add_line(o, e, axis_col[i]).build();
+            dl.add_line(o, e, axis_col[i]).thickness(4.0).build();
             dl.add_rect([e[0]-5.0,e[1]-5.0],[e[0]+5.0,e[1]+5.0],axis_col[i]).filled(true).build();
             let mp = ui.mouse_pos();
-            if ((mp[0]-e[0]).powi(2)+(mp[1]-e[1]).powi(2)).sqrt() < 12.0 { drag_axis = Some(i); }
+            if ((mp[0]-e[0]).powi(2)+(mp[1]-e[1]).powi(2)).sqrt() < 22.0 { if hittest { *drag_axis = Some(i); } }
         }
     }
     drop(dl);
 
     // Apply drag: project mouse movement onto the dragged axis.
-    if let Some(axis) = drag_axis {
+    if let Some(axis) = *drag_axis {
         if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
             let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-            let amount = if tool == 3 { (d[0]+d[1]) * 0.01 } else { d[0] * 0.01 };
-            on_drag(axis, amount, tool);
+            // Project mouse motion onto the axis' screen direction so dragging
+            // along the visible arrow always moves the object in that direction.
+            let signed = if tool == 2 {
+                d[0] * latched_dir[0] + d[1] * latched_dir[1]
+            } else {
+                d[0] + d[1]
+            };
+            let amount = signed * 0.01;
+            on_drag(axis, amount, tool, 1.0);
             ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
             dragging = true;
         }
@@ -1135,7 +1153,7 @@ fn draw_studio_workspace(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
-    on_gizmo_drag: &dyn Fn(usize, f32, u8),
+    on_gizmo_drag: &dyn Fn(usize, f32, u8, f32),
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -1375,6 +1393,7 @@ fn draw_studio_workspace(
                             ui, s, view_pos, view_size,
                             viewport_settings.active_tool,
                             viewport_settings.selected_object,
+                            &mut viewport_settings.gizmo_drag_axis,
                             on_gizmo_drag,
                         );
                     }
@@ -2166,7 +2185,7 @@ impl AppHandler {
         };
         let pending_gizmo_drag = Rc::new(RefCell::new(None::<(usize, f32, u8)>));
         let q_drag = pending_gizmo_drag.clone();
-        let on_gizmo_drag = move |axis: usize, delta: f32, tool: u8| {
+        let on_gizmo_drag = move |axis: usize, delta: f32, tool: u8, _dir: f32| {
             *q_drag.borrow_mut() = Some((axis, delta, tool));
         };
 
@@ -2519,4 +2538,7 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+
+
+
 
