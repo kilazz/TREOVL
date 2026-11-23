@@ -50,13 +50,16 @@ fn c(hex: u32) -> [f32; 4] {
     [r, g, b, 1.0]
 }
 
-/// Fonts used by the Slint-style UI: regular + bold Consolas.
+/// Fonts used by the Slint-style UI.
+/// The first font added to the atlas becomes ImGui's default — Segoe UI,
+/// matching the sans-serif face used throughout the original Slint frontend.
+/// Consolas is only pushed explicitly for the log and hex editor.
 pub struct Fonts {
+    pub ui_bold: Option<FontId>,
     pub mono: Option<FontId>,
-    pub mono_bold: Option<FontId>,
 }
 
-/// Load Consolas fonts at startup. Call once, before building any frames.
+/// Load fonts at startup. Call once, before the renderer builds the atlas.
 pub fn load_fonts(imgui: &Context) -> Fonts {
     use dear_imgui_rs::FontSource;
     let load = |path: &str, size: f32| -> Option<FontId> {
@@ -68,9 +71,13 @@ pub fn load_fonts(imgui: &Context) -> Fonts {
                 .add_font(&[FontSource::stb_truetype_with_size(data, size)]),
         )
     };
+    // Order matters: the first font is ImGui's default for all regular text.
+    let ui_regular = load("C:\\Windows\\Fonts\\segoeui.ttf", 14.0);
+    let _ = ui_regular;
+    let ui_bold = load("C:\\Windows\\Fonts\\seguisb.ttf", 14.0);
     Fonts {
+        ui_bold,
         mono: load("C:\\Windows\\Fonts\\consola.ttf", 12.0),
-        mono_bold: load("C:\\Windows\\Fonts\\consolab.ttf", 13.0),
     }
 }
 
@@ -149,15 +156,15 @@ pub fn apply(imgui: &mut Context) {
     s.set_color(StyleColor::NavWindowingDimBg, [0.0, 0.0, 0.0, 0.6]);
     s.set_color(StyleColor::ModalWindowDimBg, [0.0, 0.0, 0.0, 0.7]);
 
-    // Rounded corners, tighter padding â€” matches the Slint 3-4px radii.
-    s.set_window_rounding(4.0);
-    s.set_frame_rounding(3.0);
-    s.set_child_rounding(3.0);
-    s.set_popup_rounding(3.0);
-    s.set_tab_rounding(3.0);
-    s.set_scrollbar_rounding(3.0);
-    s.set_grab_rounding(3.0);
+    // Rounded corners — Slint panels use 4-6px radii and pill-shaped tabs.
+    s.set_window_rounding(6.0);
+    s.set_frame_rounding(4.0);
+    s.set_child_rounding(4.0);
+    s.set_popup_rounding(4.0);
+    s.set_tab_rounding(6.0);
+    s.set_scrollbar_rounding(4.0);
+    s.set_grab_rounding(4.0);
     s.set_window_padding([8.0, 8.0]);
     s.set_frame_padding([6.0, 4.0]);
-    s.set_item_spacing([8.0, 4.0]);
+    s.set_item_spacing([8.0, 5.0]);
 }

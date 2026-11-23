@@ -1198,7 +1198,7 @@ impl AppHandler {
             &mut np_name,
             &app.catalog,
             app.fonts.mono,
-            app.fonts.mono_bold,
+            app.fonts.ui_bold,
             project_dir.as_ref(),
             scene_tex,
             scene_info,
