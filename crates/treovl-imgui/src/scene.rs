@@ -15,6 +15,7 @@ struct Vertex {
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
     mvp: [f32; 16],
+    model: [f32; 16],
     light_mvp: [f32; 16],
     light_dir: [f32; 4],
     camera_pos: [f32; 4],
@@ -35,6 +36,7 @@ struct VSOut {
 
 struct Uniforms {
     mvp: mat4x4f,
+    model: mat4x4f,
     light_mvp: mat4x4f,
     light_dir: vec4f,
     camera_pos: vec4f,
@@ -78,7 +80,7 @@ fn vs_main(
 ) -> VSOut {
     var out: VSOut;
     let p = skin(pos, joints, weights);
-    out.pos = u.mvp * p;
+    out.pos = u.mvp * u.model * p;
     out.world = p.xyz;
     out.normal = normal;
     out.uv = uv;
@@ -139,6 +141,7 @@ struct Out { @builtin(position) pos: vec4f };
 @group(0) @binding(1) var<storage, read> bones: array<mat4x4f>;
 struct Uniforms {
     mvp: mat4x4f,
+    model: mat4x4f,
     light_mvp: mat4x4f,
     light_dir: vec4f,
     camera_pos: vec4f,
@@ -183,6 +186,7 @@ struct GridOut {
 };
 struct Uniforms {
     mvp: mat4x4f,
+    model: mat4x4f,
     light_mvp: mat4x4f,
     light_dir: vec4f,
     camera_pos: vec4f,
@@ -258,6 +262,11 @@ pub struct SceneRenderer {
     wireframe: bool,
     xray: bool,
     shading_mode: u8,
+    // Object transform (Blender-style gizmo edits).
+    obj_position: glam::Vec3,
+    obj_rotation: f32,
+    obj_scale: f32,
+    selected: bool,
     mesh_bones: Vec<treovl_core::engine::assets::animation::ObjectBone>,
     rest_matrices: Vec<glam::Mat4>,
     clip: Option<treovl_core::engine::assets::animation::AnimationClip>,
@@ -643,6 +652,10 @@ impl SceneRenderer {
             wireframe: false,
             xray: false,
             shading_mode: 0,
+            obj_position: glam::Vec3::ZERO,
+            obj_rotation: 0.0,
+            obj_scale: 1.0,
+            selected: false,
             mesh_bones: Vec::new(),
             rest_matrices: Vec::new(),
             clip: None,
@@ -740,6 +753,44 @@ impl SceneRenderer {
             } // Right
             _ => {}
         }
+    }
+
+    /// Object transform control (driven by Blender-style gizmo dragging).
+    pub fn object_position(&self) -> [f32; 3] { self.obj_position.into() }
+    pub fn set_selected(&mut self, s: bool) { self.selected = s; }
+    pub fn drag_object(&mut self, axis: usize, delta: f32, tool: u8) {
+        match tool {
+            2 => { // Move along axis
+                let mut p = self.obj_position;
+                p[axis] += delta;
+                self.obj_position = p;
+            }
+            3 => self.obj_rotation += delta,
+            4 => self.obj_scale = (self.obj_scale + delta * 0.01).clamp(0.1, 10.0),
+            _ => {}
+        }
+    }
+    /// Project the 8 corners of the transformed unit cube (for ImGui outline).
+    pub fn cube_corners_ndc(&self) -> [[f32; 2]; 8] {
+        let m = self.object_matrix();
+        let mut out = [[0.0f32; 2]; 8];
+        for (i, c) in [
+            [-1.0,-1.0,-1.0], [1.0,-1.0,-1.0], [1.0,1.0,-1.0], [-1.0,1.0,-1.0],
+            [-1.0,-1.0,1.0], [1.0,-1.0,1.0], [1.0,1.0,1.0], [-1.0,1.0,1.0],
+        ].iter().enumerate() {
+            let p = m.transform_point3(glam::Vec3::from(*c));
+            out[i] = self.world_to_ndc(p.into());
+        }
+        out
+    }
+
+    /// Model matrix for the selected cube.
+    fn object_matrix(&self) -> glam::Mat4 {
+        glam::Mat4::from_scale_rotation_translation(
+            glam::Vec3::splat(self.obj_scale),
+            glam::Quat::from_rotation_y(self.obj_rotation),
+            self.obj_position,
+        )
     }
 
     /// Project a world-space point to normalized device coords [-1,1].
@@ -1155,6 +1206,7 @@ impl SceneRenderer {
         self.update_bones(queue);
         let u = Uniforms {
             mvp: self.mvp(),
+            model: self.object_matrix().to_cols_array(),
             light_mvp: self.light_matrix(),
             light_dir: [0.5, 0.8, 0.3, 0.0],
             camera_pos: [0.0, 0.0, 0.0, 0.0],

@@ -342,6 +342,7 @@ fn draw_ui(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
+    on_gizmo_drag: &dyn Fn(usize, f32, u8),
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
@@ -427,6 +428,7 @@ fn draw_ui(
                         on_del,
                         on_select_object,
                         scene,
+                        on_gizmo_drag,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -557,6 +559,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
 
 /// Draw a Blender-style transform gizmo on the selected object (cube at origin).
 /// `scene` provides world→NDC projection; `view_pos/size` map NDC to screen pixels.
+#[allow(clippy::collapsible_if)]
 fn draw_transform_gizmo(
     ui: &Ui,
     scene: &scene::SceneRenderer,
@@ -564,71 +567,93 @@ fn draw_transform_gizmo(
     view_size: [f32; 2],
     tool: u8,
     selected: bool,
+    on_drag: &dyn Fn(usize, f32, u8),
 ) {
-    if !selected {
-        return;
-    } // Gizmo only appears when an object is selected.
-    if tool == 0 || tool == 1 {
-        return;
-    } // Select / Cursor: no transform gizmo
-    let origin = scene.world_to_ndc([0.0, 0.0, 0.0]);
+    if !selected { return; }
     let scr = |ndc: [f32; 2]| -> [f32; 2] {
-        [
-            view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
-            view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1],
-        ]
+        [view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
+         view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1]]
     };
-    let o = scr(origin);
     let dl = ui.get_foreground_draw_list();
-    let axis_col = [
-        [0.85, 0.25, 0.25, 1.0],
-        [0.30, 0.75, 0.35, 1.0],
-        [0.30, 0.50, 0.95, 1.0],
+
+    // Orange selection outline: 12 edges of the transformed cube.
+    let corners = scene.cube_corners_ndc();
+    let cs: Vec<[f32; 2]> = corners.iter().map(|&c| scr(c)).collect();
+    const EDGES: [(usize, usize); 12] = [
+        (0,1),(1,2),(2,3),(3,0), (4,5),(5,6),(6,7),(7,4), (0,4),(1,5),(2,6),(3,7),
     ];
-    let ends: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let orange = [1.0, 0.62, 0.12, 1.0];
+    for (a, b) in EDGES {
+        dl.add_line(cs[a], cs[b], orange).build();
+    }
+
+    if tool != 2 && tool != 3 && tool != 4 { drop(dl); return; }
+
+    let o = scr(scene.world_to_ndc(scene.object_position()));
+    let axis_col = [[0.85,0.25,0.25,1.0], [0.30,0.75,0.35,1.0], [0.30,0.50,0.95,1.0]];
+    let ends: [[f32;3];3] = [[1.0,0.0,0.0], [0.0,1.0,0.0], [0.0,0.0,1.0]];
+    let mut drag_axis: Option<usize> = None;
 
     if tool == 2 {
-        // Move: arrows X/Y/Z.
         for i in 0..3 {
-            let e = scr(scene.world_to_ndc(ends[i]));
+            let e = scr(scene.world_to_ndc([
+                scene.object_position()[0] + ends[i][0],
+                scene.object_position()[1] + ends[i][1],
+                scene.object_position()[2] + ends[i][2],
+            ]));
             dl.add_line(o, e, axis_col[i]).build();
-            // Arrow head: two short lines.
-            let dx = e[0] - o[0];
-            let dy = e[1] - o[1];
-            let l = (dx * dx + dy * dy).sqrt().max(1.0);
-            let ux = dx / l;
-            let uy = dy / l;
-            let hx = e[0] - ux * 12.0;
-            let hy = e[1] - uy * 12.0;
-            dl.add_line(e, [hx - uy * 6.0, hy + ux * 6.0], axis_col[i])
-                .build();
-            dl.add_line(e, [hx + uy * 6.0, hy - ux * 6.0], axis_col[i])
-                .build();
+            let dx = e[0]-o[0]; let dy = e[1]-o[1];
+            let l = (dx*dx+dy*dy).sqrt().max(1.0);
+            let ux = dx/l; let uy = dy/l;
+            let hx = e[0]-ux*12.0; let hy = e[1]-uy*12.0;
+            dl.add_line(e,[hx-uy*6.0,hy+ux*6.0],axis_col[i]).build();
+            dl.add_line(e,[hx+uy*6.0,hy-ux*6.0],axis_col[i]).build();
+            // Hit-test: click near the axis line segment.
+            let mp = ui.mouse_pos();
+            let t = ((mp[0]-o[0])*dx + (mp[1]-o[1])*dy) / (l*l);
+            if t > 0.15 && t < 1.15 {
+                let px = o[0]+dx*t; let py = o[1]+dy*t;
+                if ((mp[0]-px).powi(2)+(mp[1]-py).powi(2)).sqrt() < 10.0 { drag_axis = Some(i); }
+            }
         }
     } else if tool == 3 {
-        // Rotate: three circles around the origin.
         for i in 0..3 {
-            let e = scr(scene.world_to_ndc([ends[i][0] * 0.9, ends[i][1] * 0.9, ends[i][2] * 0.9]));
-            let r = ((e[0] - o[0]).powi(2) + (e[1] - o[1]).powi(2))
-                .sqrt()
-                .max(20.0);
+            let e = scr(scene.world_to_ndc([
+                scene.object_position()[0] + ends[i][0]*0.9,
+                scene.object_position()[1] + ends[i][1]*0.9,
+                scene.object_position()[2] + ends[i][2]*0.9,
+            ]));
+            let r = ((e[0]-o[0]).powi(2)+(e[1]-o[1]).powi(2)).sqrt().max(20.0);
             dl.add_circle(o, r, axis_col[i]).build();
+            let mp = ui.mouse_pos();
+            let md = ((mp[0]-o[0]).powi(2)+(mp[1]-o[1]).powi(2)).sqrt();
+            if (md-r).abs() < 8.0 { drag_axis = Some(i); }
         }
     } else if tool == 4 {
-        // Scale: lines with a square handle at the end.
         for i in 0..3 {
-            let e = scr(scene.world_to_ndc(ends[i]));
+            let e = scr(scene.world_to_ndc([
+                scene.object_position()[0] + ends[i][0],
+                scene.object_position()[1] + ends[i][1],
+                scene.object_position()[2] + ends[i][2],
+            ]));
             dl.add_line(o, e, axis_col[i]).build();
-            dl.add_rect(
-                [e[0] - 5.0, e[1] - 5.0],
-                [e[0] + 5.0, e[1] + 5.0],
-                axis_col[i],
-            )
-            .filled(true)
-            .build();
+            dl.add_rect([e[0]-5.0,e[1]-5.0],[e[0]+5.0,e[1]+5.0],axis_col[i]).filled(true).build();
+            let mp = ui.mouse_pos();
+            if ((mp[0]-e[0]).powi(2)+(mp[1]-e[1]).powi(2)).sqrt() < 12.0 { drag_axis = Some(i); }
         }
     }
     drop(dl);
+
+    // Apply drag: project mouse movement onto the dragged axis.
+    if let Some(axis) = drag_axis {
+        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            // Use horizontal drag scaled for intuitive movement.
+            let amount = if tool == 3 { (d[0]+d[1]) * 0.01 } else { d[0] * 0.01 };
+            on_drag(axis, amount, tool);
+            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+        }
+    }
 }
 
 /// Blender-style axis gizmo in the top-right corner of the viewport.
@@ -1104,6 +1129,7 @@ fn draw_studio_workspace(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
+    on_gizmo_drag: &dyn Fn(usize, f32, u8),
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -1385,6 +1411,7 @@ fn draw_studio_workspace(
                             view_size,
                             viewport_settings.active_tool,
                             viewport_settings.selected_object,
+                            on_gizmo_drag,
                         );
                     }
 
@@ -2044,6 +2071,7 @@ impl AppHandler {
                     vp.xray,
                     vp.shading,
                 );
+                s.set_selected(vp.selected_object);
                 s.render(device, queue, 1.0 / 60.0);
                 s.color_view()
             });
@@ -2127,6 +2155,11 @@ impl AppHandler {
         let on_select_object = || {
             // Object selection is tracked in ViewportSettings; kept for future
             // outliner sync / property panel focus.
+        };
+        let pending_gizmo_drag = Rc::new(RefCell::new(None::<(usize, f32, u8)>));
+        let q_drag = pending_gizmo_drag.clone();
+        let on_gizmo_drag = move |axis: usize, delta: f32, tool: u8| {
+            *q_drag.borrow_mut() = Some((axis, delta, tool));
         };
 
         let on_orbit = move |dx: f32, dy: f32| {
@@ -2261,6 +2294,7 @@ impl AppHandler {
             &on_del,
             &on_select_object,
             app.scene.as_ref(),
+            &on_gizmo_drag,
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
@@ -2280,6 +2314,12 @@ impl AppHandler {
             &on_apply_element,
             &on_restore_element,
         );
+        // Apply interactive gizmo drag to the selected object.
+        if let Some((axis, delta, tool)) = pending_gizmo_drag.borrow_mut().take() {
+            if let Some(s) = app.scene.as_mut() {
+                s.drag_object(axis, delta, tool);
+            }
+        }
         // Apply View / Add / Object menu actions from the viewport header.
         if let Some(v) = pending_view.borrow_mut().take() {
             if let Some(s) = app.scene.as_mut() {
