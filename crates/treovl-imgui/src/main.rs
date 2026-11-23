@@ -643,6 +643,14 @@ impl ApplicationHandler for AppHandler {
             .with_title("Overlord Modding Studio - ImGui")
             .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        // The winit platform must own the main window before it will route
+        // keyboard/mouse events into ImGui (otherwise `is_main` is false and
+        // every input event is silently dropped -> buttons appear but don't react).
+        use dear_imgui_winit::HiDpiMode;
+        self.app
+            .platform
+            .attach_window(window.clone(), HiDpiMode::Default, &mut self.app.imgui)
+            .expect("attach window");
 
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),

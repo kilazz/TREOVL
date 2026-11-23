@@ -2,6 +2,7 @@
 /other
 Cargo.lock
 TREOVL.log
+imgui.ini
 __pycache__/
 # Debug symbols and test-only DLLs bundled with HlslDecompiler
 bin/HlslDecompiler/*.pdb
