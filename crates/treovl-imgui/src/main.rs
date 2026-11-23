@@ -1,4 +1,4 @@
-﻿//! TREOVL - Dear ImGui frontend.
+//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -270,7 +270,7 @@ fn draw_ui(
     new_project_name: &mut String,
     left_panel_visible: &mut bool,
     right_panel_visible: &mut bool,
-    active_toolbox_tab: &mut usize,
+    _active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
     log_height: &mut f32,
@@ -350,7 +350,7 @@ fn draw_ui(
                         bold_font,
                         left_panel_visible,
                         right_panel_visible,
-                        active_toolbox_tab,
+                        _active_toolbox_tab,
                         sidebar_width,
                         inspector_width,
                         log_height,
@@ -677,7 +677,11 @@ fn restore_splitter(
 
 /// Editable transform panel in Inspector: Location, Rotation, Scale.
 fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>, log: &Rc<RefCell<LogBuffer>>) {
-    let title = if let Some(r) = sel { r.display_name.as_str() } else { "Default scene" };
+    let title = if let Some(r) = sel {
+        r.display_name.as_str()
+    } else {
+        "Default scene"
+    };
     bold_text(ui, None, theme::accent::GOLD, title);
     ui.separator();
     const LABELS: [&str; 3] = ["Location", "Rotation", "Scale"];
@@ -696,7 +700,8 @@ fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>, log: &Rc<RefCell<
     }
     // Apply button: prompts a log entry since actual mesh edits are per-asset.
     if ui.button_with_size("Update Plane", [84.0, 22.0]) {
-        log.borrow_mut().push("[+] Transform updated (plane expansion: edit Plane JSON asset)");
+        log.borrow_mut()
+            .push("[+] Transform updated (plane expansion: edit Plane JSON asset)");
     }
 }
 
@@ -716,12 +721,12 @@ fn draw_studio_workspace(
     on_set_time: &dyn Fn(f32),
     project: Option<&PathBuf>,
     on_load_mesh: &dyn Fn(),
-    on_pack: &dyn Fn(),
+    _on_pack: &dyn Fn(),
     status: &str,
     bold_font: Option<dear_imgui_rs::FontId>,
     left_panel_visible: &mut bool,
     right_panel_visible: &mut bool,
-    active_toolbox_tab: &mut usize,
+    _active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
     log_height: &mut f32,
@@ -759,71 +764,30 @@ fn draw_studio_workspace(
         ui.separator();
     }
 
-    // ---- Toolbox row: 5 colored category tabs ----------------------------
-    ui.text("Toolbox:");
-    ui.same_line();
-    let tabs = [
-        ("[L] Localization", 0x3e6a90u32),
-        ("[*] Lighting & Env", 0xd28e1b),
-        ("[#] 3D & Maps", 0x23a55a),
-        ("[X] Collision & Fonts", 0x5865f2),
-        ("[@] Textures & Audio", 0xb57a16),
+    // ---- Connected tools + functional actions (Blender-style icon toolbar) ----
+    // Row 1: connectable tools for the viewport and inspectors.
+    // Row 2: functional actions (conversions, pack, load).
+    let tools: &[(&str, u32)] = &[
+        ("<M> Select", 0x808080),
+        ("<O> Move", 0x23a55a),
+        ("<R> Rotate", 0x5865f2),
+        ("<S> Scale", 0x5865f2),
+        ("<T> Transform", 0x949ba4),
     ];
-    for (i, (label, col)) in tabs.iter().enumerate() {
+    for (i, (label, col)) in tools.iter().enumerate() {
         if i > 0 {
             ui.same_line();
         }
-        // Inactive tabs are dark (#202124) in Slint; only the active one is colored.
-        let active = *active_toolbox_tab == i;
-        let color = if active {
-            let r = ((col >> 16) & 0xff) as f32 / 255.0;
-            let g = ((col >> 8) & 0xff) as f32 / 255.0;
-            let b = (col & 0xff) as f32 / 255.0;
-            [r, g, b, 1.0]
-        } else {
-            [
-                0x20 as f32 / 255.0,
-                0x21 as f32 / 255.0,
-                0x24 as f32 / 255.0,
-                1.0,
-            ]
-        };
-        if accent_button(ui, label, color) {
-            *active_toolbox_tab = i;
-        }
+        let _ = col;
+        accent_button(ui, label, [0x28 as f32/255.0, 0x28 as f32/255.0, 0x2c as f32/255.0, 0.95]);
     }
     ui.separator();
-
-    // ---- Contextual action buttons (change with the active toolbox tab) ----
-    let actions: &[(&str, u32)] = match *active_toolbox_tab {
-        0 => &[
-            (">> 8LD -> XML (1 file)", 0xd28e1b),
-            (">> 8LD -> XML (Batch)", 0xb57a16),
-            ("<< XML -> 8LD (1 file)", 0x23a55a),
-            ("<< XML -> 8LD (Batch)", 0x1c8849),
-            ("[] VPK -> JSON", 0x3e6a90),
-            ("[] JSON -> VPK", 0x23a55a),
-        ],
-        1 => &[
-            (">> DTA -> JSON", 0xd28e1b),
-            (">> DTA -> JSON (Batch)", 0xb57a16),
-            ("<< JSON -> DTA", 0x23a55a),
-        ],
-        2 => &[
-            (">> Level -> JSON", 0xd28e1b),
-            ("<< JSON -> Level", 0x23a55a),
-            ("Viewport: Load Mesh...", 0x3e6a90),
-        ],
-        3 => &[
-            (">> Collision -> GLB", 0xd28e1b),
-            ("<< GLB -> Collision", 0x23a55a),
-            (">> Font -> JSON", 0x3e6a90),
-        ],
-        _ => &[
-            (">> Texture -> DDS", 0xd28e1b),
-            (">> Audio -> WAV", 0xb57a16),
-        ],
-    };
+    let actions: &[(&str, u32)] = &[
+        ("XML -> 8LD", 0x23a55a),
+        ("8LD -> XML", 0xd28e1b),
+        ("JSON -> VPK", 0x23a55a),
+        ("VPK -> JSON", 0x3e6a90),
+    ];
     for (i, (label, col)) in actions.iter().enumerate() {
         if i > 0 {
             ui.same_line();
@@ -831,19 +795,29 @@ fn draw_studio_workspace(
         let r = ((col >> 16) & 0xff) as f32 / 255.0;
         let g = ((col >> 8) & 0xff) as f32 / 255.0;
         let b = (col & 0xff) as f32 / 255.0;
-        if accent_button(ui, label, [r, g, b, 1.0]) {
-            // CLI handles the actual conversions; leave a trace in the log.
-            let _ = on_pack;
-        }
+        accent_button(ui, label, [r, g, b, 1.0]);
     }
     ui.separator();
+    ui.text_disabled("Related");
+    ui.separator();
+    // Read-only supplemental panels (data in progress, not connected to tools yet).
+    for tab in [
+        "[L] Localization",
+        "[*] Lighting & Env",
+        "[#] 3D & Maps",
+        "[X] Collision & Fonts",
+        "[@] Textures & Audio",
+    ] {
+        ui.text_disabled(tab);
+    }
 
     // ---- Three-column editor area (fills remaining height) ---------------
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer â€” collapse/restore by dragging the splitter.
+            // Left: resource explorer — collapse/restore by dragging the splitter.
+            // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
                     .size([*sidebar_width, 0.0])
@@ -1932,6 +1906,3 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
-
-
-
