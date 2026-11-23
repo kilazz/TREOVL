@@ -457,27 +457,39 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
     ui.text_colored(color, text);
 }
 
-/// Vertical tool shelf on the left edge of the viewport (Blender-style).
-/// Returns the tools strip width so the image can be inset.
-fn viewport_tool_shelf(ui: &Ui, pos: [f32; 2]) -> f32 {
-    let tools = icons::TOOLS;
+/// Vertical tool shelf pinned to the TOP-LEFT of the viewport (Blender-style).
+/// `local_top` is the local cursor position where the 3D image starts.
+fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2]) -> f32 {
+    // Blender-like tool icons rendered with vector-ish ASCII glyphs.
+    // Index: 0 select-box, 1 cursor, 2 move, 3 rotate, 4 scale, 5 transform,
+    //        6 annotate, 7 measure, 8 add-cube, 9 light.
+    const GLYPHS: [&str; 10] = [
+        "[ ]", "(*)", "<+>", "(R)", "[S]", "<T>", "/", "~", "#8", "*L",
+    ];
+    const TIPS: [&str; 10] = [
+        "Select Box", "3D Cursor", "Move", "Rotate", "Scale", "Transform",
+        "Annotate", "Measure", "Add Cube", "Add Light",
+    ];
     let saved = ui.cursor_pos();
-    let mut y = pos[1] + 8.0;
     let _c = ui.push_style_color(
         dear_imgui_rs::StyleColor::Button,
-        [
-            0x2b as f32 / 255.0,
-            0x2d as f32 / 255.0,
-            0x31 as f32 / 255.0,
-            0.9,
-        ],
+        [0x2b as f32 / 255.0, 0x2d as f32 / 255.0, 0x31 as f32 / 255.0, 0.92],
     );
-    for t in tools {
-        ui.set_cursor_pos([pos[0] + 6.0, y]);
-        if ui.button_with_size(t, [24.0, 24.0]) {
-            // Tool selection placeholder Ã¢â‚¬â€ kept interactive for the future gizmo.
+    let _h = ui.push_style_color(
+        dear_imgui_rs::StyleColor::ButtonHovered,
+        [0x3e as f32 / 255.0, 0x6a as f32 / 255.0, 0x90 as f32 / 255.0, 1.0],
+    );
+    for (i, glyph) in GLYPHS.iter().enumerate() {
+        ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 8.0 + i as f32 * 28.0]);
+        if ui.button_with_size(*glyph, [26.0, 24.0]) {
+            // Tool selection: wired later to viewport gizmo state.
         }
-        y += 28.0;
+        if ui.is_item_hovered() {
+            // Tooltip via simple text next to the shelf (avoids nested popup).
+            ui.set_cursor_pos([local_top[0] + 36.0, local_top[1] + 10.0 + i as f32 * 28.0]);
+            ui.text_colored(theme::accent::GOLD, TIPS[i]);
+            ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 8.0 + (i + 1) as f32 * 28.0]);
+        }
     }
     ui.set_cursor_pos(saved);
     36.0
@@ -1095,6 +1107,7 @@ fn draw_studio_workspace(
                     let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
                     let view_pos = ui.cursor_screen_pos();
+                    let view_local = ui.cursor_pos();
                     if let Some(tex) = scene_tex {
                         ui.image(tex.texture_id(), view_size);
                     } else {
@@ -1125,7 +1138,7 @@ fn draw_studio_workspace(
                         scene_tex.is_some(),
                     );
                     // Vertical tool shelf and axis gizmo (Blender-style).
-                    viewport_tool_shelf(ui, view_pos);
+                    viewport_tool_shelf(ui, view_local);
                     axis_gizmo(ui, view_pos, view_size);
 
                     // Animation controls between the 3D view and the terminal log (Blender-style).
