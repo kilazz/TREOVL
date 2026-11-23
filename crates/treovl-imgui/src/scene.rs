@@ -708,6 +708,17 @@ impl SceneRenderer {
         self.shading_mode = shading_mode;
     }
 
+    /// Set a named Blender-style viewport view (Perspective/Front/Top/Right).
+    pub fn set_named_view(&mut self, view: u8) {
+        match view {
+            0 => { self.yaw = 0.6; self.pitch = 0.55; self.distance = 8.0; } // Perspective
+            1 => { self.yaw = 0.0; self.pitch = 0.0; self.distance = 8.0; }  // Front
+            2 => { self.yaw = 0.0; self.pitch = 1.5; self.distance = 8.0; }  // Top
+            3 => { self.yaw = std::f32::consts::FRAC_PI_2; self.pitch = 0.0; self.distance = 8.0; } // Right
+            _ => {}
+        }
+    }
+
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.yaw += dx * 0.01;
         self.pitch = (self.pitch + dy * 0.01).clamp(-1.5, 1.5);

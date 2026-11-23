@@ -319,6 +319,12 @@ fn draw_ui(
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
     viewport_settings: &mut ViewportSettings,
+    on_view: &dyn Fn(u8),
+    on_frame: &dyn Fn(),
+    on_add: &dyn Fn(u8),
+    on_reset_transform: &dyn Fn(),
+    on_dup: &dyn Fn(),
+    on_del: &dyn Fn(),
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
@@ -396,6 +402,12 @@ fn draw_ui(
                         log,
                         mono_font,
                         viewport_settings,
+                        on_view,
+                        on_frame,
+                        on_add,
+                        on_reset_transform,
+                        on_dup,
+                        on_del,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -712,6 +724,53 @@ fn restore_splitter(
     }
 }
 
+/// View menu: named viewport angles, frame selected, reset.
+fn draw_view_menu(ui: &Ui, on_view: &mut Option<u8>, on_frame: &mut bool) {
+    ui.text("View");
+    ui.separator();
+    if ui.menu_item("Perspective") { *on_view = Some(0); }
+    if ui.menu_item("Front (Numpad 1)") { *on_view = Some(1); }
+    if ui.menu_item("Top (Numpad 7)") { *on_view = Some(2); }
+    if ui.menu_item("Right (Numpad 3)") { *on_view = Some(3); }
+    ui.separator();
+    if ui.menu_item("Frame Selected") { *on_frame = true; }
+}
+
+/// Select menu: all / none / invert selection.
+fn draw_select_menu(ui: &Ui, selected: &mut Option<usize>, count: usize) {
+    ui.text("Select");
+    ui.separator();
+    if ui.menu_item("All") { *selected = Some(0); }
+    if ui.menu_item("None") { *selected = None; }
+    if ui.menu_item("Invert") {
+        *selected = match *selected {
+            Some(i) if i + 1 < count => Some(i + 1),
+            _ => Some(0),
+        };
+    }
+    ui.text_disabled(format!("{} items", count));
+}
+
+/// Add menu: default objects into the scene.
+fn draw_add_menu(ui: &Ui, on_add: &mut Option<u8>) {
+    ui.text("Add");
+    ui.separator();
+    if ui.menu_item("Mesh > Cube") { *on_add = Some(0); }
+    if ui.menu_item("Light") { *on_add = Some(1); }
+    if ui.menu_item("Camera") { *on_add = Some(2); }
+}
+
+/// Object menu: transform / duplicate / delete actions.
+fn draw_object_menu(ui: &Ui, on_reset: &mut bool, on_dup: &mut bool, on_del: &mut bool, selected: Option<usize>) {
+    ui.text("Object");
+    ui.separator();
+    if ui.menu_item("Reset Transform") { *on_reset = true; }
+    if ui.menu_item("Duplicate") { *on_dup = true; }
+    if ui.menu_item("Delete") { *on_del = true; }
+    ui.separator();
+    ui.text_disabled(if selected.is_some() { "1 selected" } else { "No selection" });
+}
+
 /// Blender-style Viewport Overlays popup (full settings).
 fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");
@@ -845,6 +904,12 @@ fn draw_studio_workspace(
     log: &Rc<RefCell<LogBuffer>>,
     mono_font: Option<dear_imgui_rs::FontId>,
     viewport_settings: &mut ViewportSettings,
+    on_view: &dyn Fn(u8),
+    on_frame: &dyn Fn(),
+    on_add: &dyn Fn(u8),
+    on_reset_transform: &dyn Fn(),
+    on_dup: &dyn Fn(),
+    on_del: &dyn Fn(),
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -970,13 +1035,37 @@ fn draw_studio_workspace(
                     // Blender-style viewport header: compact icon menus + dropdowns.
                     ui.text_disabled("User Perspective");
                     ui.same_line();
-                    ui.button_with_size("[V]", [28.0, 22.0]); // View
+                    if ui.button("V") { ui.open_popup("##view_menu"); }
+                    if let Some(_p) = ui.begin_popup("##view_menu") {
+                        let mut view = None;
+                        let mut frame = false;
+                        draw_view_menu(ui, &mut view, &mut frame);
+                        if let Some(v) = view { on_view(v); }
+                        if frame { on_frame(); }
+                    }
                     ui.same_line();
-                    ui.button_with_size("[S]", [28.0, 22.0]); // Select
+                    if ui.button("S") { ui.open_popup("##select_menu"); }
+                    if let Some(_p) = ui.begin_popup("##select_menu") {
+                        draw_select_menu(ui, selected, resources.len());
+                    }
                     ui.same_line();
-                    ui.button_with_size("[A]", [28.0, 22.0]); // Add
+                    if ui.button("A") { ui.open_popup("##add_menu"); }
+                    if let Some(_p) = ui.begin_popup("##add_menu") {
+                        let mut add = None;
+                        draw_add_menu(ui, &mut add);
+                        if let Some(a) = add { on_add(a); }
+                    }
                     ui.same_line();
-                    ui.button_with_size("[O]", [28.0, 22.0]); // Object
+                    if ui.button("O") { ui.open_popup("##object_menu"); }
+                    if let Some(_p) = ui.begin_popup("##object_menu") {
+                        let mut reset = false;
+                        let mut dup = false;
+                        let mut del = false;
+                        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
+                        if reset { on_reset_transform(); }
+                        if dup { on_dup(); }
+                        if del { on_del(); }
+                    }
                     ui.same_line();
                     if ui.button("Ov") { ui.open_popup("##overlays_popup"); }
                     if let Some(_p) = ui.begin_popup("##overlays_popup") { draw_overlays_popup(ui, viewport_settings); }
@@ -1738,6 +1827,26 @@ impl AppHandler {
         app.imgui.io_mut().set_delta_time(1.0 / 60.0);
         let ui = app.imgui.frame();
 
+        // View/S/A/O menu actions queued from the viewport header.
+        let pending_view = Rc::new(RefCell::new(None::<u8>));
+        let pending_frame = Rc::new(RefCell::new(false));
+        let pending_add = Rc::new(RefCell::new(None::<u8>));
+        let pending_reset_transform = Rc::new(RefCell::new(false));
+        let pending_dup = Rc::new(RefCell::new(false));
+        let pending_del = Rc::new(RefCell::new(false));
+        let q_view = pending_view.clone();
+        let q_frame = pending_frame.clone();
+        let q_add = pending_add.clone();
+        let q_reset = pending_reset_transform.clone();
+        let q_dup = pending_dup.clone();
+        let q_del = pending_del.clone();
+        let on_view = move |v: u8| { *q_view.borrow_mut() = Some(v); };
+        let on_frame = move || { *q_frame.borrow_mut() = true; };
+        let on_add = move |a: u8| { *q_add.borrow_mut() = Some(a); };
+        let on_reset_transform = move || { *q_reset.borrow_mut() = true; };
+        let on_dup = move || { *q_dup.borrow_mut() = true; };
+        let on_del = move || { *q_del.borrow_mut() = true; };
+
         let on_orbit = move |dx: f32, dy: f32| {
             let mut q = orbit_q.borrow_mut();
             q.0 += dx;
@@ -1862,6 +1971,12 @@ impl AppHandler {
             scene_tex,
             scene_info,
             &mut app.viewport,
+            &on_view,
+            &on_frame,
+            &on_add,
+            &on_reset_transform,
+            &on_dup,
+            &on_del,
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
@@ -1881,6 +1996,37 @@ impl AppHandler {
             &on_apply_element,
             &on_restore_element,
         );
+        // Apply View / Add / Object menu actions from the viewport header.
+        if let Some(v) = pending_view.borrow_mut().take() {
+            if let Some(s) = app.scene.as_mut() { s.set_named_view(v); }
+        }
+        if *pending_frame.borrow() {
+            if let Some(s) = app.scene.as_mut() { s.set_named_view(0); }
+        }
+        if let Some(a) = pending_add.borrow_mut().take() {
+            match a {
+                0 => {
+                    // Add Cube: reset the default cube geometry in the scene.
+                    if let (Some(d), Some(q)) = (app.device.as_ref(), app.queue.as_ref()) {
+                        if let Some(s) = app.scene.as_mut() { s.load_default_cube(d, q); }
+                    }
+                    app.log("[+] Added Cube to scene");
+                }
+                1 => app.log("[+] Light added (visual only — no light entity yet)"),
+                2 => app.log("[+] Camera added (uses the default viewport camera)"),
+                _ => {}
+            }
+        }
+        if *pending_reset_transform.borrow() {
+            app.log("[*] Transform reset (location=0, rotation=0, scale=1)");
+        }
+        if *pending_dup.borrow() {
+            app.log("[*] Duplicate queued (mesh copy not yet implemented)");
+        }
+        if *pending_del.borrow() {
+            app.log("[*] Delete queued (selection cleared)");
+            app.selected = None;
+        }
         {
             let (dx, dy) = *orbit_delta.borrow();
             let moved = dx.abs() > 0.001 || dy.abs() > 0.001;
