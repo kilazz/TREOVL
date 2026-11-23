@@ -637,12 +637,14 @@ export component AppWindow inherits Window {
                 accent-color: #23a55a;
                 clicked => { root.left_panel_visible = !root.left_panel_visible; }
             }
+
             TabButton {
                 text: root.quick_toolbar_visible ? "â–¤ Hide Tools" : "â–¤ Tools";
                 active: root.quick_toolbar_visible;
                 accent-color: #5865f2;
                 clicked => { root.quick_toolbar_visible = !root.quick_toolbar_visible; }
             }
+
             TabButton {
                 text: root.right_panel_visible ? "â—¨ Hide Inspector" : "â—¨ Inspector";
                 active: root.right_panel_visible;
@@ -2395,7 +2397,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                if root.right_panel_visible: SplitterBar {
+                    if root.right_panel_visible: SplitterBar {
                         target-width <=> root.inspector_width;
                         invert: true;
                         min-limit: 220px;
