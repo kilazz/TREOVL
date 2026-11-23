@@ -1,4 +1,4 @@
-use TREOVL::engine::assets::attachment::{
+﻿use TREOVL::engine::assets::attachment::{
     ItemAttachmentJson, ItemFlagsJson, ItemPhysicsConfigJson, ItemSocketConfigJson,
     export_attachment_to_json, import_attachment_from_json_with_endian,
 };
@@ -39,8 +39,6 @@ use TREOVL::engine::container::footer::{
 use TREOVL::engine::format::Endian;
 use TREOVL::utils::gltf_builder::GltfBuilder;
 
-#[cfg(feature = "gui")]
-use TREOVL::render::WgpuRenderer;
 
 #[test]
 fn test_triumph_crc32_and_footer() {
@@ -118,15 +116,6 @@ fn test_mesh_winding_roundtrip() {
     assert_eq!(restored, original_indices);
 }
 
-#[test]
-#[cfg(feature = "gui")]
-fn test_wgpu_renderer_creation_safe() {
-    let res = WgpuRenderer::new();
-    match res {
-        Ok(_) => println!("[+] GPU renderer initialized successfully."),
-        Err(e) => println!("[*] Headless or driverless environment detected: {}", e),
-    }
-}
 
 #[test]
 fn test_entity_handle_parsing_and_reconstruction() {

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/treovl-base", "crates/treovl-facefx", "crates/treovl-core", "crates/treovl-render", "crates/treovl-cli", "crates/treovl-gui"]
+members = ["crates/treovl-base", "crates/treovl-facefx", "crates/treovl-core", "crates/treovl-cli", "crates/treovl-imgui"]
 resolver = "2"
 
 [package]
@@ -16,26 +16,16 @@ name = "TREOVL"
 path = "src/main.rs"
 
 [features]
-default = ["gui"]
-gui = [
-    "dep:treovl-gui",
-    "dep:treovl-render",
-]
+default = []
 
 [dependencies]
 treovl-core = { path = "crates/treovl-core" }
 treovl-cli = { path = "crates/treovl-cli" }
-treovl-gui = { path = "crates/treovl-gui", optional = true }
-treovl-render = { path = "crates/treovl-render", optional = true }
 hex = "0.4.3"
-slint = { version = "1.19.0", optional = true }
 anyhow = "1.0.104"
 bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 glam = "0.34.3"
 serde_json = "1.0.154"
 clap = { version = "4.6.8", features = ["derive"] }
-rfd = { version = "0.18.0", optional = true }
-wgpu = { version = "30.0.2", optional = true }
-pollster = { version = "1.0.2", optional = true }
 parking_lot = "0.13.0"
 tempfile = "3.27.0"
