@@ -240,6 +240,17 @@ pub fn unpack_archive_with_options(
     let manifest_file = fs::File::create(&manifest_path)?;
     serde_json::to_writer_pretty(manifest_file, &manifest)?;
 
+    // Identity layer: GUI and CLI both get developer-like names automatically.
+    if let Some(cb) = progress {
+        cb(0.95, "Building named identity and migrating edit paths...");
+    }
+    match super::identity::finalize_unpack(output_dir) {
+        Ok((renamed, kept)) => log.push_str(&format!(
+            "[+] Named identity built; {renamed} edit paths renamed, {kept} kept.\n"
+        )),
+        Err(e) => log.push_str(&format!("[!] Identity finalize failed: {e}\n")),
+    }
+
     if let Some(cb) = progress {
         cb(1.0, "Extraction complete!");
     }

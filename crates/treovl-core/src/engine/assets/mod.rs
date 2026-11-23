@@ -184,8 +184,21 @@ fn collect_name_recursive(payload: &[u8], depth: u8, out: &mut Vec<String>) {
 /// Last resort: strings embedded in raw byte runs, e.g. texture paths.
 fn scan_raw_name(data: &[u8]) -> Option<String> {
     const EXTS: &[&str] = &[
-        ".dds", ".wav", ".tga", ".xml", ".clb", ".env", ".dta", ".debug-vpk", ".vpk", ".8ld",
-        ".fxe", ".fxa", ".map", ".fpa", ".fva",
+        ".dds",
+        ".wav",
+        ".tga",
+        ".xml",
+        ".clb",
+        ".env",
+        ".dta",
+        ".debug-vpk",
+        ".vpk",
+        ".8ld",
+        ".fxe",
+        ".fxa",
+        ".map",
+        ".fpa",
+        ".fva",
     ];
     let slice = &data[..data.len().min(4096)];
     let mut best = None;

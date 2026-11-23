@@ -628,7 +628,6 @@ fn test_projectile_pure_in_memory_roundtrip() {
     assert!(re_exported_json.contains("0x4D00001C"));
 }
 
-
 #[test]
 fn test_chunk_1881_jester_slot_descriptor_roundtrip() {
     let raw_hex = "03140015091E0D0500000033393434300101000001010001000057000004020A000B0A060000006A657374657200000000";

@@ -237,7 +237,10 @@ mod tests {
     fn nested_embedded_name_is_used_as_display_name() {
         let inner = crate::engine::assets::build_typed_container(
             0x0073_0034,
-            &[(21, crate::engine::format::write_length_prefixed_string("[OBSOLETE] Shield (Shield)"))],
+            &[(
+                21,
+                crate::engine::format::write_length_prefixed_string("[OBSOLETE] Shield (Shield)"),
+            )],
         );
         let leaf = crate::engine::assets::build_typed_container(0x0073_0034, &[(1, inner)]);
         let sniffed = sniff_asset(&leaf, "chunk_0178_id0xAE");

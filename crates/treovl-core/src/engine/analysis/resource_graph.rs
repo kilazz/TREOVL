@@ -65,7 +65,9 @@ pub struct ResourceGraph {
     pub by_edit_path: HashMap<String, String>,
 }
 
-fn lower(s: &str) -> String { s.to_lowercase() }
+fn lower(s: &str) -> String {
+    s.to_lowercase()
+}
 
 impl ResourceGraph {
     /// Collect all chunk references found in a length-prefixed ASCII string.
@@ -81,8 +83,11 @@ impl ResourceGraph {
             let l = line.trim_start();
             if l.starts_with("sampler") || l.starts_with("Sampler") {
                 // sampler2D DiffuseS : register(s0);
-                let name = l.split_whitespace().nth(1)
-                    .unwrap_or("").trim_end_matches(&[';', ':'][..]);
+                let name = l
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("")
+                    .trim_end_matches(&[';', ':'][..]);
                 if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     out.push(format!("sampler:{name}"));
                 }
@@ -96,8 +101,7 @@ impl ResourceGraph {
         if !map_path.exists() {
             bail!("named_map.json missing; run export_named first");
         }
-        let map: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&map_path)?)?;
+        let map: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&map_path)?)?;
         let state = read_state(project)?;
 
         // edit path -> chunk, from state.json
@@ -105,18 +109,24 @@ impl ResourceGraph {
         if let Some(cache) = &state {
             for (asset, entry) in &cache.entries {
                 let chunk = Path::new(&entry.chunk_rel_path)
-                    .file_name().unwrap_or_default().to_string_lossy().to_string();
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
                 edit_to_chunk.insert(asset.clone(), chunk);
             }
         }
 
         let mut g = ResourceGraph::default();
-        let entries = map["entries"].as_object()
+        let entries = map["entries"]
+            .as_object()
             .ok_or_else(|| anyhow::anyhow!("entries object missing"))?;
 
         for (canonical, v) in entries {
             let chunk = v["chunk"].as_str().unwrap_or_default().to_string();
-            if chunk.is_empty() { continue; }
+            if chunk.is_empty() {
+                continue;
+            }
             let key = v["key"].as_str().unwrap_or_default().to_string();
             let category = v["category"].as_str().unwrap_or_default().to_string();
             let leaf_path = v["leaf_path"].as_str().unwrap_or_default().to_string();
@@ -124,33 +134,46 @@ impl ResourceGraph {
             let source = v["source"].as_str().unwrap_or_default().to_string();
 
             // find the matching edit path from state.json via chunk
-            let edit_path = edit_to_chunk.iter()
+            let edit_path = edit_to_chunk
+                .iter()
                 .find(|(_, c)| **c == chunk)
                 .map(|(p, _)| p.clone())
                 .unwrap_or_default();
 
             let node = ResourceNode {
-                chunk: chunk.clone(), key: key.clone(), canonical: canonical.clone(),
-                edit_path: edit_path.clone(), category: category.clone(),
-                kind, leaf_path, source,
+                chunk: chunk.clone(),
+                key: key.clone(),
+                canonical: canonical.clone(),
+                edit_path: edit_path.clone(),
+                category: category.clone(),
+                kind,
+                leaf_path,
+                source,
             };
             g.nodes.insert(chunk.clone(), node);
-            if !key.is_empty() { g.by_key.insert(lower(&key), chunk.clone()); }
+            if !key.is_empty() {
+                g.by_key.insert(lower(&key), chunk.clone());
+            }
             g.by_canonical.insert(canonical.clone(), chunk.clone());
-            if !edit_path.is_empty() { g.by_edit_path.insert(edit_path, chunk.clone()); }
+            if !edit_path.is_empty() {
+                g.by_edit_path.insert(edit_path, chunk.clone());
+            }
         }
 
         // Edges from HLSL sampler declarations in exported shader files
         for (chunk, node) in &g.nodes {
-            if node.edit_path.ends_with(".hlsl") || node.edit_path.ends_with(".fpa")
-                || node.edit_path.ends_with(".fva") {
+            if node.edit_path.ends_with(".hlsl")
+                || node.edit_path.ends_with(".fpa")
+                || node.edit_path.ends_with(".fva")
+            {
                 let p = project.join(&node.edit_path);
                 if let Ok(text) = std::fs::read_to_string(&p) {
                     let mut samplers = Vec::new();
                     Self::samplers_from_hlsl(&text, &mut samplers);
                     for s in samplers {
                         g.edges.push(ResourceEdge {
-                            from: chunk.clone(), to: s,
+                            from: chunk.clone(),
+                            to: s,
                             relation: Relation::SamplerTexture,
                             label: "sampler binding".into(),
                         });
@@ -170,7 +193,8 @@ impl ResourceGraph {
                     Self::collect_json_refs(&v, &mut refs);
                     for r in refs {
                         g.edges.push(ResourceEdge {
-                            from: chunk.clone(), to: r.clone(),
+                            from: chunk.clone(),
+                            to: r.clone(),
                             relation: Relation::FieldReference,
                             label: "field reference".into(),
                         });
@@ -191,8 +215,16 @@ impl ResourceGraph {
     fn collect_json_refs(v: &serde_json::Value, out: &mut Vec<String>) {
         match v {
             serde_json::Value::String(s) => Self::refs_in_string(s, out),
-            serde_json::Value::Array(a) => for x in a { Self::collect_json_refs(x, out); },
-            serde_json::Value::Object(o) => for x in o.values() { Self::collect_json_refs(x, out); },
+            serde_json::Value::Array(a) => {
+                for x in a {
+                    Self::collect_json_refs(x, out);
+                }
+            }
+            serde_json::Value::Object(o) => {
+                for x in o.values() {
+                    Self::collect_json_refs(x, out);
+                }
+            }
             _ => {}
         }
     }
@@ -213,14 +245,29 @@ impl ResourceGraph {
     pub fn compat_links_for_stem(&self, stem: &str) -> Vec<(String, String, String)> {
         let mut out = Vec::new();
         for (chunk, node) in &self.nodes {
-            let base = Path::new(&node.canonical).file_stem().unwrap_or_default().to_string_lossy();
-            let edit_base = Path::new(&node.edit_path).file_stem().unwrap_or_default().to_string_lossy();
-            if !base.eq_ignore_ascii_case(stem) && !edit_base.eq_ignore_ascii_case(stem) { continue; }
+            let base = Path::new(&node.canonical)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let edit_base = Path::new(&node.edit_path)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            if !base.eq_ignore_ascii_case(stem) && !edit_base.eq_ignore_ascii_case(stem) {
+                continue;
+            }
             for e in &self.edges {
                 if e.from == *chunk {
-                    let target = self.nodes.get(&e.to)
-                        .map(|n| n.canonical.clone()).unwrap_or_else(|| e.to.clone());
-                    out.push((format!("{:?}: {}", e.relation, e.label), target, node.category.clone()));
+                    let target = self
+                        .nodes
+                        .get(&e.to)
+                        .map(|n| n.canonical.clone())
+                        .unwrap_or_else(|| e.to.clone());
+                    out.push((
+                        format!("{:?}: {}", e.relation, e.label),
+                        target,
+                        node.category.clone(),
+                    ));
                 }
             }
         }
