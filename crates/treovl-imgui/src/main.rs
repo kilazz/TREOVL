@@ -91,6 +91,13 @@ struct App {
     right_panel_visible: bool,
     quick_toolbar_visible: bool,
     active_toolbox_tab: usize,
+    // Slint layout: draggable panel widths
+    sidebar_width: f32,
+    inspector_width: f32,
+    // Slint async progress state
+    is_busy: bool,
+    progress_value: f32,
+    progress_label: String,
     pending_open: Option<bool>,
     pending_mesh: Option<PathBuf>,
     pending_anim: Option<bool>,
@@ -140,6 +147,11 @@ impl App {
             right_panel_visible: true,
             quick_toolbar_visible: false,
             active_toolbox_tab: 0,
+            sidebar_width: 440.0,
+            inspector_width: 300.0,
+            is_busy: false,
+            progress_value: 0.0,
+            progress_label: String::new(),
             pending_open: None,
             pending_mesh: None,
             pending_anim: None,
@@ -257,6 +269,11 @@ fn draw_ui(
     right_panel_visible: &mut bool,
     quick_toolbar_visible: &mut bool,
     active_toolbox_tab: &mut usize,
+    sidebar_width: &mut f32,
+    inspector_width: &mut f32,
+    is_busy: bool,
+    progress_value: f32,
+    progress_label: &str,
     catalog: &i18n::Catalog,
     mono_font: Option<dear_imgui_rs::FontId>,
     bold_font: Option<dear_imgui_rs::FontId>,
@@ -330,6 +347,11 @@ fn draw_ui(
                         right_panel_visible,
                         quick_toolbar_visible,
                         active_toolbox_tab,
+                        sidebar_width,
+                        inspector_width,
+                        is_busy,
+                        progress_value,
+                        progress_label,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -395,6 +417,28 @@ fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     ui.button_with_size(label, [w, 30.0])
 }
 
+/// Draggable splitter matching Slint's `SplitterBar` component:
+/// 8px wide interactive strip, clamped to min/max. `invert` grows the panel
+/// when dragged left (used by the right inspector).
+fn splitter_bar(ui: &Ui, id: &str, width: &mut f32, min: f32, max: f32, invert: bool) {
+    let h = ui.content_region_avail()[1].max(24.0);
+    // Visual grip: a narrow button that highlights on hover (#3e3e42-ish).
+    let grip_col = [0x3e as f32 / 255.0, 0x3e as f32 / 255.0, 0x42 as f32 / 255.0, 1.0];
+    let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, grip_col);
+    let _h = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonHovered, grip_col);
+    let _a = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonActive, grip_col);
+    ui.button_with_size("##grip", [4.0, 24.0]);
+    // Transparent 8px hit area on top so dragging is comfortable.
+    ui.same_line();
+    ui.invisible_button(id, [8.0, h]);
+    if ui.is_item_active() && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+        let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+        let delta = if invert { -d[0] } else { d[0] };
+        *width = (*width + delta).clamp(min, max);
+        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_studio_workspace(
     ui: &Ui,
@@ -418,7 +462,22 @@ fn draw_studio_workspace(
     right_panel_visible: &mut bool,
     quick_toolbar_visible: &mut bool,
     active_toolbox_tab: &mut usize,
+    sidebar_width: &mut f32,
+    inspector_width: &mut f32,
+    is_busy: bool,
+    progress_value: f32,
+    progress_label: &str,
 ) {
+    // ---- Progress bar (shown only while busy) -----------------------------
+    if is_busy {
+        let pct = progress_value.clamp(0.0, 1.0);
+        let _bg = ui.push_style_color(dear_imgui_rs::StyleColor::PlotHistogram, [0x3e as f32/255.0, 0x6a as f32/255.0, 0x90 as f32/255.0, 0.4]);
+        let _frame = ui.push_style_color(dear_imgui_rs::StyleColor::FrameBg, [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 1.0]);
+        let overlay = format!("{progress_label} ({}%)", (pct * 100.0).round() as i32);
+        ui.progress_bar_with_overlay(pct, &overlay).size([0.0, 24.0]).build();
+        ui.separator();
+    }
+
     // ---- Workspace panel toggles (Files / Tools / Inspector) --------------
     let toggle = |ui: &Ui, label: &str, visible: &mut bool| {
         let text = if *visible {
@@ -526,15 +585,17 @@ fn draw_studio_workspace(
             // Left: resource explorer (toggleable, as in Slint)
             if *left_panel_visible {
                 ui.child_window("##resources_col")
-                    .size([440.0, 0.0])
+                    .size([*sidebar_width, 0.0])
                     .border(true)
                     .build(ui, || draw_resources(ui, resources, selected, filter));
+                ui.same_line();
+                splitter_bar(ui, "##left_splitter", sidebar_width, 300.0, 650.0, false);
                 ui.same_line();
             }
 
             // Center: editor / viewport
             let center_w = ui.content_region_avail()[0]
-                - if *right_panel_visible { 300.0 } else { 0.0 };
+                - if *right_panel_visible { *inspector_width } else { 0.0 };
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
@@ -608,10 +669,12 @@ fn draw_studio_workspace(
                 });
             if *right_panel_visible {
               ui.same_line();
+              splitter_bar(ui, "##right_splitter", inspector_width, 220.0, 480.0, true);
+              ui.same_line();
 
               // Right: inspector
               ui.child_window("##inspector_col")
-                .size([300.0, 0.0])
+                .size([*inspector_width, 0.0])
                 .border(true)
                 .build(ui, || {
                     bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
@@ -1203,6 +1266,11 @@ impl AppHandler {
         let mut right_panel_visible = app.right_panel_visible;
         let mut quick_toolbar_visible = app.quick_toolbar_visible;
         let mut active_toolbox_tab = app.active_toolbox_tab;
+        let mut sidebar_width = app.sidebar_width;
+        let mut inspector_width = app.inspector_width;
+        let is_busy = app.is_busy;
+        let progress_value = app.progress_value;
+        let progress_label = app.progress_label.clone();
         let log_pack = log_rc.clone();
         let log_new = log_rc.clone();
         let np_dir_new = np_dir.clone();
@@ -1328,6 +1396,11 @@ impl AppHandler {
             &mut right_panel_visible,
             &mut quick_toolbar_visible,
             &mut active_toolbox_tab,
+            &mut sidebar_width,
+            &mut inspector_width,
+            is_busy,
+            progress_value,
+            &progress_label,
             &app.catalog,
             app.fonts.mono,
             app.fonts.ui_bold,
@@ -1450,6 +1523,8 @@ impl AppHandler {
         app.right_panel_visible = right_panel_visible;
         app.quick_toolbar_visible = quick_toolbar_visible;
         app.active_toolbox_tab = active_toolbox_tab;
+        app.sidebar_width = sidebar_width;
+        app.inspector_width = inspector_width;
         app.pending_open = Some(*open_requested.borrow());
 
         let consumer = app
