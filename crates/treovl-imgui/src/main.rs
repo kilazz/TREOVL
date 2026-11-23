@@ -100,6 +100,7 @@ struct App {
     progress_value: f32,
     progress_label: String,
     pending_open: Option<bool>,
+    pending_unpack: Option<bool>,
     pending_mesh: Option<PathBuf>,
     pending_anim: Option<bool>,
     pending_texture: Option<bool>,
@@ -155,6 +156,7 @@ impl App {
             progress_value: 0.0,
             progress_label: String::new(),
             pending_open: None,
+            pending_unpack: None,
             pending_mesh: None,
             pending_anim: None,
             pending_texture: None,
@@ -293,6 +295,7 @@ fn draw_ui(
     on_pack: &dyn Fn(),
     on_new_project: &dyn Fn(),
     on_open: &dyn Fn(),
+    on_unpack: &dyn Fn(),
     native_leaf: Option<&treovl_core::engine::container::native_edit::NativeLeaf>,
     selected_native: &mut Option<usize>,
     element_hex: &mut String,
@@ -308,6 +311,7 @@ fn draw_ui(
         status,
         on_pack,
         on_open,
+        &on_unpack,
         show_new_project,
         catalog,
         project,
@@ -880,6 +884,7 @@ fn draw_menu_bar(
     status: &str,
     on_pack: &dyn Fn(),
     on_open: &dyn Fn(),
+    on_unpack: &dyn Fn(),
     show_new_project: &mut bool,
     catalog: &i18n::Catalog,
     project: Option<&PathBuf>,
@@ -901,7 +906,7 @@ fn draw_menu_bar(
         }
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.project")) {
             if ui.menu_item(catalog.tr("menu.unpack")) {
-                // CLI handles unpack for now.
+                on_unpack();
             }
             menu.end();
         }
@@ -1315,6 +1320,27 @@ impl AppHandler {
         {
             app.open_project(dir);
         }
+        if app.pending_unpack.take().unwrap_or(false) {
+            if let Some(archive) = rfd::FileDialog::new()
+                .add_filter("Overlord package", &["prp", "psp", "omp"])
+                .add_filter("All files", &["*"])
+                .pick_file()
+            {
+                if let Some(out_dir) = rfd::FileDialog::new().pick_folder() {
+                    use treovl_core::engine::container::project::unpack_archive;
+                    match unpack_archive(&archive, &out_dir) {
+                        Ok((count, msg)) => {
+                            app.log(format!("[+] Unpacked {count} items -> {}", out_dir.display()));
+                            if !msg.is_empty() {
+                                app.log(msg);
+                            }
+                            app.open_project(out_dir.clone());
+                        }
+                        Err(e) => app.log(format!("[!] Unpack failed: {e}")),
+                    }
+                }
+            }
+        }
         if app.pending_anim.take().unwrap_or(false)
             && let Some(path) = rfd::FileDialog::new().pick_file()
         {
@@ -1486,6 +1512,11 @@ impl AppHandler {
         let on_open = move || {
             *open_flag.borrow_mut() = true;
         };
+        let unpack_requested = Rc::new(RefCell::new(false));
+        let unpack_flag = unpack_requested.clone();
+        let on_unpack = move || {
+            *unpack_flag.borrow_mut() = true;
+        };
         let mut sel_native = app.selected_native;
         let mut elem_hex = app.element_hex.clone();
         let mut elem_msg = app.element_msg.clone();
@@ -1563,6 +1594,7 @@ impl AppHandler {
             &on_pack,
             &on_new,
             &on_open,
+            &on_unpack,
             app.native_leaf.as_ref(),
             &mut sel_native,
             &mut elem_hex,
@@ -1673,6 +1705,7 @@ impl AppHandler {
         app.inspector_width = inspector_width;
         app.log_height = log_height;
         app.pending_open = Some(*open_requested.borrow());
+        app.pending_unpack = Some(*unpack_requested.borrow());
 
         let consumer = app
             .renderer
