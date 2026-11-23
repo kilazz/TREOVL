@@ -1,7 +1,8 @@
-//! TREOVL - Dear ImGui frontend.
+﻿//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
+mod icons;
 mod scene;
 mod theme;
 
@@ -410,7 +411,8 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
 /// Vertical tool shelf on the left edge of the viewport (Blender-style).
 /// Returns the tools strip width so the image can be inset.
 fn viewport_tool_shelf(ui: &Ui, pos: [f32; 2]) -> f32 {
-    let tools = ["*", ">", "+", "#", "@", "?", "=", "$"];
+    let tools = icons::TOOLS;
+    let saved = ui.cursor_pos();
     let mut y = pos[1] + 8.0;
     let _c = ui.push_style_color(
         dear_imgui_rs::StyleColor::Button,
@@ -424,10 +426,11 @@ fn viewport_tool_shelf(ui: &Ui, pos: [f32; 2]) -> f32 {
     for t in tools {
         ui.set_cursor_pos([pos[0] + 6.0, y]);
         if ui.button_with_size(t, [24.0, 24.0]) {
-            // Tool selection placeholder — kept interactive for the future gizmo.
+            // Tool selection placeholder â€” kept interactive for the future gizmo.
         }
         y += 28.0;
     }
+    ui.set_cursor_pos(saved);
     36.0
 }
 
@@ -815,7 +818,7 @@ fn draw_studio_workspace(
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer — collapse/restore by dragging the splitter.
+            // Left: resource explorer â€” collapse/restore by dragging the splitter.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
                     .size([*sidebar_width, 0.0])
@@ -844,7 +847,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style â€” fills available space)
+            // Center: 3D viewport (CE5 / Blender style Ã¢â‚¬â€ fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -970,7 +973,7 @@ fn draw_studio_workspace(
                         ui.separator();
                         for (label, value) in [
                             ("Location", "0.00, 0.00, 0.00"),
-                            ("Rotation", "0.0°, 0.0°, 0.0°"),
+                            ("Rotation", "0.0Â°, 0.0Â°, 0.0Â°"),
                             ("Scale", "1.000, 1.000, 1.000"),
                         ] {
                             ui.text(format!("{label}:"));
@@ -1106,18 +1109,18 @@ fn draw_resources(
         }
         let kind = r.kind_name.to_lowercase();
         let icon = if kind.contains("particle") || kind.contains("fire") {
-            "*"
+            icons::KIND_PARTICLE
         } else if kind.contains("mesh") {
-            "^"
+            icons::KIND_MESH
         } else if kind.contains("texture") {
-            "@"
+            icons::KIND_TEXTURE
         } else if kind.contains("shader") {
-            "#"
+            icons::KIND_SHADER
         } else {
-            "+"
+            icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} â€¢ {}",
+            "{} {}\n      {} Ã¢â‚¬Â¢ {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -1338,7 +1341,7 @@ impl ApplicationHandler for AppHandler {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("Overlord Modding Studio â€” Workspace")
+            .with_title("Overlord Modding Studio Ã¢â‚¬â€ Workspace")
             .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         // The winit platform must own the main window before it will route
@@ -1912,3 +1915,6 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+
+
+
