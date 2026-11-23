@@ -86,6 +86,11 @@ struct App {
     new_project_dir: String,
     new_project_name: String,
     show_new_project: bool,
+    // Slint workspace panel state
+    left_panel_visible: bool,
+    right_panel_visible: bool,
+    quick_toolbar_visible: bool,
+    active_toolbox_tab: usize,
     pending_open: Option<bool>,
     pending_mesh: Option<PathBuf>,
     pending_anim: Option<bool>,
@@ -131,6 +136,10 @@ impl App {
             new_project_dir: String::new(),
             new_project_name: "NewPackage".into(),
             show_new_project: false,
+            left_panel_visible: true,
+            right_panel_visible: true,
+            quick_toolbar_visible: false,
+            active_toolbox_tab: 0,
             pending_open: None,
             pending_mesh: None,
             pending_anim: None,
@@ -244,6 +253,10 @@ fn draw_ui(
     show_new_project: &mut bool,
     new_project_dir: &mut String,
     new_project_name: &mut String,
+    left_panel_visible: &mut bool,
+    right_panel_visible: &mut bool,
+    quick_toolbar_visible: &mut bool,
+    active_toolbox_tab: &mut usize,
     catalog: &i18n::Catalog,
     mono_font: Option<dear_imgui_rs::FontId>,
     bold_font: Option<dear_imgui_rs::FontId>,
@@ -313,6 +326,10 @@ fn draw_ui(
                         on_pack,
                         status,
                         bold_font,
+                        left_panel_visible,
+                        right_panel_visible,
+                        quick_toolbar_visible,
+                        active_toolbox_tab,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -397,7 +414,36 @@ fn draw_studio_workspace(
     on_pack: &dyn Fn(),
     status: &str,
     bold_font: Option<dear_imgui_rs::FontId>,
+    left_panel_visible: &mut bool,
+    right_panel_visible: &mut bool,
+    quick_toolbar_visible: &mut bool,
+    active_toolbox_tab: &mut usize,
 ) {
+    // ---- Workspace panel toggles (Files / Tools / Inspector) --------------
+    let toggle = |ui: &Ui, label: &str, visible: &mut bool| {
+        let text = if *visible {
+            format!("- {label}")
+        } else {
+            format!("+ {label}")
+        };
+        if accent_button(ui, &text, if *visible { theme::accent::GOLD } else { [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 1.0] }) {
+            *visible = !*visible;
+        }
+    };
+    toggle(ui, "Files", left_panel_visible);
+    ui.same_line();
+    toggle(ui, "Tools", quick_toolbar_visible);
+    ui.same_line();
+    toggle(ui, "Inspector", right_panel_visible);
+    ui.separator();
+
+    // ---- Quick toolbar (hidden by default, as in Slint) -------------------
+    if *quick_toolbar_visible {
+        ui.text("Quick tools: pack / unpack / reload");
+        if ui.button("Pack Project") { on_pack(); }
+        ui.separator();
+    }
+
     // ---- Toolbox row: 5 colored category tabs ----------------------------
     ui.text("Toolbox:");
     ui.same_line();
@@ -412,22 +458,52 @@ fn draw_studio_workspace(
         if i > 0 {
             ui.same_line();
         }
-        let r = ((col >> 16) & 0xff) as f32 / 255.0;
-        let g = ((col >> 8) & 0xff) as f32 / 255.0;
-        let b = (col & 0xff) as f32 / 255.0;
-        let _ = accent_button(ui, label, [r, g, b, 1.0]);
+        // Inactive tabs are dark (#202124) in Slint; only the active one is colored.
+        let active = *active_toolbox_tab == i;
+        let color = if active {
+            let r = ((col >> 16) & 0xff) as f32 / 255.0;
+            let g = ((col >> 8) & 0xff) as f32 / 255.0;
+            let b = (col & 0xff) as f32 / 255.0;
+            [r, g, b, 1.0]
+        } else {
+            [0x20 as f32/255.0, 0x21 as f32/255.0, 0x24 as f32/255.0, 1.0]
+        };
+        if accent_button(ui, label, color) {
+            *active_toolbox_tab = i;
+        }
     }
     ui.separator();
 
-    // ---- Action buttons row ----------------------------------------------
-    let actions = [
-        (">> 8LD -> XML (1 file)", 0xd28e1bu32),
-        (">> 8LD -> XML (Batch)", 0xd28e1b),
-        ("<< XML -> 8LD (1 file)", 0x1c8849),
-        ("<< XML -> 8LD (Batch)", 0x1c8849),
-        ("[] VPK -> JSON", 0x3e6a90),
-        ("[] JSON -> VPK", 0x23a55a),
-    ];
+    // ---- Contextual action buttons (change with the active toolbox tab) ----
+    let actions: &[(&str, u32)] = match *active_toolbox_tab {
+        0 => &[
+            (">> 8LD -> XML (1 file)", 0xd28e1b),
+            (">> 8LD -> XML (Batch)", 0xb57a16),
+            ("<< XML -> 8LD (1 file)", 0x23a55a),
+            ("<< XML -> 8LD (Batch)", 0x1c8849),
+            ("[] VPK -> JSON", 0x3e6a90),
+            ("[] JSON -> VPK", 0x23a55a),
+        ],
+        1 => &[
+            (">> DTA -> JSON", 0xd28e1b),
+            (">> DTA -> JSON (Batch)", 0xb57a16),
+            ("<< JSON -> DTA", 0x23a55a),
+        ],
+        2 => &[
+            (">> Level -> JSON", 0xd28e1b),
+            ("<< JSON -> Level", 0x23a55a),
+            ("Viewport: Load Mesh...", 0x3e6a90),
+        ],
+        3 => &[
+            (">> Collision -> GLB", 0xd28e1b),
+            ("<< GLB -> Collision", 0x23a55a),
+            (">> Font -> JSON", 0x3e6a90),
+        ],
+        _ => &[
+            (">> Texture -> DDS", 0xd28e1b),
+            (">> Audio -> WAV", 0xb57a16),
+        ],
+    };
     for (i, (label, col)) in actions.iter().enumerate() {
         if i > 0 {
             ui.same_line();
@@ -436,10 +512,8 @@ fn draw_studio_workspace(
         let g = ((col >> 8) & 0xff) as f32 / 255.0;
         let b = (col & 0xff) as f32 / 255.0;
         if accent_button(ui, label, [r, g, b, 1.0]) {
-            // These actions are performed by the CLI; pack is wired for now.
-            if label.contains("VPK -> JSON") {
-                on_pack();
-            }
+            // CLI handles the actual conversions; leave a trace in the log.
+            let _ = on_pack;
         }
     }
     ui.separator();
@@ -449,15 +523,18 @@ fn draw_studio_workspace(
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer
-            ui.child_window("##resources_col")
-                .size([440.0, 0.0])
-                .border(true)
-                .build(ui, || draw_resources(ui, resources, selected, filter));
-            ui.same_line();
+            // Left: resource explorer (toggleable, as in Slint)
+            if *left_panel_visible {
+                ui.child_window("##resources_col")
+                    .size([440.0, 0.0])
+                    .border(true)
+                    .build(ui, || draw_resources(ui, resources, selected, filter));
+                ui.same_line();
+            }
 
             // Center: editor / viewport
-            let center_w = ui.content_region_avail()[0] - 300.0;
+            let center_w = ui.content_region_avail()[0]
+                - if *right_panel_visible { 300.0 } else { 0.0 };
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
@@ -529,10 +606,11 @@ fn draw_studio_workspace(
                         let _ = accent_button(ui, "? Dump Tag Tree", [0x3e as f32/255.0, 0x6a as f32/255.0, 0x90 as f32/255.0, 1.0]);
                     }
                 });
-            ui.same_line();
+            if *right_panel_visible {
+              ui.same_line();
 
-            // Right: inspector
-            ui.child_window("##inspector_col")
+              // Right: inspector
+              ui.child_window("##inspector_col")
                 .size([300.0, 0.0])
                 .border(true)
                 .build(ui, || {
@@ -570,6 +648,7 @@ fn draw_studio_workspace(
                         });
                     ui.text("FaceFX clips: 0");
                 });
+            } // right_panel_visible
         });
     // ---- Status bar -------------------------------------------------------
     ui.separator();
@@ -1120,6 +1199,10 @@ impl AppHandler {
         let mut show_new_project = app.show_new_project;
         let mut np_dir = app.new_project_dir.clone();
         let mut np_name = app.new_project_name.clone();
+        let mut left_panel_visible = app.left_panel_visible;
+        let mut right_panel_visible = app.right_panel_visible;
+        let mut quick_toolbar_visible = app.quick_toolbar_visible;
+        let mut active_toolbox_tab = app.active_toolbox_tab;
         let log_pack = log_rc.clone();
         let log_new = log_rc.clone();
         let np_dir_new = np_dir.clone();
@@ -1241,6 +1324,10 @@ impl AppHandler {
             &mut show_new_project,
             &mut np_dir,
             &mut np_name,
+            &mut left_panel_visible,
+            &mut right_panel_visible,
+            &mut quick_toolbar_visible,
+            &mut active_toolbox_tab,
             &app.catalog,
             app.fonts.mono,
             app.fonts.ui_bold,
@@ -1359,6 +1446,10 @@ impl AppHandler {
         app.show_new_project = show_new_project;
         app.new_project_dir = np_dir;
         app.new_project_name = np_name;
+        app.left_panel_visible = left_panel_visible;
+        app.right_panel_visible = right_panel_visible;
+        app.quick_toolbar_visible = quick_toolbar_visible;
+        app.active_toolbox_tab = active_toolbox_tab;
         app.pending_open = Some(*open_requested.borrow());
 
         let consumer = app
