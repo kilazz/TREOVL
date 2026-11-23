@@ -1,7 +1,12 @@
-//! Minimal gettext-style .po loader for the ImGui frontend.
-//! Reads `i18n/en.po`; unknown ids fall back to the id itself.
+﻿//! Minimal gettext-style .po loader for the ImGui frontend.
+//! The catalog source is compiled into the binary via `include_str!`, so it is
+//! always available regardless of the current working directory. Unknown ids
+//! fall back to the id itself.
+//!
+//! We keep a hand-written parser instead of a generic gettext crate: the
+//! catalog uses compact entries without blank-line separators and carries a
+//! minimal header, which third-party parsers reject or mis-parse.
 use std::collections::HashMap;
-use std::path::Path;
 
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
@@ -9,11 +14,9 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    pub fn load(path: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Self::default();
-        };
-        Self::parse(&text)
+    /// Catalog compiled into the binary; independent of the current directory.
+    pub fn embedded() -> Self {
+        Self::parse(include_str!("../../../i18n/en.po"))
     }
 
     fn parse(text: &str) -> Self {
@@ -45,11 +48,6 @@ impl Catalog {
                 } else {
                     val.push_str(&v);
                 }
-            } else if line.is_empty() && field == 2 {
-                flush(&mut out, &id, &val);
-                id.clear();
-                val.clear();
-                field = 0;
             }
         }
         if field == 2 {
@@ -103,5 +101,11 @@ mod tests {
         let c = Catalog::parse("msgid \"\"\nmsgstr \"\"\n\nmsgid \"Hi\"\nmsgstr \"Hello\"\n");
         assert_eq!(c.tr("Hi"), "Hello");
         assert_eq!(c.tr("Unknown"), "Unknown");
+    }
+    #[test]
+    fn embedded_has_menu_entries() {
+        let c = Catalog::embedded();
+        assert_eq!(c.tr("menu.file"), "File");
+        assert_eq!(c.tr("menu.project"), "Project");
     }
 }

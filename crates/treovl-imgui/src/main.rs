@@ -1,4 +1,4 @@
-﻿//! TREOVL - Dear ImGui frontend.
+//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -98,11 +98,13 @@ struct App {
 impl App {
     fn new() -> Self {
         let mut imgui = Context::create();
+        let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
+        imgui.io_mut().set_config_flags(flags);
         let platform = WinitPlatform::new(&mut imgui).expect("winit platform");
         let mut log = LogBuffer::default();
         log.push("[*] TREOVL ImGui frontend initialized.");
         Self {
-            catalog: i18n::Catalog::load(std::path::Path::new("i18n/en.po")),
+            catalog: i18n::Catalog::embedded(),
             imgui,
             platform,
             window: None,
@@ -259,27 +261,37 @@ fn draw_ui(
     on_apply_element: &dyn Fn(usize, String),
     on_restore_element: &dyn Fn(usize),
 ) {
-    // Full-window dockspace host
-    let dock_id = ui
-        .dockspace()
-        .main_viewport()
-        .flags(dear_imgui_rs::DockNodeFlags::AUTO_HIDE_TAB_BAR)
-        .build()
-        .ok();
+    // Declarative Blender-style dock layout: left = Resources + Native Editor,
+    // center = Viewport, right = Inspector, bottom = Terminal Log.
+    use dear_imgui_rs::{DockLayout, DockLayoutApply, DockSplit, WindowKey};
+    let k_res = WindowKey::new("resources", "Resources").expect("key");
+    let k_nat = WindowKey::new("native", "Native Editor").expect("key");
+    let k_view = WindowKey::new("viewport", "Viewport").expect("key");
+    let k_insp = WindowKey::new("inspector", "Inspector").expect("key");
+    let k_log = WindowKey::new("log", "Terminal Log").expect("key");
+    let layout = DockLayout::split(
+        DockSplit::Up,
+        0.80,
+        DockLayout::split(
+            DockSplit::Left, 0.22,
+            DockLayout::tabs([k_res.clone(), k_nat.clone()]),
+            DockLayout::split(
+                DockSplit::Right, 0.25,
+                DockLayout::tabs([k_insp.clone()]),
+                DockLayout::tabs([k_view.clone()]),
+            ),
+        ),
+        DockLayout::tabs([k_log.clone()]),
+    );
+    let _ = ui.dockspace().main_viewport().layout(&layout, DockLayoutApply::Replace).build();
 
     draw_menu_bar(ui, status, on_pack, on_open, show_new_project, catalog);
 
-    if let Some(id) = dock_id {
-        ui.set_next_window_dock_id(id);
-    }
-    ui.window("Resources")
+    ui.window(k_res.label("Resources"))
         .size([280.0, 600.0], Condition::FirstUseEver)
         .build(|| draw_resources(ui, resources, selected, filter));
 
-    if let Some(id) = dock_id {
-        ui.set_next_window_dock_id(id);
-    }
-    ui.window("Viewport")
+    ui.window(k_view.label("Viewport"))
         .size([640.0, 600.0], Condition::FirstUseEver)
         .build(|| {
             if let Some(tex) = scene_tex {
@@ -300,39 +312,48 @@ fn draw_ui(
                 ui.text("No mesh loaded. Select a Mesh resource then click 'Load into Viewport'.");
             }
             ui.separator();
-            if ui.button("Load Animation...") { on_load_anim(); }
+            if ui.button("Load Animation...") {
+                on_load_anim();
+            }
             ui.same_line();
-            if ui.button("Load Texture...") { on_load_texture(); }
+            if ui.button("Load Texture...") {
+                on_load_texture();
+            }
             if let Some((playing, t, dur, fps)) = scene_info {
                 ui.same_line();
-                if ui.button(if playing { "Pause" } else { "Play" }) { on_toggle_play(); }
+                if ui.button(if playing { "Pause" } else { "Play" }) {
+                    on_toggle_play();
+                }
                 ui.text(format!("t={:.2}s / {:.2}s @ {:.0}fps", t, dur, fps));
                 let mut scrub = t;
-                if ui.slider("##timeline", 0.0, dur, &mut scrub) { on_set_time(scrub); }
+                if ui.slider("##timeline", 0.0, dur, &mut scrub) {
+                    on_set_time(scrub);
+                }
             }
         });
 
-    if let Some(id) = dock_id {
-        ui.set_next_window_dock_id(id);
-    }
-    ui.window("Inspector")
+    ui.window(k_insp.label("Inspector"))
         .size([300.0, 600.0], Condition::FirstUseEver)
         .build(|| draw_inspector(ui, resources, *selected, project, on_load_mesh));
 
-    if let Some(id) = dock_id {
-        ui.set_next_window_dock_id(id);
-    }
-    ui.window("Native Editor")
+    ui.window(k_nat.label("Native Editor"))
         .size([420.0, 600.0], Condition::FirstUseEver)
-        .build(|| draw_native_editor(
-            ui, native_leaves, native_filter, native_leaf, selected_native,
-            element_hex, element_msg, on_open_leaf, on_apply_element, on_restore_element,
-        ));
+        .build(|| {
+            draw_native_editor(
+                ui,
+                native_leaves,
+                native_filter,
+                native_leaf,
+                selected_native,
+                element_hex,
+                element_msg,
+                on_open_leaf,
+                on_apply_element,
+                on_restore_element,
+            )
+        });
 
-    if let Some(id) = dock_id {
-        ui.set_next_window_dock_id(id);
-    }
-    ui.window("Terminal Log")
+    ui.window(k_log.label("Terminal Log"))
         .size([1000.0, 160.0], Condition::FirstUseEver)
         .build(|| draw_log(ui, log));
 
@@ -518,42 +539,68 @@ fn draw_native_editor(
     // Tree (top half)
     ui.text("Leaves (click to open):");
     ui.input_text("##native_filter", filter).build();
-    ui.child_window("NativeTree").size([0.0, 180.0]).border(true).build(ui, || {
-    let f = filter.to_lowercase();
-    for (idx, leaf_entry) in leaves.iter().enumerate() {
-        if !f.is_empty()
-            && !leaf_entry.name.to_lowercase().contains(&f)
-            && !leaf_entry.path.to_lowercase().contains(&f)
-        {
-            continue;
-        }
-        let indent = "  ".repeat(leaf_entry.depth.min(10));
-        if ui.selectable_config(&format!("{}{}", indent, leaf_entry.name))
-            .selected(*selected_native == Some(idx))
-            .build()
-        {
-            *selected_native = Some(idx);
-            on_open_leaf(idx);
-        }
-    }
-    });
+    ui.child_window("NativeTree")
+        .size([0.0, 180.0])
+        .border(true)
+        .build(ui, || {
+            let f = filter.to_lowercase();
+            for (idx, leaf_entry) in leaves.iter().enumerate() {
+                if !f.is_empty()
+                    && !leaf_entry.name.to_lowercase().contains(&f)
+                    && !leaf_entry.path.to_lowercase().contains(&f)
+                {
+                    continue;
+                }
+                let indent = "  ".repeat(leaf_entry.depth.min(10));
+                if ui
+                    .selectable_config(&format!("{}{}", indent, leaf_entry.name))
+                    .selected(*selected_native == Some(idx))
+                    .build()
+                {
+                    *selected_native = Some(idx);
+                    on_open_leaf(idx);
+                }
+            }
+        });
 
     ui.separator();
     if let Some(leaf) = leaf {
-        ui.text(format!("{} ({} bytes)", leaf.chunk_rel_path.rsplit('/').next().unwrap_or(""), leaf.bytes.len()));
-        ui.text(format!("type={:?} container={}", leaf.type_id.map(|t| format!("0x{t:08X}")).unwrap_or_default(), leaf.is_container));
-        if !element_msg.is_empty() { ui.text_colored([0.4, 0.9, 0.4, 1.0], element_msg); }
+        ui.text(format!(
+            "{} ({} bytes)",
+            leaf.chunk_rel_path.rsplit('/').next().unwrap_or(""),
+            leaf.bytes.len()
+        ));
+        ui.text(format!(
+            "type={:?} container={}",
+            leaf.type_id
+                .map(|t| format!("0x{t:08X}"))
+                .unwrap_or_default(),
+            leaf.is_container
+        ));
+        if !element_msg.is_empty() {
+            ui.text_colored([0.4, 0.9, 0.4, 1.0], element_msg);
+        }
         ui.separator();
         for (eidx, el) in leaf.elements.iter().enumerate() {
             let label = format!("[{}] id=0x{:02X} size={}", eidx, el.id, el.raw.len());
-            if ui.selectable_config(&label).selected(*selected_native == Some(eidx) && !element_hex.is_empty()).build() {
+            if ui
+                .selectable_config(&label)
+                .selected(*selected_native == Some(eidx) && !element_hex.is_empty())
+                .build()
+            {
                 // Show raw hex in the editor box without re-opening a leaf.
-                *element_hex = el.raw.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ");
+                *element_hex = el
+                    .raw
+                    .iter()
+                    .map(|b| format!("{b:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
             }
         }
         ui.separator();
         ui.text("Element hex (space-separated bytes):");
-        ui.input_text_multiline("##element_hex", element_hex, [0.0, 80.0]).build();
+        ui.input_text_multiline("##element_hex", element_hex, [0.0, 80.0])
+            .build();
         if let Some(sel) = *selected_native {
             if ui.button("Apply element") {
                 on_apply_element(sel, element_hex.clone());
@@ -890,9 +937,15 @@ impl AppHandler {
         let q_open = pending_open_leaf.clone();
         let q_apply = pending_apply.clone();
         let q_restore = pending_restore.clone();
-        let on_open_leaf = move |i: usize| { *q_open.borrow_mut() = Some(i); };
-        let on_apply_element = move |i: usize, hex: String| { *q_apply.borrow_mut() = Some((i, hex)); };
-        let on_restore_element = move |i: usize| { *q_restore.borrow_mut() = Some(i); };
+        let on_open_leaf = move |i: usize| {
+            *q_open.borrow_mut() = Some(i);
+        };
+        let on_apply_element = move |i: usize, hex: String| {
+            *q_apply.borrow_mut() = Some((i, hex));
+        };
+        let on_restore_element = move |i: usize| {
+            *q_restore.borrow_mut() = Some(i);
+        };
         let pending_anim_flag = Rc::new(RefCell::new(false));
         let pending_toggle = Rc::new(RefCell::new(false));
         let pending_scrub = Rc::new(RefCell::new(None::<f32>));
@@ -901,10 +954,18 @@ impl AppHandler {
         let q_tex = pending_tex_flag.clone();
         let q_toggle = pending_toggle.clone();
         let q_scrub = pending_scrub.clone();
-        let on_load_anim = move || { *q_anim.borrow_mut() = true; };
-        let on_load_texture = move || { *q_tex.borrow_mut() = true; };
-        let on_toggle_play = move || { *q_toggle.borrow_mut() = true; };
-        let on_set_time = move |t: f32| { *q_scrub.borrow_mut() = Some(t); };
+        let on_load_anim = move || {
+            *q_anim.borrow_mut() = true;
+        };
+        let on_load_texture = move || {
+            *q_tex.borrow_mut() = true;
+        };
+        let on_toggle_play = move || {
+            *q_toggle.borrow_mut() = true;
+        };
+        let on_set_time = move |t: f32| {
+            *q_scrub.borrow_mut() = Some(t);
+        };
 
         draw_ui(
             ui,
@@ -957,13 +1018,21 @@ impl AppHandler {
                 app.pending_mesh = mp.clone();
             }
         }
-        if *pending_anim_flag.borrow() { app.pending_anim = Some(true); }
-        if *pending_tex_flag.borrow() { app.pending_texture = Some(true); }
+        if *pending_anim_flag.borrow() {
+            app.pending_anim = Some(true);
+        }
+        if *pending_tex_flag.borrow() {
+            app.pending_texture = Some(true);
+        }
         if *pending_toggle.borrow() {
-            if let Some(s) = app.scene.as_mut() { s.toggle_play(); }
+            if let Some(s) = app.scene.as_mut() {
+                s.toggle_play();
+            }
         }
         if let Some(t) = pending_scrub.borrow_mut().take() {
-            if let Some(s) = app.scene.as_mut() { s.set_time(t); }
+            if let Some(s) = app.scene.as_mut() {
+                s.set_time(t);
+            }
         }
         // Apply native editor actions queued from the UI.
         if let Some(i) = pending_open_leaf.borrow_mut().take() {
@@ -981,13 +1050,21 @@ impl AppHandler {
         }
         if let Some((i, hex)) = pending_apply.borrow_mut().take() {
             if let (Some(dir), Some(leaf)) = (&project_dir, app.native_leaf.as_mut()) {
-                let bytes: Result<Vec<u8>, _> = hex.split_whitespace()
-                    .map(|b| u8::from_str_radix(b, 16)).collect();
+                let bytes: Result<Vec<u8>, _> = hex
+                    .split_whitespace()
+                    .map(|b| u8::from_str_radix(b, 16))
+                    .collect();
                 match bytes {
                     Ok(b) if i < leaf.elements.len() => {
                         leaf.elements[i].raw = b;
                         use treovl_core::engine::container::native_edit::save_leaf;
-                        match save_leaf(dir, &leaf.chunk_rel_path, leaf.type_id, leaf.has_magic, &leaf.elements) {
+                        match save_leaf(
+                            dir,
+                            &leaf.chunk_rel_path,
+                            leaf.type_id,
+                            leaf.has_magic,
+                            &leaf.elements,
+                        ) {
                             Ok(_) => app.element_msg = "Element applied".to_string(),
                             Err(e) => app.element_msg = format!("Apply failed: {e}"),
                         }
@@ -1070,5 +1147,3 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
-
-
