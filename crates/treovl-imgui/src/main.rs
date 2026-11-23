@@ -374,7 +374,7 @@ fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
             1.0,
         ],
     );
-    let w = ui.calc_text_size(label)[0] + 20.0;
+    let w = (ui.calc_text_size(label)[0] + 20.0).max(110.0);
     ui.button_with_size(label, [w, 30.0])
 }
 
@@ -451,13 +451,13 @@ fn draw_studio_workspace(
         .build(ui, || {
             // Left: resource explorer
             ui.child_window("##resources_col")
-                .size([320.0, 0.0])
+                .size([440.0, 0.0])
                 .border(true)
                 .build(ui, || draw_resources(ui, resources, selected, filter));
             ui.same_line();
 
             // Center: editor / viewport
-            let center_w = ui.content_region_avail()[0] - 290.0;
+            let center_w = ui.content_region_avail()[0] - 300.0;
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
@@ -534,7 +534,7 @@ fn draw_studio_workspace(
 
             // Right: inspector
             ui.child_window("##inspector_col")
-                .size([280.0, 0.0])
+                .size([300.0, 0.0])
                 .border(true)
                 .build(ui, || {
                     bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
