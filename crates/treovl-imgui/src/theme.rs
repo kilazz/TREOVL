@@ -12,7 +12,15 @@
 //!   - text / muted text .............. #cfcfcf / #949ba4
 //!   - selected row ................... #3e6a90
 //!   - alternating row stripes ........ #18191b / #141517
-use dear_imgui_rs::{Context, StyleColor};
+use dear_imgui_rs::{Context, FontId, StbTrueTypeFontData, StyleColor};
+
+/// Semantic accents from the Slint theme, as straight RGBA for `text_colored`.
+pub mod accent {
+    pub const GOLD: [f32; 4] = [0xf0 as f32 / 255.0, 0xb1 as f32 / 255.0, 0x32 as f32 / 255.0, 1.0];
+    pub const GREEN: [f32; 4] = [0x4c as f32 / 255.0, 0xaf as f32 / 255.0, 0x50 as f32 / 255.0, 1.0];
+    pub const RED: [f32; 4] = [0xff as f32 / 255.0, 0x55 as f32 / 255.0, 0x55 as f32 / 255.0, 1.0];
+    pub const MINT: [f32; 4] = [0x63 as f32 / 255.0, 0xd2 as f32 / 255.0, 0x97 as f32 / 255.0, 1.0];
+}
 
 #[inline]
 fn c(hex: u32) -> [f32; 4] {
@@ -20,6 +28,16 @@ fn c(hex: u32) -> [f32; 4] {
     let g = ((hex >> 8) & 0xff) as f32 / 255.0;
     let b = (hex & 0xff) as f32 / 255.0;
     [r, g, b, 1.0]
+}
+
+/// Load Consolas as a secondary font (used by the Slint log / hex editor).
+/// Returns `None` if the system font is unavailable.
+pub fn load_mono_font(imgui: &Context) -> Option<FontId> {
+    use dear_imgui_rs::FontSource;
+    let path = std::path::Path::new("C:\\Windows\\Fonts\\consola.ttf");
+    let bytes = std::fs::read(path).ok()?;
+    let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
+    Some(imgui.font_atlas().add_font(&[FontSource::stb_truetype_with_size(data, 12.0)]))
 }
 
 /// Apply the Slint color palette to the ImGui context.

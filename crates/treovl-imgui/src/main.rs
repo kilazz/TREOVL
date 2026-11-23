@@ -62,6 +62,7 @@ struct NativeLeaf {
 
 struct App {
     catalog: i18n::Catalog,
+    mono_font: Option<dear_imgui_rs::FontId>,
     imgui: Context,
     platform: WinitPlatform,
     window: Option<Arc<Window>>,
@@ -102,11 +103,13 @@ impl App {
         let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
         imgui.io_mut().set_config_flags(flags);
         theme::apply(&mut imgui);
+        let mono_font = theme::load_mono_font(&imgui);
         let platform = WinitPlatform::new(&mut imgui).expect("winit platform");
         let mut log = LogBuffer::default();
         log.push("[*] TREOVL ImGui frontend initialized.");
         Self {
             catalog: i18n::Catalog::embedded(),
+            mono_font,
             imgui,
             platform,
             window: None,
@@ -242,6 +245,7 @@ fn draw_ui(
     new_project_dir: &mut String,
     new_project_name: &mut String,
     catalog: &i18n::Catalog,
+    mono_font: Option<dear_imgui_rs::FontId>,
     project: Option<&PathBuf>,
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
@@ -355,6 +359,7 @@ fn draw_ui(
                 selected_native,
                 element_hex,
                 element_msg,
+                mono_font,
                 on_open_leaf,
                 on_apply_element,
                 on_restore_element,
@@ -363,7 +368,7 @@ fn draw_ui(
 
     ui.window(k_log.label("Terminal Log"))
         .size([1000.0, 160.0], Condition::FirstUseEver)
-        .build(|| draw_log(ui, log));
+        .build(|| draw_log(ui, log, mono_font));
 
     if *show_new_project {
         ui.open_popup("New Project");
@@ -413,7 +418,12 @@ fn draw_menu_bar(
             }
             menu.end();
         }
-        ui.text(status);
+        let status_color = if status.contains("!") || status.contains("error") || status.contains("failed") {
+            theme::accent::RED
+        } else {
+            theme::accent::MINT
+        };
+        ui.text_colored(status_color, status);
     }
 }
 
@@ -494,7 +504,7 @@ fn draw_inspector(
             ui.text(format!("Kind: {}", r.kind_name));
             ui.text(format!("Size: {}", r.size));
             if r.is_modified {
-                ui.text_colored([1.0, 0.7, 0.2, 1.0], "[MODIFIED]");
+                ui.text_colored(theme::accent::GOLD, "[MODIFIED]");
             }
             ui.text_wrapped(format!("Chunk: {}", r.path));
             if r.kind_name.to_lowercase().contains("mesh") && ui.button("Load into Viewport") {
@@ -540,6 +550,7 @@ fn draw_native_editor(
     selected_native: &mut Option<usize>,
     element_hex: &mut String,
     element_msg: &mut String,
+    mono_font: Option<dear_imgui_rs::FontId>,
     on_open_leaf: &dyn Fn(usize),
     on_apply_element: &dyn Fn(usize, String),
     on_restore_element: &dyn Fn(usize),
@@ -586,7 +597,7 @@ fn draw_native_editor(
             leaf.is_container
         ));
         if !element_msg.is_empty() {
-            ui.text_colored([0.4, 0.9, 0.4, 1.0], element_msg);
+            ui.text_colored(theme::accent::GREEN, element_msg);
         }
         ui.separator();
         for (eidx, el) in leaf.elements.iter().enumerate() {
@@ -607,8 +618,10 @@ fn draw_native_editor(
         }
         ui.separator();
         ui.text("Element hex (space-separated bytes):");
+        let _font = mono_font.map(|f| ui.push_font(f));
         ui.input_text_multiline("##element_hex", element_hex, [0.0, 80.0])
             .build();
+        drop(_font);
         if let Some(sel) = *selected_native {
             if ui.button("Apply element") {
                 on_apply_element(sel, element_hex.clone());
@@ -623,7 +636,8 @@ fn draw_native_editor(
     }
 }
 
-fn draw_log(ui: &Ui, log: &Rc<RefCell<LogBuffer>>) {
+fn draw_log(ui: &Ui, log: &Rc<RefCell<LogBuffer>>, mono_font: Option<dear_imgui_rs::FontId>) {
+    let _font = mono_font.map(|f| ui.push_font(f));
     let borrowed = log.borrow();
     for line in &borrowed.lines {
         ui.text(line);
@@ -996,6 +1010,7 @@ impl AppHandler {
             &mut np_dir,
             &mut np_name,
             &app.catalog,
+            app.mono_font,
             project_dir.as_ref(),
             scene_tex,
             scene_info,
