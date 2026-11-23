@@ -89,7 +89,6 @@ struct App {
     // Slint workspace panel state
     left_panel_visible: bool,
     right_panel_visible: bool,
-    quick_toolbar_visible: bool,
     active_toolbox_tab: usize,
     // Slint layout: draggable panel widths
     sidebar_width: f32,
@@ -147,7 +146,6 @@ impl App {
             show_new_project: false,
             left_panel_visible: true,
             right_panel_visible: true,
-            quick_toolbar_visible: false,
             active_toolbox_tab: 0,
             sidebar_width: 300.0,
             inspector_width: 260.0,
@@ -271,7 +269,6 @@ fn draw_ui(
     new_project_name: &mut String,
     left_panel_visible: &mut bool,
     right_panel_visible: &mut bool,
-    quick_toolbar_visible: &mut bool,
     active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
@@ -352,7 +349,6 @@ fn draw_ui(
                         bold_font,
                         left_panel_visible,
                         right_panel_visible,
-                        quick_toolbar_visible,
                         active_toolbox_tab,
                         sidebar_width,
                         inspector_width,
@@ -557,6 +553,35 @@ fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
     }
 }
 
+/// Thin edge handle shown when a panel is collapsed; dragging it inward
+/// restores the panel (Blender-style). `from_left` = handle on the left edge.
+fn restore_splitter(ui: &Ui, id: &str, width: &mut f32, default: f32, from_left: bool, visible: &mut bool) {
+    let h = ui.content_region_avail()[1].max(24.0);
+    let p = ui.cursor_screen_pos();
+    ui.invisible_button(id, [8.0, h]);
+    let hovered = ui.is_item_hovered();
+    let active = ui.is_item_active();
+    let dl = ui.get_foreground_draw_list();
+    let col = if hovered || active {
+        [0x3e as f32/255.0, 0x3e as f32/255.0, 0x42 as f32/255.0, 1.0]
+    } else {
+        [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 1.0]
+    };
+    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], col).filled(true).build();
+    let gy = p[1] + (h - 24.0) * 0.5;
+    dl.add_rect([p[0] + 3.0, gy], [p[0] + 5.0, gy + 24.0], [0x80 as f32/255.0; 4]).filled(true).build();
+    drop(dl);
+    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+        let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+        let inward = if from_left { d[0] > 4.0 } else { d[0] < -4.0 };
+        if inward {
+            *width = default;
+            *visible = true;
+        }
+        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_studio_workspace(
     ui: &Ui,
@@ -578,7 +603,6 @@ fn draw_studio_workspace(
     bold_font: Option<dear_imgui_rs::FontId>,
     left_panel_visible: &mut bool,
     right_panel_visible: &mut bool,
-    quick_toolbar_visible: &mut bool,
     active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
@@ -614,45 +638,6 @@ fn draw_studio_workspace(
         ui.progress_bar_with_overlay(pct, &overlay)
             .size([0.0, 24.0])
             .build();
-        ui.separator();
-    }
-
-    // ---- Workspace panel toggles (Files / Tools / Inspector) --------------
-    let toggle = |ui: &Ui, label: &str, visible: &mut bool| {
-        let text = if *visible {
-            format!("- {label}")
-        } else {
-            format!("+ {label}")
-        };
-        if accent_button(
-            ui,
-            &text,
-            if *visible {
-                theme::accent::GOLD
-            } else {
-                [
-                    0x2b as f32 / 255.0,
-                    0x2d as f32 / 255.0,
-                    0x31 as f32 / 255.0,
-                    1.0,
-                ]
-            },
-        ) {
-            *visible = !*visible;
-        }
-    };
-    toggle(ui, "Files", left_panel_visible);
-    ui.same_line();
-    toggle(ui, "Tools", quick_toolbar_visible);
-    ui.same_line();
-    toggle(ui, "Inspector", right_panel_visible);
-    ui.separator();
-
-    // ---- Quick toolbar (hidden by default, as in Slint) -------------------
-    if *quick_toolbar_visible {
-        if ui.button("Pack") {
-            on_pack();
-        }
         ui.separator();
     }
 
@@ -740,7 +725,7 @@ fn draw_studio_workspace(
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer (toggleable, as in Slint)
+            // Left: resource explorer — collapse/restore by dragging the splitter.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
                     .size([*sidebar_width, 0.0])
@@ -748,6 +733,9 @@ fn draw_studio_workspace(
                     .build(ui, || draw_resources(ui, resources, selected, filter));
                 ui.same_line();
                 splitter_bar(ui, "##left_splitter", sidebar_width, 300.0, 650.0, false, left_panel_visible);
+                ui.same_line();
+            } else {
+                restore_splitter(ui, "##left_restore", sidebar_width, 300.0, true, left_panel_visible);
                 ui.same_line();
             }
 
@@ -763,29 +751,17 @@ fn draw_studio_workspace(
                     ui.same_line();
                     if ui.button("Shaded") { /* shading mode placeholder */ }
                     ui.same_line();
-                    if ui.button(if scene_info.map(|s| s.0).unwrap_or(false) { "||" } else { ">" }) {
-                        on_toggle_play();
-                    }
-                    ui.same_line();
                     if ui.button("Load Mesh") { on_load_mesh(); }
                     ui.same_line();
                     if ui.button("Load Animation") { on_load_anim(); }
                     ui.same_line();
                     if ui.button("Load Texture") { on_load_texture(); }
-                    if let Some((playing, t, dur, fps)) = scene_info {
-                        ui.same_line();
-                        ui.text(format!("{playing} t={t:.2}/{dur:.2}s @ {fps:.0}fps"));
-                        let mut scrub = t;
-                        ui.same_line();
-                        if ui.slider("##timeline", 0.0, dur, &mut scrub) {
-                            on_set_time(scrub);
-                        }
-                    }
                     ui.separator();
 
-                    // The 3D view, with a terminal log docked underneath via splitter.
+                    // The 3D view, with an animation bar and terminal log docked below.
+                    let anim_h = if scene_info.is_some() { 30.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
-                    let view_h = (avail[1] - *log_height - 6.0).max(64.0);
+                    let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
                     let view_pos = ui.cursor_screen_pos();
                     if let Some(tex) = scene_tex {
@@ -807,6 +783,25 @@ fn draw_studio_workspace(
 
                     // Overlay hints drawn on top of the viewport.
                     dl_overlay(ui, view_pos, view_size, selected, resources, scene_tex.is_some());
+
+                    // Animation controls between the 3D view and the terminal log (Blender-style).
+                    if let Some((playing, t, dur, fps)) = scene_info {
+                        ui.child_window("##animation_bar")
+                            .size([0.0, 30.0])
+                            .border(false)
+                            .build(ui, || {
+                                if ui.button(if playing { "|| Pause" } else { "> Play" }) {
+                                    on_toggle_play();
+                                }
+                                ui.same_line();
+                                ui.text(format!("{t:.2}s / {dur:.2}s @ {fps:.0} fps"));
+                                ui.same_line();
+                                let mut scrub = t;
+                                if ui.slider("##timeline", 0.0, dur, &mut scrub) {
+                                    on_set_time(scrub);
+                                }
+                            });
+                    }
 
                     // Terminal log docked under the viewport via horizontal splitter.
                     hsplitter_bar(ui, "##log_splitter", log_height, 60.0, 300.0);
@@ -859,7 +854,10 @@ fn draw_studio_workspace(
                         });
                     ui.text("FaceFX clips: 0");
                 });
-            } // right_panel_visible
+            } else {
+                ui.same_line();
+                restore_splitter(ui, "##right_restore", inspector_width, 260.0, false, right_panel_visible);
+            }
         });
     // ---- Status bar -------------------------------------------------------
     ui.separator();
@@ -1434,7 +1432,6 @@ impl AppHandler {
         let mut np_name = app.new_project_name.clone();
         let mut left_panel_visible = app.left_panel_visible;
         let mut right_panel_visible = app.right_panel_visible;
-        let mut quick_toolbar_visible = app.quick_toolbar_visible;
         let mut active_toolbox_tab = app.active_toolbox_tab;
         let mut sidebar_width = app.sidebar_width;
         let mut inspector_width = app.inspector_width;
@@ -1570,7 +1567,6 @@ impl AppHandler {
             &mut np_name,
             &mut left_panel_visible,
             &mut right_panel_visible,
-            &mut quick_toolbar_visible,
             &mut active_toolbox_tab,
             &mut sidebar_width,
             &mut inspector_width,
@@ -1699,7 +1695,6 @@ impl AppHandler {
         app.new_project_name = np_name;
         app.left_panel_visible = left_panel_visible;
         app.right_panel_visible = right_panel_visible;
-        app.quick_toolbar_visible = quick_toolbar_visible;
         app.active_toolbox_tab = active_toolbox_tab;
         app.sidebar_width = sidebar_width;
         app.inspector_width = inspector_width;
