@@ -26,13 +26,17 @@ impl Catalog {
         let mut field = 0u8; // 1 = msgid, 2 = msgstr
 
         let flush = |out: &mut HashMap<String, String>, id: &str, s: &str| {
-            if !id.is_empty() { out.insert(id.to_string(), s.to_string()); }
+            if !id.is_empty() {
+                out.insert(id.to_string(), s.to_string());
+            }
         };
 
         for raw in text.lines() {
             let line = raw.trim();
             if line.starts_with("msgid \"") {
-                if field == 2 { flush(&mut out, &msgid, &msgstr); }
+                if field == 2 {
+                    flush(&mut out, &msgid, &msgstr);
+                }
                 msgid = unquote(line);
                 msgstr.clear();
                 field = 1;
@@ -41,7 +45,11 @@ impl Catalog {
                 field = 2;
             } else if line.starts_with('"') && field > 0 {
                 let v = unquote(line);
-                if field == 1 { msgid.push_str(&v); } else { msgstr.push_str(&v); }
+                if field == 1 {
+                    msgid.push_str(&v);
+                } else {
+                    msgstr.push_str(&v);
+                }
             } else if line.is_empty() && field == 2 {
                 flush(&mut out, &msgid, &msgstr);
                 msgid.clear();
@@ -49,23 +57,34 @@ impl Catalog {
                 field = 0;
             }
         }
-        if field == 2 { flush(&mut out, &msgid, &msgstr); }
+        if field == 2 {
+            flush(&mut out, &msgid, &msgstr);
+        }
         Self { entries: out }
     }
 
     pub fn tr(&self, msgid: &str) -> String {
-        self.entries.get(msgid).cloned().unwrap_or_else(|| msgid.to_string())
+        self.entries
+            .get(msgid)
+            .cloned()
+            .unwrap_or_else(|| msgid.to_string())
     }
 
-    pub fn len(&self) -> usize { self.entries.len() }
-    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
 }
 
 fn unquote(line: &str) -> String {
     let s = line.trim();
     let start = s.find('"').unwrap_or(0) + 1;
     let end = s.rfind('"').unwrap_or(s.len());
-    if start > end { return String::new(); }
+    if start > end {
+        return String::new();
+    }
     let inner = &s[start..end];
     let mut out = String::new();
     let mut chars = inner.chars();
@@ -76,10 +95,15 @@ fn unquote(line: &str) -> String {
                 Some('t') => out.push('\t'),
                 Some('"') => out.push('"'),
                 Some('\\') => out.push('\\'),
-                Some(x) => { out.push('\\'); out.push(x); }
+                Some(x) => {
+                    out.push('\\');
+                    out.push(x);
+                }
                 None => out.push('\\'),
             }
-        } else { out.push(c); }
+        } else {
+            out.push(c);
+        }
     }
     out
 }
