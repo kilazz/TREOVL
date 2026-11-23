@@ -188,12 +188,14 @@ fn create_sniffed(
     filename_hint: &str,
 ) -> SniffedAsset {
     let extracted_name = extract_internal_strings(data);
+    // The embedded tag20/tag21 name is the developer-facing identity. Showing
+    // the storage chunk id beside it made the workspace look like raw chunks.
     let display_name = match extracted_name {
         Some(name) => {
             if kind == AssetKind::Xml && !name.to_lowercase().ends_with(".xml") {
-                format!("{}.xml ({})", name, filename_hint)
+                format!("{name}.xml")
             } else {
-                format!("{} ({})", name, filename_hint)
+                name
             }
         }
         None => filename_hint.to_string(),
