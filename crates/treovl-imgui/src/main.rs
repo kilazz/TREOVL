@@ -1,4 +1,4 @@
-//! TREOVL - Dear ImGui frontend.
+﻿//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -86,6 +86,12 @@ struct App {
     show_new_project: bool,
     pending_open: Option<bool>,
     pending_mesh: Option<PathBuf>,
+    pending_anim: Option<bool>,
+    /// Native leaf currently open for element-level editing.
+    native_leaf: Option<treovl_core::engine::container::native_edit::NativeLeaf>,
+    selected_native: Option<usize>,
+    element_hex: String,
+    element_msg: String,
 }
 
 impl App {
@@ -119,6 +125,11 @@ impl App {
             show_new_project: false,
             pending_open: None,
             pending_mesh: None,
+            pending_anim: None,
+            native_leaf: None,
+            selected_native: None,
+            element_hex: String::new(),
+            element_msg: String::new(),
         }
     }
 
@@ -227,12 +238,23 @@ fn draw_ui(
     catalog: &i18n::Catalog,
     project: Option<&PathBuf>,
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+    scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
+    on_load_anim: &dyn Fn(),
+    on_toggle_play: &dyn Fn(),
+    on_set_time: &dyn Fn(f32),
     on_pack: &dyn Fn(),
     on_new_project: &dyn Fn(),
     on_open: &dyn Fn(),
+    native_leaf: Option<&treovl_core::engine::container::native_edit::NativeLeaf>,
+    selected_native: &mut Option<usize>,
+    element_hex: &mut String,
+    element_msg: &mut String,
+    on_open_leaf: &dyn Fn(usize),
+    on_apply_element: &dyn Fn(usize, String),
+    on_restore_element: &dyn Fn(usize),
 ) {
     // Full-window dockspace host
     let dock_id = ui
@@ -274,6 +296,15 @@ fn draw_ui(
             } else {
                 ui.text("No mesh loaded. Select a Mesh resource then click 'Load into Viewport'.");
             }
+            ui.separator();
+            if ui.button("Load Animation...") { on_load_anim(); }
+            if let Some((playing, t, dur, fps)) = scene_info {
+                ui.same_line();
+                if ui.button(if playing { "Pause" } else { "Play" }) { on_toggle_play(); }
+                ui.text(format!("t={:.2}s / {:.2}s @ {:.0}fps", t, dur, fps));
+                let mut scrub = t;
+                if ui.slider("##timeline", 0.0, dur, &mut scrub) { on_set_time(scrub); }
+            }
         });
 
     if let Some(id) = dock_id {
@@ -287,8 +318,11 @@ fn draw_ui(
         ui.set_next_window_dock_id(id);
     }
     ui.window("Native Editor")
-        .size([320.0, 400.0], Condition::FirstUseEver)
-        .build(|| draw_native_tree(ui, native_leaves, native_filter));
+        .size([420.0, 600.0], Condition::FirstUseEver)
+        .build(|| draw_native_editor(
+            ui, native_leaves, native_filter, native_leaf, selected_native,
+            element_hex, element_msg, on_open_leaf, on_apply_element, on_restore_element,
+        ));
 
     if let Some(id) = dock_id {
         ui.set_next_window_dock_id(id);
@@ -463,19 +497,69 @@ fn draw_inspector(
     }
 }
 
-fn draw_native_tree(ui: &Ui, leaves: &[NativeLeaf], filter: &mut String) {
+#[allow(clippy::too_many_arguments)]
+fn draw_native_editor(
+    ui: &Ui,
+    leaves: &[NativeLeaf],
+    filter: &mut String,
+    leaf: Option<&treovl_core::engine::container::native_edit::NativeLeaf>,
+    selected_native: &mut Option<usize>,
+    element_hex: &mut String,
+    element_msg: &mut String,
+    on_open_leaf: &dyn Fn(usize),
+    on_apply_element: &dyn Fn(usize, String),
+    on_restore_element: &dyn Fn(usize),
+) {
+    // Tree (top half)
+    ui.text("Leaves (click to open):");
     ui.input_text("##native_filter", filter).build();
-    ui.separator();
+    ui.child_window("NativeTree").size([0.0, 180.0]).border(true).build(ui, || {
     let f = filter.to_lowercase();
-    for leaf in leaves {
+    for (idx, leaf_entry) in leaves.iter().enumerate() {
         if !f.is_empty()
-            && !leaf.name.to_lowercase().contains(&f)
-            && !leaf.path.to_lowercase().contains(&f)
+            && !leaf_entry.name.to_lowercase().contains(&f)
+            && !leaf_entry.path.to_lowercase().contains(&f)
         {
             continue;
         }
-        let indent = "    ".repeat(leaf.depth.min(12));
-        ui.text(format!("{}{}", indent, leaf.name));
+        let indent = "  ".repeat(leaf_entry.depth.min(10));
+        if ui.selectable_config(&format!("{}{}", indent, leaf_entry.name))
+            .selected(*selected_native == Some(idx))
+            .build()
+        {
+            *selected_native = Some(idx);
+            on_open_leaf(idx);
+        }
+    }
+    });
+
+    ui.separator();
+    if let Some(leaf) = leaf {
+        ui.text(format!("{} ({} bytes)", leaf.chunk_rel_path.rsplit('/').next().unwrap_or(""), leaf.bytes.len()));
+        ui.text(format!("type={:?} container={}", leaf.type_id.map(|t| format!("0x{t:08X}")).unwrap_or_default(), leaf.is_container));
+        if !element_msg.is_empty() { ui.text_colored([0.4, 0.9, 0.4, 1.0], element_msg); }
+        ui.separator();
+        for (eidx, el) in leaf.elements.iter().enumerate() {
+            let label = format!("[{}] id=0x{:02X} size={}", eidx, el.id, el.raw.len());
+            if ui.selectable_config(&label).selected(*selected_native == Some(eidx) && !element_hex.is_empty()).build() {
+                // Show raw hex in the editor box without re-opening a leaf.
+                *element_hex = el.raw.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ");
+            }
+        }
+        ui.separator();
+        ui.text("Element hex (space-separated bytes):");
+        ui.input_text_multiline("##element_hex", element_hex, [0.0, 80.0]).build();
+        if let Some(sel) = *selected_native {
+            if ui.button("Apply element") {
+                on_apply_element(sel, element_hex.clone());
+            }
+            ui.same_line();
+            if ui.button("Restore element") {
+                on_restore_element(sel);
+            }
+        }
+    } else {
+        ui.text("No leaf opened. Click a leaf in the tree above.");
     }
 }
 
@@ -621,6 +705,7 @@ impl ApplicationHandler for AppHandler {
 }
 
 impl AppHandler {
+    #[allow(clippy::collapsible_if)]
     fn render(&mut self) {
         let app = &mut self.app;
         // Native folder picker is triggered from the menu callback. We open it
@@ -629,6 +714,19 @@ impl AppHandler {
             && let Some(dir) = rfd::FileDialog::new().pick_folder()
         {
             app.open_project(dir);
+        }
+        if app.pending_anim.take().unwrap_or(false)
+            && let Some(path) = rfd::FileDialog::new().pick_file()
+        {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let json = path.extension().and_then(|e| e.to_str()) == Some("json");
+                if let Some(s) = app.scene.as_mut() {
+                    match s.load_animation(&bytes, json) {
+                        Ok(name) => app.log(format!("[+] Loaded animation: {name}")),
+                        Err(e) => app.log(format!("[!] Animation load failed: {e}")),
+                    }
+                }
+            }
         }
         let (Some(device), Some(queue), Some(surface)) = (
             app.device.as_ref(),
@@ -666,9 +764,13 @@ impl AppHandler {
         }
         // Render the selected mesh into the offscreen scene texture and register
         // it with the ImGui renderer so the Viewport panel can display it.
+        let scene_info = app.scene.as_ref().map(|s| {
+            let (t, d, f) = s.timeline();
+            (s.is_playing(), t, d, f)
+        });
         let scene_tex = {
             let rendered_view = app.scene.as_mut().map(|s| {
-                s.render(device, queue);
+                s.render(device, queue, 1.0 / 60.0);
                 s.color_view()
             });
             match (app.renderer.as_mut(), rendered_view) {
@@ -760,6 +862,27 @@ impl AppHandler {
         let on_open = move || {
             *open_flag.borrow_mut() = true;
         };
+        let mut sel_native = app.selected_native;
+        let mut elem_hex = app.element_hex.clone();
+        let mut elem_msg = app.element_msg.clone();
+        let pending_open_leaf = Rc::new(RefCell::new(None::<usize>));
+        let pending_apply = Rc::new(RefCell::new(None::<(usize, String)>));
+        let pending_restore = Rc::new(RefCell::new(None::<usize>));
+        let q_open = pending_open_leaf.clone();
+        let q_apply = pending_apply.clone();
+        let q_restore = pending_restore.clone();
+        let on_open_leaf = move |i: usize| { *q_open.borrow_mut() = Some(i); };
+        let on_apply_element = move |i: usize, hex: String| { *q_apply.borrow_mut() = Some((i, hex)); };
+        let on_restore_element = move |i: usize| { *q_restore.borrow_mut() = Some(i); };
+        let pending_anim_flag = Rc::new(RefCell::new(false));
+        let pending_toggle = Rc::new(RefCell::new(false));
+        let pending_scrub = Rc::new(RefCell::new(None::<f32>));
+        let q_anim = pending_anim_flag.clone();
+        let q_toggle = pending_toggle.clone();
+        let q_scrub = pending_scrub.clone();
+        let on_load_anim = move || { *q_anim.borrow_mut() = true; };
+        let on_toggle_play = move || { *q_toggle.borrow_mut() = true; };
+        let on_set_time = move |t: f32| { *q_scrub.borrow_mut() = Some(t); };
 
         draw_ui(
             ui,
@@ -776,12 +899,23 @@ impl AppHandler {
             &app.catalog,
             project_dir.as_ref(),
             scene_tex,
+            scene_info,
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
+            &on_load_anim,
+            &on_toggle_play,
+            &on_set_time,
             &on_pack,
             &on_new,
             &on_open,
+            app.native_leaf.as_ref(),
+            &mut sel_native,
+            &mut elem_hex,
+            &mut elem_msg,
+            &on_open_leaf,
+            &on_apply_element,
+            &on_restore_element,
         );
         {
             let (dx, dy) = *orbit_delta.borrow();
@@ -800,6 +934,60 @@ impl AppHandler {
                 app.pending_mesh = mp.clone();
             }
         }
+        if *pending_anim_flag.borrow() { app.pending_anim = Some(true); }
+        if *pending_toggle.borrow() {
+            if let Some(s) = app.scene.as_mut() { s.toggle_play(); }
+        }
+        if let Some(t) = pending_scrub.borrow_mut().take() {
+            if let Some(s) = app.scene.as_mut() { s.set_time(t); }
+        }
+        // Apply native editor actions queued from the UI.
+        if let Some(i) = pending_open_leaf.borrow_mut().take() {
+            if let (Some(dir), Some(le)) = (&project_dir, native_snapshot.get(i)) {
+                use treovl_core::engine::container::native_edit::open_leaf;
+                match open_leaf(dir, &le.path) {
+                    Ok(leaf) => {
+                        app.native_leaf = Some(leaf);
+                        app.element_msg = "Leaf opened".to_string();
+                        app.element_hex.clear();
+                    }
+                    Err(e) => app.element_msg = format!("Open failed: {e}"),
+                }
+            }
+        }
+        if let Some((i, hex)) = pending_apply.borrow_mut().take() {
+            if let (Some(dir), Some(leaf)) = (&project_dir, app.native_leaf.as_mut()) {
+                let bytes: Result<Vec<u8>, _> = hex.split_whitespace()
+                    .map(|b| u8::from_str_radix(b, 16)).collect();
+                match bytes {
+                    Ok(b) if i < leaf.elements.len() => {
+                        leaf.elements[i].raw = b;
+                        use treovl_core::engine::container::native_edit::save_leaf;
+                        match save_leaf(dir, &leaf.chunk_rel_path, leaf.type_id, leaf.has_magic, &leaf.elements) {
+                            Ok(_) => app.element_msg = "Element applied".to_string(),
+                            Err(e) => app.element_msg = format!("Apply failed: {e}"),
+                        }
+                    }
+                    Ok(_) => app.element_msg = "Bad element index".to_string(),
+                    Err(e) => app.element_msg = format!("Bad hex: {e}"),
+                }
+            }
+        }
+        if let Some(i) = pending_restore.borrow_mut().take() {
+            if let Some(leaf) = app.native_leaf.as_mut() {
+                let id = leaf.elements.get(i).map(|e| e.id);
+                if let Some(id) = id {
+                    use treovl_core::engine::container::native_edit::restore_element;
+                    match restore_element(leaf, id) {
+                        Ok(_) => app.element_msg = "Element restored".to_string(),
+                        Err(e) => app.element_msg = format!("Restore failed: {e}"),
+                    }
+                }
+            }
+        }
+        app.selected_native = sel_native;
+        app.element_hex = elem_hex;
+        app.element_msg = elem_msg;
         app.selected = selected;
         app.filter = filter;
         app.native_filter = native_filter;
@@ -858,3 +1046,5 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+
+
