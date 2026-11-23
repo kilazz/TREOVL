@@ -162,9 +162,64 @@ fn vs_main(
 @fragment fn fs_main(_in: Out) -> @location(0) vec4f { return vec4f(1.0); }
 "#;
 
+// Floor grid generated from a single quad in the XZ plane, Blender-style.
+const GRID_SHADER: &str = r#"
+struct GridOut {
+    @builtin(position) pos: vec4f,
+    @location(0) world: vec3f,
+};
+struct Uniforms {
+    mvp: mat4x4f,
+    light_mvp: mat4x4f,
+    light_dir: vec4f,
+    camera_pos: vec4f,
+    bone_count: u32,
+    use_texture: u32,
+    _pad: vec2u,
+};
+@group(0) @binding(0) var<uniform> u: Uniforms;
+
+@vertex
+fn vs_main(@builtin(vertex_index) i: u32) -> GridOut {
+    let corners = array<vec2f, 6>(
+        vec2f(-50.0, -50.0), vec2f(50.0, -50.0), vec2f(-50.0, 50.0),
+        vec2f(-50.0, 50.0), vec2f(50.0, -50.0), vec2f(50.0, 50.0),
+    );
+    let p = corners[i];
+    var o: GridOut;
+    o.world = vec3f(p.x, 0.0, p.y);
+    o.pos = u.mvp * vec4f(o.world, 1.0);
+    return o;
+}
+
+fn grid_line(coord: f32, spacing: f32, width: f32) -> f32 {
+    let g = abs(fract(coord / spacing - 0.5) - 0.5) * spacing;
+    return 1.0 - smoothstep(0.0, width, g);
+}
+
+@fragment
+fn fs_main(in: GridOut) -> @location(0) vec4f {
+    // Fade out with camera distance so the floor melts into the background.
+    let d = length(in.world.xz - u.camera_pos.xz);
+    let fade = 1.0 - smoothstep(12.0, 45.0, d);
+    let minor = max(grid_line(in.world.x, 1.0, 0.012), grid_line(in.world.z, 1.0, 0.012));
+    let major = max(grid_line(in.world.x, 10.0, 0.02), grid_line(in.world.z, 10.0, 0.02));
+    // Axis lines: X red, Z green (Blender convention).
+    let ax = 1.0 - smoothstep(0.0, 0.02, abs(in.world.z));
+    let az = 1.0 - smoothstep(0.0, 0.02, abs(in.world.x));
+    var c = vec3f(0.24) * minor * 0.45 + vec3f(0.32) * major * 0.6;
+    c = mix(c, vec3f(0.72, 0.25, 0.25), ax);
+    c = mix(c, vec3f(0.25, 0.65, 0.30), az);
+    let a = max(max(minor * 0.45, major * 0.6), max(ax, az)) * fade;
+    if (a < 0.01) { discard; }
+    return vec4f(c, a);
+}
+"#;
+
 pub struct SceneRenderer {
     pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
+    grid_pipeline: wgpu::RenderPipeline,
     uniform_buf: wgpu::Buffer,
     bone_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
@@ -365,6 +420,45 @@ impl SceneRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let grid_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("grid"),
+            source: wgpu::ShaderSource::Wgsl(GRID_SHADER.into()),
+        });
+        let grid_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("grid-pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &grid_shader,
+                entry_point: Some("vs_main"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &grid_shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
         let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("uniforms"),
             size: std::mem::size_of::<Uniforms>() as u64,
@@ -457,6 +551,7 @@ impl SceneRenderer {
         Self {
             pipeline,
             shadow_pipeline,
+            grid_pipeline,
             uniform_buf,
             bone_buf,
             bind_group,
@@ -875,13 +970,12 @@ impl SceneRenderer {
             _pad: [0; 2],
         };
         queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&u));
-        let Some(vb) = &self.vertex_buf else { return };
-        let Some(ib) = &self.index_buf else { return };
+        let mesh = self.vertex_buf.as_ref().zip(self.index_buf.as_ref());
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("scene-enc"),
         });
-        // Shadow pass
-        {
+        // Shadow pass (only when a mesh is loaded)
+        if let Some((vb, ib)) = &mesh {
             let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shadow-pass"),
                 color_attachments: &[],
@@ -933,11 +1027,18 @@ impl SceneRenderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            p.set_pipeline(&self.pipeline);
+            // Blender-style floor grid (drawn first, no depth write).
+            p.set_pipeline(&self.grid_pipeline);
             p.set_bind_group(0, &self.bind_group, &[]);
-            p.set_vertex_buffer(0, vb.slice(..));
-            p.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            p.draw_indexed(0..self.index_count, 0, 0..1);
+            p.draw(0..6, 0..1);
+
+            if let Some((vb, ib)) = &mesh {
+                p.set_pipeline(&self.pipeline);
+                p.set_bind_group(0, &self.bind_group, &[]);
+                p.set_vertex_buffer(0, vb.slice(..));
+                p.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                p.draw_indexed(0..self.index_count, 0, 0..1);
+            }
         }
         queue.submit(std::iter::once(enc.finish()));
     }

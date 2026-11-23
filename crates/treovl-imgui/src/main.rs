@@ -407,6 +407,35 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
     ui.text_colored(color, text);
 }
 
+/// Vertical tool shelf on the left edge of the viewport (Blender-style).
+/// Returns the tools strip width so the image can be inset.
+fn viewport_tool_shelf(ui: &Ui, pos: [f32; 2]) -> f32 {
+    let tools = ["*", ">", "+", "#", "@", "?", "=", "$"];
+    let mut y = pos[1] + 8.0;
+    let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 0.9]);
+    for t in tools {
+        ui.set_cursor_pos([pos[0] + 6.0, y]);
+        if ui.button_with_size(t, [24.0, 24.0]) {
+            // Tool selection placeholder — kept interactive for the future gizmo.
+        }
+        y += 28.0;
+    }
+    36.0
+}
+
+/// Blender-style axis gizmo in the top-right corner of the viewport.
+fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2]) {
+    let dl = ui.get_foreground_draw_list();
+    let cx = pos[0] + size[0] - 34.0;
+    let cy = pos[1] + 34.0;
+    let r = 22.0;
+    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6]).filled(true).build();
+    dl.add_line([cx, cy], [cx + r, cy], [0.75, 0.2, 0.2, 1.0]).build();
+    dl.add_line([cx, cy], [cx, cy - r], [0.2, 0.65, 0.25, 1.0]).build();
+    dl.add_line([cx, cy], [cx - r * 0.7, cy + r * 0.7], [0.25, 0.4, 0.85, 1.0]).build();
+    drop(dl);
+}
+
 /// Draw viewport overlay hints on top of the 3D image (CE5/Blender style).
 fn dl_overlay(
     ui: &Ui,
@@ -783,6 +812,9 @@ fn draw_studio_workspace(
 
                     // Overlay hints drawn on top of the viewport.
                     dl_overlay(ui, view_pos, view_size, selected, resources, scene_tex.is_some());
+                    // Vertical tool shelf and axis gizmo (Blender-style).
+                    viewport_tool_shelf(ui, view_pos);
+                    axis_gizmo(ui, view_pos, view_size);
 
                     // Animation controls between the 3D view and the terminal log (Blender-style).
                     if let Some((playing, t, dur, fps)) = scene_info {
@@ -1752,4 +1784,5 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+
 
