@@ -214,8 +214,10 @@ fn renumber_chunks(dir: &Path, manifest: &mut ProjectManifest) -> Result<()> {
             let name = format!("chunk_{:04}_id0x{:X}.bin", *counter, node.id);
             let rel = format!("data/{parent_path}/{name}");
             if node.file_path.as_deref() != Some(rel.as_str()) {
-                if let Some(old) = node.file_path.take() {
-                    if !old.is_empty() { renames.push((old, rel.clone())); }
+                if let Some(old) = node.file_path.take()
+                    && !old.is_empty()
+                {
+                    renames.push((old, rel.clone()));
                 }
                 node.file_path = Some(rel);
             }
