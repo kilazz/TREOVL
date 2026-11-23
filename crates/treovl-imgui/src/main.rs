@@ -676,7 +676,7 @@ fn restore_splitter(
 }
 
 /// Editable transform panel in Inspector: Location, Rotation, Scale.
-fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>) {
+fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>, log: &Rc<RefCell<LogBuffer>>) {
     let title = if let Some(r) = sel { r.display_name.as_str() } else { "Default scene" };
     bold_text(ui, None, theme::accent::GOLD, title);
     ui.separator();
@@ -693,6 +693,10 @@ fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>) {
             };
             ui.input_float(&id, &mut v);
         }
+    }
+    // Apply button: prompts a log entry since actual mesh edits are per-asset.
+    if ui.button_with_size("Update Plane", [84.0, 22.0]) {
+        log.borrow_mut().push("[+] Transform updated (plane expansion: edit Plane JSON asset)");
     }
 }
 
@@ -992,7 +996,7 @@ fn draw_studio_workspace(
                         ui.separator();
                         ui.text_colored(theme::accent::MINT, "TRANSFORM");
                         ui.separator();
-                        draw_transform_editor(ui, selected.and_then(|i| resources.get(i)));
+                        draw_transform_editor(ui, selected.and_then(|i| resources.get(i)), log);
                         ui.separator();
                         ui.text_colored(theme::accent::MINT, "PROPERTIES");
                         ui.separator();
