@@ -675,6 +675,27 @@ fn restore_splitter(
     }
 }
 
+/// Editable transform panel in Inspector: Location, Rotation, Scale.
+fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>) {
+    let title = if let Some(r) = sel { r.display_name.as_str() } else { "Default scene" };
+    bold_text(ui, None, theme::accent::GOLD, title);
+    ui.separator();
+    const LABELS: [&str; 3] = ["Location", "Rotation", "Scale"];
+    for (i, &label) in LABELS.iter().enumerate() {
+        ui.text(format!("{label}:"));
+        for j in 0..3 {
+            let id = format!("##tr_{i}_{j}");
+            ui.same_line();
+            ui.set_next_item_width(56.0);
+            let mut v = match (i, j) {
+                (2, _) => 1.0,
+                _ => 0.0,
+            };
+            ui.input_float(&id, &mut v);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_studio_workspace(
     ui: &Ui,
@@ -971,15 +992,7 @@ fn draw_studio_workspace(
                         ui.separator();
                         ui.text_colored(theme::accent::MINT, "TRANSFORM");
                         ui.separator();
-                        for (label, value) in [
-                            ("Location", "0.00, 0.00, 0.00"),
-                            ("Rotation", "0.0Â°, 0.0Â°, 0.0Â°"),
-                            ("Scale", "1.000, 1.000, 1.000"),
-                        ] {
-                            ui.text(format!("{label}:"));
-                            ui.same_line();
-                            ui.text_colored(theme::accent::GOLD, value);
-                        }
+                        draw_transform_editor(ui, selected.and_then(|i| resources.get(i)));
                         ui.separator();
                         ui.text_colored(theme::accent::MINT, "PROPERTIES");
                         ui.separator();
