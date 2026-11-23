@@ -94,6 +94,7 @@ struct App {
     // Slint layout: draggable panel widths
     sidebar_width: f32,
     inspector_width: f32,
+    log_height: f32,
     // Slint async progress state
     is_busy: bool,
     progress_value: f32,
@@ -149,6 +150,7 @@ impl App {
             active_toolbox_tab: 0,
             sidebar_width: 300.0,
             inspector_width: 260.0,
+            log_height: 120.0,
             is_busy: false,
             progress_value: 0.0,
             progress_label: String::new(),
@@ -271,6 +273,7 @@ fn draw_ui(
     active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
+    log_height: &mut f32,
     is_busy: bool,
     progress_value: f32,
     progress_label: &str,
@@ -349,9 +352,12 @@ fn draw_ui(
                         active_toolbox_tab,
                         sidebar_width,
                         inspector_width,
+                        log_height,
                         is_busy,
                         progress_value,
                         progress_label,
+                        log,
+                        mono_font,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -452,8 +458,8 @@ fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
             1.0,
         ],
     );
-    let w = (ui.calc_text_size(label)[0] + 20.0).max(110.0);
-    ui.button_with_size(label, [w, 30.0])
+    let w = (ui.calc_text_size(label)[0] + 12.0).max(72.0);
+    ui.button_with_size(label, [w, 24.0])
 }
 
 /// Draggable splitter matching Slint's `SplitterBar` component:
@@ -525,6 +531,28 @@ fn splitter_bar(
     }
 }
 
+/// Horizontal splitter for stacking the terminal log under the viewport.
+fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
+    let w = ui.content_region_avail()[0].max(24.0);
+    let p = ui.cursor_screen_pos();
+    ui.invisible_button(id, [w, 6.0]);
+    let hovered = ui.is_item_hovered();
+    let active = ui.is_item_active();
+    let dl = ui.get_foreground_draw_list();
+    let col = if hovered || active {
+        [0x3e as f32/255.0, 0x3e as f32/255.0, 0x42 as f32/255.0, 1.0]
+    } else {
+        [0x14 as f32/255.0, 0x14 as f32/255.0, 0x14 as f32/255.0, 1.0]
+    };
+    dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 6.0], col).filled(true).build();
+    drop(dl);
+    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+        let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+        *height = (*height - d[1]).clamp(min, max);
+        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_studio_workspace(
     ui: &Ui,
@@ -550,9 +578,12 @@ fn draw_studio_workspace(
     active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
+    log_height: &mut f32,
     is_busy: bool,
     progress_value: f32,
     progress_label: &str,
+    log: &Rc<RefCell<LogBuffer>>,
+    mono_font: Option<dear_imgui_rs::FontId>,
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -615,8 +646,7 @@ fn draw_studio_workspace(
 
     // ---- Quick toolbar (hidden by default, as in Slint) -------------------
     if *quick_toolbar_visible {
-        ui.text("Quick tools: pack / unpack / reload");
-        if ui.button("Pack Project") {
+        if ui.button("Pack") {
             on_pack();
         }
         ui.separator();
@@ -749,9 +779,10 @@ fn draw_studio_workspace(
                     }
                     ui.separator();
 
-                    // The 3D view occupies all remaining vertical space.
+                    // The 3D view, with a terminal log docked underneath via splitter.
                     let avail = ui.content_region_avail();
-                    let view_size = [avail[0].max(64.0), avail[1].max(64.0)];
+                    let view_h = (avail[1] - *log_height - 6.0).max(64.0);
+                    let view_size = [avail[0].max(64.0), view_h];
                     let view_pos = ui.cursor_screen_pos();
                     if let Some(tex) = scene_tex {
                         ui.image(tex.texture_id(), view_size);
@@ -772,6 +803,13 @@ fn draw_studio_workspace(
 
                     // Overlay hints drawn on top of the viewport.
                     dl_overlay(ui, view_pos, view_size, selected, resources, scene_tex.is_some());
+
+                    // Terminal log docked under the viewport via horizontal splitter.
+                    hsplitter_bar(ui, "##log_splitter", log_height, 60.0, 300.0);
+                    ui.child_window("##docked_log")
+                        .size([0.0, *log_height])
+                        .border(true)
+                        .build(ui, || draw_log(ui, log, mono_font));
                 });
             if *right_panel_visible {
               ui.same_line();
@@ -1374,6 +1412,7 @@ impl AppHandler {
         let mut active_toolbox_tab = app.active_toolbox_tab;
         let mut sidebar_width = app.sidebar_width;
         let mut inspector_width = app.inspector_width;
+        let mut log_height = app.log_height;
         let is_busy = app.is_busy;
         let progress_value = app.progress_value;
         let progress_label = app.progress_label.clone();
@@ -1504,6 +1543,7 @@ impl AppHandler {
             &mut active_toolbox_tab,
             &mut sidebar_width,
             &mut inspector_width,
+            &mut log_height,
             is_busy,
             progress_value,
             &progress_label,
@@ -1631,6 +1671,7 @@ impl AppHandler {
         app.active_toolbox_tab = active_toolbox_tab;
         app.sidebar_width = sidebar_width;
         app.inspector_width = inspector_width;
+        app.log_height = log_height;
         app.pending_open = Some(*open_requested.borrow());
 
         let consumer = app
