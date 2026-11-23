@@ -1,4 +1,4 @@
-﻿//! TREOVL - Dear ImGui frontend.
+//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -412,7 +412,15 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
 fn viewport_tool_shelf(ui: &Ui, pos: [f32; 2]) -> f32 {
     let tools = ["*", ">", "+", "#", "@", "?", "=", "$"];
     let mut y = pos[1] + 8.0;
-    let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 0.9]);
+    let _c = ui.push_style_color(
+        dear_imgui_rs::StyleColor::Button,
+        [
+            0x2b as f32 / 255.0,
+            0x2d as f32 / 255.0,
+            0x31 as f32 / 255.0,
+            0.9,
+        ],
+    );
     for t in tools {
         ui.set_cursor_pos([pos[0] + 6.0, y]);
         if ui.button_with_size(t, [24.0, 24.0]) {
@@ -429,10 +437,19 @@ fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2]) {
     let cx = pos[0] + size[0] - 34.0;
     let cy = pos[1] + 34.0;
     let r = 22.0;
-    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6]).filled(true).build();
-    dl.add_line([cx, cy], [cx + r, cy], [0.75, 0.2, 0.2, 1.0]).build();
-    dl.add_line([cx, cy], [cx, cy - r], [0.2, 0.65, 0.25, 1.0]).build();
-    dl.add_line([cx, cy], [cx - r * 0.7, cy + r * 0.7], [0.25, 0.4, 0.85, 1.0]).build();
+    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6])
+        .filled(true)
+        .build();
+    dl.add_line([cx, cy], [cx + r, cy], [0.75, 0.2, 0.2, 1.0])
+        .build();
+    dl.add_line([cx, cy], [cx, cy - r], [0.2, 0.65, 0.25, 1.0])
+        .build();
+    dl.add_line(
+        [cx, cy],
+        [cx - r * 0.7, cy + r * 0.7],
+        [0.25, 0.4, 0.85, 1.0],
+    )
+    .build();
     drop(dl);
 }
 
@@ -455,7 +472,11 @@ fn dl_overlay(
     } else {
         "No Resource Selected"
     };
-    dl.add_text([view_pos[0] + 10.0, view_pos[1] + 8.0], theme::accent::GOLD, title);
+    dl.add_text(
+        [view_pos[0] + 10.0, view_pos[1] + 8.0],
+        theme::accent::GOLD,
+        title,
+    );
     // Bottom-left: axis/zoom hint.
     dl.add_text(
         [view_pos[0] + 10.0, view_pos[1] + view_size[1] - 20.0],
@@ -467,7 +488,10 @@ fn dl_overlay(
         let msg = "Select a Mesh resource, then click 'Load Mesh' to view it here.";
         let w = ui.calc_text_size(msg)[0];
         dl.add_text(
-            [view_pos[0] + (view_size[0] - w) * 0.5, view_pos[1] + view_size[1] * 0.5],
+            [
+                view_pos[0] + (view_size[0] - w) * 0.5,
+                view_pos[1] + view_size[1] * 0.5,
+            ],
             [0.75, 0.75, 0.75, 1.0],
             msg,
         );
@@ -569,11 +593,23 @@ fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
     let active = ui.is_item_active();
     let dl = ui.get_foreground_draw_list();
     let col = if hovered || active {
-        [0x3e as f32/255.0, 0x3e as f32/255.0, 0x42 as f32/255.0, 1.0]
+        [
+            0x3e as f32 / 255.0,
+            0x3e as f32 / 255.0,
+            0x42 as f32 / 255.0,
+            1.0,
+        ]
     } else {
-        [0x14 as f32/255.0, 0x14 as f32/255.0, 0x14 as f32/255.0, 1.0]
+        [
+            0x14 as f32 / 255.0,
+            0x14 as f32 / 255.0,
+            0x14 as f32 / 255.0,
+            1.0,
+        ]
     };
-    dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 6.0], col).filled(true).build();
+    dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 6.0], col)
+        .filled(true)
+        .build();
     drop(dl);
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
@@ -584,7 +620,14 @@ fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
 
 /// Thin edge handle shown when a panel is collapsed; dragging it inward
 /// restores the panel (Blender-style). `from_left` = handle on the left edge.
-fn restore_splitter(ui: &Ui, id: &str, width: &mut f32, default: f32, from_left: bool, visible: &mut bool) {
+fn restore_splitter(
+    ui: &Ui,
+    id: &str,
+    width: &mut f32,
+    default: f32,
+    from_left: bool,
+    visible: &mut bool,
+) {
     let h = ui.content_region_avail()[1].max(24.0);
     let p = ui.cursor_screen_pos();
     ui.invisible_button(id, [8.0, h]);
@@ -592,13 +635,31 @@ fn restore_splitter(ui: &Ui, id: &str, width: &mut f32, default: f32, from_left:
     let active = ui.is_item_active();
     let dl = ui.get_foreground_draw_list();
     let col = if hovered || active {
-        [0x3e as f32/255.0, 0x3e as f32/255.0, 0x42 as f32/255.0, 1.0]
+        [
+            0x3e as f32 / 255.0,
+            0x3e as f32 / 255.0,
+            0x42 as f32 / 255.0,
+            1.0,
+        ]
     } else {
-        [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 1.0]
+        [
+            0x2b as f32 / 255.0,
+            0x2d as f32 / 255.0,
+            0x31 as f32 / 255.0,
+            1.0,
+        ]
     };
-    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], col).filled(true).build();
+    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], col)
+        .filled(true)
+        .build();
     let gy = p[1] + (h - 24.0) * 0.5;
-    dl.add_rect([p[0] + 3.0, gy], [p[0] + 5.0, gy + 24.0], [0x80 as f32/255.0; 4]).filled(true).build();
+    dl.add_rect(
+        [p[0] + 3.0, gy],
+        [p[0] + 5.0, gy + 24.0],
+        [0x80 as f32 / 255.0; 4],
+    )
+    .filled(true)
+    .build();
     drop(dl);
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
@@ -761,16 +822,35 @@ fn draw_studio_workspace(
                     .border(true)
                     .build(ui, || draw_resources(ui, resources, selected, filter));
                 ui.same_line();
-                splitter_bar(ui, "##left_splitter", sidebar_width, 300.0, 650.0, false, left_panel_visible);
+                splitter_bar(
+                    ui,
+                    "##left_splitter",
+                    sidebar_width,
+                    300.0,
+                    650.0,
+                    false,
+                    left_panel_visible,
+                );
                 ui.same_line();
             } else {
-                restore_splitter(ui, "##left_restore", sidebar_width, 300.0, true, left_panel_visible);
+                restore_splitter(
+                    ui,
+                    "##left_restore",
+                    sidebar_width,
+                    300.0,
+                    true,
+                    left_panel_visible,
+                );
                 ui.same_line();
             }
 
             // Center: 3D viewport (CE5 / Blender style â€” fills available space)
             let center_w = ui.content_region_avail()[0]
-                - if *right_panel_visible { *inspector_width } else { 0.0 };
+                - if *right_panel_visible {
+                    *inspector_width
+                } else {
+                    0.0
+                };
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
@@ -780,11 +860,17 @@ fn draw_studio_workspace(
                     ui.same_line();
                     if ui.button("Shaded") { /* shading mode placeholder */ }
                     ui.same_line();
-                    if ui.button("Load Mesh") { on_load_mesh(); }
+                    if ui.button("Load Mesh") {
+                        on_load_mesh();
+                    }
                     ui.same_line();
-                    if ui.button("Load Animation") { on_load_anim(); }
+                    if ui.button("Load Animation") {
+                        on_load_anim();
+                    }
                     ui.same_line();
-                    if ui.button("Load Texture") { on_load_texture(); }
+                    if ui.button("Load Texture") {
+                        on_load_texture();
+                    }
                     ui.separator();
 
                     // The 3D view, with an animation bar and terminal log docked below.
@@ -799,7 +885,10 @@ fn draw_studio_workspace(
                         ui.dummy(view_size);
                     }
                     // Orbit / zoom anywhere in the viewport.
-                    if ui.is_mouse_hovering_rect(view_pos, [view_pos[0] + view_size[0], view_pos[1] + view_size[1]]) {
+                    if ui.is_mouse_hovering_rect(
+                        view_pos,
+                        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
+                    ) {
                         if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
                             let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
                             on_orbit(d[0], d[1]);
@@ -811,7 +900,14 @@ fn draw_studio_workspace(
                     }
 
                     // Overlay hints drawn on top of the viewport.
-                    dl_overlay(ui, view_pos, view_size, selected, resources, scene_tex.is_some());
+                    dl_overlay(
+                        ui,
+                        view_pos,
+                        view_size,
+                        selected,
+                        resources,
+                        scene_tex.is_some(),
+                    );
                     // Vertical tool shelf and axis gizmo (Blender-style).
                     viewport_tool_shelf(ui, view_pos);
                     axis_gizmo(ui, view_pos, view_size);
@@ -843,52 +939,79 @@ fn draw_studio_workspace(
                         .build(ui, || draw_log(ui, log, mono_font));
                 });
             if *right_panel_visible {
-              ui.same_line();
-              splitter_bar(ui, "##right_splitter", inspector_width, 220.0, 480.0, true, right_panel_visible);
-              ui.same_line();
+                ui.same_line();
+                splitter_bar(
+                    ui,
+                    "##right_splitter",
+                    inspector_width,
+                    220.0,
+                    480.0,
+                    true,
+                    right_panel_visible,
+                );
+                ui.same_line();
 
-              // Right: inspector
-              ui.child_window("##inspector_col")
-                .size([*inspector_width, 0.0])
-                .border(true)
-                .build(ui, || {
-                    bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
-                    ui.separator();
-                    if let Some(idx) = *selected {
-                        if let Some(r) = resources.get(idx) {
-                            ui.text(&r.display_name);
+                // Right: inspector
+                ui.child_window("##inspector_col")
+                    .size([*inspector_width, 0.0])
+                    .border(true)
+                    .build(ui, || {
+                        bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
+                        ui.separator();
+                        if let Some(idx) = *selected {
+                            if let Some(r) = resources.get(idx) {
+                                ui.text(&r.display_name);
+                            }
+                        } else {
+                            ui.text("No selection");
                         }
-                    } else {
-                        ui.text("No selection");
-                    }
-                    ui.separator();
-                    ui.text_colored(theme::accent::MINT, "PROPERTIES");
-                    ui.separator();
-                    draw_inspector(ui, resources, *selected, project, on_load_mesh);
-                    ui.separator();
-                    ui.text_colored(theme::accent::MINT, "PATH");
-                    ui.separator();
-                    if let Some(idx) = *selected {
-                        if let Some(r) = resources.get(idx) {
-                            ui.text_wrapped(&r.path);
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "TRANSFORM");
+                        ui.separator();
+                        for (label, value) in [
+                            ("Location", "0.00, 0.00, 0.00"),
+                            ("Rotation", "0.0°, 0.0°, 0.0°"),
+                            ("Scale", "1.000, 1.000, 1.000"),
+                        ] {
+                            ui.text(format!("{label}:"));
+                            ui.same_line();
+                            ui.text_colored(theme::accent::GOLD, value);
                         }
-                    } else {
-                        ui.text("No resource selected");
-                    }
-                    ui.separator();
-                    ui.text_colored(theme::accent::MINT, "LINKS");
-                    ui.separator();
-                    ui.child_window("##links")
-                        .size([0.0, 120.0])
-                        .border(true)
-                        .build(ui, || {
-                            ui.text("No links");
-                        });
-                    ui.text("FaceFX clips: 0");
-                });
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "PROPERTIES");
+                        ui.separator();
+                        draw_inspector(ui, resources, *selected, project, on_load_mesh);
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "PATH");
+                        ui.separator();
+                        if let Some(idx) = *selected {
+                            if let Some(r) = resources.get(idx) {
+                                ui.text_wrapped(&r.path);
+                            }
+                        } else {
+                            ui.text("No resource selected");
+                        }
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "LINKS");
+                        ui.separator();
+                        ui.child_window("##links")
+                            .size([0.0, 120.0])
+                            .border(true)
+                            .build(ui, || {
+                                ui.text("No links");
+                            });
+                        ui.text("FaceFX clips: 0");
+                    });
             } else {
                 ui.same_line();
-                restore_splitter(ui, "##right_restore", inspector_width, 260.0, false, right_panel_visible);
+                restore_splitter(
+                    ui,
+                    "##right_restore",
+                    inspector_width,
+                    260.0,
+                    false,
+                    right_panel_visible,
+                );
             }
         });
     // ---- Status bar -------------------------------------------------------
@@ -1276,12 +1399,14 @@ impl ApplicationHandler for AppHandler {
         )
         .expect("renderer");
 
-        let scene = scene::SceneRenderer::new(
+        let mut scene = scene::SceneRenderer::new(
             &device,
             config.format,
             size.width.max(1),
             size.height.max(1),
         );
+        // Blender-style default scene: a cube at the origin.
+        scene.load_default_cube(&device, &queue);
         self.app.scene = Some(scene);
         self.app.scene_tex = None;
 
@@ -1360,7 +1485,10 @@ impl AppHandler {
                     use treovl_core::engine::container::project::unpack_archive;
                     match unpack_archive(&archive, &out_dir) {
                         Ok((count, msg)) => {
-                            app.log(format!("[+] Unpacked {count} items -> {}", out_dir.display()));
+                            app.log(format!(
+                                "[+] Unpacked {count} items -> {}",
+                                out_dir.display()
+                            ));
                             if !msg.is_empty() {
                                 app.log(msg);
                             }
@@ -1784,5 +1912,3 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
-
-

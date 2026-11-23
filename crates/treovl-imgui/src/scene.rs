@@ -223,6 +223,7 @@ pub struct SceneRenderer {
     uniform_buf: wgpu::Buffer,
     bone_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    shadow_bind_group: wgpu::BindGroup,
     bind_layout: wgpu::BindGroupLayout,
     tex_view: wgpu::TextureView,
     color: wgpu::Texture,
@@ -517,6 +518,16 @@ impl SceneRenderer {
             view_formats: &[],
         });
         let shadow_view = shadow.create_view(&Default::default());
+        // A separate view bound as a resource during the shadow pass, so the
+        // shadowmap is never both sampled and written in the same usage scope.
+        let shadow_dummy = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("shadow-dummy"),
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[],
+        });
+        let shadow_dummy_view = shadow_dummy.create_view(&Default::default());
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene-bind-group"),
             layout: &bind_layout,
@@ -547,6 +558,18 @@ impl SceneRenderer {
                 },
             ],
         });
+        let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shadow-bind-group"),
+            layout: &bind_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: uniform_buf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: bone_buf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&tex_view) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&tex_sampler) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&shadow_dummy_view) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&shadow_sampler) },
+            ],
+        });
         let (color, depth) = Self::make_targets(device, width, height, format);
         Self {
             pipeline,
@@ -555,6 +578,7 @@ impl SceneRenderer {
             uniform_buf,
             bone_buf,
             bind_group,
+            shadow_bind_group,
             bind_layout,
             tex_view,
             color,
@@ -565,8 +589,8 @@ impl SceneRenderer {
             index_count: 0,
             extents: [width, height],
             yaw: 0.6,
-            pitch: 0.4,
-            distance: 3.0,
+            pitch: 0.55,
+            distance: 8.0,
             bone_count: 0,
             use_texture: false,
             mesh_bones: Vec::new(),
@@ -631,6 +655,69 @@ impl SceneRenderer {
     }
     pub fn zoom(&mut self, delta: f32) {
         self.distance = (self.distance + delta * 0.01).clamp(0.5, 50.0);
+    }
+
+    /// Load the default Blender-style 2x2x2 cube so the viewport is never empty.
+    pub fn load_default_cube(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        use wgpu::util::DeviceExt;
+        // 24 vertices (4 per face) with proper face normals.
+        let faces: [([f32; 3], [f32; 3]); 6] = [
+            ([0.0, 0.0, 1.0], [1.0, 1.0, 1.0]),   // +Z front
+            ([0.0, 0.0, -1.0], [1.0, 1.0, -1.0]), // -Z back
+            ([1.0, 0.0, 0.0], [1.0, 1.0, 1.0]),   // +X right
+            ([-1.0, 0.0, 0.0], [-1.0, 1.0, 1.0]), // -X left
+            ([0.0, 1.0, 0.0], [1.0, 1.0, 1.0]),   // +Y top
+            ([0.0, -1.0, 0.0], [1.0, -1.0, 1.0]), // -Y bottom
+        ];
+        let mut verts: Vec<Vertex> = Vec::new();
+        let mut indices: Vec<u32> = Vec::new();
+        for (n, _corner) in faces {
+            let base = verts.len() as u32;
+            // Four corners of the face, generated from the normal axis.
+            // The face's fixed coordinate is the normal component (±1), and
+            // the two tangent axes vary over ±1.
+            let (u, v) = if n[0].abs() > 0.5 {
+                ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+            } else if n[1].abs() > 0.5 {
+                ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
+            } else {
+                ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+            };
+            for (su, sv) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                verts.push(Vertex {
+                    pos: [
+                        n[0] + u[0] * su + v[0] * sv,
+                        n[1] + u[1] * su + v[1] * sv,
+                        n[2] + u[2] * su + v[2] * sv,
+                    ],
+                    normal: n,
+                    uv: [(su + 1.0) * 0.5, (sv + 1.0) * 0.5],
+                    joints: [0, 0, 0, 0],
+                    weights: [1.0, 0.0, 0.0, 0.0],
+                });
+            }
+            indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        self.vertex_buf = Some(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("cube-verts"),
+                contents: bytemuck::cast_slice(&verts),
+                usage: wgpu::BufferUsages::VERTEX,
+            }),
+        );
+        self.index_buf = Some(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("cube-indices"),
+                contents: bytemuck::cast_slice(&indices),
+                usage: wgpu::BufferUsages::INDEX,
+            }),
+        );
+        self.index_count = indices.len() as u32;
+        self.mesh_bones.clear();
+        self.rest_matrices.clear();
+        self.bone_count = 0;
+        self.clip = None;
+        let _ = queue;
     }
 
     pub fn load_mesh(
@@ -992,7 +1079,7 @@ impl SceneRenderer {
                 occlusion_query_set: None,
             });
             p.set_pipeline(&self.shadow_pipeline);
-            p.set_bind_group(0, &self.bind_group, &[]);
+            p.set_bind_group(0, &self.shadow_bind_group, &[]);
             p.set_vertex_buffer(0, vb.slice(..));
             p.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             p.draw_indexed(0..self.index_count, 0, 0..1);
