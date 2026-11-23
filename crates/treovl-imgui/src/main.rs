@@ -1,4 +1,4 @@
-//! TREOVL - Dear ImGui frontend.
+﻿//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -147,8 +147,8 @@ impl App {
             right_panel_visible: true,
             quick_toolbar_visible: false,
             active_toolbox_tab: 0,
-            sidebar_width: 440.0,
-            inspector_width: 300.0,
+            sidebar_width: 300.0,
+            inspector_width: 260.0,
             is_busy: false,
             progress_value: 0.0,
             progress_label: String::new(),
@@ -401,6 +401,45 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
     ui.text_colored(color, text);
 }
 
+/// Draw viewport overlay hints on top of the 3D image (CE5/Blender style).
+fn dl_overlay(
+    ui: &Ui,
+    view_pos: [f32; 2],
+    view_size: [f32; 2],
+    selected: &Option<usize>,
+    resources: &[ResourceEntry],
+    has_texture: bool,
+) {
+    let dl = ui.get_foreground_draw_list();
+    // Top-left: title / object name.
+    let title = if let Some(idx) = selected {
+        resources
+            .get(*idx)
+            .map(|r| r.display_name.as_str())
+            .unwrap_or("No Resource Selected")
+    } else {
+        "No Resource Selected"
+    };
+    dl.add_text([view_pos[0] + 10.0, view_pos[1] + 8.0], theme::accent::GOLD, title);
+    // Bottom-left: axis/zoom hint.
+    dl.add_text(
+        [view_pos[0] + 10.0, view_pos[1] + view_size[1] - 20.0],
+        [0.55, 0.55, 0.55, 1.0],
+        "LMB orbit  |  Wheel zoom",
+    );
+    if !has_texture {
+        // Centered hint when no mesh is loaded.
+        let msg = "Select a Mesh resource, then click 'Load Mesh' to view it here.";
+        let w = ui.calc_text_size(msg)[0];
+        dl.add_text(
+            [view_pos[0] + (view_size[0] - w) * 0.5, view_pos[1] + view_size[1] * 0.5],
+            [0.75, 0.75, 0.75, 1.0],
+            msg,
+        );
+    }
+    drop(dl);
+}
+
 /// Colored button helper matching the Slint toolbox/action rows.
 fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);
@@ -441,15 +480,34 @@ fn splitter_bar(
     // Draw the divider visuals on the foreground draw list.
     let dl = ui.get_foreground_draw_list();
     let bg = if hovered || active {
-        [0x3e as f32 / 255.0, 0x3e as f32 / 255.0, 0x42 as f32 / 255.0, 1.0]
+        [
+            0x3e as f32 / 255.0,
+            0x3e as f32 / 255.0,
+            0x42 as f32 / 255.0,
+            1.0,
+        ]
     } else {
-        [0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 1.0]
+        [
+            0x14 as f32 / 255.0,
+            0x14 as f32 / 255.0,
+            0x14 as f32 / 255.0,
+            1.0,
+        ]
     };
-    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], bg).filled(true).build();
+    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], bg)
+        .filled(true)
+        .build();
     let gx = p[0] + 3.0;
     let gy = p[1] + (h - 24.0) * 0.5;
-    let grip = [0x80 as f32 / 255.0, 0x80 as f32 / 255.0, 0x80 as f32 / 255.0, 1.0];
-    dl.add_rect([gx, gy], [gx + 2.0, gy + 24.0], grip).filled(true).build();
+    let grip = [
+        0x80 as f32 / 255.0,
+        0x80 as f32 / 255.0,
+        0x80 as f32 / 255.0,
+        1.0,
+    ];
+    dl.add_rect([gx, gy], [gx + 2.0, gy + 24.0], grip)
+        .filled(true)
+        .build();
     drop(dl);
 
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
@@ -499,10 +557,28 @@ fn draw_studio_workspace(
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
         let pct = progress_value.clamp(0.0, 1.0);
-        let _bg = ui.push_style_color(dear_imgui_rs::StyleColor::PlotHistogram, [0x3e as f32/255.0, 0x6a as f32/255.0, 0x90 as f32/255.0, 0.4]);
-        let _frame = ui.push_style_color(dear_imgui_rs::StyleColor::FrameBg, [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 1.0]);
+        let _bg = ui.push_style_color(
+            dear_imgui_rs::StyleColor::PlotHistogram,
+            [
+                0x3e as f32 / 255.0,
+                0x6a as f32 / 255.0,
+                0x90 as f32 / 255.0,
+                0.4,
+            ],
+        );
+        let _frame = ui.push_style_color(
+            dear_imgui_rs::StyleColor::FrameBg,
+            [
+                0x2b as f32 / 255.0,
+                0x2d as f32 / 255.0,
+                0x31 as f32 / 255.0,
+                1.0,
+            ],
+        );
         let overlay = format!("{progress_label} ({}%)", (pct * 100.0).round() as i32);
-        ui.progress_bar_with_overlay(pct, &overlay).size([0.0, 24.0]).build();
+        ui.progress_bar_with_overlay(pct, &overlay)
+            .size([0.0, 24.0])
+            .build();
         ui.separator();
     }
 
@@ -513,7 +589,20 @@ fn draw_studio_workspace(
         } else {
             format!("+ {label}")
         };
-        if accent_button(ui, &text, if *visible { theme::accent::GOLD } else { [0x2b as f32/255.0, 0x2d as f32/255.0, 0x31 as f32/255.0, 1.0] }) {
+        if accent_button(
+            ui,
+            &text,
+            if *visible {
+                theme::accent::GOLD
+            } else {
+                [
+                    0x2b as f32 / 255.0,
+                    0x2d as f32 / 255.0,
+                    0x31 as f32 / 255.0,
+                    1.0,
+                ]
+            },
+        ) {
             *visible = !*visible;
         }
     };
@@ -527,7 +616,9 @@ fn draw_studio_workspace(
     // ---- Quick toolbar (hidden by default, as in Slint) -------------------
     if *quick_toolbar_visible {
         ui.text("Quick tools: pack / unpack / reload");
-        if ui.button("Pack Project") { on_pack(); }
+        if ui.button("Pack Project") {
+            on_pack();
+        }
         ui.separator();
     }
 
@@ -553,7 +644,12 @@ fn draw_studio_workspace(
             let b = (col & 0xff) as f32 / 255.0;
             [r, g, b, 1.0]
         } else {
-            [0x20 as f32/255.0, 0x21 as f32/255.0, 0x24 as f32/255.0, 1.0]
+            [
+                0x20 as f32 / 255.0,
+                0x21 as f32 / 255.0,
+                0x24 as f32 / 255.0,
+                1.0,
+            ]
         };
         if accent_button(ui, label, color) {
             *active_toolbox_tab = i;
@@ -621,79 +717,61 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: editor / viewport
+            // Center: 3D viewport (CE5 / Blender style â€” fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible { *inspector_width } else { 0.0 };
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
                 .build(ui, || {
-                    if let Some(idx) = *selected {
-                        if let Some(r) = resources.get(idx) {
-                            bold_text(ui, bold_font, theme::accent::GOLD, &r.display_name);
-                            ui.separator();
-                            if let Some(tex) = scene_tex {
-                                let a = ui.content_region_avail();
-                                ui.image(tex.texture_id(), [a[0].max(64.0), a[1].max(64.0)]);
-                                if ui.is_item_hovered()
-                                    && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left)
-                                {
-                                    let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-                                    on_orbit(d[0], d[1]);
-                                    ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-                                }
-                                if ui.is_item_hovered() && ui.get_mouse_wheel() != 0.0 {
-                                    on_zoom(ui.get_mouse_wheel());
-                                }
-                            } else {
-                                ui.text(
-                                    "Select any item from the left resource explorer to inspect and edit.",
-                                );
-                            }
-                            ui.separator();
-                            if ui.button(if scene_info.map(|s| s.0).unwrap_or(false) {
-                                "Pause"
-                            } else {
-                                "Play"
-                            }) {
-                                on_toggle_play();
-                            }
-                            ui.same_line();
-                            if ui.button("Load Animation...") {
-                                on_load_anim();
-                            }
-                            ui.same_line();
-                            if ui.button("Load Texture...") {
-                                on_load_texture();
-                            }
-                            if let Some((playing, t, dur, fps)) = scene_info {
-                                ui.text(format!("{playing} t={t:.2}/{dur:.2}s @ {fps:.0}fps"));
-                                let mut scrub = t;
-                                if ui.slider("##timeline", 0.0, dur, &mut scrub) {
-                                    on_set_time(scrub);
-                                }
-                            }
-                        }
-                    } else {
-                        bold_text(ui, bold_font, theme::accent::GOLD, "No Resource Selected");
-                        ui.separator();
-                        let msg = "Select any item from the left resource explorer to inspect and edit.";
-                        let tw = ui.calc_text_size(msg)[0];
-                        let cw = ui.content_region_avail()[0];
-                        ui.set_cursor_pos_x((cw - tw) * 0.5);
-                        ui.text(msg);
-                        ui.new_line();
-                        let msg2 = "No resource selected. Click an item in the left explorer.";
-                        let tw2 = ui.calc_text_size(msg2)[0];
-                        ui.set_cursor_pos_x((cw - tw2) * 0.5);
-                        ui.text_colored([0.75, 0.75, 0.75, 1.0], msg2);
-                        ui.new_line();
-                        if accent_button(ui, "? Validate Chunk", theme::accent::GOLD) {
-                            on_pack();
-                        }
-                        ui.same_line();
-                        let _ = accent_button(ui, "? Dump Tag Tree", [0x3e as f32/255.0, 0x6a as f32/255.0, 0x90 as f32/255.0, 1.0]);
+                    // Viewport toolbar (compact, like CE5's top bar)
+                    if ui.button("Perspective") { /* view selector placeholder */ }
+                    ui.same_line();
+                    if ui.button("Shaded") { /* shading mode placeholder */ }
+                    ui.same_line();
+                    if ui.button(if scene_info.map(|s| s.0).unwrap_or(false) { "||" } else { ">" }) {
+                        on_toggle_play();
                     }
+                    ui.same_line();
+                    if ui.button("Load Mesh") { on_load_mesh(); }
+                    ui.same_line();
+                    if ui.button("Load Animation") { on_load_anim(); }
+                    ui.same_line();
+                    if ui.button("Load Texture") { on_load_texture(); }
+                    if let Some((playing, t, dur, fps)) = scene_info {
+                        ui.same_line();
+                        ui.text(format!("{playing} t={t:.2}/{dur:.2}s @ {fps:.0}fps"));
+                        let mut scrub = t;
+                        ui.same_line();
+                        if ui.slider("##timeline", 0.0, dur, &mut scrub) {
+                            on_set_time(scrub);
+                        }
+                    }
+                    ui.separator();
+
+                    // The 3D view occupies all remaining vertical space.
+                    let avail = ui.content_region_avail();
+                    let view_size = [avail[0].max(64.0), avail[1].max(64.0)];
+                    let view_pos = ui.cursor_screen_pos();
+                    if let Some(tex) = scene_tex {
+                        ui.image(tex.texture_id(), view_size);
+                    } else {
+                        ui.dummy(view_size);
+                    }
+                    // Orbit / zoom anywhere in the viewport.
+                    if ui.is_mouse_hovering_rect(view_pos, [view_pos[0] + view_size[0], view_pos[1] + view_size[1]]) {
+                        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+                            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                            on_orbit(d[0], d[1]);
+                            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                        }
+                        if ui.get_mouse_wheel() != 0.0 {
+                            on_zoom(ui.get_mouse_wheel());
+                        }
+                    }
+
+                    // Overlay hints drawn on top of the viewport.
+                    dl_overlay(ui, view_pos, view_size, selected, resources, scene_tex.is_some());
                 });
             if *right_panel_visible {
               ui.same_line();
@@ -843,7 +921,7 @@ fn draw_resources(
             "+"
         };
         let label = format!(
-            "{} {}\n      {} • {}",
+            "{} {}\n      {} â€¢ {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -1064,7 +1142,7 @@ impl ApplicationHandler for AppHandler {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("Overlord Modding Studio — Workspace")
+            .with_title("Overlord Modding Studio â€” Workspace")
             .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         // The winit platform must own the main window before it will route
@@ -1605,3 +1683,4 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+
