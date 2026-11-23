@@ -273,17 +273,23 @@ fn draw_ui(
         DockSplit::Up,
         0.80,
         DockLayout::split(
-            DockSplit::Left, 0.22,
+            DockSplit::Left,
+            0.22,
             DockLayout::tabs([k_res.clone(), k_nat.clone()]),
             DockLayout::split(
-                DockSplit::Right, 0.25,
+                DockSplit::Right,
+                0.25,
                 DockLayout::tabs([k_insp.clone()]),
                 DockLayout::tabs([k_view.clone()]),
             ),
         ),
         DockLayout::tabs([k_log.clone()]),
     );
-    let _ = ui.dockspace().main_viewport().layout(&layout, DockLayoutApply::Replace).build();
+    let _ = ui
+        .dockspace()
+        .main_viewport()
+        .layout(&layout, DockLayoutApply::Replace)
+        .build();
 
     draw_menu_bar(ui, status, on_pack, on_open, show_new_project, catalog);
 
