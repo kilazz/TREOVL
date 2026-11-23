@@ -1,4 +1,4 @@
-﻿import {
+import {
     TextEdit,
     LineEdit,
     ListView,
@@ -89,7 +89,7 @@ export component AppWindow inherits Window {
     // Async Progress Bar State
     in-out property <bool> is_busy: false;
     in-out property <float> progress_value: 0.0;
-    in-out property <string> progress_label: "Processing...";
+    in-out property <string> progress_label: root.tr("ui.0085");
 
     // Workspace Data
     in-out property <string> active_project_dir: "";
@@ -111,7 +111,7 @@ export component AppWindow inherits Window {
 
     in-out property <string> status_msg: "Ready.";
     in-out property <bool> status_is_error: false;
-    in-out property <string> log_text: "System Ready.\n";
+    in-out property <string> log_text: root.tr("ui.0115");
 
     // Interactive Asset Links (Cross-references)
     in-out property <[AssetLinkItem]> active_asset_links: [];
@@ -217,6 +217,9 @@ export component AppWindow inherits Window {
     in-out property <string> mat_json_text: "";
     in-out property <string> mesh_info: "No mesh loaded.";
     in-out property <[string]> mesh_stats_lines: [];
+
+    // Localization: all user-visible strings come from i18n/*.po
+    pure callback tr(string) -> string;
 
     // File Dialog Callbacks
     callback browse_file() -> string;
@@ -360,22 +363,22 @@ export component AppWindow inherits Window {
             height: 26px;
             spacing: 2px;
             MenuTrigger {
-                label: "File";
+                label: root.tr("ui.0046");
                 clicked => { file_menu.show(); }
             }
 
             MenuTrigger {
-                label: "Project";
+                label: root.tr("ui.0086");
                 clicked => { project_menu.show(); }
             }
 
             MenuTrigger {
-                label: "Mods";
+                label: root.tr("ui.0074");
                 clicked => { mods_menu.show(); }
             }
 
             MenuTrigger {
-                label: "Tools";
+                label: root.tr("ui.0122");
                 clicked => { tools_menu.show(); }
             }
 
@@ -395,7 +398,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 4px;
                     MenuRow {
-                        label: "New Project...";
+                        label: root.tr("ui.0076");
                         clicked => {
                             let dir = root.browse_folder();
                             if (dir != "") { root.new_project(dir, "NewPackage"); }
@@ -403,7 +406,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Open Project...";
+                        label: root.tr("ui.0079");
                         clicked => {
                             let path = root.browse_folder();
                             if (path != "") { root.load_project(path); }
@@ -412,7 +415,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Open Assets Folder";
+                        label: root.tr("ui.0078");
                         clicked => {
                             if (root.active_project_dir != "") { root.open_assets_folder(root.active_project_dir); }
                             else { let p = root.browse_folder(); if (p != "") { root.open_assets_folder(p); } }
@@ -420,7 +423,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Pack Project";
+                        label: root.tr("ui.0083");
                         clicked => {
                             if (root.active_project_dir != "") { root.pack_prp(root.active_project_dir); }
                             else { let p = root.browse_folder(); if (p != "") { root.pack_prp(p); } }
@@ -428,7 +431,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Clean Rebuild";
+                        label: root.tr("ui.0026");
                         clicked => {
                             if (root.active_project_dir != "") { root.clean_rebuild(root.active_project_dir); }
                             else { let p = root.browse_folder(); if (p != "") { root.clean_rebuild(p); } }
@@ -449,7 +452,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 4px;
                     MenuRow {
-                        label: "Unpack (PRP / OMP)...";
+                        label: root.tr("ui.0125");
                         clicked => {
                             let src = root.browse_file();
                             if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_prp(src, dst); } }
@@ -457,7 +460,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Mass Unpack (folder)...";
+                        label: root.tr("ui.0072");
                         clicked => {
                             let src = root.browse_folder();
                             if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_all_prp(src, dst); } }
@@ -465,7 +468,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Add Leaf (raw .bin)...";
+                        label: root.tr("ui.0012");
                         clicked => {
                             let proj = root.active_project_dir != "" ? root.active_project_dir : root.browse_folder();
                             if (proj != "") {
@@ -476,7 +479,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Add Container...";
+                        label: root.tr("ui.0011");
                         clicked => {
                             let proj = root.active_project_dir != "" ? root.active_project_dir : root.browse_folder();
                             if (proj != "") { root.add_container(proj, "0"); }
@@ -497,7 +500,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 4px;
                     MenuRow {
-                        label: "Create Patch...";
+                        label: root.tr("ui.0028");
                         clicked => {
                             let base = root.browse_folder();
                             if (base != "") {
@@ -511,7 +514,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Apply Patch...";
+                        label: root.tr("ui.0016");
                         clicked => {
                             let patch = root.browse_file();
                             if (patch != "") { let t = root.browse_folder(); if (t != "") { root.apply_patch(t, patch); } }
@@ -519,7 +522,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Apply Mod...";
+                        label: root.tr("ui.0014");
                         clicked => {
                             let mods = root.browse_folder();
                             if (mods != "") {
@@ -533,7 +536,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Apply Mod Profile...";
+                        label: root.tr("ui.0013");
                         clicked => {
                             let mods = root.browse_folder();
                             if (mods != "") {
@@ -547,7 +550,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Revert Mod...";
+                        label: root.tr("ui.0097");
                         clicked => {
                             let mods = root.browse_folder();
                             if (mods != "") {
@@ -561,7 +564,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Package Mod...";
+                        label: root.tr("ui.0084");
                         clicked => {
                             let m = root.browse_folder();
                             if (m != "") { let out = root.save_file(); if (out != "") { root.package_mod(m, out); } }
@@ -569,7 +572,7 @@ export component AppWindow inherits Window {
                     }
 
                     MenuRow {
-                        label: "Install Mod Package...";
+                        label: root.tr("ui.0058");
                         clicked => {
                             let p = root.browse_folder();
                             if (p != "") { let a = root.browse_file(); if (a != "") { root.install_mod_package(p, a); } }
@@ -590,7 +593,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 4px;
                     MenuRow {
-                        label: "Generate FaceFX dumps...";
+                        label: root.tr("ui.0051");
                         clicked => {
                             let p = root.browse_folder();
                             if (p != "") { root.generate_facefx_dumps(p); }
@@ -606,21 +609,21 @@ export component AppWindow inherits Window {
             height: 30px;
 
             TabButton {
-                text: "Studio Workspace";
+                text: root.tr("ui.0114");
                 active: root.active_tab == 0;
                 accent-color: #f0b132;
                 clicked => { root.active_tab = 0; }
             }
 
             TabButton {
-                text: "Terminal Log";
+                text: root.tr("ui.0118");
                 active: root.active_tab == 1;
                 accent-color: #3e6a90;
                 clicked => { root.active_tab = 1; }
             }
 
             TabButton {
-                text: "Native Editor";
+                text: root.tr("ui.0075");
                 active: root.active_tab == 2;
                 accent-color: #23a55a;
                 clicked => { root.active_tab = 2; root.open_native_editor(); }
@@ -632,28 +635,28 @@ export component AppWindow inherits Window {
 
             // Blender-style panel toggles
             TabButton {
-                text: root.left_panel_visible ? "â—§ Hide Files" : "â—§ Files";
+                text: root.tr(root.left_panel_visible ? "panel.files.hide" : "panel.files.show");
                 active: root.left_panel_visible;
                 accent-color: #23a55a;
                 clicked => { root.left_panel_visible = !root.left_panel_visible; }
             }
 
             TabButton {
-                text: root.quick_toolbar_visible ? "â–¤ Hide Tools" : "â–¤ Tools";
+                text: root.tr(root.quick_toolbar_visible ? "panel.tools.hide" : "panel.tools.show");
                 active: root.quick_toolbar_visible;
                 accent-color: #5865f2;
                 clicked => { root.quick_toolbar_visible = !root.quick_toolbar_visible; }
             }
 
             TabButton {
-                text: root.right_panel_visible ? "â—¨ Hide Inspector" : "â—¨ Inspector";
+                text: root.tr(root.right_panel_visible ? "panel.inspector.hide" : "panel.inspector.show");
                 active: root.right_panel_visible;
                 accent-color: #f0b132;
                 clicked => { root.right_panel_visible = !root.right_panel_visible; }
             }
 
             if root.active_project_dir != "": Text {
-                text: "Project: " + root.active_project_dir;
+                text: root.tr("ui.0087") + root.active_project_dir;
                 font-family: "Consolas";
                 font-size: 11px;
                 color: #f0b132;
@@ -663,7 +666,7 @@ export component AppWindow inherits Window {
             }
 
             Text {
-                text: "Items: " + root.asset_list.length;
+                text: root.tr("ui.0060") + root.asset_list.length;
                 font-family: "Consolas";
                 font-size: 11px;
                 color: #cfcfcf;
@@ -696,7 +699,7 @@ export component AppWindow inherits Window {
                         height: 22px;
 
                         Text {
-                            text: "Toolbox:";
+                            text: root.tr("ui.0121");
                             font-family: "Consolas";
                             font-size: 11px;
                             font-weight: 700;
@@ -714,7 +717,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "ðŸŒ Localization";
+                                    text: root.tr("ui.0143");
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 0 ? #ffffff : #c0c0c0;
@@ -737,7 +740,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "ðŸ’¡ Lighting & Env";
+                                    text: root.tr("ui.0149");
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 1 ? #ffffff : #c0c0c0;
@@ -760,7 +763,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "ðŸ—ºï¸ 3D & Maps";
+                                    text: root.tr("ui.0147");
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 2 ? #ffffff : #c0c0c0;
@@ -783,7 +786,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "ðŸ§± Collision & Fonts";
+                                    text: root.tr("ui.0142");
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 3 ? #ffffff : #c0c0c0;
@@ -806,7 +809,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "ðŸŽ¨ Textures & Audio";
+                                    text: root.tr("ui.0144");
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 4 ? #ffffff : #c0c0c0;
@@ -829,8 +832,8 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 0: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "ðŸ”“";
-                                text: "8LD -> XML (1 file)";
+                                icon: root.tr("icon.0000");
+                                text: root.tr("ui.0007");
                                 primary-color: #d28e1b;
                                 min-w: 150px;
                                 enabled: !root.is_busy;
@@ -841,8 +844,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ—‚ï¸";
-                                text: "8LD -> XML (Batch)";
+                                icon: root.tr("icon.0001");
+                                text: root.tr("ui.0008");
                                 primary-color: #b57a16;
                                 min-w: 155px;
                                 enabled: !root.is_busy;
@@ -853,8 +856,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ”’";
-                                text: "XML -> 8LD (1 file)";
+                                icon: root.tr("icon.0002");
+                                text: root.tr("ui.0131");
                                 primary-color: #23a55a;
                                 min-w: 150px;
                                 enabled: !root.is_busy;
@@ -865,8 +868,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ“¦";
-                                text: "XML -> 8LD (Batch)";
+                                icon: root.tr("icon.0003");
+                                text: root.tr("ui.0132");
                                 primary-color: #1c8849;
                                 min-w: 155px;
                                 enabled: !root.is_busy;
@@ -877,8 +880,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ—£ï¸";
-                                text: "VPK -> JSON";
+                                icon: root.tr("icon.0004");
+                                text: root.tr("ui.0128");
                                 primary-color: #3e6a90;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -889,8 +892,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ”’";
-                                text: "JSON -> VPK";
+                                icon: root.tr("icon.0002");
+                                text: root.tr("ui.0064");
                                 primary-color: #1c8849;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -907,8 +910,8 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 1: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "ðŸ’¡";
-                                text: "DTA -> JSON";
+                                icon: root.tr("icon.0006");
+                                text: root.tr("ui.0029");
                                 primary-color: #d28e1b;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -919,8 +922,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ”’";
-                                text: "JSON -> DTA";
+                                icon: root.tr("icon.0002");
+                                text: root.tr("ui.0061");
                                 primary-color: #23a55a;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -934,8 +937,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸŒŒ";
-                                text: "ENV -> JSON";
+                                icon: root.tr("icon.0008");
+                                text: root.tr("ui.0033");
                                 primary-color: #3e6a90;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -946,8 +949,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ’¾";
-                                text: "JSON -> ENV";
+                                icon: root.tr("icon.0009");
+                                text: root.tr("ui.0062");
                                 primary-color: #1c8849;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -966,8 +969,8 @@ export component AppWindow inherits Window {
 
                             // LEVEL & MAP WORKFLOW
                             CustomButton {
-                                icon: "ðŸ—ºï¸";
-                                text: "Unpack Map (.omp)...";
+                                icon: root.tr("icon.0010");
+                                text: root.tr("ui.0126");
                                 primary-color: #1c8849;
                                 min-w: 160px;
                                 enabled: !root.is_busy;
@@ -981,8 +984,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ’¾";
-                                text: "Pack Map (.omp)";
+                                icon: root.tr("icon.0009");
+                                text: root.tr("ui.0082");
                                 primary-color: #23a55a;
                                 min-w: 145px;
                                 enabled: !root.is_busy;
@@ -993,8 +996,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸŒ";
-                                text: "3D Scene (GLB)";
+                                icon: root.tr("icon.0012");
+                                text: root.tr("ui.0006");
                                 primary-color: #d28e1b;
                                 min-w: 140px;
                                 enabled: !root.is_busy;
@@ -1018,8 +1021,8 @@ export component AppWindow inherits Window {
 
                             // MESH & TERRAIN TOOLS
                             CustomButton {
-                                icon: "ðŸ—¿";
-                                text: "Mesh -> GLB/OBJ";
+                                icon: root.tr("icon.0013");
+                                text: root.tr("ui.0073");
                                 primary-color: #3e6a90;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -1030,8 +1033,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ“¥";
-                                text: "Inject 3D";
+                                icon: root.tr("icon.0014");
+                                text: root.tr("ui.0054");
                                 primary-color: #4e5058;
                                 min-w: 110px;
                                 enabled: !root.is_busy;
@@ -1045,8 +1048,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "â›°ï¸";
-                                text: "Terrain 3D";
+                                icon: root.tr("icon.0015");
+                                text: root.tr("ui.0119");
                                 primary-color: #4e5058;
                                 min-w: 110px;
                                 enabled: !root.is_busy;
@@ -1060,8 +1063,8 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 3: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "ðŸ§±";
-                                text: "Collision -> 3D GLB";
+                                icon: root.tr("icon.0016");
+                                text: root.tr("ui.0027");
                                 primary-color: #3e6a90;
                                 min-w: 160px;
                                 enabled: !root.is_busy;
@@ -1072,8 +1075,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ“¥";
-                                text: "Inject GLB into Collision";
+                                icon: root.tr("icon.0014");
+                                text: root.tr("ui.0056");
                                 primary-color: #23a55a;
                                 min-w: 175px;
                                 enabled: !root.is_busy;
@@ -1087,8 +1090,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ”¤";
-                                text: "Font CLB -> JSON";
+                                icon: root.tr("icon.0018");
+                                text: root.tr("ui.0048");
                                 primary-color: #5865f2;
                                 min-w: 150px;
                                 enabled: !root.is_busy;
@@ -1099,8 +1102,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ”’";
-                                text: "JSON -> Font CLB";
+                                icon: root.tr("icon.0002");
+                                text: root.tr("ui.0063");
                                 primary-color: #1c8849;
                                 min-w: 150px;
                                 enabled: !root.is_busy;
@@ -1114,8 +1117,8 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 4: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "ðŸŽ¨";
-                                text: "Texture -> DDS/TGA";
+                                icon: root.tr("icon.0020");
+                                text: root.tr("ui.0120");
                                 primary-color: #3e6a90;
                                 min-w: 160px;
                                 enabled: !root.is_busy;
@@ -1126,8 +1129,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ“¥";
-                                text: "Inject DDS into Texture";
+                                icon: root.tr("icon.0014");
+                                text: root.tr("ui.0055");
                                 primary-color: #23a55a;
                                 min-w: 175px;
                                 enabled: !root.is_busy;
@@ -1141,8 +1144,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸŽµ";
-                                text: "Audio -> WAV";
+                                icon: root.tr("icon.0022");
+                                text: root.tr("ui.0019");
                                 primary-color: #d28e1b;
                                 min-w: 135px;
                                 enabled: !root.is_busy;
@@ -1153,8 +1156,8 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "ðŸ“¥";
-                                text: "Inject WAV into Audio";
+                                icon: root.tr("icon.0014");
+                                text: root.tr("ui.0057");
                                 primary-color: #1c8849;
                                 min-w: 165px;
                                 enabled: !root.is_busy;
@@ -1189,7 +1192,7 @@ export component AppWindow inherits Window {
 
                         LineEdit {
                             text <=> root.filter_text;
-                            placeholder-text: "ðŸ” Filter resources by name, ID or type...";
+                            placeholder-text: root.tr("ui.0151");
                             font-family: "Consolas";
                             font-size: 11px;
                             edited(text) => { root.filter_changed(text); }
@@ -1234,7 +1237,7 @@ export component AppWindow inherits Window {
                                                 }
 
                                                 if item.is_modified: Text {
-                                                    text: "[MOD]";
+                                                    text: root.tr("ui.0133");
                                                     color: #f0b132;
                                                     font-family: "Consolas";
                                                     font-size: 10px;
@@ -1300,8 +1303,8 @@ export component AppWindow inherits Window {
                                 }
 
                                 if root.active_file_path != "": CustomButton {
-                                    icon: "ðŸ”„";
-                                    text: "Reset to Vanilla";
+                                    icon: root.tr("icon.0024");
+                                    text: root.tr("ui.0095");
                                     primary-color: #8b3a3a;
                                     min-w: 135px;
                                     enabled: !root.is_busy;
@@ -1324,7 +1327,7 @@ export component AppWindow inherits Window {
                                     alignment: start;
 
                                     Text {
-                                        text: "ðŸ”— Linked:";
+                                        text: root.tr("ui.0152");
                                         font-size: 11px;
                                         font-weight: 700;
                                         color: #949ba4;
@@ -1380,15 +1383,15 @@ export component AppWindow inherits Window {
 
                                 CustomButton {
                                     icon: "?";
-                                    text: "Validate Chunk";
+                                    text: root.tr("ui.0129");
                                     primary-color: #b07a20;
                                     min-w: 130px;
                                     clicked => { root.validate_chunk(root.active_file_path); }
                                 }
 
                                 CustomButton {
-                                    icon: "??";
-                                    text: "Dump Tag Tree";
+                                    icon: root.tr("icon.0025");
+                                    text: root.tr("ui.0031");
                                     primary-color: #3e6a90;
                                     min-w: 130px;
                                     clicked => { let out = root.save_file(); if (out != "") { root.dump_tag_tree(root.active_file_path, out); } }
@@ -1411,9 +1414,9 @@ export component AppWindow inherits Window {
 
                             // Context 2: Materials
                         if root.active_kind_id == 2: JsonEditorView {
-                                title_text: "MATERIAL PROPERTIES EDITOR (SHADERS & TEXTURES)";
+                                title_text: root.tr("ui.0070");
                                 title_color: #f0b132;
-                                save_btn_text: "Save Changes to Material";
+                                save_btn_text: root.tr("ui.0103");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_material(root.active_file_path, root.mat_json_text); }
                             }
@@ -1424,7 +1427,7 @@ export component AppWindow inherits Window {
                                 vertical-stretch: 1;
 
                                 SectionTitle {
-                                    text: "3D GEOMETRY, PERSPECTIVE VIEWPORT & SHADING";
+                                    text: root.tr("ui.0004");
                                     text-color: #f0b132;
                                 }
 
@@ -1435,31 +1438,31 @@ export component AppWindow inherits Window {
                                     height: 32px;
 
                                     CustomButton {
-                                        icon: "ðŸ—¿";
-                                        text: "Export 3D";
+                                        icon: root.tr("icon.0013");
+                                        text: root.tr("ui.0035");
                                         primary-color: #3e6a90;
                                         min-w: 120px;
                                         clicked => { let out = root.save_file(); if (out != "") { root.export_mesh_obj(root.active_file_path, out); } }
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ“¤";
-                                        text: "Replace 3D";
+                                        icon: root.tr("icon.0027");
+                                        text: root.tr("ui.0090");
                                         primary-color: #23a55a;
                                         min-w: 125px;
                                         clicked => { let inp = root.browse_file(); if (inp != "") { root.import_mesh_obj(root.active_file_path, inp); } }
                                     }
 
                                     CustomButton {
-                                        icon: "â›°ï¸";
-                                        text: "Terrain 3D";
+                                        icon: root.tr("icon.0015");
+                                        text: root.tr("ui.0119");
                                         primary-color: #4e5058;
                                         min-w: 120px;
                                         clicked => { let out = root.save_file(); if (out != "") { root.export_terrain_obj(root.active_file_path, out); } }
                                     }
 
                                     if root.has_composite_available: CustomButton {
-                                        icon: "ðŸ‘¥";
+                                        icon: root.tr("icon.0029");
                                         text: root.is_composite_active ? "Composite ON" : "Composite Full";
                                         primary-color: root.is_composite_active ? #23a55a : #3e6a90;
                                         min-w: 140px;
@@ -1467,7 +1470,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     if root.has_facefx_animations: CustomButton {
-                                        text: "Gen FaceFX dumps";
+                                        text: root.tr("ui.0050");
                                         primary-color: #8b5a2b;
                                         min-w: 140px;
                                         enabled: !root.is_busy;
@@ -1482,7 +1485,7 @@ export component AppWindow inherits Window {
                                     height: 28px;
 
                                     CustomButton {
-                                        icon: "ðŸ¦´";
+                                        icon: root.tr("icon.0030");
                                         text: root.is_skinning_enabled ? "Skinning: ON" : "Skinning: OFF";
                                         primary-color: root.is_skinning_enabled ? #23a55a : #4e5058;
                                         min-w: 130px;
@@ -1490,7 +1493,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸŒ";
+                                        icon: root.tr("icon.0012");
                                         text: root.is_root_motion_enabled ? "Root Motion: ON" : "Root Motion: OFF";
                                         primary-color: root.is_root_motion_enabled ? #23a55a : #4e5058;
                                         min-w: 145px;
@@ -1498,7 +1501,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ“¦";
+                                        icon: root.tr("icon.0003");
                                         text: root.show_mesh ? "Mesh: ON" : "Mesh: OFF";
                                         primary-color: root.show_mesh ? #23a55a : #4e5058;
                                         min-w: 105px;
@@ -1506,7 +1509,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ¦´";
+                                        icon: root.tr("icon.0030");
                                         text: root.show_skeleton ? "Skeleton: ON" : "Skeleton: OFF";
                                         primary-color: root.show_skeleton ? #3e6a90 : #4e5058;
                                         min-w: 125px;
@@ -1514,7 +1517,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ‘ï¸";
+                                        icon: root.tr("icon.0034");
                                         text: root.show_xray ? "X-Ray: ON" : "X-Ray: OFF";
                                         primary-color: root.show_xray ? #d28e1b : #4e5058;
                                         min-w: 110px;
@@ -1522,7 +1525,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ·ï¸";
+                                        icon: root.tr("icon.0035");
                                         text: root.show_bone_names ? "Names: ON" : "Names: OFF";
                                         primary-color: root.show_bone_names ? #d28e1b : #4e5058;
                                         min-w: 110px;
@@ -1530,7 +1533,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ•¸ï¸";
+                                        icon: root.tr("icon.0036");
                                         text: root.show_wireframe ? "Wire: ON" : "Wire: OFF";
                                         primary-color: root.show_wireframe ? #5865f2 : #4e5058;
                                         min-w: 105px;
@@ -1538,7 +1541,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "âœ¦";
+                                        icon: root.tr("icon.0037");
                                         text: root.show_deform_clusters ? "VL: ON" : "VL: OFF";
                                         primary-color: root.show_deform_clusters ? #f0b132 : #4e5058;
                                         min-w: 85px;
@@ -1546,7 +1549,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ã€°";
+                                        icon: root.tr("icon.0038");
                                         text: root.smooth_weights ? "SmoothW: ON" : "SmoothW: OFF";
                                         primary-color: root.smooth_weights ? #d29922 : #4e5058;
                                         min-w: 115px;
@@ -1554,7 +1557,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸŽ¨";
+                                        icon: root.tr("icon.0020");
                                         text: root.skin_debug ? "SkinW: ON" : "SkinW: OFF";
                                         primary-color: root.skin_debug ? #d29922 : #4e5058;
                                         min-w: 110px;
@@ -1562,7 +1565,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "â–¦";
+                                        icon: root.tr("icon.0040");
                                         text: root.surface_wire ? "SurfWire: ON" : "SurfWire: OFF";
                                         primary-color: root.surface_wire ? #5865f2 : #4e5058;
                                         min-w: 115px;
@@ -1570,7 +1573,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ”²";
+                                        icon: root.tr("icon.0041");
                                         text: root.show_grid ? "Grid: ON" : "Grid: OFF";
                                         primary-color: root.show_grid ? #4e5058 : #2b303c;
                                         min-w: 95px;
@@ -1606,7 +1609,7 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: #3e4450;
                                                 Text {
-                                                    text: "ðŸŽ¯ Fit";
+                                                    text: root.tr("ui.0146");
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1652,7 +1655,7 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: #3e4450;
                                                 Text {
-                                                    text: "â€“";
+                                                    text: root.tr("ui.0141");
                                                     font-size: 14px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1712,7 +1715,7 @@ export component AppWindow inherits Window {
                                             height: 40px;
 
                                             Text {
-                                                text: "FOV:";
+                                                text: root.tr("ui.0043");
                                                 font-family: "Consolas";
                                                 font-size: 11px;
                                                 color: #cfcfcf;
@@ -1744,7 +1747,7 @@ export component AppWindow inherits Window {
 
                                         HorizontalLayout {
                                             Text {
-                                                text: "Wire Î±:";
+                                                text: root.tr("ui.0130");
                                                 font-size: 11px;
                                                 color: #b5bac1;
                                             }
@@ -1781,7 +1784,7 @@ export component AppWindow inherits Window {
                                                 background: root.viewport_lighting == 0 ? #23a55a : (l0_ta.has-hover ? #3e4450 : #2b303c);
                                                 border-radius: 4px;
                                                 Text {
-                                                    text: "â˜€ï¸ Studio";
+                                                    text: root.tr("ui.0137");
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1805,7 +1808,7 @@ export component AppWindow inherits Window {
                                                 background: root.viewport_lighting == 1 ? #d28e1b : (l1_ta.has-hover ? #3e4450 : #2b303c);
                                                 border-radius: 4px;
                                                 Text {
-                                                    text: "ðŸ’¡ Bright";
+                                                    text: root.tr("ui.0148");
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1829,7 +1832,7 @@ export component AppWindow inherits Window {
                                                 background: root.viewport_lighting == 2 ? #5865f2 : (l2_ta.has-hover ? #3e4450 : #2b303c);
                                                 border-radius: 4px;
                                                 Text {
-                                                    text: "ðŸŽ¨ Unlit";
+                                                    text: root.tr("ui.0145");
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1923,7 +1926,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "â®";
+                                                        text: root.tr("ui.0135");
                                                         font-size: 11px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -1944,7 +1947,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "â—€";
+                                                        text: root.tr("ui.0139");
                                                         font-size: 10px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -1991,7 +1994,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "â–¶";
+                                                        text: root.tr("ui.0138");
                                                         font-size: 10px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -2015,7 +2018,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "â­";
+                                                        text: root.tr("ui.0134");
                                                         font-size: 11px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -2036,7 +2039,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: root.is_anim_looping ? #58a6ff : #343a46;
                                                     Text {
-                                                        text: "ðŸ”";
+                                                        text: root.tr("ui.0150");
                                                         font-size: 11px;
                                                         horizontal-alignment: center;
                                                         vertical-alignment: center;
@@ -2064,7 +2067,7 @@ export component AppWindow inherits Window {
                                                         spacing: 6px;
 
                                                         Text {
-                                                            text: "Frame " + Math.round(root.anim_current_time * root.anim_fps) + " / " + Math.round(root.anim_duration * root.anim_fps);
+                                                            text: root.tr("ui.0049") + Math.round(root.anim_current_time * root.anim_fps) + " / " + Math.round(root.anim_duration * root.anim_fps);
                                                             font-family: "Consolas";
                                                             font-size: 11px;
                                                             font-weight: 700;
@@ -2073,7 +2076,7 @@ export component AppWindow inherits Window {
                                                         }
 
                                                         Text {
-                                                            text: "â€¢";
+                                                            text: root.tr("ui.0140");
                                                             font-size: 10px;
                                                             color: #4a505b;
                                                             vertical-alignment: center;
@@ -2095,7 +2098,7 @@ export component AppWindow inherits Window {
                                                 alignment: end;
 
                                                 Text {
-                                                    text: "Speed:";
+                                                    text: root.tr("ui.0113");
                                                     font-size: 10px;
                                                     color: #8b929e;
                                                     vertical-alignment: center;
@@ -2109,7 +2112,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: root.playback_speed == 0.5 ? #58a6ff : #343a46;
                                                     Text {
-                                                        text: "0.5x";
+                                                        text: root.tr("ui.0000");
                                                         font-size: 10px;
                                                         font-weight: 700;
                                                         color: #ffffff;
@@ -2131,7 +2134,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: root.playback_speed == 1.0 ? #58a6ff : #343a46;
                                                     Text {
-                                                        text: "1.0x";
+                                                        text: root.tr("ui.0001");
                                                         font-size: 10px;
                                                         font-weight: 700;
                                                         color: #ffffff;
@@ -2153,7 +2156,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: root.playback_speed == 2.0 ? #58a6ff : #343a46;
                                                     Text {
-                                                        text: "2.0x";
+                                                        text: root.tr("ui.0002");
                                                         font-size: 10px;
                                                         font-weight: 700;
                                                         color: #ffffff;
@@ -2203,23 +2206,23 @@ export component AppWindow inherits Window {
                                 spacing: 12px;
                                 alignment: start;
                                 SectionTitle {
-                                    text: "COMPILED SCRIPT (LUA 5.0.2)";
+                                    text: root.tr("ui.0021");
                                     text-color: #f0b132;
                                 }
 
                                 HorizontalLayout {
                                     spacing: 8px;
                                     CustomButton {
-                                        icon: "ðŸ“¥";
-                                        text: "Export to .luac";
+                                        icon: root.tr("icon.0014");
+                                        text: root.tr("ui.0039");
                                         primary-color: #3e6a90;
                                         min-w: 125px;
                                         clicked => { let out = root.save_file(); if (out != "") { root.export_lua(root.active_file_path, out); } }
                                     }
 
                                     CustomButton {
-                                        icon: "ðŸ“¤";
-                                        text: "Replace from .luac";
+                                        icon: root.tr("icon.0027");
+                                        text: root.tr("ui.0092");
                                         primary-color: #23a55a;
                                         min-w: 135px;
                                         clicked => { let inp = root.browse_file(); if (inp != "") { root.import_lua(root.active_file_path, inp); } }
@@ -2240,18 +2243,18 @@ export component AppWindow inherits Window {
 
                             // Context 6: UI Layout
                         if root.active_kind_id == 6: JsonEditorView {
-                                title_text: "UI LAYOUT EDITOR (MENU & HUD)";
+                                title_text: root.tr("ui.0123");
                                 title_color: #63d297;
-                                save_btn_text: "Save Changes to UI Layout";
+                                save_btn_text: root.tr("ui.0107");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_ui(root.active_file_path, root.mat_json_text); }
                             }
 
                             // Context 7: 3D Object Entity
                         if root.active_kind_id == 7: JsonEditorView {
-                                title_text: "3D OBJECT ENTITY EDITOR (SCENE GRAPH & PREFABS)";
+                                title_text: root.tr("ui.0005");
                                 title_color: #3e6a90;
-                                save_btn_text: "Save Changes to Object Entity";
+                                save_btn_text: root.tr("ui.0104");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_object(root.active_file_path, root.mat_json_text); }
                             }
@@ -2266,9 +2269,9 @@ export component AppWindow inherits Window {
 
                             // Context 9: Terrain Palette
                         if root.active_kind_id == 9: JsonEditorView {
-                                title_text: "TERRAIN TEXTURE PALETTE & BIOME EDITOR";
+                                title_text: root.tr("ui.0116");
                                 title_color: #f0b132;
-                                save_btn_text: "Save Changes to Terrain Palette";
+                                save_btn_text: root.tr("ui.0106");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_terrain_palette(root.active_file_path, root.mat_json_text); }
                             }
@@ -2282,52 +2285,52 @@ export component AppWindow inherits Window {
 
                             // Context 11: Environment (.env)
                         if root.active_kind_id == 11: JsonEditorView {
-                                title_text: "ENVIRONMENT, SKY & POST-PROCESSING PROFILE (.ENV)";
+                                title_text: root.tr("ui.0034");
                                 title_color: #63d297;
-                                save_btn_text: "Save Changes to Environment Profile";
+                                save_btn_text: root.tr("ui.0100");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_environment(root.active_file_path, root.mat_json_text); }
                             }
 
                             // Context 12: M8LD Map XML
                         if root.active_kind_id == 12: JsonEditorView {
-                                title_text: "LEVEL LOGIC, DIALOGUES & STRINGS LAYER (.XML / .8LD)";
+                                title_text: root.tr("ui.0067");
                                 title_color: #d28e1b;
-                                save_btn_text: "Save Changes to Map Strings (.8LD)";
+                                save_btn_text: root.tr("ui.0102");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_m8ld(root.active_file_path, root.mat_json_text); }
                             }
 
                             // Context 13: UI Sprite Collection
                         if root.active_kind_id == 13: JsonEditorView {
-                                title_text: "UI SPRITE COLLECTION EDITOR (ATLAS MAP)";
+                                title_text: root.tr("ui.0124");
                                 title_color: #63d297;
-                                save_btn_text: "Save Changes to Sprite Collection";
+                                save_btn_text: root.tr("ui.0105");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_ui_sprite(root.active_file_path, root.mat_json_text); }
                             }
 
                             // Context 14: Lighting Set (.dta)
                         if root.active_kind_id == 14: JsonEditorView {
-                                title_text: "LIGHTING SET & BINARY DATA (.DTA)";
+                                title_text: root.tr("ui.0068");
                                 title_color: #f0b132;
-                                save_btn_text: "Save Changes to Lighting Set";
+                                save_btn_text: root.tr("ui.0101");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_dta(root.active_file_path, root.mat_json_text); }
                             }
 
                             // Context 15: Voice Package (.debug-vpk)
                         if root.active_kind_id == 15: JsonEditorView {
-                                title_text: "VOICE PACKAGE DESCRIPTOR (.DEBUG-VPK / SPEECH MAPPING)";
+                                title_text: root.tr("ui.0127");
                                 title_color: #58a6ff;
-                                save_btn_text: "Save Changes to Voice Package";
+                                save_btn_text: root.tr("ui.0108");
                                 content <=> root.mat_json_text;
                                 save_clicked => { root.save_vpk(root.active_file_path, root.mat_json_text); }
                             }
 
                             // Context 16: Items & Attachments (Dedicated Visual Property Grid)
                         if root.active_kind_id == 16: PropertyGridView {
-                                title_text: "ITEM & WEAPON ATTACHMENT (TREITEMRESOURCE)";
+                                title_text: root.tr("ui.0053");
                                 title_color: #58a6ff;
                                 is_character: false;
                                 raw_json_text <=> root.mat_json_text;
@@ -2348,7 +2351,7 @@ export component AppWindow inherits Window {
 
                             // Context 17: FaceFX rig / animation set (read only JSON)
                         if root.active_kind_id == 17: JsonEditorView {
-                                title_text: "FACEFX RIG / ANIMATION SET";
+                                title_text: root.tr("ui.0042");
                                 title_color: #58a6ff;
                                 read_only: true;
                                 content <=> root.mat_json_text;
@@ -2356,7 +2359,7 @@ export component AppWindow inherits Window {
 
                             // Context 18: Character Actor (Dedicated Visual Property Grid)
                         if root.active_kind_id == 18: PropertyGridView {
-                                title_text: "CHARACTER & NPC CONTROLLER (TREACTOR)";
+                                title_text: root.tr("ui.0020");
                                 title_color: #f0b132;
                                 is_character: true;
                                 raw_json_text <=> root.mat_json_text;
@@ -2389,7 +2392,7 @@ export component AppWindow inherits Window {
 
                             // Context 26: generic typed container
                         if root.active_kind_id == 26: JsonEditorView {
-                                title_text: "TYPED CONTAINER";
+                                title_text: root.tr("ui.0117");
                                 title_color: #949ba4;
                                 read_only: true;
                                 content <=> root.mat_json_text;
@@ -2415,7 +2418,7 @@ export component AppWindow inherits Window {
                             padding: 10px;
                             spacing: 8px;
                             SectionTitle {
-                                text: "INSPECTOR";
+                                text: root.tr("ui.0052");
                                 text-color: #f0b132;
                             }
 
@@ -2424,7 +2427,7 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Text {
-                                        text: "ALL BONES";
+                                        text: root.tr("ui.0009");
                                         font-size: 10px;
                                         font-weight: 700;
                                         color: #f0b132;
@@ -2523,14 +2526,14 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "PROPERTIES";
+                                text: root.tr("ui.0081");
                                 font-size: 10px;
                                 font-weight: 700;
                                 color: #949ba4;
                             }
 
                             Text {
-                                text: "Kind: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                text: root.tr("ui.0066") + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
                                     ? root.asset_list[root.selected_index].kind_id : 0);
                                 font-family: "Consolas";
                                 font-size: 11px;
@@ -2538,7 +2541,7 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "Size: " + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
+                                text: root.tr("ui.0112") + (root.selected_index >= 0 && root.selected_index < root.asset_list.length
                                     ? root.asset_list[root.selected_index].size_str : "");
                                 font-family: "Consolas";
                                 font-size: 11px;
@@ -2560,7 +2563,7 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "PATH";
+                                text: root.tr("ui.0080");
                                 font-size: 10px;
                                 font-weight: 700;
                                 color: #949ba4;
@@ -2581,7 +2584,7 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "LINKS";
+                                text: root.tr("ui.0069");
                                 font-size: 10px;
                                 font-weight: 700;
                                 color: #949ba4;
@@ -2603,7 +2606,7 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "FaceFX clips: " + root.available_facefx_animations.length;
+                                text: root.tr("ui.0045") + root.available_facefx_animations.length;
                                 font-family: "Consolas";
                                 font-size: 10px;
                                 color: #949ba4;
@@ -2683,7 +2686,7 @@ export component AppWindow inherits Window {
                     alignment: start;
 
                     Text {
-                        text: "â³ " + root.progress_label;
+                        text: root.tr("ui.0136") + root.progress_label;
                         color: #58a6ff;
                         font-size: 11.5px;
                         font-weight: 700;

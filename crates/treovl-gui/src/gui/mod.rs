@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod assets;
 pub mod commands;
+pub mod i18n;
 pub mod textures;
 pub mod worker;
 
@@ -149,6 +150,13 @@ pub fn scan_project_folder(project_dir: &Path) -> (Vec<AssetItem>, Vec<CachedAss
 
 pub fn run_gui() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
+
+    // Load the UI catalog once. Slint asks for strings via the `tr` callback;
+    // i18n/en.po is the single source of truth for GUI text and icons.
+    let catalog = std::sync::Arc::new(i18n::Catalog::load(Path::new("i18n/en.po")));
+    let tr_catalog = catalog.clone();
+    ui.on_tr(move |msgid| tr_catalog.tr(msgid.as_str()).into());
+
     let ui_weak = ui.as_weak();
     let app_state = Arc::new(Mutex::new(AppState::new()));
 

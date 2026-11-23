@@ -1,0 +1,597 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "panel.files.hide"
+msgstr "◧ Hide Files"
+msgid "panel.files.show"
+msgstr "◧ Files"
+msgid "panel.tools.hide"
+msgstr "▤ Hide Tools"
+msgid "panel.tools.show"
+msgstr "▤ Tools"
+msgid "panel.inspector.hide"
+msgstr "◨ Hide Inspector"
+msgid "panel.inspector.show"
+msgstr "◨ Inspector"
+
+msgid "ui.0000"
+msgstr "0.5x"
+
+msgid "ui.0001"
+msgstr "1.0x"
+
+msgid "ui.0002"
+msgstr "2.0x"
+
+msgid "ui.0003"
+msgstr "3D GEOMETRY, PERSPECTIVE VIEWPORT & SHADING"
+
+msgid "ui.0004"
+msgstr "3D OBJECT ENTITY EDITOR (SCENE GRAPH & PREFABS)"
+
+msgid "ui.0005"
+msgstr "3D Scene (GLB)"
+
+msgid "ui.0006"
+msgstr "8LD -> XML (1 file)"
+
+msgid "ui.0007"
+msgstr "8LD -> XML (Batch)"
+
+msgid "ui.0008"
+msgstr "??"
+
+msgid "ui.0009"
+msgstr "ALL BONES"
+
+msgid "ui.0010"
+msgstr "Add Container..."
+
+msgid "ui.0011"
+msgstr "Add Leaf (raw .bin)..."
+
+msgid "ui.0012"
+msgstr "Apply Mod Profile..."
+
+msgid "ui.0013"
+msgstr "Apply Mod..."
+
+msgid "ui.0014"
+msgstr "Apply Patch..."
+
+msgid "ui.0015"
+msgstr "Audio -> WAV"
+
+msgid "ui.0016"
+msgstr "CHARACTER & NPC CONTROLLER (TREACTOR)"
+
+msgid "ui.0017"
+msgstr "COMPILED SCRIPT (LUA 5.0.2)"
+
+msgid "ui.0018"
+msgstr "Clean Rebuild"
+
+msgid "ui.0019"
+msgstr "Collision -> 3D GLB"
+
+msgid "ui.0020"
+msgstr "Create Patch..."
+
+msgid "ui.0021"
+msgstr "DTA -> JSON"
+
+msgid "ui.0022"
+msgstr "Dump Tag Tree"
+
+msgid "ui.0023"
+msgstr "ENV -> JSON"
+
+msgid "ui.0024"
+msgstr "ENVIRONMENT, SKY & POST-PROCESSING PROFILE (.ENV)"
+
+msgid "ui.0025"
+msgstr "Export 3D"
+
+msgid "ui.0026"
+msgstr "Export to .luac"
+
+msgid "ui.0027"
+msgstr "FACEFX RIG / ANIMATION SET"
+
+msgid "ui.0028"
+msgstr "FOV:"
+
+msgid "ui.0029"
+msgstr "FaceFX clips: "
+
+msgid "ui.0030"
+msgstr "File"
+
+msgid "ui.0031"
+msgstr "Font CLB -> JSON"
+
+msgid "ui.0032"
+msgstr "Frame "
+
+msgid "ui.0033"
+msgstr "Gen FaceFX dumps"
+
+msgid "ui.0034"
+msgstr "Generate FaceFX dumps..."
+
+msgid "ui.0035"
+msgstr "INSPECTOR"
+
+msgid "ui.0036"
+msgstr "ITEM & WEAPON ATTACHMENT (TREITEMRESOURCE)"
+
+msgid "ui.0037"
+msgstr "Inject 3D"
+
+msgid "ui.0038"
+msgstr "Inject DDS into Texture"
+
+msgid "ui.0039"
+msgstr "Inject GLB into Collision"
+
+msgid "ui.0040"
+msgstr "Inject WAV into Audio"
+
+msgid "ui.0041"
+msgstr "Install Mod Package..."
+
+msgid "ui.0042"
+msgstr "Items: "
+
+msgid "ui.0043"
+msgstr "JSON -> DTA"
+
+msgid "ui.0044"
+msgstr "JSON -> ENV"
+
+msgid "ui.0045"
+msgstr "JSON -> Font CLB"
+
+msgid "ui.0046"
+msgstr "JSON -> VPK"
+
+msgid "ui.0047"
+msgstr "Kind: "
+
+msgid "ui.0048"
+msgstr "LEVEL LOGIC, DIALOGUES & STRINGS LAYER (.XML / .8LD)"
+
+msgid "ui.0049"
+msgstr "LIGHTING SET & BINARY DATA (.DTA)"
+
+msgid "ui.0050"
+msgstr "LINKS"
+
+msgid "ui.0051"
+msgstr "MATERIAL PROPERTIES EDITOR (SHADERS & TEXTURES)"
+
+msgid "ui.0052"
+msgstr "Mass Unpack (folder)..."
+
+msgid "ui.0053"
+msgstr "Mesh -> GLB/OBJ"
+
+msgid "ui.0054"
+msgstr "Mods"
+
+msgid "ui.0055"
+msgstr "Native Editor"
+
+msgid "ui.0056"
+msgstr "New Project..."
+
+msgid "ui.0057"
+msgstr "Open Assets Folder"
+
+msgid "ui.0058"
+msgstr "Open Project..."
+
+msgid "ui.0059"
+msgstr "PATH"
+
+msgid "ui.0060"
+msgstr "PROPERTIES"
+
+msgid "ui.0061"
+msgstr "Pack Map (.omp)"
+
+msgid "ui.0062"
+msgstr "Pack Project"
+
+msgid "ui.0063"
+msgstr "Package Mod..."
+
+msgid "ui.0064"
+msgstr "Processing..."
+
+msgid "ui.0065"
+msgstr "Project"
+
+msgid "ui.0066"
+msgstr "Project: "
+
+msgid "ui.0067"
+msgstr "Replace 3D"
+
+msgid "ui.0068"
+msgstr "Replace from .luac"
+
+msgid "ui.0069"
+msgstr "Reset to Vanilla"
+
+msgid "ui.0070"
+msgstr "Revert Mod..."
+
+msgid "ui.0071"
+msgstr "Save Changes to Environment Profile"
+
+msgid "ui.0072"
+msgstr "Save Changes to Lighting Set"
+
+msgid "ui.0073"
+msgstr "Save Changes to Map Strings (.8LD)"
+
+msgid "ui.0074"
+msgstr "Save Changes to Material"
+
+msgid "ui.0075"
+msgstr "Save Changes to Object Entity"
+
+msgid "ui.0076"
+msgstr "Save Changes to Sprite Collection"
+
+msgid "ui.0077"
+msgstr "Save Changes to Terrain Palette"
+
+msgid "ui.0078"
+msgstr "Save Changes to UI Layout"
+
+msgid "ui.0079"
+msgstr "Save Changes to Voice Package"
+
+msgid "ui.0080"
+msgstr "Size: "
+
+msgid "ui.0081"
+msgstr "Speed:"
+
+msgid "ui.0082"
+msgstr "Studio Workspace"
+
+msgid "ui.0083"
+msgstr "System Ready.\\n"
+
+msgid "ui.0084"
+msgstr "TERRAIN TEXTURE PALETTE & BIOME EDITOR"
+
+msgid "ui.0085"
+msgstr "TYPED CONTAINER"
+
+msgid "ui.0086"
+msgstr "Terminal Log"
+
+msgid "ui.0087"
+msgstr "Terrain 3D"
+
+msgid "ui.0088"
+msgstr "Texture -> DDS/TGA"
+
+msgid "ui.0089"
+msgstr "Toolbox:"
+
+msgid "ui.0090"
+msgstr "Tools"
+
+msgid "ui.0091"
+msgstr "UI LAYOUT EDITOR (MENU & HUD)"
+
+msgid "ui.0092"
+msgstr "UI SPRITE COLLECTION EDITOR (ATLAS MAP)"
+
+msgid "ui.0093"
+msgstr "Unpack (PRP / OMP)..."
+
+msgid "ui.0094"
+msgstr "Unpack Map (.omp)..."
+
+msgid "ui.0095"
+msgstr "VOICE PACKAGE DESCRIPTOR (.DEBUG-VPK / SPEECH MAPPING)"
+
+msgid "ui.0096"
+msgstr "VPK -> JSON"
+
+msgid "ui.0097"
+msgstr "Validate Chunk"
+
+msgid "ui.0098"
+msgstr "Wire Î±:"
+
+msgid "ui.0099"
+msgstr "XML -> 8LD (1 file)"
+
+msgid "ui.0100"
+msgstr "XML -> 8LD (Batch)"
+
+msgid "ui.0101"
+msgstr "[MOD]"
+
+msgid "ui.0102"
+msgstr "â­"
+
+msgid "ui.0103"
+msgstr "â®"
+
+msgid "ui.0104"
+msgstr "â³ "
+
+msgid "ui.0105"
+msgstr "âœ¦"
+
+msgid "ui.0106"
+msgstr "â˜€ï¸ Studio"
+
+msgid "ui.0107"
+msgstr "â–¦"
+
+msgid "ui.0108"
+msgstr "â–¶"
+
+msgid "ui.0109"
+msgstr "â—€"
+
+msgid "ui.0110"
+msgstr "â›°ï¸"
+
+msgid "ui.0111"
+msgstr "â€¢"
+
+msgid "ui.0112"
+msgstr "â€“"
+
+msgid "ui.0113"
+msgstr "ã€°"
+
+msgid "ui.0114"
+msgstr "ðŸ·ï¸"
+
+msgid "ui.0115"
+msgstr "ðŸ¦´"
+
+msgid "ui.0116"
+msgstr "ðŸ§±"
+
+msgid "ui.0117"
+msgstr "ðŸ§± Collision & Fonts"
+
+msgid "ui.0118"
+msgstr "ðŸŒ"
+
+msgid "ui.0119"
+msgstr "ðŸŒ Localization"
+
+msgid "ui.0120"
+msgstr "ðŸŒŒ"
+
+msgid "ui.0121"
+msgstr "ðŸŽ¨"
+
+msgid "ui.0122"
+msgstr "ðŸŽ¨ Textures & Audio"
+
+msgid "ui.0123"
+msgstr "ðŸŽ¨ Unlit"
+
+msgid "ui.0124"
+msgstr "ðŸŽ¯ Fit"
+
+msgid "ui.0125"
+msgstr "ðŸŽµ"
+
+msgid "ui.0126"
+msgstr "ðŸ—£ï¸"
+
+msgid "ui.0127"
+msgstr "ðŸ—ºï¸"
+
+msgid "ui.0128"
+msgstr "ðŸ—ºï¸ 3D & Maps"
+
+msgid "ui.0129"
+msgstr "ðŸ—¿"
+
+msgid "ui.0130"
+msgstr "ðŸ—‚ï¸"
+
+msgid "ui.0131"
+msgstr "ðŸ‘ï¸"
+
+msgid "ui.0132"
+msgstr "ðŸ‘¥"
+
+msgid "ui.0133"
+msgstr "ðŸ’¡"
+
+msgid "ui.0134"
+msgstr "ðŸ’¡ Bright"
+
+msgid "ui.0135"
+msgstr "ðŸ’¡ Lighting & Env"
+
+msgid "ui.0136"
+msgstr "ðŸ’¾"
+
+msgid "ui.0137"
+msgstr "ðŸ“¤"
+
+msgid "ui.0138"
+msgstr "ðŸ“¥"
+
+msgid "ui.0139"
+msgstr "ðŸ“¦"
+
+msgid "ui.0140"
+msgstr "ðŸ”"
+
+msgid "ui.0141"
+msgstr "ðŸ” Filter resources by name, ID or type..."
+
+msgid "ui.0142"
+msgstr "ðŸ”¤"
+
+msgid "ui.0143"
+msgstr "ðŸ”²"
+
+msgid "ui.0144"
+msgstr "ðŸ”— Linked:"
+
+msgid "ui.0145"
+msgstr "ðŸ”’"
+
+msgid "ui.0146"
+msgstr "ðŸ”“"
+
+msgid "ui.0147"
+msgstr "ðŸ”„"
+
+msgid "ui.0148"
+msgstr "ðŸ•¸ï¸"
+
+msgid "icon.0000"
+msgstr "ðŸ”“"
+
+msgid "icon.0001"
+msgstr "ðŸ—‚ï¸"
+
+msgid "icon.0002"
+msgstr "ðŸ”’"
+
+msgid "icon.0003"
+msgstr "ðŸ“¦"
+
+msgid "icon.0004"
+msgstr "ðŸ—£ï¸"
+
+msgid "icon.0005"
+msgstr "ðŸ”’"
+
+msgid "icon.0006"
+msgstr "ðŸ’¡"
+
+msgid "icon.0007"
+msgstr "ðŸ”’"
+
+msgid "icon.0008"
+msgstr "ðŸŒŒ"
+
+msgid "icon.0009"
+msgstr "ðŸ’¾"
+
+msgid "icon.0010"
+msgstr "ðŸ—ºï¸"
+
+msgid "icon.0011"
+msgstr "ðŸ’¾"
+
+msgid "icon.0012"
+msgstr "ðŸŒ"
+
+msgid "icon.0013"
+msgstr "ðŸ—¿"
+
+msgid "icon.0014"
+msgstr "ðŸ“¥"
+
+msgid "icon.0015"
+msgstr "â›°ï¸"
+
+msgid "icon.0016"
+msgstr "ðŸ§±"
+
+msgid "icon.0017"
+msgstr "ðŸ“¥"
+
+msgid "icon.0018"
+msgstr "ðŸ”¤"
+
+msgid "icon.0019"
+msgstr "ðŸ”’"
+
+msgid "icon.0020"
+msgstr "ðŸŽ¨"
+
+msgid "icon.0021"
+msgstr "ðŸ“¥"
+
+msgid "icon.0022"
+msgstr "ðŸŽµ"
+
+msgid "icon.0023"
+msgstr "ðŸ“¥"
+
+msgid "icon.0024"
+msgstr "ðŸ”„"
+
+msgid "icon.0025"
+msgstr "??"
+
+msgid "icon.0026"
+msgstr "ðŸ—¿"
+
+msgid "icon.0027"
+msgstr "ðŸ“¤"
+
+msgid "icon.0028"
+msgstr "â›°ï¸"
+
+msgid "icon.0029"
+msgstr "ðŸ‘¥"
+
+msgid "icon.0030"
+msgstr "ðŸ¦´"
+
+msgid "icon.0031"
+msgstr "ðŸŒ"
+
+msgid "icon.0032"
+msgstr "ðŸ“¦"
+
+msgid "icon.0033"
+msgstr "ðŸ¦´"
+
+msgid "icon.0034"
+msgstr "ðŸ‘ï¸"
+
+msgid "icon.0035"
+msgstr "ðŸ·ï¸"
+
+msgid "icon.0036"
+msgstr "ðŸ•¸ï¸"
+
+msgid "icon.0037"
+msgstr "âœ¦"
+
+msgid "icon.0038"
+msgstr "ã€°"
+
+msgid "icon.0039"
+msgstr "ðŸŽ¨"
+
+msgid "icon.0040"
+msgstr "â–¦"
+
+msgid "icon.0041"
+msgstr "ðŸ”²"
+
+msgid "icon.0042"
+msgstr "ðŸ“¥"
+
+msgid "icon.0043"
+msgstr "ðŸ“¤"
+

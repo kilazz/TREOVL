@@ -39,3 +39,4 @@ wgpu = { version = "30.0.2", optional = true }
 pollster = { version = "1.0.2", optional = true }
 parking_lot = "0.13.0"
 tempfile = "3.27.0"
+regex-lite = "0.1.9"

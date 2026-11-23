@@ -108,6 +108,13 @@ collapsed by default, giving the centred 3D viewport the maximum area. State
 lives in `left_panel_visible`, `quick_toolbar_visible` and
 `right_panel_visible` on `AppWindow`.
 
+All user-visible GUI text and icons live in `i18n/en.po` (gettext-style).
+`ui/app.slint` declares `pure callback tr(string) -> string` and uses
+`root.tr("...")` for every label, toolbar icon and placeholder; the Rust side
+loads the catalog once in `run_gui()` via `gui::i18n::Catalog` and serves it
+through `on_tr`. Unknown keys fall back to the key itself. Adding a language
+means adding `i18n/<lang>.po` — no source edits.
+
 Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
 (1798), sibling container name (150), structural type/value (37). Verified:
 migrating 1651 names in `edit/<kind>/` (334 case-insensitive collisions keep the
