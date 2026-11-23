@@ -322,7 +322,7 @@ fn draw_ui(
     new_project_name: &mut String,
     left_panel_visible: &mut bool,
     right_panel_visible: &mut bool,
-    _active_toolbox_tab: &mut usize,
+    active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
     log_height: &mut f32,
@@ -412,7 +412,7 @@ fn draw_ui(
                         bold_font,
                         left_panel_visible,
                         right_panel_visible,
-                        _active_toolbox_tab,
+                        active_toolbox_tab,
                         sidebar_width,
                         inspector_width,
                         log_height,
@@ -560,7 +560,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
 }
 
 /// Draw a Blender-style transform gizmo on the selected object (cube at origin).
-/// `scene` provides worldÃ¢â€ â€™NDC projection; `view_pos/size` map NDC to screen pixels.
+/// `scene` provides worldÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢NDC projection; `view_pos/size` map NDC to screen pixels.
 #[allow(clippy::collapsible_if, clippy::too_many_arguments)]
 fn draw_transform_gizmo(
     ui: &Ui,
@@ -636,7 +636,7 @@ fn draw_transform_gizmo(
     }
 
     if tool != 2 && tool != 3 && tool != 4 {
-                return false;
+        return false;
     }
 
     let o = scr(scene.world_to_ndc(scene.object_position()));
@@ -734,7 +734,7 @@ fn draw_transform_gizmo(
             }
         }
     }
-    
+
     // Apply drag: project mouse movement onto the dragged axis.
     if let Some(axis) = *drag_axis {
         if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
@@ -781,7 +781,7 @@ fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2], scene: &scene::SceneRender
         let ey = cy + dy / len * r;
         dl.add_line([cx, cy], [ex, ey], col).build();
     }
-    }
+}
 
 /// Draw viewport overlay hints on top of the 3D image (CE5/Blender style).
 fn dl_overlay(
@@ -831,7 +831,7 @@ fn dl_overlay(
             msg,
         );
     }
-    }
+}
 
 /// Colored button helper matching the Slint toolbox/action rows.
 fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
@@ -901,7 +901,7 @@ fn splitter_bar(
     dl.add_rect([gx, gy], [gx + 2.0, gy + 24.0], grip)
         .filled(true)
         .build();
-    
+
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let delta = if invert { -d[0] } else { d[0] };
@@ -943,7 +943,7 @@ fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
     dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 6.0], col)
         .filled(true)
         .build();
-        if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         *height = (*height - d[1]).clamp(min, max);
         ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
@@ -992,7 +992,7 @@ fn restore_splitter(
     )
     .filled(true)
     .build();
-        if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let inward = if from_left { d[0] > 4.0 } else { d[0] < -4.0 };
         if inward {
@@ -1217,7 +1217,7 @@ fn draw_studio_workspace(
     bold_font: Option<dear_imgui_rs::FontId>,
     left_panel_visible: &mut bool,
     right_panel_visible: &mut bool,
-    _active_toolbox_tab: &mut usize,
+    active_toolbox_tab: &mut usize,
     sidebar_width: &mut f32,
     inspector_width: &mut f32,
     log_height: &mut f32,
@@ -1265,68 +1265,54 @@ fn draw_studio_workspace(
         ui.separator();
     }
 
-    // ---- Connected tools + functional actions (Blender-style icon toolbar) ----
-    // Row 1: connectable tools for the viewport and inspectors.
-    // Row 2: functional actions (conversions, pack, load).
-    let tools: &[(&str, u32)] = &[
-        ("<M> Select", 0x808080),
-        ("<O> Move", 0x23a55a),
-        ("<R> Rotate", 0x5865f2),
-        ("<S> Scale", 0x5865f2),
-        ("<T> Transform", 0x949ba4),
+    // ---- Toolbox: 5 real category tabs + contextual action buttons ----------
+    ui.text("Toolbox:");
+    ui.same_line();
+    const TABS: [(&str, u32); 5] = [
+        ("[L] Localization", 0x3e6a90),
+        ("[*] Lighting & Env", 0xd28e1b),
+        ("[#] 3D & Maps", 0x23a55a),
+        ("[X] Collision & Fonts", 0x5865f2),
+        ("[@] Textures & Audio", 0xb57a16),
     ];
-    for (i, (label, col)) in tools.iter().enumerate() {
-        if i > 0 {
-            ui.same_line();
-        }
-        let _ = col;
-        accent_button(
-            ui,
-            label,
-            [
-                0x28 as f32 / 255.0,
-                0x28 as f32 / 255.0,
-                0x2c as f32 / 255.0,
-                0.95,
-            ],
-        );
+    for (i, (label, col)) in TABS.iter().enumerate() {
+        if i > 0 { ui.same_line(); }
+        let active = *active_toolbox_tab == i;
+        let color = if active {
+            [((col >> 16) & 0xff) as f32 / 255.0,
+             ((col >> 8) & 0xff) as f32 / 255.0,
+             (col & 0xff) as f32 / 255.0, 1.0]
+        } else {
+            [0x20 as f32 / 255.0, 0x21 as f32 / 255.0, 0x24 as f32 / 255.0, 1.0]
+        };
+        if accent_button(ui, label, color) { *active_toolbox_tab = i; }
     }
     ui.separator();
-    let actions: &[(&str, u32)] = &[
-        ("XML -> 8LD", 0x23a55a),
-        ("8LD -> XML", 0xd28e1b),
-        ("JSON -> VPK", 0x23a55a),
-        ("VPK -> JSON", 0x3e6a90),
+    const ACTIONS: [[(&str, u32); 4]; 5] = [
+        [("8LD -> XML", 0xd28e1b), ("XML -> 8LD", 0x23a55a), ("VPK -> JSON", 0x3e6a90), ("JSON -> VPK", 0x1c8849)],
+        [("DTA -> JSON", 0xd28e1b), ("JSON -> DTA", 0x23a55a), ("Reload Lighting", 0x3e6a90), ("", 0)],
+        [("Level -> JSON", 0xd28e1b), ("JSON -> Level", 0x23a55a), ("Load Mesh", 0x3e6a90), ("", 0)],
+        [("Collision -> GLB", 0xd28e1b), ("GLB -> Collision", 0x23a55a), ("Font -> JSON", 0x3e6a90), ("", 0)],
+        [("Texture -> DDS", 0xd28e1b), ("DDS -> Texture", 0x23a55a), ("Audio -> WAV", 0x3e6a90), ("", 0)],
     ];
-    for (i, (label, col)) in actions.iter().enumerate() {
-        if i > 0 {
-            ui.same_line();
-        }
+    for (i, (label, col)) in ACTIONS[*active_toolbox_tab].iter().enumerate() {
+        if label.is_empty() { continue; }
+        if i > 0 { ui.same_line(); }
         let r = ((col >> 16) & 0xff) as f32 / 255.0;
         let g = ((col >> 8) & 0xff) as f32 / 255.0;
         let b = (col & 0xff) as f32 / 255.0;
-        accent_button(ui, label, [r, g, b, 1.0]);
+        if accent_button(ui, label, [r, g, b, 1.0]) {
+            log.borrow_mut().push(format!("[+] Queued: {label} (CLI)"));
+        }
     }
     ui.separator();
-    ui.text_disabled("Related");
-    ui.separator();
-    // Read-only supplemental panels (data in progress, not connected to tools yet).
-    for tab in [
-        "[L] Localization",
-        "[*] Lighting & Env",
-        "[#] 3D & Maps",
-        "[X] Collision & Fonts",
-        "[@] Textures & Audio",
-    ] {
-        ui.text_disabled(tab);
-    }
 
     // ---- Three-column editor area (fills remaining height) ---------------
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â collapse/restore by dragging the splitter.
+            // Left: resource explorer ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
@@ -1356,7 +1342,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â fills available space)
+            // Center: 3D viewport (CE5 / Blender style ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -1724,7 +1710,7 @@ fn draw_resources(
             icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ {}",
+            "{} {}\n      {} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -2454,7 +2440,7 @@ impl AppHandler {
                     }
                     app.log("[+] Added Cube to scene");
                 }
-                1 => app.log("[+] Light added (visual only Ã¢â‚¬â€ no light entity yet)"),
+                1 => app.log("[+] Light added (visual only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no light entity yet)"),
                 2 => app.log("[+] Camera added (uses the default viewport camera)"),
                 _ => {}
             }
