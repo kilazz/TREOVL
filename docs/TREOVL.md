@@ -95,6 +95,12 @@ renumbers all leaves in traversal order; `add_container` grows the tree.
 Verified roundtrip: scratch project with one leaf -> `pack` -> `unpack` ->
 leaf bytes SHA-256 identical.
 
+GUI exposes the same authoring via menus: **File → New Project…** creates a
+scratch project (browse folder; name defaults to `NewPackage`), and
+**Project → Add Leaf (raw .bin)…** / **Add Container…** grow the tree. Both
+refresh the workspace list and log to Terminal Log. The legacy `MenuRow`
+component was moved from `app.slint` into `ui/components/common.slint`.
+
 Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
 (1798), sibling container name (150), structural type/value (37). Verified:
 migrating 1651 names in `edit/<kind>/` (334 case-insensitive collisions keep the

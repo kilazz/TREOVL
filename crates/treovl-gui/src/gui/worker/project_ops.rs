@@ -589,3 +589,61 @@ pub fn handle_apply_patch(logger: &UiLogger, target_dir: PathBuf, patch_file: Pa
         Err(e) => logger.log(&format!("[!] Patch application error: {}", e)),
     }
 }
+
+// ---------------------------------------------------------------------------
+// From-scratch project authoring (GUI wrappers over engine::container::authoring)
+// ---------------------------------------------------------------------------
+
+pub fn handle_new_project(
+    ui_handle: &slint::Weak<AppWindow>,
+    logger: &UiLogger,
+    state: &Arc<Mutex<AppState>>,
+    dir: PathBuf,
+    name: String,
+) {
+    use treovl_core::engine::container::authoring::{NewProjectOptions, new_project};
+    let opts = NewProjectOptions { name: name.clone(), ..Default::default() };
+    match new_project(&dir, &opts) {
+        Ok(_) => {
+            logger.log(&format!("[+] Created project '{}' at {}", name, dir.display()));
+            state.lock().project.current_proj_dir = Some(dir.clone());
+            refresh_project_state(ui_handle, state, &dir, "New project created.");
+        }
+        Err(e) => set_ui_error(ui_handle, format!("New project failed: {e}")),
+    }
+}
+
+pub fn handle_add_leaf(
+    ui_handle: &slint::Weak<AppWindow>,
+    logger: &UiLogger,
+    state: &Arc<Mutex<AppState>>,
+    proj_dir: PathBuf,
+    bin_file: PathBuf,
+    parent: String,
+) {
+    use treovl_core::engine::container::authoring::add_leaf;
+    match add_leaf(&proj_dir, &bin_file, &parent, None) {
+        Ok(path) => {
+            logger.log(&format!("[+] Added leaf {path} from {}", bin_file.display()));
+            refresh_project_state(ui_handle, state, &proj_dir, "Leaf added.");
+        }
+        Err(e) => set_ui_error(ui_handle, format!("Add leaf failed: {e}")),
+    }
+}
+
+pub fn handle_add_container(
+    ui_handle: &slint::Weak<AppWindow>,
+    logger: &UiLogger,
+    state: &Arc<Mutex<AppState>>,
+    proj_dir: PathBuf,
+    parent: String,
+) {
+    use treovl_core::engine::container::authoring::add_container;
+    match add_container(&proj_dir, &parent, None) {
+        Ok(path) => {
+            logger.log(&format!("[+] Added container {path}"));
+            refresh_project_state(ui_handle, state, &proj_dir, "Container added.");
+        }
+        Err(e) => set_ui_error(ui_handle, format!("Add container failed: {e}")),
+    }
+}

@@ -7,6 +7,15 @@ use crate::gui::worker::project_ops;
 impl ArchiveCmd {
     pub(crate) fn execute(self, worker: &mut BackgroundWorker) {
         match self {
+            ArchiveCmd::NewProject { dir, name } => {
+                project_ops::handle_new_project(&worker.ui_handle, &worker.logger, &worker.state, dir, name);
+            }
+            ArchiveCmd::AddLeaf { proj_dir, bin_file, parent } => {
+                project_ops::handle_add_leaf(&worker.ui_handle, &worker.logger, &worker.state, proj_dir, bin_file, parent);
+            }
+            ArchiveCmd::AddContainer { proj_dir, parent } => {
+                project_ops::handle_add_container(&worker.ui_handle, &worker.logger, &worker.state, proj_dir, parent);
+            }
             ArchiveCmd::Unpack { src, dst } => {
                 project_ops::handle_unpack_archive(
                     &worker.ui_handle,

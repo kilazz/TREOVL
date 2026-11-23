@@ -1,3 +1,25 @@
+export component MenuRow inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    height: 26px;
+    background: ta.has-hover ? #3e6a90 : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            font-size: 11px;
+            color: #e8e8e8;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component SectionTitle {
     in property <string> text;
     in property <color> text-color: #949ba4;

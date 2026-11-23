@@ -6,7 +6,7 @@ import {
     ComboBox,
 } from "std-widgets.slint";
 import { TabButton, CustomButton } from "./components/buttons.slint";
-import { SectionTitle, SplitterBar } from "./components/common.slint";
+import { SectionTitle, SplitterBar, MenuRow } from "./components/common.slint";
 import { Viewport3DView, BoneLabel } from "./views/viewport_3d.slint";
 import { JsonEditorView } from "./views/editor_view.slint";
 import { TextureInspectorView } from "./views/inspectors/texture_view.slint";
@@ -57,29 +57,6 @@ component MenuTrigger inherits Rectangle {
         color: #cfcfcf;
         vertical-alignment: center;
         horizontal-alignment: center;
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-component MenuRow inherits Rectangle {
-    in property <string> label;
-    callback clicked();
-    height: 26px;
-    background: ta.has-hover ? #3e6a90 : transparent;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: root.label;
-            font-size: 11px;
-            color: #e8e8e8;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
     }
 
     ta := TouchArea {
@@ -240,6 +217,11 @@ export component AppWindow inherits Window {
     callback browse_file() -> string;
     callback browse_folder() -> string;
     callback save_file() -> string;
+
+    // From-scratch project authoring
+    callback new_project(string, string);       // folder, name
+    callback add_leaf(string, string, string);  // project dir, bin file, parent path
+    callback add_container(string, string);     // project dir, parent path
 
     // Core Project Callbacks
     callback unpack_prp(string, string);
@@ -408,6 +390,14 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 4px;
                     MenuRow {
+                        label: "New Project...";
+                        clicked => {
+                            let dir = root.browse_folder();
+                            if (dir != "") { root.new_project(dir, "NewPackage"); }
+                        }
+                    }
+
+                    MenuRow {
                         label: "Open Project...";
                         clicked => {
                             let path = root.browse_folder();
@@ -466,6 +456,25 @@ export component AppWindow inherits Window {
                         clicked => {
                             let src = root.browse_folder();
                             if (src != "") { let dst = root.browse_folder(); if (dst != "") { root.unpack_all_prp(src, dst); } }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Add Leaf (raw .bin)...";
+                        clicked => {
+                            let proj = root.active_project_dir != "" ? root.active_project_dir : root.browse_folder();
+                            if (proj != "") {
+                                let bin = root.browse_file();
+                                if (bin != "") { root.add_leaf(proj, bin, "0"); }
+                            }
+                        }
+                    }
+
+                    MenuRow {
+                        label: "Add Container...";
+                        clicked => {
+                            let proj = root.active_project_dir != "" ? root.active_project_dir : root.browse_folder();
+                            if (proj != "") { root.add_container(proj, "0"); }
                         }
                     }
                 }

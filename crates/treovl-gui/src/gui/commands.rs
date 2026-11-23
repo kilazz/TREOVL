@@ -2,6 +2,19 @@ use std::path::PathBuf;
 use treovl_core::engine::assets::sniffer::AssetKind;
 
 pub enum ArchiveCmd {
+    NewProject {
+        dir: PathBuf,
+        name: String,
+    },
+    AddLeaf {
+        proj_dir: PathBuf,
+        bin_file: PathBuf,
+        parent: String,
+    },
+    AddContainer {
+        proj_dir: PathBuf,
+        parent: String,
+    },
     Unpack {
         src: PathBuf,
         dst: PathBuf,

@@ -6,6 +6,31 @@ use crate::gui::commands::{ArchiveCmd, ModCmd, WorkerCommand};
 use treovl_core::utils::logger::UiLogger;
 
 pub fn register(ui: &AppWindow, tx: Sender<WorkerCommand>, logger: UiLogger) {
+    let tx_new = tx.clone();
+    ui.on_new_project(move |dir_str, name_str| {
+        let _ = tx_new.send(WorkerCommand::Archive(ArchiveCmd::NewProject {
+            dir: PathBuf::from(dir_str.as_str()),
+            name: name_str.to_string(),
+        }));
+    });
+
+    let tx_add_leaf = tx.clone();
+    ui.on_add_leaf(move |proj_str, bin_str, parent_str| {
+        let _ = tx_add_leaf.send(WorkerCommand::Archive(ArchiveCmd::AddLeaf {
+            proj_dir: PathBuf::from(proj_str.as_str()),
+            bin_file: PathBuf::from(bin_str.as_str()),
+            parent: parent_str.to_string(),
+        }));
+    });
+
+    let tx_add_cont = tx.clone();
+    ui.on_add_container(move |proj_str, parent_str| {
+        let _ = tx_add_cont.send(WorkerCommand::Archive(ArchiveCmd::AddContainer {
+            proj_dir: PathBuf::from(proj_str.as_str()),
+            parent: parent_str.to_string(),
+        }));
+    });
+
     let tx_unpack = tx.clone();
     ui.on_unpack_prp(move |src_str, dst_str| {
         let _ = tx_unpack.send(WorkerCommand::Archive(ArchiveCmd::Unpack {
