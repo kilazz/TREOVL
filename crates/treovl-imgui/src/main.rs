@@ -1,6 +1,9 @@
-﻿//! TREOVL - Dear ImGui frontend.
+//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
+mod i18n;
+mod scene;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -37,6 +40,16 @@ struct ResourceEntry {
     kind_name: String,
     path: String,
     size: String,
+    /// Editable asset file in `edit/` (JSON/HLSL/LUA), if any.
+    edit_path: String,
+    is_modified: bool,
+}
+
+/// One property row from the selected asset JSON.
+#[derive(Clone)]
+struct PropertyRow {
+    key: String,
+    value: String,
 }
 
 #[derive(Clone)]
@@ -47,6 +60,7 @@ struct NativeLeaf {
 }
 
 struct App {
+    catalog: i18n::Catalog,
     imgui: Context,
     platform: WinitPlatform,
     window: Option<Arc<Window>>,
@@ -55,6 +69,8 @@ struct App {
     queue: Option<wgpu::Queue>,
     surface: Option<wgpu::Surface<'static>>,
     config: Option<wgpu::SurfaceConfiguration>,
+    scene: Option<scene::SceneRenderer>,
+    scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
 
     log: Rc<RefCell<LogBuffer>>,
     resources: Vec<ResourceEntry>,
@@ -69,6 +85,7 @@ struct App {
     new_project_name: String,
     show_new_project: bool,
     pending_open: Option<bool>,
+    pending_mesh: Option<PathBuf>,
 }
 
 impl App {
@@ -78,6 +95,7 @@ impl App {
         let mut log = LogBuffer::default();
         log.push("[*] TREOVL ImGui frontend initialized.");
         Self {
+            catalog: i18n::Catalog::load(std::path::Path::new("i18n/en.po")),
             imgui,
             platform,
             window: None,
@@ -86,6 +104,8 @@ impl App {
             queue: None,
             surface: None,
             config: None,
+            scene: None,
+            scene_tex: None,
             log: Rc::new(RefCell::new(log)),
             resources: Vec::new(),
             native_leaves: Vec::new(),
@@ -98,6 +118,7 @@ impl App {
             new_project_name: "NewPackage".into(),
             show_new_project: false,
             pending_open: None,
+            pending_mesh: None,
         }
     }
 
@@ -106,14 +127,38 @@ impl App {
     }
 
     fn open_project(&mut self, dir: PathBuf) {
+        // Map chunk file name -> editable asset path from state.json.
+        let mut edit_by_chunk: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(dir.join("state.json"))
+            && let Ok(state) = serde_json::from_str::<serde_json::Value>(&text)
+            && let Some(entries) = state["entries"].as_object()
+        {
+            for (asset, entry) in entries {
+                let chunk = entry["chunk_rel_path"].as_str().unwrap_or_default();
+                let file = chunk.rsplit('/').next().unwrap_or(chunk).to_string();
+                edit_by_chunk.insert(file, asset.clone());
+            }
+        }
         let items = treovl_core::engine::project::scan::scan_project_assets(&dir);
         self.resources = items
             .iter()
-            .map(|i| ResourceEntry {
-                display_name: i.display_name.clone(),
-                kind_name: i.kind_name.to_string(),
-                path: i.path.to_string_lossy().to_string(),
-                size: format!("{}B", i.size_bytes),
+            .map(|i| {
+                let chunk = i
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                let edit_path = edit_by_chunk.get(&chunk).cloned().unwrap_or_default();
+                ResourceEntry {
+                    display_name: i.display_name.clone(),
+                    kind_name: i.kind_name.to_string(),
+                    path: i.path.to_string_lossy().to_string(),
+                    size: format!("{}B", i.size_bytes),
+                    is_modified: i.is_modified,
+                    edit_path,
+                }
             })
             .collect();
         // Build native tree from project.json
@@ -121,36 +166,44 @@ impl App {
         if let Ok(text) = std::fs::read_to_string(dir.join("project.json"))
             && let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&text)
         {
-                fn walk(node: &serde_json::Value, depth: usize, out: &mut Vec<NativeLeaf>) {
-                    let id = node["id"].as_u64().unwrap_or(0);
-                    let is_container = node["is_container"].as_bool().unwrap_or(false);
-                    if is_container {
-                        out.push(NativeLeaf {
-                            name: format!("container ({} children)", node["children"].as_array().map(|a| a.len()).unwrap_or(0)),
-                            path: format!("/{:X}", id),
-                            depth,
-                        });
-                        if let Some(children) = node["children"].as_array() {
-                            for c in children {
-                                walk(c, depth + 1, out);
-                            }
+            fn walk(node: &serde_json::Value, depth: usize, out: &mut Vec<NativeLeaf>) {
+                let id = node["id"].as_u64().unwrap_or(0);
+                let is_container = node["is_container"].as_bool().unwrap_or(false);
+                if is_container {
+                    out.push(NativeLeaf {
+                        name: format!(
+                            "container ({} children)",
+                            node["children"].as_array().map(|a| a.len()).unwrap_or(0)
+                        ),
+                        path: format!("/{:X}", id),
+                        depth,
+                    });
+                    if let Some(children) = node["children"].as_array() {
+                        for c in children {
+                            walk(c, depth + 1, out);
                         }
-                    } else if let Some(fp) = node["file_path"].as_str() {
-                        let name = fp.rsplit('/').next().unwrap_or(fp);
-                        out.push(NativeLeaf {
-                            name: name.to_string(),
-                            path: fp.to_string(),
-                            depth,
-                        });
                     }
+                } else if let Some(fp) = node["file_path"].as_str() {
+                    let name = fp.rsplit('/').next().unwrap_or(fp);
+                    out.push(NativeLeaf {
+                        name: name.to_string(),
+                        path: fp.to_string(),
+                        depth,
+                    });
                 }
-                if let Some(root) = manifest.get("root") {
-                    walk(root, 0, &mut self.native_leaves);
-                }
+            }
+            if let Some(root) = manifest.get("root") {
+                walk(root, 0, &mut self.native_leaves);
+            }
         }
         self.project_dir = Some(dir.clone());
         self.status = format!("{} items", self.resources.len());
-        self.log(format!("[+] Opened project {} ({} items, {} native leaves)", dir.display(), self.resources.len(), self.native_leaves.len()));
+        self.log(format!(
+            "[+] Opened project {} ({} items, {} native leaves)",
+            dir.display(),
+            self.resources.len(),
+            self.native_leaves.len()
+        ));
     }
 }
 
@@ -171,6 +224,12 @@ fn draw_ui(
     show_new_project: &mut bool,
     new_project_dir: &mut String,
     new_project_name: &mut String,
+    catalog: &i18n::Catalog,
+    project: Option<&PathBuf>,
+    scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+    on_orbit: &dyn Fn(f32, f32),
+    on_zoom: &dyn Fn(f32),
+    on_load_mesh: &dyn Fn(),
     on_pack: &dyn Fn(),
     on_new_project: &dyn Fn(),
     on_open: &dyn Fn(),
@@ -183,7 +242,7 @@ fn draw_ui(
         .build()
         .ok();
 
-    draw_menu_bar(ui, status, on_pack, on_open, show_new_project);
+    draw_menu_bar(ui, status, on_pack, on_open, show_new_project, catalog);
 
     if let Some(id) = dock_id {
         ui.set_next_window_dock_id(id);
@@ -198,9 +257,23 @@ fn draw_ui(
     ui.window("Viewport")
         .size([640.0, 600.0], Condition::FirstUseEver)
         .build(|| {
-            ui.text("3D viewport (scene integration in progress)");
-            ui.separator();
-            ui.text_wrapped("Select a mesh resource in the left panel.");
+            if let Some(tex) = scene_tex {
+                let avail = ui.content_region_avail();
+                ui.image(tex.texture_id(), [avail[0].max(64.0), avail[1].max(64.0)]);
+                if ui.is_item_hovered() && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+                    let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                    on_orbit(d[0], d[1]);
+                    ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                }
+                if ui.is_item_hovered() {
+                    let wheel = ui.get_mouse_wheel();
+                    if wheel != 0.0 {
+                        on_zoom(wheel);
+                    }
+                }
+            } else {
+                ui.text("No mesh loaded. Select a Mesh resource then click 'Load into Viewport'.");
+            }
         });
 
     if let Some(id) = dock_id {
@@ -208,7 +281,7 @@ fn draw_ui(
     }
     ui.window("Inspector")
         .size([300.0, 600.0], Condition::FirstUseEver)
-        .build(|| draw_inspector(ui, resources, *selected));
+        .build(|| draw_inspector(ui, resources, *selected, project, on_load_mesh));
 
     if let Some(id) = dock_id {
         ui.set_next_window_dock_id(id);
@@ -250,23 +323,24 @@ fn draw_menu_bar(
     on_pack: &dyn Fn(),
     on_open: &dyn Fn(),
     show_new_project: &mut bool,
+    catalog: &i18n::Catalog,
 ) {
     if let Some(_bar) = ui.begin_main_menu_bar() {
-        if let Some(menu) = ui.begin_menu("File") {
-            if ui.menu_item("New Project...") {
+        if let Some(menu) = ui.begin_menu(catalog.tr("menu.file")) {
+            if ui.menu_item(catalog.tr("menu.new_project")) {
                 *show_new_project = true;
             }
-            if ui.menu_item("Open Project...") {
+            if ui.menu_item(catalog.tr("menu.open_project")) {
                 on_open();
             }
             ui.separator();
-            if ui.menu_item("Pack Project") {
+            if ui.menu_item(catalog.tr("menu.pack")) {
                 on_pack();
             }
             menu.end();
         }
-        if let Some(menu) = ui.begin_menu("Project") {
-            if ui.menu_item("Unpack PRP...") {
+        if let Some(menu) = ui.begin_menu(catalog.tr("menu.project")) {
+            if ui.menu_item(catalog.tr("menu.unpack")) {
                 // CLI handles unpack for now.
             }
             menu.end();
@@ -275,29 +349,114 @@ fn draw_menu_bar(
     }
 }
 
-fn draw_resources(ui: &Ui, resources: &[ResourceEntry], selected: &mut Option<usize>, filter: &mut String) {
+fn draw_resources(
+    ui: &Ui,
+    resources: &[ResourceEntry],
+    selected: &mut Option<usize>,
+    filter: &mut String,
+) {
     ui.input_text("##filter", filter).build();
     ui.separator();
     let f = filter.to_lowercase();
     for (idx, r) in resources.iter().enumerate() {
-        if !f.is_empty() && !r.display_name.to_lowercase().contains(&f) && !r.kind_name.to_lowercase().contains(&f) {
+        if !f.is_empty()
+            && !r.display_name.to_lowercase().contains(&f)
+            && !r.kind_name.to_lowercase().contains(&f)
+        {
             continue;
         }
         let label = format!("{}\n{} | {}", r.display_name, r.kind_name, r.size);
-        if ui.selectable_config(&label).selected(*selected == Some(idx)).build() {
+        if ui
+            .selectable_config(&label)
+            .selected(*selected == Some(idx))
+            .build()
+        {
             *selected = Some(idx);
         }
     }
 }
 
-fn draw_inspector(ui: &Ui, resources: &[ResourceEntry], selected: Option<usize>) {
+fn collect_props(v: &serde_json::Value, prefix: &str, out: &mut Vec<PropertyRow>) {
+    match v {
+        serde_json::Value::Object(map) => {
+            for (k, val) in map {
+                let key = if prefix.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{prefix}.{k}")
+                };
+                if val.is_object() || val.is_array() {
+                    collect_props(val, &key, out);
+                } else {
+                    out.push(PropertyRow {
+                        key,
+                        value: val.to_string(),
+                    });
+                }
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for (i, val) in arr.iter().take(64).enumerate() {
+                let key = format!("{prefix}[{i}]");
+                if val.is_object() || val.is_array() {
+                    collect_props(val, &key, out);
+                } else {
+                    out.push(PropertyRow {
+                        key,
+                        value: val.to_string(),
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn draw_inspector(
+    ui: &Ui,
+    resources: &[ResourceEntry],
+    selected: Option<usize>,
+    project: Option<&PathBuf>,
+    on_load_mesh: &dyn Fn(),
+) {
     if let Some(idx) = selected {
         if let Some(r) = resources.get(idx) {
             ui.text(&r.display_name);
             ui.separator();
             ui.text(format!("Kind: {}", r.kind_name));
             ui.text(format!("Size: {}", r.size));
-            ui.text_wrapped(format!("Path: {}", r.path));
+            if r.is_modified {
+                ui.text_colored([1.0, 0.7, 0.2, 1.0], "[MODIFIED]");
+            }
+            ui.text_wrapped(format!("Chunk: {}", r.path));
+            if r.kind_name.to_lowercase().contains("mesh") && ui.button("Load into Viewport") {
+                on_load_mesh();
+            }
+            ui.separator();
+            if !r.edit_path.is_empty() {
+                let full = project.map(|p| p.join(&r.edit_path)).unwrap_or_default();
+                ui.text_wrapped(format!("Edit: {}", full.display()));
+                if let Ok(text) = std::fs::read_to_string(&full) {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                        let mut rows = Vec::new();
+                        collect_props(&v, "", &mut rows);
+                        ui.text(format!("Properties: {}", rows.len()));
+                        ui.separator();
+                        ui.child_window("Props")
+                            .size([0.0, 260.0])
+                            .border(true)
+                            .build(ui, || {
+                                for row in rows.iter().take(300) {
+                                    ui.text(format!("{}: {}", row.key, row.value));
+                                }
+                            });
+                    } else {
+                        ui.text_wrapped(text.chars().take(500).collect::<String>());
+                    }
+                }
+            } else {
+                ui.text("No editable asset (binary-only leaf)");
+            }
         }
     } else {
         ui.text("No resource selected");
@@ -309,7 +468,10 @@ fn draw_native_tree(ui: &Ui, leaves: &[NativeLeaf], filter: &mut String) {
     ui.separator();
     let f = filter.to_lowercase();
     for leaf in leaves {
-        if !f.is_empty() && !leaf.name.to_lowercase().contains(&f) && !leaf.path.to_lowercase().contains(&f) {
+        if !f.is_empty()
+            && !leaf.name.to_lowercase().contains(&f)
+            && !leaf.path.to_lowercase().contains(&f)
+        {
             continue;
         }
         let indent = "    ".repeat(leaf.depth.min(12));
@@ -385,12 +547,24 @@ impl ApplicationHandler for AppHandler {
         };
         surface.configure(&device, &config);
 
-        self.app.imgui.io_mut().set_display_size([size.width as f32, size.height as f32]);
+        self.app
+            .imgui
+            .io_mut()
+            .set_display_size([size.width as f32, size.height as f32]);
         let renderer = dear_imgui_wgpu::WgpuRenderer::new(
             dear_imgui_wgpu::WgpuInitInfo::new(device.clone(), queue.clone(), config.format),
             &mut self.app.imgui,
         )
         .expect("renderer");
+
+        let scene = scene::SceneRenderer::new(
+            &device,
+            config.format,
+            size.width.max(1),
+            size.height.max(1),
+        );
+        self.app.scene = Some(scene);
+        self.app.scene_tex = None;
 
         self.app.window = Some(window);
         self.app.surface = Some(surface);
@@ -402,12 +576,19 @@ impl ApplicationHandler for AppHandler {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let Some(window) = self.app.window.as_ref() else { return };
-        if window.id() != id { return; }
+        let Some(window) = self.app.window.as_ref() else {
+            return;
+        };
+        if window.id() != id {
+            return;
+        }
 
         let _ = self.app.platform.handle_event(
             &mut self.app.imgui,
-            &winit::event::Event::<()>::WindowEvent { window_id: id, event: event.clone() },
+            &winit::event::Event::<()>::WindowEvent {
+                window_id: id,
+                event: event.clone(),
+            },
         );
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -418,7 +599,13 @@ impl ApplicationHandler for AppHandler {
                     config.width = size.width.max(1);
                     config.height = size.height.max(1);
                     surface.configure(device, config);
-                    self.app.imgui.io_mut().set_display_size([size.width as f32, size.height as f32]);
+                    if let Some(s) = self.app.scene.as_mut() {
+                        s.resize(device, config.format, size.width.max(1), size.height.max(1));
+                    }
+                    self.app
+                        .imgui
+                        .io_mut()
+                        .set_display_size([size.width as f32, size.height as f32]);
                 }
             }
             WindowEvent::RedrawRequested => self.render(),
@@ -443,18 +630,53 @@ impl AppHandler {
         {
             app.open_project(dir);
         }
-        let (Some(device), Some(queue), Some(surface), Some(renderer)) = (
+        let (Some(device), Some(queue), Some(surface)) = (
             app.device.as_ref(),
             app.queue.as_ref(),
             app.surface.as_ref(),
-            app.renderer.as_mut(),
-        ) else { return };
+        ) else {
+            return;
+        };
 
         let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             _ => return,
         };
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        // Load a mesh queued from the Inspector.
+        let mut load_msg: Option<String> = None;
+        if let Some(path) = app.pending_mesh.take()
+            && let Ok(bytes) = std::fs::read(&path)
+        {
+            let loaded = app
+                .scene
+                .as_mut()
+                .and_then(|s| s.load_mesh(device, queue, &bytes).ok());
+            load_msg = Some(match loaded {
+                Some(v) => format!("[+] Loaded mesh: {} vertices from {}", v, path.display()),
+                None => "[!] Mesh load failed".to_string(),
+            });
+        }
+        if let Some(m) = load_msg {
+            app.log(m);
+        }
+        // Render the selected mesh into the offscreen scene texture and register
+        // it with the ImGui renderer so the Viewport panel can display it.
+        let scene_tex = {
+            let rendered_view = app.scene.as_mut().map(|s| {
+                s.render(device, queue);
+                s.color_view()
+            });
+            match (app.renderer.as_mut(), rendered_view) {
+                (Some(renderer), Some(v)) => renderer.register_external_texture(&v).ok(),
+                _ => None,
+            }
+        };
+        app.scene_tex = scene_tex;
 
         // Snapshot UI data before borrowing imgui for the frame.
         let log_rc = app.log.clone();
@@ -473,8 +695,30 @@ impl AppHandler {
         let np_dir_new = np_dir.clone();
         let np_name_new = np_name.clone();
 
+        let orbit_delta = Rc::new(RefCell::new((0.0f32, 0.0f32)));
+        let zoom_delta = Rc::new(RefCell::new(0.0f32));
+        let load_mesh_path = Rc::new(RefCell::new(None::<PathBuf>));
+        let orbit_q = orbit_delta.clone();
+        let zoom_q = zoom_delta.clone();
+        let mesh_q = load_mesh_path.clone();
+        let mesh_src = selected
+            .and_then(|i| resources_snapshot.get(i))
+            .map(|r| PathBuf::from(&r.path));
+
         app.imgui.io_mut().set_delta_time(1.0 / 60.0);
         let ui = app.imgui.frame();
+
+        let on_orbit = move |dx: f32, dy: f32| {
+            let mut q = orbit_q.borrow_mut();
+            q.0 += dx;
+            q.1 += dy;
+        };
+        let on_zoom = move |d: f32| {
+            *zoom_q.borrow_mut() += d;
+        };
+        let on_load_mesh = move || {
+            *mesh_q.borrow_mut() = mesh_src.clone();
+        };
 
         let on_pack = || {
             let Some(dir) = &project_dir else {
@@ -483,7 +727,11 @@ impl AppHandler {
             };
             let out = dir.join("packed.prp");
             match treovl_core::engine::container::project::pack_archive(dir, &out, 0) {
-                Ok(n) => log_pack.borrow_mut().push(format!("[+] Packed {} bytes -> {}", n, out.display())),
+                Ok(n) => log_pack.borrow_mut().push(format!(
+                    "[+] Packed {} bytes -> {}",
+                    n,
+                    out.display()
+                )),
                 Err(e) => log_pack.borrow_mut().push(format!("[!] Pack failed: {e}")),
             }
         };
@@ -494,10 +742,17 @@ impl AppHandler {
                 log_new.borrow_mut().push("[!] Choose a directory first");
                 return;
             }
-            let opts = NewProjectOptions { name: np_name_new.clone(), ..Default::default() };
+            let opts = NewProjectOptions {
+                name: np_name_new.clone(),
+                ..Default::default()
+            };
             match new_project(&dir, &opts) {
-                Ok(_) => log_new.borrow_mut().push(format!("[+] Created project at {}", dir.display())),
-                Err(e) => log_new.borrow_mut().push(format!("[!] New project failed: {e}")),
+                Ok(_) => log_new
+                    .borrow_mut()
+                    .push(format!("[+] Created project at {}", dir.display())),
+                Err(e) => log_new
+                    .borrow_mut()
+                    .push(format!("[!] New project failed: {e}")),
             }
         };
         let open_requested = Rc::new(RefCell::new(false));
@@ -507,10 +762,44 @@ impl AppHandler {
         };
 
         draw_ui(
-            ui, &status, &log_rc, &resources_snapshot, &native_snapshot, &mut selected,
-            &mut filter, &mut native_filter, &mut show_new_project, &mut np_dir, &mut np_name,
-            &on_pack, &on_new, &on_open,
+            ui,
+            &status,
+            &log_rc,
+            &resources_snapshot,
+            &native_snapshot,
+            &mut selected,
+            &mut filter,
+            &mut native_filter,
+            &mut show_new_project,
+            &mut np_dir,
+            &mut np_name,
+            &app.catalog,
+            project_dir.as_ref(),
+            scene_tex,
+            &on_orbit,
+            &on_zoom,
+            &on_load_mesh,
+            &on_pack,
+            &on_new,
+            &on_open,
         );
+        {
+            let (dx, dy) = *orbit_delta.borrow();
+            let moved = dx.abs() > 0.001 || dy.abs() > 0.001;
+            if let Some(s) = app.scene.as_mut().filter(|_| moved) {
+                s.orbit(dx, dy);
+            }
+            let z = *zoom_delta.borrow();
+            if z != 0.0
+                && let Some(s) = app.scene.as_mut()
+            {
+                s.zoom(z);
+            }
+            let mp = load_mesh_path.borrow();
+            if mp.is_some() {
+                app.pending_mesh = mp.clone();
+            }
+        }
         app.selected = selected;
         app.filter = filter;
         app.native_filter = native_filter;
@@ -519,7 +808,12 @@ impl AppHandler {
         app.new_project_name = np_name;
         app.pending_open = Some(*open_requested.borrow());
 
-        let consumer = renderer.renderer_consumer().expect("renderer consumer");
+        let consumer = app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .renderer_consumer()
+            .expect("renderer consumer");
         let draw_frame = app.imgui.render(consumer);
         let extent = dear_imgui_wgpu::FramebufferExtent::from_texture(&frame.texture);
 
@@ -534,7 +828,12 @@ impl AppHandler {
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.06, g: 0.06, b: 0.07, a: 1.0 }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.06,
+                            g: 0.06,
+                            b: 0.07,
+                            a: 1.0,
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -543,7 +842,11 @@ impl AppHandler {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            let _ = renderer.render(draw_frame, &mut pass, extent);
+            let _ = app
+                .renderer
+                .as_mut()
+                .unwrap()
+                .render(draw_frame, &mut pass, extent);
         }
         queue.submit(std::iter::once(encoder.finish()));
         queue.present(frame);
