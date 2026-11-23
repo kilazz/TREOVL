@@ -1,4 +1,4 @@
-﻿//! TREOVL - Dear ImGui frontend.
+//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -71,25 +71,40 @@ pub struct ViewportSettings {
     pub show_stats: bool,
     pub show_bones: bool,
     pub wireframe: bool,
-    pub shading: u8,        // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
-    pub color_mode: u8,     // 0 Theme, 1 Object, 2 Random
+    pub shading: u8,    // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
+    pub color_mode: u8, // 0 Theme, 1 Object, 2 Random
     pub xray: bool,
     pub show_gizmos: bool,
     pub gizmo_move: bool,
     pub gizmo_rotate: bool,
     pub gizmo_scale: bool,
-    pub orientation: u8,    // 0 Global, 1 Local, 2 View, 3 Cursor
-    pub select_mode: u8,    // 0 Select Box, 1 Circle, 2 Lasso
+    pub orientation: u8,       // 0 Global, 1 Local, 2 View, 3 Cursor
+    pub select_mode: u8,       // 0 Select Box, 1 Circle, 2 Lasso
+    pub active_tool: u8,       // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
+    pub selected_object: bool, // true when the cube is selected via viewport click
 }
 
 impl Default for ViewportSettings {
     fn default() -> Self {
         Self {
-            show_floor: true, show_axes: true, show_grid: true, grid_subdiv: 10,
-            show_stats: true, show_bones: true, wireframe: false,
-            shading: 0, color_mode: 0, xray: false,
-            show_gizmos: true, gizmo_move: true, gizmo_rotate: true, gizmo_scale: true,
-            orientation: 0, select_mode: 0,
+            show_floor: true,
+            show_axes: true,
+            show_grid: true,
+            grid_subdiv: 10,
+            show_stats: true,
+            show_bones: true,
+            wireframe: false,
+            shading: 0,
+            color_mode: 0,
+            xray: false,
+            show_gizmos: true,
+            gizmo_move: true,
+            gizmo_rotate: true,
+            gizmo_scale: true,
+            orientation: 0,
+            select_mode: 0,
+            active_tool: 2,
+            selected_object: false,
         }
     }
 }
@@ -325,6 +340,8 @@ fn draw_ui(
     on_reset_transform: &dyn Fn(),
     on_dup: &dyn Fn(),
     on_del: &dyn Fn(),
+    on_select_object: &dyn Fn(),
+    scene: Option<&scene::SceneRenderer>,
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
@@ -408,6 +425,8 @@ fn draw_ui(
                         on_reset_transform,
                         on_dup,
                         on_del,
+                        on_select_object,
+                        scene,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -459,7 +478,7 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
 
 /// Vertical tool shelf pinned to the TOP-LEFT of the viewport (Blender-style).
 /// `local_top` is the local cursor position where the 3D image starts.
-fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2]) -> f32 {
+fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f32 {
     // Blender-like tool icons rendered with vector-ish ASCII glyphs.
     // Index: 0 select-box, 1 cursor, 2 move, 3 rotate, 4 scale, 5 transform,
     //        6 annotate, 7 measure, 8 add-cube, 9 light.
@@ -467,32 +486,149 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2]) -> f32 {
         "[ ]", "(*)", "<+>", "(R)", "[S]", "<T>", "/", "~", "#8", "*L",
     ];
     const TIPS: [&str; 10] = [
-        "Select Box", "3D Cursor", "Move", "Rotate", "Scale", "Transform",
-        "Annotate", "Measure", "Add Cube", "Add Light",
+        "Select Box",
+        "3D Cursor",
+        "Move",
+        "Rotate",
+        "Scale",
+        "Transform",
+        "Annotate",
+        "Measure",
+        "Add Cube",
+        "Add Light",
     ];
     let saved = ui.cursor_pos();
     let _c = ui.push_style_color(
         dear_imgui_rs::StyleColor::Button,
-        [0x2b as f32 / 255.0, 0x2d as f32 / 255.0, 0x31 as f32 / 255.0, 0.92],
+        [
+            0x2b as f32 / 255.0,
+            0x2d as f32 / 255.0,
+            0x31 as f32 / 255.0,
+            0.92,
+        ],
     );
     let _h = ui.push_style_color(
         dear_imgui_rs::StyleColor::ButtonHovered,
-        [0x3e as f32 / 255.0, 0x6a as f32 / 255.0, 0x90 as f32 / 255.0, 1.0],
+        [
+            0x3e as f32 / 255.0,
+            0x6a as f32 / 255.0,
+            0x90 as f32 / 255.0,
+            1.0,
+        ],
     );
     for (i, glyph) in GLYPHS.iter().enumerate() {
         ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 8.0 + i as f32 * 28.0]);
+        // Highlight the active tool (Blender blue).
+        let _sel = ui.push_style_color(
+            dear_imgui_rs::StyleColor::Button,
+            if *active_tool == i as u8 {
+                [
+                    0x25 as f32 / 255.0,
+                    0x4c as f32 / 255.0,
+                    0x7a as f32 / 255.0,
+                    1.0,
+                ]
+            } else {
+                [
+                    0x2b as f32 / 255.0,
+                    0x2d as f32 / 255.0,
+                    0x31 as f32 / 255.0,
+                    0.92,
+                ]
+            },
+        );
         if ui.button_with_size(*glyph, [26.0, 24.0]) {
-            // Tool selection: wired later to viewport gizmo state.
+            *active_tool = i as u8;
         }
+        drop(_sel);
         if ui.is_item_hovered() {
             // Tooltip via simple text next to the shelf (avoids nested popup).
             ui.set_cursor_pos([local_top[0] + 36.0, local_top[1] + 10.0 + i as f32 * 28.0]);
             ui.text_colored(theme::accent::GOLD, TIPS[i]);
-            ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 8.0 + (i + 1) as f32 * 28.0]);
+            ui.set_cursor_pos([
+                local_top[0] + 6.0,
+                local_top[1] + 8.0 + (i + 1) as f32 * 28.0,
+            ]);
         }
     }
     ui.set_cursor_pos(saved);
     36.0
+}
+
+/// Draw a Blender-style transform gizmo on the selected object (cube at origin).
+/// `scene` provides world→NDC projection; `view_pos/size` map NDC to screen pixels.
+fn draw_transform_gizmo(
+    ui: &Ui,
+    scene: &scene::SceneRenderer,
+    view_pos: [f32; 2],
+    view_size: [f32; 2],
+    tool: u8,
+    selected: bool,
+) {
+    if !selected {
+        return;
+    } // Gizmo only appears when an object is selected.
+    if tool == 0 || tool == 1 {
+        return;
+    } // Select / Cursor: no transform gizmo
+    let origin = scene.world_to_ndc([0.0, 0.0, 0.0]);
+    let scr = |ndc: [f32; 2]| -> [f32; 2] {
+        [
+            view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
+            view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1],
+        ]
+    };
+    let o = scr(origin);
+    let dl = ui.get_foreground_draw_list();
+    let axis_col = [
+        [0.85, 0.25, 0.25, 1.0],
+        [0.30, 0.75, 0.35, 1.0],
+        [0.30, 0.50, 0.95, 1.0],
+    ];
+    let ends: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+    if tool == 2 {
+        // Move: arrows X/Y/Z.
+        for i in 0..3 {
+            let e = scr(scene.world_to_ndc(ends[i]));
+            dl.add_line(o, e, axis_col[i]).build();
+            // Arrow head: two short lines.
+            let dx = e[0] - o[0];
+            let dy = e[1] - o[1];
+            let l = (dx * dx + dy * dy).sqrt().max(1.0);
+            let ux = dx / l;
+            let uy = dy / l;
+            let hx = e[0] - ux * 12.0;
+            let hy = e[1] - uy * 12.0;
+            dl.add_line(e, [hx - uy * 6.0, hy + ux * 6.0], axis_col[i])
+                .build();
+            dl.add_line(e, [hx + uy * 6.0, hy - ux * 6.0], axis_col[i])
+                .build();
+        }
+    } else if tool == 3 {
+        // Rotate: three circles around the origin.
+        for i in 0..3 {
+            let e = scr(scene.world_to_ndc([ends[i][0] * 0.9, ends[i][1] * 0.9, ends[i][2] * 0.9]));
+            let r = ((e[0] - o[0]).powi(2) + (e[1] - o[1]).powi(2))
+                .sqrt()
+                .max(20.0);
+            dl.add_circle(o, r, axis_col[i]).build();
+        }
+    } else if tool == 4 {
+        // Scale: lines with a square handle at the end.
+        for i in 0..3 {
+            let e = scr(scene.world_to_ndc(ends[i]));
+            dl.add_line(o, e, axis_col[i]).build();
+            dl.add_rect(
+                [e[0] - 5.0, e[1] - 5.0],
+                [e[0] + 5.0, e[1] + 5.0],
+                axis_col[i],
+            )
+            .filled(true)
+            .build();
+        }
+    }
+    drop(dl);
 }
 
 /// Blender-style axis gizmo in the top-right corner of the viewport.
@@ -740,20 +876,34 @@ fn restore_splitter(
 fn draw_view_menu(ui: &Ui, on_view: &mut Option<u8>, on_frame: &mut bool) {
     ui.text("View");
     ui.separator();
-    if ui.menu_item("Perspective") { *on_view = Some(0); }
-    if ui.menu_item("Front (Numpad 1)") { *on_view = Some(1); }
-    if ui.menu_item("Top (Numpad 7)") { *on_view = Some(2); }
-    if ui.menu_item("Right (Numpad 3)") { *on_view = Some(3); }
+    if ui.menu_item("Perspective") {
+        *on_view = Some(0);
+    }
+    if ui.menu_item("Front (Numpad 1)") {
+        *on_view = Some(1);
+    }
+    if ui.menu_item("Top (Numpad 7)") {
+        *on_view = Some(2);
+    }
+    if ui.menu_item("Right (Numpad 3)") {
+        *on_view = Some(3);
+    }
     ui.separator();
-    if ui.menu_item("Frame Selected") { *on_frame = true; }
+    if ui.menu_item("Frame Selected") {
+        *on_frame = true;
+    }
 }
 
 /// Select menu: all / none / invert selection.
 fn draw_select_menu(ui: &Ui, selected: &mut Option<usize>, count: usize) {
     ui.text("Select");
     ui.separator();
-    if ui.menu_item("All") { *selected = Some(0); }
-    if ui.menu_item("None") { *selected = None; }
+    if ui.menu_item("All") {
+        *selected = Some(0);
+    }
+    if ui.menu_item("None") {
+        *selected = None;
+    }
     if ui.menu_item("Invert") {
         *selected = match *selected {
             Some(i) if i + 1 < count => Some(i + 1),
@@ -767,20 +917,42 @@ fn draw_select_menu(ui: &Ui, selected: &mut Option<usize>, count: usize) {
 fn draw_add_menu(ui: &Ui, on_add: &mut Option<u8>) {
     ui.text("Add");
     ui.separator();
-    if ui.menu_item("Mesh > Cube") { *on_add = Some(0); }
-    if ui.menu_item("Light") { *on_add = Some(1); }
-    if ui.menu_item("Camera") { *on_add = Some(2); }
+    if ui.menu_item("Mesh > Cube") {
+        *on_add = Some(0);
+    }
+    if ui.menu_item("Light") {
+        *on_add = Some(1);
+    }
+    if ui.menu_item("Camera") {
+        *on_add = Some(2);
+    }
 }
 
 /// Object menu: transform / duplicate / delete actions.
-fn draw_object_menu(ui: &Ui, on_reset: &mut bool, on_dup: &mut bool, on_del: &mut bool, selected: Option<usize>) {
+fn draw_object_menu(
+    ui: &Ui,
+    on_reset: &mut bool,
+    on_dup: &mut bool,
+    on_del: &mut bool,
+    selected: Option<usize>,
+) {
     ui.text("Object");
     ui.separator();
-    if ui.menu_item("Reset Transform") { *on_reset = true; }
-    if ui.menu_item("Duplicate") { *on_dup = true; }
-    if ui.menu_item("Delete") { *on_del = true; }
+    if ui.menu_item("Reset Transform") {
+        *on_reset = true;
+    }
+    if ui.menu_item("Duplicate") {
+        *on_dup = true;
+    }
+    if ui.menu_item("Delete") {
+        *on_del = true;
+    }
     ui.separator();
-    ui.text_disabled(if selected.is_some() { "1 selected" } else { "No selection" });
+    ui.text_disabled(if selected.is_some() {
+        "1 selected"
+    } else {
+        "No selection"
+    });
 }
 
 /// Blender-style Viewport Overlays popup (full settings).
@@ -818,16 +990,24 @@ fn draw_shading_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.separator();
     let modes = ["Theme", "Object", "Random"];
     for (i, m) in modes.iter().enumerate() {
-        if i > 0 { ui.same_line(); }
-        if ui.button_with_size(*m, [70.0, 24.0]) { v.color_mode = i as u8; }
+        if i > 0 {
+            ui.same_line();
+        }
+        if ui.button_with_size(*m, [70.0, 24.0]) {
+            v.color_mode = i as u8;
+        }
     }
     ui.separator();
     ui.text("Lighting");
     ui.separator();
     let lights = ["Studio", "MatCap", "Flat", "Scene"];
     for (i, m) in lights.iter().enumerate() {
-        if i > 0 { ui.same_line(); }
-        if ui.button_with_size(*m, [65.0, 24.0]) { v.shading = i as u8; }
+        if i > 0 {
+            ui.same_line();
+        }
+        if ui.button_with_size(*m, [65.0, 24.0]) {
+            v.shading = i as u8;
+        }
     }
     ui.separator();
     ui.checkbox("X-Ray", &mut v.xray);
@@ -922,6 +1102,8 @@ fn draw_studio_workspace(
     on_reset_transform: &dyn Fn(),
     on_dup: &dyn Fn(),
     on_del: &dyn Fn(),
+    on_select_object: &dyn Fn(),
+    scene: Option<&scene::SceneRenderer>,
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -966,7 +1148,16 @@ fn draw_studio_workspace(
             ui.same_line();
         }
         let _ = col;
-        accent_button(ui, label, [0x28 as f32/255.0, 0x28 as f32/255.0, 0x2c as f32/255.0, 0.95]);
+        accent_button(
+            ui,
+            label,
+            [
+                0x28 as f32 / 255.0,
+                0x28 as f32 / 255.0,
+                0x2c as f32 / 255.0,
+                0.95,
+            ],
+        );
     }
     ui.separator();
     let actions: &[(&str, u32)] = &[
@@ -1047,46 +1238,78 @@ fn draw_studio_workspace(
                     // Blender-style viewport header: compact icon menus + dropdowns.
                     ui.text_disabled("User Perspective");
                     ui.same_line();
-                    if ui.button("V") { ui.open_popup("##view_menu"); }
+                    if ui.button("V") {
+                        ui.open_popup("##view_menu");
+                    }
                     if let Some(_p) = ui.begin_popup("##view_menu") {
                         let mut view = None;
                         let mut frame = false;
                         draw_view_menu(ui, &mut view, &mut frame);
-                        if let Some(v) = view { on_view(v); }
-                        if frame { on_frame(); }
+                        if let Some(v) = view {
+                            on_view(v);
+                        }
+                        if frame {
+                            on_frame();
+                        }
                     }
                     ui.same_line();
-                    if ui.button("S") { ui.open_popup("##select_menu"); }
+                    if ui.button("S") {
+                        ui.open_popup("##select_menu");
+                    }
                     if let Some(_p) = ui.begin_popup("##select_menu") {
                         draw_select_menu(ui, selected, resources.len());
                     }
                     ui.same_line();
-                    if ui.button("A") { ui.open_popup("##add_menu"); }
+                    if ui.button("A") {
+                        ui.open_popup("##add_menu");
+                    }
                     if let Some(_p) = ui.begin_popup("##add_menu") {
                         let mut add = None;
                         draw_add_menu(ui, &mut add);
-                        if let Some(a) = add { on_add(a); }
+                        if let Some(a) = add {
+                            on_add(a);
+                        }
                     }
                     ui.same_line();
-                    if ui.button("O") { ui.open_popup("##object_menu"); }
+                    if ui.button("O") {
+                        ui.open_popup("##object_menu");
+                    }
                     if let Some(_p) = ui.begin_popup("##object_menu") {
                         let mut reset = false;
                         let mut dup = false;
                         let mut del = false;
                         draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
-                        if reset { on_reset_transform(); }
-                        if dup { on_dup(); }
-                        if del { on_del(); }
+                        if reset {
+                            on_reset_transform();
+                        }
+                        if dup {
+                            on_dup();
+                        }
+                        if del {
+                            on_del();
+                        }
                     }
                     ui.same_line();
-                    if ui.button("Ov") { ui.open_popup("##overlays_popup"); }
-                    if let Some(_p) = ui.begin_popup("##overlays_popup") { draw_overlays_popup(ui, viewport_settings); }
+                    if ui.button("Ov") {
+                        ui.open_popup("##overlays_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##overlays_popup") {
+                        draw_overlays_popup(ui, viewport_settings);
+                    }
                     ui.same_line();
-                    if ui.button("Sh") { ui.open_popup("##shading_popup"); }
-                    if let Some(_p) = ui.begin_popup("##shading_popup") { draw_shading_popup(ui, viewport_settings); }
+                    if ui.button("Sh") {
+                        ui.open_popup("##shading_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##shading_popup") {
+                        draw_shading_popup(ui, viewport_settings);
+                    }
                     ui.same_line();
-                    if ui.button("Gz") { ui.open_popup("##gizmos_popup"); }
-                    if let Some(_p) = ui.begin_popup("##gizmos_popup") { draw_gizmos_popup(ui, viewport_settings); }
+                    if ui.button("Gz") {
+                        ui.open_popup("##gizmos_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
+                        draw_gizmos_popup(ui, viewport_settings);
+                    }
                     ui.same_line();
                     if ui.button("Load Mesh") {
                         on_load_mesh();
@@ -1126,6 +1349,20 @@ fn draw_studio_workspace(
                         if ui.get_mouse_wheel() != 0.0 {
                             on_zoom(ui.get_mouse_wheel());
                         }
+                        // Click near the cube's projected center to select it (Blender-style).
+                        if ui.is_mouse_clicked(dear_imgui_rs::MouseButton::Left) {
+                            let mp = ui.mouse_pos();
+                            if let Some(s) = scene {
+                                let ndc = s.world_to_ndc([0.0, 0.0, 0.0]);
+                                let cx = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
+                                let cy = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];
+                                let d = ((mp[0] - cx).powi(2) + (mp[1] - cy).powi(2)).sqrt();
+                                viewport_settings.selected_object = d < 70.0;
+                                if viewport_settings.selected_object {
+                                    on_select_object();
+                                }
+                            }
+                        }
                     }
 
                     // Overlay hints drawn on top of the viewport.
@@ -1138,8 +1375,18 @@ fn draw_studio_workspace(
                         scene_tex.is_some(),
                     );
                     // Vertical tool shelf and axis gizmo (Blender-style).
-                    viewport_tool_shelf(ui, view_local);
+                    viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
                     axis_gizmo(ui, view_pos, view_size);
+                    if let Some(s) = scene {
+                        draw_transform_gizmo(
+                            ui,
+                            s,
+                            view_pos,
+                            view_size,
+                            viewport_settings.active_tool,
+                            viewport_settings.selected_object,
+                        );
+                    }
 
                     // Animation controls between the 3D view and the terminal log (Blender-style).
                     if let Some((playing, t, dur, fps)) = scene_info {
@@ -1790,7 +2037,13 @@ impl AppHandler {
         let vp = app.viewport.clone();
         let scene_tex = {
             let rendered_view = app.scene.as_mut().map(|s| {
-                s.set_view_flags(vp.show_grid, vp.show_axes, vp.wireframe, vp.xray, vp.shading);
+                s.set_view_flags(
+                    vp.show_grid,
+                    vp.show_axes,
+                    vp.wireframe,
+                    vp.xray,
+                    vp.shading,
+                );
                 s.render(device, queue, 1.0 / 60.0);
                 s.color_view()
             });
@@ -1853,12 +2106,28 @@ impl AppHandler {
         let q_reset = pending_reset_transform.clone();
         let q_dup = pending_dup.clone();
         let q_del = pending_del.clone();
-        let on_view = move |v: u8| { *q_view.borrow_mut() = Some(v); };
-        let on_frame = move || { *q_frame.borrow_mut() = true; };
-        let on_add = move |a: u8| { *q_add.borrow_mut() = Some(a); };
-        let on_reset_transform = move || { *q_reset.borrow_mut() = true; };
-        let on_dup = move || { *q_dup.borrow_mut() = true; };
-        let on_del = move || { *q_del.borrow_mut() = true; };
+        let on_view = move |v: u8| {
+            *q_view.borrow_mut() = Some(v);
+        };
+        let on_frame = move || {
+            *q_frame.borrow_mut() = true;
+        };
+        let on_add = move |a: u8| {
+            *q_add.borrow_mut() = Some(a);
+        };
+        let on_reset_transform = move || {
+            *q_reset.borrow_mut() = true;
+        };
+        let on_dup = move || {
+            *q_dup.borrow_mut() = true;
+        };
+        let on_del = move || {
+            *q_del.borrow_mut() = true;
+        };
+        let on_select_object = || {
+            // Object selection is tracked in ViewportSettings; kept for future
+            // outliner sync / property panel focus.
+        };
 
         let on_orbit = move |dx: f32, dy: f32| {
             let mut q = orbit_q.borrow_mut();
@@ -1990,6 +2259,8 @@ impl AppHandler {
             &on_reset_transform,
             &on_dup,
             &on_del,
+            &on_select_object,
+            app.scene.as_ref(),
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
@@ -2011,17 +2282,23 @@ impl AppHandler {
         );
         // Apply View / Add / Object menu actions from the viewport header.
         if let Some(v) = pending_view.borrow_mut().take() {
-            if let Some(s) = app.scene.as_mut() { s.set_named_view(v); }
+            if let Some(s) = app.scene.as_mut() {
+                s.set_named_view(v);
+            }
         }
         if *pending_frame.borrow() {
-            if let Some(s) = app.scene.as_mut() { s.set_named_view(0); }
+            if let Some(s) = app.scene.as_mut() {
+                s.set_named_view(0);
+            }
         }
         if let Some(a) = pending_add.borrow_mut().take() {
             match a {
                 0 => {
                     // Add Cube: reset the default cube geometry in the scene.
                     if let (Some(d), Some(q)) = (app.device.as_ref(), app.queue.as_ref()) {
-                        if let Some(s) = app.scene.as_mut() { s.load_default_cube(d, q); }
+                        if let Some(s) = app.scene.as_mut() {
+                            s.load_default_cube(d, q);
+                        }
                     }
                     app.log("[+] Added Cube to scene");
                 }
@@ -2193,4 +2470,3 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
-

@@ -1,4 +1,4 @@
-﻿//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
+//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
 use anyhow::Result;
 
 #[repr(C)]
@@ -700,7 +700,14 @@ impl SceneRenderer {
         self.depth = d;
     }
     /// Apply Blender-style viewport settings from the popup menus.
-    pub fn set_view_flags(&mut self, show_grid: bool, show_axes: bool, wireframe: bool, xray: bool, shading_mode: u8) {
+    pub fn set_view_flags(
+        &mut self,
+        show_grid: bool,
+        show_axes: bool,
+        wireframe: bool,
+        xray: bool,
+        shading_mode: u8,
+    ) {
         self.show_grid = show_grid;
         self.show_axes = show_axes;
         self.wireframe = wireframe;
@@ -711,12 +718,41 @@ impl SceneRenderer {
     /// Set a named Blender-style viewport view (Perspective/Front/Top/Right).
     pub fn set_named_view(&mut self, view: u8) {
         match view {
-            0 => { self.yaw = 0.6; self.pitch = 0.55; self.distance = 8.0; } // Perspective
-            1 => { self.yaw = 0.0; self.pitch = 0.0; self.distance = 8.0; }  // Front
-            2 => { self.yaw = 0.0; self.pitch = 1.5; self.distance = 8.0; }  // Top
-            3 => { self.yaw = std::f32::consts::FRAC_PI_2; self.pitch = 0.0; self.distance = 8.0; } // Right
+            0 => {
+                self.yaw = 0.6;
+                self.pitch = 0.55;
+                self.distance = 8.0;
+            } // Perspective
+            1 => {
+                self.yaw = 0.0;
+                self.pitch = 0.0;
+                self.distance = 8.0;
+            } // Front
+            2 => {
+                self.yaw = 0.0;
+                self.pitch = 1.5;
+                self.distance = 8.0;
+            } // Top
+            3 => {
+                self.yaw = std::f32::consts::FRAC_PI_2;
+                self.pitch = 0.0;
+                self.distance = 8.0;
+            } // Right
             _ => {}
         }
+    }
+
+    /// Project a world-space point to normalized device coords [-1,1].
+    /// Used to draw Blender-style 3D gizmos in the ImGui overlay.
+    pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
+        let m = self.mvp();
+        let x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
+        let y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+        let w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+        if w.abs() < 1e-6 {
+            return [0.0, 0.0];
+        }
+        [x / w, y / w]
     }
 
     pub fn orbit(&mut self, dx: f32, dy: f32) {
@@ -1231,5 +1267,3 @@ fn mat_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
     }
     o
 }
-
-
