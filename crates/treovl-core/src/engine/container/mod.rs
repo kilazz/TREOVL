@@ -1,3 +1,4 @@
+pub mod authoring;
 pub mod baseline;
 pub mod builder;
 pub mod footer;

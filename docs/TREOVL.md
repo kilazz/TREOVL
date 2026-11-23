@@ -81,6 +81,20 @@ resource_graph <project> [--key k] [--json out]  # dump the identity-aware graph
 pack <project> <out.prp>                   # reads edit assets via state.json keys
 ```
 
+Authoring from scratch (no baseline archive):
+
+```
+new_project <dir> --name MyMod [--major 6] [--minor 70] [--big-endian] [--no-footer]
+add_leaf <project> <raw.bin> [--parent 0/23] [--id 0x64]
+add_leaf <project> --container [--parent 0/23] [--id 0x64]
+```
+
+`new_project` creates an empty `project.json` (root container), empty `data/`,
+`edit/` and `state.json`. `add_leaf` copies raw bytes into `data/<path>/` and
+renumbers all leaves in traversal order; `add_container` grows the tree.
+Verified roundtrip: scratch project with one leaf -> `pack` -> `unpack` ->
+leaf bytes SHA-256 identical.
+
 Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
 (1798), sibling container name (150), structural type/value (37). Verified:
 migrating 1651 names in `edit/<kind>/` (334 case-insensitive collisions keep the
