@@ -1,4 +1,4 @@
-//! TREOVL - Dear ImGui frontend.
+﻿//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -558,7 +558,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
 }
 
 /// Draw a Blender-style transform gizmo on the selected object (cube at origin).
-/// `scene` provides world→NDC projection; `view_pos/size` map NDC to screen pixels.
+/// `scene` provides worldâ†’NDC projection; `view_pos/size` map NDC to screen pixels.
 #[allow(clippy::collapsible_if)]
 fn draw_transform_gizmo(
     ui: &Ui,
@@ -568,8 +568,9 @@ fn draw_transform_gizmo(
     tool: u8,
     selected: bool,
     on_drag: &dyn Fn(usize, f32, u8),
-) {
-    if !selected { return; }
+) -> bool {
+    if !selected { return false; }
+    let mut dragging = false;
     let scr = |ndc: [f32; 2]| -> [f32; 2] {
         [view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
          view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1]]
@@ -587,7 +588,7 @@ fn draw_transform_gizmo(
         dl.add_line(cs[a], cs[b], orange).build();
     }
 
-    if tool != 2 && tool != 3 && tool != 4 { drop(dl); return; }
+    if tool != 2 && tool != 3 && tool != 4 { drop(dl); return false; }
 
     let o = scr(scene.world_to_ndc(scene.object_position()));
     let axis_col = [[0.85,0.25,0.25,1.0], [0.30,0.75,0.35,1.0], [0.30,0.50,0.95,1.0]];
@@ -648,33 +649,38 @@ fn draw_transform_gizmo(
     if let Some(axis) = drag_axis {
         if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
             let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-            // Use horizontal drag scaled for intuitive movement.
             let amount = if tool == 3 { (d[0]+d[1]) * 0.01 } else { d[0] * 0.01 };
             on_drag(axis, amount, tool);
             ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            dragging = true;
         }
     }
+    dragging
 }
 
-/// Blender-style axis gizmo in the top-right corner of the viewport.
-fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2]) {
+/// Blender-style axis gizmo in the top-right corner, rotating with the scene.
+fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2], scene: &scene::SceneRenderer) {
     let dl = ui.get_foreground_draw_list();
     let cx = pos[0] + size[0] - 34.0;
     let cy = pos[1] + 34.0;
     let r = 22.0;
-    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6])
-        .filled(true)
-        .build();
-    dl.add_line([cx, cy], [cx + r, cy], [0.75, 0.2, 0.2, 1.0])
-        .build();
-    dl.add_line([cx, cy], [cx, cy - r], [0.2, 0.65, 0.25, 1.0])
-        .build();
-    dl.add_line(
-        [cx, cy],
-        [cx - r * 0.7, cy + r * 0.7],
-        [0.25, 0.4, 0.85, 1.0],
-    )
-    .build();
+    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6]).filled(true).build();
+    // Project the three world axes into NDC; use their screen-space direction
+    // so the gizmo turns as the user orbits the camera.
+    let axes: [([f32; 3], [f32; 4]); 3] = [
+        ([1.0, 0.0, 0.0], [0.85, 0.25, 0.25, 1.0]),
+        ([0.0, 1.0, 0.0], [0.30, 0.75, 0.35, 1.0]),
+        ([0.0, 0.0, 1.0], [0.30, 0.50, 0.95, 1.0]),
+    ];
+    for (axis, col) in axes {
+        let ndc = scene.world_to_ndc(axis);
+        let dx = ndc[0];
+        let dy = -ndc[1];
+        let len = (dx * dx + dy * dy).sqrt().max(0.001);
+        let ex = cx + dx / len * r;
+        let ey = cy + dy / len * r;
+        dl.add_line([cx, cy], [ex, ey], col).build();
+    }
     drop(dl);
 }
 
@@ -1220,7 +1226,7 @@ fn draw_studio_workspace(
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer â€” collapse/restore by dragging the splitter.
+            // Left: resource explorer Ã¢â‚¬â€ collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
@@ -1250,7 +1256,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â fills available space)
+            // Center: 3D viewport (CE5 / Blender style ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -1362,12 +1368,23 @@ fn draw_studio_workspace(
                     } else {
                         ui.dummy(view_size);
                     }
-                    // Orbit / zoom anywhere in the viewport.
+                    // Gizmo drag takes priority over camera orbit.
+                    let mut gizmo_active = false;
+                    if let Some(s) = scene {
+                        gizmo_active = draw_transform_gizmo(
+                            ui, s, view_pos, view_size,
+                            viewport_settings.active_tool,
+                            viewport_settings.selected_object,
+                            on_gizmo_drag,
+                        );
+                    }
+
+                    // Orbit / zoom anywhere in the viewport (unless dragging a gizmo).
                     if ui.is_mouse_hovering_rect(
                         view_pos,
                         [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
                     ) {
-                        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+                        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
                             let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
                             on_orbit(d[0], d[1]);
                             ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
@@ -1402,17 +1419,8 @@ fn draw_studio_workspace(
                     );
                     // Vertical tool shelf and axis gizmo (Blender-style).
                     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
-                    axis_gizmo(ui, view_pos, view_size);
                     if let Some(s) = scene {
-                        draw_transform_gizmo(
-                            ui,
-                            s,
-                            view_pos,
-                            view_size,
-                            viewport_settings.active_tool,
-                            viewport_settings.selected_object,
-                            on_gizmo_drag,
-                        );
+                        axis_gizmo(ui, view_pos, view_size, s);
                     }
 
                     // Animation controls between the 3D view and the terminal log (Blender-style).
@@ -1612,7 +1620,7 @@ fn draw_resources(
             icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ {}",
+            "{} {}\n      {} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -1833,7 +1841,7 @@ impl ApplicationHandler for AppHandler {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("Overlord Modding Studio ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Workspace")
+            .with_title("Overlord Modding Studio - Workspace")
             .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         // The winit platform must own the main window before it will route
@@ -2342,12 +2350,13 @@ impl AppHandler {
                     }
                     app.log("[+] Added Cube to scene");
                 }
-                1 => app.log("[+] Light added (visual only — no light entity yet)"),
+                1 => app.log("[+] Light added (visual only â€” no light entity yet)"),
                 2 => app.log("[+] Camera added (uses the default viewport camera)"),
                 _ => {}
             }
         }
         if *pending_reset_transform.borrow() {
+            if let Some(s) = app.scene.as_mut() { s.reset_object(); }
             app.log("[*] Transform reset (location=0, rotation=0, scale=1)");
         }
         if *pending_dup.borrow() {
@@ -2510,3 +2519,4 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+

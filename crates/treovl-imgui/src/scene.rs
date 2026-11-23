@@ -758,6 +758,11 @@ impl SceneRenderer {
     /// Object transform control (driven by Blender-style gizmo dragging).
     pub fn object_position(&self) -> [f32; 3] { self.obj_position.into() }
     pub fn set_selected(&mut self, s: bool) { self.selected = s; }
+    pub fn reset_object(&mut self) {
+        self.obj_position = glam::Vec3::ZERO;
+        self.obj_rotation = 0.0;
+        self.obj_scale = 1.0;
+    }
     pub fn drag_object(&mut self, axis: usize, delta: f32, tool: u8) {
         match tool {
             2 => { // Move along axis
