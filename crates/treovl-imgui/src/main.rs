@@ -967,30 +967,24 @@ fn draw_studio_workspace(
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
                 .build(ui, || {
-                    // Blender-style viewport header: menus + shading/overlay dropdowns.
+                    // Blender-style viewport header: compact icon menus + dropdowns.
                     ui.text_disabled("User Perspective");
                     ui.same_line();
-                    if ui.button("View") { /* view menu placeholder */ }
+                    ui.button_with_size("[V]", [28.0, 22.0]); // View
                     ui.same_line();
-                    if ui.button("Select") { /* select menu placeholder */ }
+                    ui.button_with_size("[S]", [28.0, 22.0]); // Select
                     ui.same_line();
-                    if ui.button("Add") { /* add menu placeholder */ }
+                    ui.button_with_size("[A]", [28.0, 22.0]); // Add
                     ui.same_line();
-                    if ui.button("Object") { /* object menu placeholder */ }
+                    ui.button_with_size("[O]", [28.0, 22.0]); // Object
                     ui.same_line();
-                    if ui.button("Overlays") {
-                        ui.open_popup("##overlays_popup");
-                    }
+                    if ui.button("Ov") { ui.open_popup("##overlays_popup"); }
                     if let Some(_p) = ui.begin_popup("##overlays_popup") { draw_overlays_popup(ui, viewport_settings); }
                     ui.same_line();
-                    if ui.button("Shading") {
-                        ui.open_popup("##shading_popup");
-                    }
+                    if ui.button("Sh") { ui.open_popup("##shading_popup"); }
                     if let Some(_p) = ui.begin_popup("##shading_popup") { draw_shading_popup(ui, viewport_settings); }
                     ui.same_line();
-                    if ui.button("Gizmos") {
-                        ui.open_popup("##gizmos_popup");
-                    }
+                    if ui.button("Gz") { ui.open_popup("##gizmos_popup"); }
                     if let Some(_p) = ui.begin_popup("##gizmos_popup") { draw_gizmos_popup(ui, viewport_settings); }
                     ui.same_line();
                     if ui.button("Load Mesh") {
@@ -1691,8 +1685,10 @@ impl AppHandler {
             let (t, d, f) = s.timeline();
             (s.is_playing(), t, d, f)
         });
+        let vp = app.viewport.clone();
         let scene_tex = {
             let rendered_view = app.scene.as_mut().map(|s| {
+                s.set_view_flags(vp.show_grid, vp.show_axes, vp.wireframe, vp.xray, vp.shading);
                 s.render(device, queue, 1.0 / 60.0);
                 s.color_view()
             });

@@ -1,4 +1,4 @@
-//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
+﻿//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
 use anyhow::Result;
 
 #[repr(C)]
@@ -20,7 +20,8 @@ struct Uniforms {
     camera_pos: [f32; 4],
     bone_count: u32,
     use_texture: u32,
-    _pad: [u32; 2],
+    shading_mode: u32,
+    xray: u32,
 }
 
 const SHADER: &str = r#"
@@ -39,7 +40,8 @@ struct Uniforms {
     camera_pos: vec4f,
     bone_count: u32,
     use_texture: u32,
-    _pad: vec2u,
+    shading_mode: u32,
+    xray: u32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -115,9 +117,19 @@ fn fs_main(in: VSOut) -> @location(0) vec4f {
     let diff = ndl * sh;
     let spec = pow(max(dot(n, h), 0.0), 32.0) * sh * 0.35;
     let rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.12;
-    let ambient = 0.22;
+    var ambient = 0.22;
+    // Blender shading modes: 0 Studio, 1 MatCap, 2 Flat, 3 Scene lights.
+    if (u.shading_mode == 2u) { // Flat: no diffuse specular, just albedo
+        let flat = albedo * 0.85;
+        return vec4f(flat, select(1.0, 0.45, u.xray == 1u));
+    }
+    if (u.shading_mode == 1u) { // MatCap: rim-weighted tint
+        let mc = mix(albedo * 0.55, vec3f(0.95), pow(1.0 - max(dot(n, v), 0.0), 1.5));
+        return vec4f(mc, select(1.0, 0.45, u.xray == 1u));
+    }
+    if (u.shading_mode == 3u) { ambient = 0.10; }
     let c = albedo * (ambient + diff * 0.85) + vec3f(spec + rim);
-    return vec4f(c, 1.0);
+    return vec4f(c, select(1.0, 0.45, u.xray == 1u));
 }
 "#;
 
@@ -132,7 +144,8 @@ struct Uniforms {
     camera_pos: vec4f,
     bone_count: u32,
     use_texture: u32,
-    _pad: vec2u,
+    shading_mode: u32,
+    xray: u32,
 };
 fn skin(pos: vec3f, joints: vec4u, weights: vec4f) -> vec4f {
     if (u.bone_count == 0u) { return vec4f(pos, 1.0); }
@@ -175,7 +188,8 @@ struct Uniforms {
     camera_pos: vec4f,
     bone_count: u32,
     use_texture: u32,
-    _pad: vec2u,
+    shading_mode: u32,
+    xray: u32,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
@@ -238,6 +252,12 @@ pub struct SceneRenderer {
     distance: f32,
     bone_count: u32,
     use_texture: bool,
+    // Viewport settings wired from the Blender-style popup menus.
+    show_grid: bool,
+    show_axes: bool,
+    wireframe: bool,
+    xray: bool,
+    shading_mode: u8,
     mesh_bones: Vec<treovl_core::engine::assets::animation::ObjectBone>,
     rest_matrices: Vec<glam::Mat4>,
     clip: Option<treovl_core::engine::assets::animation::AnimationClip>,
@@ -369,7 +389,7 @@ impl SceneRenderer {
                 entry_point: Some("fs_main"),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: None,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
                 compilation_options: Default::default(),
@@ -618,6 +638,11 @@ impl SceneRenderer {
             distance: 8.0,
             bone_count: 0,
             use_texture: false,
+            show_grid: true,
+            show_axes: true,
+            wireframe: false,
+            xray: false,
+            shading_mode: 0,
             mesh_bones: Vec::new(),
             rest_matrices: Vec::new(),
             clip: None,
@@ -674,6 +699,15 @@ impl SceneRenderer {
         self.color = c;
         self.depth = d;
     }
+    /// Apply Blender-style viewport settings from the popup menus.
+    pub fn set_view_flags(&mut self, show_grid: bool, show_axes: bool, wireframe: bool, xray: bool, shading_mode: u8) {
+        self.show_grid = show_grid;
+        self.show_axes = show_axes;
+        self.wireframe = wireframe;
+        self.xray = xray;
+        self.shading_mode = shading_mode;
+    }
+
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.yaw += dx * 0.01;
         self.pitch = (self.pitch + dy * 0.01).clamp(-1.5, 1.5);
@@ -699,8 +733,8 @@ impl SceneRenderer {
         for (n, _corner) in faces {
             let base = verts.len() as u32;
             // Four corners of the face, generated from the normal axis.
-            // The face's fixed coordinate is the normal component (±1), and
-            // the two tangent axes vary over ±1.
+            // The face's fixed coordinate is the normal component (Â±1), and
+            // the two tangent axes vary over Â±1.
             let (u, v) = if n[0].abs() > 0.5 {
                 ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
             } else if n[1].abs() > 0.5 {
@@ -1079,7 +1113,8 @@ impl SceneRenderer {
             camera_pos: [0.0, 0.0, 0.0, 0.0],
             bone_count: self.bone_count,
             use_texture: self.use_texture as u32,
-            _pad: [0; 2],
+            shading_mode: self.shading_mode as u32,
+            xray: self.xray as u32,
         };
         queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&u));
         let mesh = self.vertex_buf.as_ref().zip(self.index_buf.as_ref());
@@ -1139,10 +1174,12 @@ impl SceneRenderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            // Blender-style floor grid (drawn first, no depth write).
-            p.set_pipeline(&self.grid_pipeline);
-            p.set_bind_group(0, &self.bind_group, &[]);
-            p.draw(0..6, 0..1);
+            // Blender-style floor grid (drawn first, no depth write) â€” toggled by Overlays.
+            if self.show_grid {
+                p.set_pipeline(&self.grid_pipeline);
+                p.set_bind_group(0, &self.bind_group, &[]);
+                p.draw(0..6, 0..1);
+            }
 
             if let Some((vb, ib)) = &mesh {
                 p.set_pipeline(&self.pipeline);
@@ -1183,3 +1220,5 @@ fn mat_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
     }
     o
 }
+
+
