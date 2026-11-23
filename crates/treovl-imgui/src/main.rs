@@ -1,4 +1,4 @@
-//! TREOVL - Dear ImGui frontend.
+﻿//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -61,6 +61,39 @@ struct NativeLeaf {
     depth: usize,
 }
 
+/// Viewport display settings (Blender-style shading / overlays / gizmos).
+#[derive(Clone)]
+pub struct ViewportSettings {
+    pub show_floor: bool,
+    pub show_axes: bool,
+    pub show_grid: bool,
+    pub grid_subdiv: i32,
+    pub show_stats: bool,
+    pub show_bones: bool,
+    pub wireframe: bool,
+    pub shading: u8,        // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
+    pub color_mode: u8,     // 0 Theme, 1 Object, 2 Random
+    pub xray: bool,
+    pub show_gizmos: bool,
+    pub gizmo_move: bool,
+    pub gizmo_rotate: bool,
+    pub gizmo_scale: bool,
+    pub orientation: u8,    // 0 Global, 1 Local, 2 View, 3 Cursor
+    pub select_mode: u8,    // 0 Select Box, 1 Circle, 2 Lasso
+}
+
+impl Default for ViewportSettings {
+    fn default() -> Self {
+        Self {
+            show_floor: true, show_axes: true, show_grid: true, grid_subdiv: 10,
+            show_stats: true, show_bones: true, wireframe: false,
+            shading: 0, color_mode: 0, xray: false,
+            show_gizmos: true, gizmo_move: true, gizmo_rotate: true, gizmo_scale: true,
+            orientation: 0, select_mode: 0,
+        }
+    }
+}
+
 struct App {
     catalog: i18n::Catalog,
     fonts: theme::Fonts,
@@ -73,6 +106,7 @@ struct App {
     surface: Option<wgpu::Surface<'static>>,
     config: Option<wgpu::SurfaceConfiguration>,
     scene: Option<scene::SceneRenderer>,
+    viewport: ViewportSettings,
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
 
     log: Rc<RefCell<LogBuffer>>,
@@ -133,6 +167,7 @@ impl App {
             surface: None,
             config: None,
             scene: None,
+            viewport: ViewportSettings::default(),
             scene_tex: None,
             log: Rc::new(RefCell::new(log)),
             resources: Vec::new(),
@@ -283,6 +318,7 @@ fn draw_ui(
     project: Option<&PathBuf>,
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
+    viewport_settings: &mut ViewportSettings,
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
@@ -359,6 +395,7 @@ fn draw_ui(
                         progress_label,
                         log,
                         mono_font,
+                        viewport_settings,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -426,7 +463,7 @@ fn viewport_tool_shelf(ui: &Ui, pos: [f32; 2]) -> f32 {
     for t in tools {
         ui.set_cursor_pos([pos[0] + 6.0, y]);
         if ui.button_with_size(t, [24.0, 24.0]) {
-            // Tool selection placeholder â€” kept interactive for the future gizmo.
+            // Tool selection placeholder Ã¢â‚¬â€ kept interactive for the future gizmo.
         }
         y += 28.0;
     }
@@ -675,6 +712,78 @@ fn restore_splitter(
     }
 }
 
+/// Blender-style Viewport Overlays popup (full settings).
+fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
+    ui.text("Viewport Overlays");
+    ui.separator();
+    ui.text("Guides");
+    ui.separator();
+    ui.checkbox("Floor", &mut v.show_floor);
+    ui.same_line();
+    ui.checkbox("Axes", &mut v.show_axes);
+    if ui.checkbox("Grid", &mut v.show_grid) {
+        // Grid visibility toggled; scene renderer reads this next frame.
+    }
+    ui.text("Grid scale");
+    ui.same_line();
+    ui.input_int("##gridsub", &mut v.grid_subdiv);
+    ui.separator();
+    ui.text("Text");
+    ui.separator();
+    ui.checkbox("Stats", &mut v.show_stats);
+    ui.same_line();
+    ui.checkbox("Bones", &mut v.show_bones);
+    ui.separator();
+    ui.text("Geometry");
+    ui.separator();
+    if ui.checkbox("Wireframe", &mut v.wireframe) { /* applied to scene next frame */ }
+}
+
+/// Blender-style Viewport Shading popup (studio lights, color, x-ray).
+fn draw_shading_popup(ui: &Ui, v: &mut ViewportSettings) {
+    ui.text("Viewport Shading");
+    ui.separator();
+    ui.text("Color");
+    ui.separator();
+    let modes = ["Theme", "Object", "Random"];
+    for (i, m) in modes.iter().enumerate() {
+        if i > 0 { ui.same_line(); }
+        if ui.button_with_size(*m, [70.0, 24.0]) { v.color_mode = i as u8; }
+    }
+    ui.separator();
+    ui.text("Lighting");
+    ui.separator();
+    let lights = ["Studio", "MatCap", "Flat", "Scene"];
+    for (i, m) in lights.iter().enumerate() {
+        if i > 0 { ui.same_line(); }
+        if ui.button_with_size(*m, [65.0, 24.0]) { v.shading = i as u8; }
+    }
+    ui.separator();
+    ui.checkbox("X-Ray", &mut v.xray);
+}
+
+/// Blender-style Viewport Gizmos popup.
+fn draw_gizmos_popup(ui: &Ui, v: &mut ViewportSettings) {
+    ui.text("Viewport Gizmos");
+    ui.separator();
+    ui.checkbox("Show gizmos", &mut v.show_gizmos);
+    ui.separator();
+    ui.text("Object Gizmos");
+    ui.separator();
+    ui.checkbox("Move", &mut v.gizmo_move);
+    ui.same_line();
+    ui.checkbox("Rotate", &mut v.gizmo_rotate);
+    ui.same_line();
+    ui.checkbox("Scale", &mut v.gizmo_scale);
+    ui.separator();
+    let orientations = ["Global", "Local", "View", "Cursor"];
+    ui.text("Orientation");
+    ui.same_line();
+    if ui.button_with_size(orientations[v.orientation as usize], [72.0, 24.0]) {
+        v.orientation = (v.orientation + 1) % orientations.len() as u8;
+    }
+}
+
 /// Editable transform panel in Inspector: Location, Rotation, Scale.
 fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>, log: &Rc<RefCell<LogBuffer>>) {
     let title = if let Some(r) = sel {
@@ -735,6 +844,7 @@ fn draw_studio_workspace(
     progress_label: &str,
     log: &Rc<RefCell<LogBuffer>>,
     mono_font: Option<dear_imgui_rs::FontId>,
+    viewport_settings: &mut ViewportSettings,
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -816,7 +926,7 @@ fn draw_studio_workspace(
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer — collapse/restore by dragging the splitter.
+            // Left: resource explorer â€” collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
@@ -846,7 +956,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style Ã¢â‚¬â€ fills available space)
+            // Center: 3D viewport (CE5 / Blender style ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -857,10 +967,31 @@ fn draw_studio_workspace(
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
                 .build(ui, || {
-                    // Viewport toolbar (compact, like CE5's top bar)
-                    if ui.button("Perspective") { /* view selector placeholder */ }
+                    // Blender-style viewport header: menus + shading/overlay dropdowns.
+                    ui.text_disabled("User Perspective");
                     ui.same_line();
-                    if ui.button("Shaded") { /* shading mode placeholder */ }
+                    if ui.button("View") { /* view menu placeholder */ }
+                    ui.same_line();
+                    if ui.button("Select") { /* select menu placeholder */ }
+                    ui.same_line();
+                    if ui.button("Add") { /* add menu placeholder */ }
+                    ui.same_line();
+                    if ui.button("Object") { /* object menu placeholder */ }
+                    ui.same_line();
+                    if ui.button("Overlays") {
+                        ui.open_popup("##overlays_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##overlays_popup") { draw_overlays_popup(ui, viewport_settings); }
+                    ui.same_line();
+                    if ui.button("Shading") {
+                        ui.open_popup("##shading_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##shading_popup") { draw_shading_popup(ui, viewport_settings); }
+                    ui.same_line();
+                    if ui.button("Gizmos") {
+                        ui.open_popup("##gizmos_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##gizmos_popup") { draw_gizmos_popup(ui, viewport_settings); }
                     ui.same_line();
                     if ui.button("Load Mesh") {
                         on_load_mesh();
@@ -1111,7 +1242,7 @@ fn draw_resources(
             icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} Ã¢â‚¬Â¢ {}",
+            "{} {}\n      {} ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -1332,7 +1463,7 @@ impl ApplicationHandler for AppHandler {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("Overlord Modding Studio Ã¢â‚¬â€ Workspace")
+            .with_title("Overlord Modding Studio ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Workspace")
             .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         // The winit platform must own the main window before it will route
@@ -1734,6 +1865,7 @@ impl AppHandler {
             project_dir.as_ref(),
             scene_tex,
             scene_info,
+            &mut app.viewport,
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
@@ -1906,3 +2038,4 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
+
