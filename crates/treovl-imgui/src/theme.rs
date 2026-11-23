@@ -61,27 +61,21 @@ pub struct Fonts {
 
 /// Load fonts at startup. Call once, before the renderer builds the atlas.
 pub fn load_fonts(imgui: &Context) -> Fonts {
-    use dear_imgui_rs::{FontConfig, FontSource};
-    // Slint's text engine rasterizes at high density with subpixel-style
-    // smoothing. stb_truetype has no LCD mode, but oversampling 2x plus a
-    // slightly higher rasterizer density gives a comparably crisp result.
+    use dear_imgui_rs::FontSource;
+    // Plain stb_truetype rasterization — keeps text crisp and fully opaque.
+    // (Higher oversample/density made glyphs blurry and semi-transparent.)
     let load = |path: &str, size: f32| -> Option<FontId> {
         let bytes = std::fs::read(path).ok()?;
         let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
-        let cfg = FontConfig::new()
-            .size_pixels(size)
-            .oversample_h(2)
-            .oversample_v(2)
-            .rasterizer_density(1.25);
         Some(
             imgui
                 .font_atlas()
-                .add_font(&[FontSource::stb_truetype(data).with_config(cfg)]),
+                .add_font(&[FontSource::stb_truetype_with_size(data, size)]),
         )
     };
     // Order matters: the first font is ImGui's default for all regular text.
-    let ui_regular = load("C:\\Windows\\Fonts\\segoeui.ttf", 14.0);
-    let _ = ui_regular;
+    // Use Semibold as the default so labels read as bold, like Slint's
+    // `font-weight: 700` on buttons, tabs and section titles.
     let ui_bold = load("C:\\Windows\\Fonts\\seguisb.ttf", 14.0);
     Fonts {
         ui_bold,
@@ -134,8 +128,8 @@ pub fn apply(imgui: &mut Context) {
     s.set_color(StyleColor::DockingPreview, c(0x3e6a90));
     s.set_color(StyleColor::DockingEmptyBg, c(0x111214));
 
-    // Text
-    s.set_color(StyleColor::Text, c(0xcfcfcf));
+    // Text — Slint uses #ffffff for most text (18 occurrences in app.slint).
+    s.set_color(StyleColor::Text, c(0xffffff));
     s.set_color(StyleColor::TextDisabled, c(0x949ba4));
     s.set_color(StyleColor::TextSelectedBg, c(0x3e6a90));
 

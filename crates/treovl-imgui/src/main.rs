@@ -480,8 +480,7 @@ fn draw_studio_workspace(
                                     on_zoom(ui.get_mouse_wheel());
                                 }
                             } else {
-                                ui.text_colored(
-                                    theme::accent::MINT,
+                                ui.text(
                                     "Select any item from the left resource explorer to inspect and edit.",
                                 );
                             }
@@ -516,12 +515,12 @@ fn draw_studio_workspace(
                         let tw = ui.calc_text_size(msg)[0];
                         let cw = ui.content_region_avail()[0];
                         ui.set_cursor_pos_x((cw - tw) * 0.5);
-                        ui.text_colored(theme::accent::MINT, msg);
+                        ui.text(msg);
                         ui.new_line();
                         let msg2 = "No resource selected. Click an item in the left explorer.";
                         let tw2 = ui.calc_text_size(msg2)[0];
                         ui.set_cursor_pos_x((cw - tw2) * 0.5);
-                        ui.text_colored([0.5, 0.5, 0.5, 1.0], msg2);
+                        ui.text_colored([0.75, 0.75, 0.75, 1.0], msg2);
                         ui.new_line();
                         if accent_button(ui, "? Validate Chunk", theme::accent::GOLD) {
                             on_pack();
