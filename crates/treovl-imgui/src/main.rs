@@ -270,7 +270,16 @@ fn draw_ui(
 ) {
     // Slint-style workspace: one full-window surface with a top menu bar,
     // three workspace tabs, a colored Toolbox and a three-column editor area.
-    draw_menu_bar(ui, status, on_pack, on_open, show_new_project, catalog, project, resources.len());
+    draw_menu_bar(
+        ui,
+        status,
+        on_pack,
+        on_open,
+        show_new_project,
+        catalog,
+        project,
+        resources.len(),
+    );
 
     let avail = ui.io().display_size();
     // Leave room for the main menu bar drawn before this window.
@@ -356,12 +365,15 @@ fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text
 /// Colored button helper matching the Slint toolbox/action rows.
 fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);
-    let _h = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonHovered, [
-        (color[0] + 0.15).min(1.0),
-        (color[1] + 0.15).min(1.0),
-        (color[2] + 0.15).min(1.0),
-        1.0,
-    ]);
+    let _h = ui.push_style_color(
+        dear_imgui_rs::StyleColor::ButtonHovered,
+        [
+            (color[0] + 0.15).min(1.0),
+            (color[1] + 0.15).min(1.0),
+            (color[2] + 0.15).min(1.0),
+            1.0,
+        ],
+    );
     let w = ui.calc_text_size(label)[0] + 20.0;
     ui.button_with_size(label, [w, 30.0])
 }
@@ -565,7 +577,12 @@ fn draw_studio_workspace(
     let status_color = if status.contains('!') || status.to_lowercase().contains("error") {
         theme::accent::RED
     } else {
-        [0x4c as f32/255.0, 0xaf as f32/255.0, 0x50 as f32/255.0, 1.0]
+        [
+            0x4c as f32 / 255.0,
+            0xaf as f32 / 255.0,
+            0x50 as f32 / 255.0,
+            1.0,
+        ]
     };
     ui.text_colored(theme::accent::GOLD, "Project:");
     ui.same_line();

@@ -61,14 +61,22 @@ pub struct Fonts {
 
 /// Load fonts at startup. Call once, before the renderer builds the atlas.
 pub fn load_fonts(imgui: &Context) -> Fonts {
-    use dear_imgui_rs::FontSource;
+    use dear_imgui_rs::{FontConfig, FontSource};
+    // Slint's text engine rasterizes at high density with subpixel-style
+    // smoothing. stb_truetype has no LCD mode, but oversampling 2x plus a
+    // slightly higher rasterizer density gives a comparably crisp result.
     let load = |path: &str, size: f32| -> Option<FontId> {
         let bytes = std::fs::read(path).ok()?;
         let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
+        let cfg = FontConfig::new()
+            .size_pixels(size)
+            .oversample_h(2)
+            .oversample_v(2)
+            .rasterizer_density(1.25);
         Some(
             imgui
                 .font_atlas()
-                .add_font(&[FontSource::stb_truetype_with_size(data, size)]),
+                .add_font(&[FontSource::stb_truetype(data).with_config(cfg)]),
         )
     };
     // Order matters: the first font is ImGui's default for all regular text.
