@@ -62,7 +62,7 @@ struct NativeLeaf {
 
 struct App {
     catalog: i18n::Catalog,
-    mono_font: Option<dear_imgui_rs::FontId>,
+    fonts: theme::Fonts,
     imgui: Context,
     platform: WinitPlatform,
     window: Option<Arc<Window>>,
@@ -103,13 +103,13 @@ impl App {
         let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
         imgui.io_mut().set_config_flags(flags);
         theme::apply(&mut imgui);
-        let mono_font = theme::load_mono_font(&imgui);
+        let fonts = theme::load_fonts(&imgui);
         let platform = WinitPlatform::new(&mut imgui).expect("winit platform");
         let mut log = LogBuffer::default();
         log.push("[*] TREOVL ImGui frontend initialized.");
         Self {
             catalog: i18n::Catalog::embedded(),
-            mono_font,
+            fonts,
             imgui,
             platform,
             window: None,
@@ -246,6 +246,7 @@ fn draw_ui(
     new_project_name: &mut String,
     catalog: &i18n::Catalog,
     mono_font: Option<dear_imgui_rs::FontId>,
+    bold_font: Option<dear_imgui_rs::FontId>,
     project: Option<&PathBuf>,
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
@@ -301,8 +302,8 @@ fn draw_ui(
                         project,
                         on_load_mesh,
                         on_pack,
-                        catalog,
                         status,
+                        bold_font,
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -346,6 +347,12 @@ fn draw_ui(
     }
 }
 
+/// Bold text helper using the Consolas Bold font from the Slint theme.
+fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text: &str) {
+    let _f = font.map(|f| ui.push_font(f));
+    ui.text_colored(color, text);
+}
+
 /// Colored button helper matching the Slint toolbox/action rows.
 fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);
@@ -375,18 +382,18 @@ fn draw_studio_workspace(
     project: Option<&PathBuf>,
     on_load_mesh: &dyn Fn(),
     on_pack: &dyn Fn(),
-    catalog: &i18n::Catalog,
     status: &str,
+    bold_font: Option<dear_imgui_rs::FontId>,
 ) {
     // ---- Toolbox row: 5 colored category tabs ----------------------------
     ui.text("Toolbox:");
     ui.same_line();
     let tabs = [
-        ("Localization", 0x3e6a90u32),
-        ("Lighting & Env", 0xd28e1b),
-        ("3D & Maps", 0x23a55a),
-        ("Collision & Fonts", 0x5865f2),
-        ("Textures & Audio", 0xb57a16),
+        ("[L] Localization", 0x3e6a90u32),
+        ("[*] Lighting & Env", 0xd28e1b),
+        ("[#] 3D & Maps", 0x23a55a),
+        ("[X] Collision & Fonts", 0x5865f2),
+        ("[@] Textures & Audio", 0xb57a16),
     ];
     for (i, (label, col)) in tabs.iter().enumerate() {
         if i > 0 {
@@ -401,12 +408,12 @@ fn draw_studio_workspace(
 
     // ---- Action buttons row ----------------------------------------------
     let actions = [
-        ("8LD -> XML (1 file)", 0xd28e1bu32),
-        ("8LD -> XML (Batch)", 0xd28e1b),
-        ("XML -> 8LD (1 file)", 0x1c8849),
-        ("XML -> 8LD (Batch)", 0x1c8849),
-        ("VPK -> JSON", 0x3e6a90),
-        ("JSON -> VPK", 0x23a55a),
+        (">> 8LD -> XML (1 file)", 0xd28e1bu32),
+        (">> 8LD -> XML (Batch)", 0xd28e1b),
+        ("<< XML -> 8LD (1 file)", 0x1c8849),
+        ("<< XML -> 8LD (Batch)", 0x1c8849),
+        ("[] VPK -> JSON", 0x3e6a90),
+        ("[] JSON -> VPK", 0x23a55a),
     ];
     for (i, (label, col)) in actions.iter().enumerate() {
         if i > 0 {
@@ -444,7 +451,7 @@ fn draw_studio_workspace(
                 .build(ui, || {
                     if let Some(idx) = *selected {
                         if let Some(r) = resources.get(idx) {
-                            ui.text_colored(theme::accent::GOLD, &r.display_name);
+                            bold_text(ui, bold_font, theme::accent::GOLD, &r.display_name);
                             ui.separator();
                             if let Some(tex) = scene_tex {
                                 let a = ui.content_region_avail();
@@ -490,7 +497,7 @@ fn draw_studio_workspace(
                             }
                         }
                     } else {
-                        ui.text_colored(theme::accent::GOLD, "No Resource Selected");
+                        bold_text(ui, bold_font, theme::accent::GOLD, "No Resource Selected");
                         ui.separator();
                         let msg = "Select any item from the left resource explorer to inspect and edit.";
                         let tw = ui.calc_text_size(msg)[0];
@@ -517,7 +524,7 @@ fn draw_studio_workspace(
                 .size([250.0, 0.0])
                 .border(true)
                 .build(ui, || {
-                    ui.text_colored(theme::accent::GOLD, "INSPECTOR");
+                    bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
                     ui.separator();
                     ui.text_colored(theme::accent::MINT, "PROPERTIES");
                     ui.separator();
@@ -531,7 +538,7 @@ fn draw_studio_workspace(
     } else {
         [0x4c as f32/255.0, 0xaf as f32/255.0, 0x50 as f32/255.0, 1.0]
     };
-    ui.text_colored(status_color, catalog.tr("menu.project"));
+    ui.text_colored(theme::accent::GOLD, "Project:");
     ui.same_line();
     ui.text_colored(status_color, status);
 }
@@ -596,7 +603,9 @@ fn draw_resources(
     selected: &mut Option<usize>,
     filter: &mut String,
 ) {
-    ui.input_text("##filter", filter).build();
+    ui.input_text("##filter", filter)
+        .hint("Filter resources by name, ID or type...")
+        .build();
     ui.separator();
     let f = filter.to_lowercase();
     for (idx, r) in resources.iter().enumerate() {
@@ -606,7 +615,22 @@ fn draw_resources(
         {
             continue;
         }
-        let label = format!("{}\n{} | {}", r.display_name, r.kind_name, r.size);
+        let kind = r.kind_name.to_lowercase();
+        let icon = if kind.contains("particle") || kind.contains("fire") {
+            "*"
+        } else if kind.contains("mesh") {
+            "^"
+        } else if kind.contains("texture") {
+            "@"
+        } else if kind.contains("shader") {
+            "#"
+        } else {
+            "+"
+        };
+        let label = format!(
+            "{} {}\n      {} • {}",
+            icon, r.display_name, r.kind_name, r.size
+        );
         if ui
             .selectable_config(&label)
             .selected(*selected == Some(idx))
@@ -825,7 +849,7 @@ impl ApplicationHandler for AppHandler {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("Overlord Modding Studio - ImGui")
+            .with_title("Overlord Modding Studio — Workspace")
             .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         // The winit platform must own the main window before it will route
@@ -1173,7 +1197,8 @@ impl AppHandler {
             &mut np_dir,
             &mut np_name,
             &app.catalog,
-            app.mono_font,
+            app.fonts.mono,
+            app.fonts.mono_bold,
             project_dir.as_ref(),
             scene_tex,
             scene_info,

@@ -50,18 +50,28 @@ fn c(hex: u32) -> [f32; 4] {
     [r, g, b, 1.0]
 }
 
-/// Load Consolas as a secondary font (used by the Slint log / hex editor).
-/// Returns `None` if the system font is unavailable.
-pub fn load_mono_font(imgui: &Context) -> Option<FontId> {
+/// Fonts used by the Slint-style UI: regular + bold Consolas.
+pub struct Fonts {
+    pub mono: Option<FontId>,
+    pub mono_bold: Option<FontId>,
+}
+
+/// Load Consolas fonts at startup. Call once, before building any frames.
+pub fn load_fonts(imgui: &Context) -> Fonts {
     use dear_imgui_rs::FontSource;
-    let path = std::path::Path::new("C:\\Windows\\Fonts\\consola.ttf");
-    let bytes = std::fs::read(path).ok()?;
-    let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
-    Some(
-        imgui
-            .font_atlas()
-            .add_font(&[FontSource::stb_truetype_with_size(data, 12.0)]),
-    )
+    let load = |path: &str, size: f32| -> Option<FontId> {
+        let bytes = std::fs::read(path).ok()?;
+        let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
+        Some(
+            imgui
+                .font_atlas()
+                .add_font(&[FontSource::stb_truetype_with_size(data, size)]),
+        )
+    };
+    Fonts {
+        mono: load("C:\\Windows\\Fonts\\consola.ttf", 12.0),
+        mono_bold: load("C:\\Windows\\Fonts\\consolab.ttf", 13.0),
+    }
 }
 
 /// Apply the Slint color palette to the ImGui context.
@@ -100,8 +110,8 @@ pub fn apply(imgui: &mut Context) {
     // Tabs (docking)
     s.set_color(StyleColor::Tab, c(0x202124));
     s.set_color(StyleColor::TabHovered, c(0x3e6a90));
-    s.set_color(StyleColor::TabSelected, c(0x3e6a90));
-    s.set_color(StyleColor::TabSelectedOverline, c(0x58a6ff));
+    s.set_color(StyleColor::TabSelected, c(0x2b2d31));
+    s.set_color(StyleColor::TabSelectedOverline, c(0x3e6a90));
     s.set_color(StyleColor::TabDimmed, c(0x18191b));
     s.set_color(StyleColor::TabDimmedSelected, c(0x2c3e50));
 
