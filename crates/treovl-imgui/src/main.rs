@@ -418,23 +418,51 @@ fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
 }
 
 /// Draggable splitter matching Slint's `SplitterBar` component:
-/// 8px wide interactive strip, clamped to min/max. `invert` grows the panel
-/// when dragged left (used by the right inspector).
-fn splitter_bar(ui: &Ui, id: &str, width: &mut f32, min: f32, max: f32, invert: bool) {
+/// 8px wide strip with a 2x24px grip (#808080), hover #3e3e42.
+/// Uses an invisible button only for hit-testing; the visuals are drawn
+/// directly with the window draw list so it looks like a real divider.
+fn splitter_bar(
+    ui: &Ui,
+    id: &str,
+    width: &mut f32,
+    min: f32,
+    max: f32,
+    invert: bool,
+    visible: &mut bool,
+) {
     let h = ui.content_region_avail()[1].max(24.0);
-    // Visual grip: a narrow button that highlights on hover (#3e3e42-ish).
-    let grip_col = [0x3e as f32 / 255.0, 0x3e as f32 / 255.0, 0x42 as f32 / 255.0, 1.0];
-    let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, grip_col);
-    let _h = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonHovered, grip_col);
-    let _a = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonActive, grip_col);
-    ui.button_with_size("##grip", [4.0, 24.0]);
-    // Transparent 8px hit area on top so dragging is comfortable.
-    ui.same_line();
+    let p = ui.cursor_screen_pos();
+
+    // Hit area first (so `is_item_hovered` refers to the splitter).
     ui.invisible_button(id, [8.0, h]);
-    if ui.is_item_active() && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+    let hovered = ui.is_item_hovered();
+    let active = ui.is_item_active();
+
+    // Draw the divider visuals on the foreground draw list.
+    let dl = ui.get_foreground_draw_list();
+    let bg = if hovered || active {
+        [0x3e as f32 / 255.0, 0x3e as f32 / 255.0, 0x42 as f32 / 255.0, 1.0]
+    } else {
+        [0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 1.0]
+    };
+    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], bg).filled(true).build();
+    let gx = p[0] + 3.0;
+    let gy = p[1] + (h - 24.0) * 0.5;
+    let grip = [0x80 as f32 / 255.0, 0x80 as f32 / 255.0, 0x80 as f32 / 255.0, 1.0];
+    dl.add_rect([gx, gy], [gx + 2.0, gy + 24.0], grip).filled(true).build();
+    drop(dl);
+
+    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let delta = if invert { -d[0] } else { d[0] };
-        *width = (*width + delta).clamp(min, max);
+        let next = *width + delta;
+        // Dragging past the minimum collapses the panel (Blender-style),
+        // matching how the toggle buttons hide/show panels in Slint.
+        if next < min * 0.6 {
+            *visible = false;
+        } else {
+            *width = next.clamp(min, max);
+        }
         ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
     }
 }
@@ -589,7 +617,7 @@ fn draw_studio_workspace(
                     .border(true)
                     .build(ui, || draw_resources(ui, resources, selected, filter));
                 ui.same_line();
-                splitter_bar(ui, "##left_splitter", sidebar_width, 300.0, 650.0, false);
+                splitter_bar(ui, "##left_splitter", sidebar_width, 300.0, 650.0, false, left_panel_visible);
                 ui.same_line();
             }
 
@@ -669,7 +697,7 @@ fn draw_studio_workspace(
                 });
             if *right_panel_visible {
               ui.same_line();
-              splitter_bar(ui, "##right_splitter", inspector_width, 220.0, 480.0, true);
+              splitter_bar(ui, "##right_splitter", inspector_width, 220.0, 480.0, true, right_panel_visible);
               ui.same_line();
 
               // Right: inspector
