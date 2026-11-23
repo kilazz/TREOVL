@@ -1,4 +1,4 @@
-﻿//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
+//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
 use anyhow::Result;
 
 #[repr(C)]
@@ -771,8 +771,12 @@ impl SceneRenderer {
     }
 
     /// Object transform control (driven by Blender-style gizmo dragging).
-    pub fn object_position(&self) -> [f32; 3] { self.obj_position.into() }
-    pub fn set_selected(&mut self, s: bool) { self.selected = s; }
+    pub fn object_position(&self) -> [f32; 3] {
+        self.obj_position.into()
+    }
+    pub fn set_selected(&mut self, s: bool) {
+        self.selected = s;
+    }
     pub fn reset_object(&mut self) {
         self.obj_position = glam::Vec3::ZERO;
         self.obj_rotation = 0.0;
@@ -780,7 +784,8 @@ impl SceneRenderer {
     }
     pub fn drag_object(&mut self, axis: usize, delta: f32, tool: u8) {
         match tool {
-            2 => { // Move along axis
+            2 => {
+                // Move along axis
                 let mut p = self.obj_position;
                 p[axis] += delta;
                 self.obj_position = p;
@@ -795,9 +800,18 @@ impl SceneRenderer {
         let m = self.object_matrix();
         let mut out = [[0.0f32; 2]; 8];
         for (i, c) in [
-            [-1.0,-1.0,-1.0], [1.0,-1.0,-1.0], [1.0,1.0,-1.0], [-1.0,1.0,-1.0],
-            [-1.0,-1.0,1.0], [1.0,-1.0,1.0], [1.0,1.0,1.0], [-1.0,1.0,1.0],
-        ].iter().enumerate() {
+            [-1.0, -1.0, -1.0],
+            [1.0, -1.0, -1.0],
+            [1.0, 1.0, -1.0],
+            [-1.0, 1.0, -1.0],
+            [-1.0, -1.0, 1.0],
+            [1.0, -1.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [-1.0, 1.0, 1.0],
+        ]
+        .iter()
+        .enumerate()
+        {
             let p = m.transform_point3(glam::Vec3::from(*c));
             out[i] = self.world_to_ndc(p.into());
         }
@@ -1341,4 +1355,3 @@ fn mat_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
     }
     o
 }
-

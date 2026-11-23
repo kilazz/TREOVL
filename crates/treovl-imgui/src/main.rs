@@ -78,10 +78,10 @@ pub struct ViewportSettings {
     pub gizmo_move: bool,
     pub gizmo_rotate: bool,
     pub gizmo_scale: bool,
-    pub orientation: u8,       // 0 Global, 1 Local, 2 View, 3 Cursor
-    pub select_mode: u8,       // 0 Select Box, 1 Circle, 2 Lasso
-    pub active_tool: u8,       // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
-    pub selected_object: bool, // true when the cube is selected via viewport click
+    pub orientation: u8,                // 0 Global, 1 Local, 2 View, 3 Cursor
+    pub select_mode: u8,                // 0 Select Box, 1 Circle, 2 Lasso
+    pub active_tool: u8,                // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
+    pub selected_object: bool,          // true when the cube is selected via viewport click
     pub gizmo_drag_axis: Option<usize>, // latched gizmo axis while dragging
 }
 
@@ -560,7 +560,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
 }
 
 /// Draw a Blender-style transform gizmo on the selected object (cube at origin).
-/// `scene` provides worldâ†’NDC projection; `view_pos/size` map NDC to screen pixels.
+/// `scene` provides worldÃ¢â€ â€™NDC projection; `view_pos/size` map NDC to screen pixels.
 #[allow(clippy::collapsible_if, clippy::too_many_arguments)]
 fn draw_transform_gizmo(
     ui: &Ui,
@@ -572,24 +572,48 @@ fn draw_transform_gizmo(
     drag_axis: &mut Option<usize>,
     on_drag: &dyn Fn(usize, f32, u8, f32), // (axis, delta, tool, screen_dir_sign)
 ) -> bool {
-    if !selected { return false; }
+    if !selected {
+        return false;
+    }
     let mut dragging = false;
     let scr = |ndc: [f32; 2]| -> [f32; 2] {
-        [view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
-         view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1]]
+        [
+            view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
+            view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1],
+        ]
     };
     let dl = ui.get_foreground_draw_list();
+    // Clip all gizmo drawing to the viewport rectangle so it never spills
+    // into the Inspector or the docked terminal log.
+    let _clip = dl.push_clip_rect(
+        [view_pos[0], view_pos[1]],
+        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
+        true,
+    );
 
     // Orange selection outline: 12 edges of the transformed cube.
     let corners = scene.cube_corners_ndc();
     let cs: Vec<[f32; 2]> = corners.iter().map(|&c| scr(c)).collect();
     const EDGES: [(usize, usize); 12] = [
-        (0,1),(1,2),(2,3),(3,0), (4,5),(5,6),(6,7),(7,4), (0,4),(1,5),(2,6),(3,7),
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
     ];
     let orange = [1.0, 0.66, 0.15, 1.0];
     // Double-stroke outline: dark wide base + bright thin core (high contrast).
     for (a, b) in EDGES {
-        dl.add_line(cs[a], cs[b], [0.05, 0.03, 0.0, 0.9]).thickness(5.0).build();
+        dl.add_line(cs[a], cs[b], [0.05, 0.03, 0.0, 0.9])
+            .thickness(5.0)
+            .build();
     }
     for (a, b) in EDGES {
         dl.add_line(cs[a], cs[b], orange).thickness(2.5).build();
@@ -599,17 +623,29 @@ fn draw_transform_gizmo(
         let dx = cs[b][0] - cs[a][0];
         let dy = cs[b][1] - cs[a][1];
         let f = 0.18; // bracket length fraction
-        let ax = cs[a][0] + dx * f; let ay = cs[a][1] + dy * f;
-        let bx = cs[b][0] - dx * f; let by = cs[b][1] - dy * f;
-        dl.add_line(cs[a], [ax, ay], [1.0, 0.85, 0.4, 1.0]).thickness(4.0).build();
-        dl.add_line(cs[b], [bx, by], [1.0, 0.85, 0.4, 1.0]).thickness(4.0).build();
+        let ax = cs[a][0] + dx * f;
+        let ay = cs[a][1] + dy * f;
+        let bx = cs[b][0] - dx * f;
+        let by = cs[b][1] - dy * f;
+        dl.add_line(cs[a], [ax, ay], [1.0, 0.85, 0.4, 1.0])
+            .thickness(4.0)
+            .build();
+        dl.add_line(cs[b], [bx, by], [1.0, 0.85, 0.4, 1.0])
+            .thickness(4.0)
+            .build();
     }
 
-    if tool != 2 && tool != 3 && tool != 4 { drop(dl); return false; }
+    if tool != 2 && tool != 3 && tool != 4 {
+                return false;
+    }
 
     let o = scr(scene.world_to_ndc(scene.object_position()));
-    let axis_col = [[0.85,0.25,0.25,1.0], [0.30,0.75,0.35,1.0], [0.30,0.50,0.95,1.0]];
-    let ends: [[f32;3];3] = [[1.0,0.0,0.0], [0.0,1.0,0.0], [0.0,0.0,1.0]];
+    let axis_col = [
+        [0.85, 0.25, 0.25, 1.0],
+        [0.30, 0.75, 0.35, 1.0],
+        [0.30, 0.50, 0.95, 1.0],
+    ];
+    let ends: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     // Clear the latched axis once the mouse button is released.
     if !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left) {
         *drag_axis = None;
@@ -627,33 +663,53 @@ fn draw_transform_gizmo(
                 scene.object_position()[2] + ends[i][2],
             ]));
             dl.add_line(o, e, axis_col[i]).thickness(4.0).build();
-            let dx = e[0]-o[0]; let dy = e[1]-o[1];
-            let l = (dx*dx+dy*dy).sqrt().max(1.0);
-            let ux = dx/l; let uy = dy/l;
-            if *drag_axis == Some(i) { latched_dir = [ux, uy]; }
-            let hx = e[0]-ux*12.0; let hy = e[1]-uy*12.0;
-            dl.add_line(e,[hx-uy*6.0,hy+ux*6.0],axis_col[i]).thickness(3.0).build();
-            dl.add_line(e,[hx+uy*6.0,hy-ux*6.0],axis_col[i]).thickness(3.0).build();
+            let dx = e[0] - o[0];
+            let dy = e[1] - o[1];
+            let l = (dx * dx + dy * dy).sqrt().max(1.0);
+            let ux = dx / l;
+            let uy = dy / l;
+            if *drag_axis == Some(i) {
+                latched_dir = [ux, uy];
+            }
+            let hx = e[0] - ux * 12.0;
+            let hy = e[1] - uy * 12.0;
+            dl.add_line(e, [hx - uy * 6.0, hy + ux * 6.0], axis_col[i])
+                .thickness(3.0)
+                .build();
+            dl.add_line(e, [hx + uy * 6.0, hy - ux * 6.0], axis_col[i])
+                .thickness(3.0)
+                .build();
             // Hit-test: click near the axis line segment.
             let mp = ui.mouse_pos();
-            let t = ((mp[0]-o[0])*dx + (mp[1]-o[1])*dy) / (l*l);
+            let t = ((mp[0] - o[0]) * dx + (mp[1] - o[1]) * dy) / (l * l);
             if t > 0.15 && t < 1.15 {
-                let px = o[0]+dx*t; let py = o[1]+dy*t;
-                if ((mp[0]-px).powi(2)+(mp[1]-py).powi(2)).sqrt() < 22.0 { if hittest { *drag_axis = Some(i); } }
+                let px = o[0] + dx * t;
+                let py = o[1] + dy * t;
+                if ((mp[0] - px).powi(2) + (mp[1] - py).powi(2)).sqrt() < 22.0 {
+                    if hittest {
+                        *drag_axis = Some(i);
+                    }
+                }
             }
         }
     } else if tool == 3 {
         for i in 0..3 {
             let e = scr(scene.world_to_ndc([
-                scene.object_position()[0] + ends[i][0]*0.9,
-                scene.object_position()[1] + ends[i][1]*0.9,
-                scene.object_position()[2] + ends[i][2]*0.9,
+                scene.object_position()[0] + ends[i][0] * 0.9,
+                scene.object_position()[1] + ends[i][1] * 0.9,
+                scene.object_position()[2] + ends[i][2] * 0.9,
             ]));
-            let r = ((e[0]-o[0]).powi(2)+(e[1]-o[1]).powi(2)).sqrt().max(20.0);
+            let r = ((e[0] - o[0]).powi(2) + (e[1] - o[1]).powi(2))
+                .sqrt()
+                .max(20.0);
             dl.add_circle(o, r, axis_col[i]).build();
             let mp = ui.mouse_pos();
-            let md = ((mp[0]-o[0]).powi(2)+(mp[1]-o[1]).powi(2)).sqrt();
-            if (md-r).abs() < 14.0 { if hittest { *drag_axis = Some(i); } }
+            let md = ((mp[0] - o[0]).powi(2) + (mp[1] - o[1]).powi(2)).sqrt();
+            if (md - r).abs() < 14.0 {
+                if hittest {
+                    *drag_axis = Some(i);
+                }
+            }
         }
     } else if tool == 4 {
         for i in 0..3 {
@@ -663,13 +719,22 @@ fn draw_transform_gizmo(
                 scene.object_position()[2] + ends[i][2],
             ]));
             dl.add_line(o, e, axis_col[i]).thickness(4.0).build();
-            dl.add_rect([e[0]-5.0,e[1]-5.0],[e[0]+5.0,e[1]+5.0],axis_col[i]).filled(true).build();
+            dl.add_rect(
+                [e[0] - 5.0, e[1] - 5.0],
+                [e[0] + 5.0, e[1] + 5.0],
+                axis_col[i],
+            )
+            .filled(true)
+            .build();
             let mp = ui.mouse_pos();
-            if ((mp[0]-e[0]).powi(2)+(mp[1]-e[1]).powi(2)).sqrt() < 22.0 { if hittest { *drag_axis = Some(i); } }
+            if ((mp[0] - e[0]).powi(2) + (mp[1] - e[1]).powi(2)).sqrt() < 22.0 {
+                if hittest {
+                    *drag_axis = Some(i);
+                }
+            }
         }
     }
-    drop(dl);
-
+    
     // Apply drag: project mouse movement onto the dragged axis.
     if let Some(axis) = *drag_axis {
         if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
@@ -693,10 +758,13 @@ fn draw_transform_gizmo(
 /// Blender-style axis gizmo in the top-right corner, rotating with the scene.
 fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2], scene: &scene::SceneRenderer) {
     let dl = ui.get_foreground_draw_list();
+    let _clip = dl.push_clip_rect([pos[0], pos[1]], [pos[0] + size[0], pos[1] + size[1]], true);
     let cx = pos[0] + size[0] - 34.0;
     let cy = pos[1] + 34.0;
     let r = 22.0;
-    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6]).filled(true).build();
+    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6])
+        .filled(true)
+        .build();
     // Project the three world axes into NDC; use their screen-space direction
     // so the gizmo turns as the user orbits the camera.
     let axes: [([f32; 3], [f32; 4]); 3] = [
@@ -713,8 +781,7 @@ fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2], scene: &scene::SceneRender
         let ey = cy + dy / len * r;
         dl.add_line([cx, cy], [ex, ey], col).build();
     }
-    drop(dl);
-}
+    }
 
 /// Draw viewport overlay hints on top of the 3D image (CE5/Blender style).
 fn dl_overlay(
@@ -726,6 +793,11 @@ fn dl_overlay(
     has_texture: bool,
 ) {
     let dl = ui.get_foreground_draw_list();
+    let _clip = dl.push_clip_rect(
+        [view_pos[0], view_pos[1]],
+        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
+        true,
+    );
     // Top-left: title / object name.
     let title = if let Some(idx) = selected {
         resources
@@ -759,8 +831,7 @@ fn dl_overlay(
             msg,
         );
     }
-    drop(dl);
-}
+    }
 
 /// Colored button helper matching the Slint toolbox/action rows.
 fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
@@ -830,8 +901,7 @@ fn splitter_bar(
     dl.add_rect([gx, gy], [gx + 2.0, gy + 24.0], grip)
         .filled(true)
         .build();
-    drop(dl);
-
+    
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let delta = if invert { -d[0] } else { d[0] };
@@ -873,8 +943,7 @@ fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
     dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 6.0], col)
         .filled(true)
         .build();
-    drop(dl);
-    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+        if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         *height = (*height - d[1]).clamp(min, max);
         ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
@@ -923,8 +992,7 @@ fn restore_splitter(
     )
     .filled(true)
     .build();
-    drop(dl);
-    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+        if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let inward = if from_left { d[0] > 4.0 } else { d[0] < -4.0 };
         if inward {
@@ -1258,7 +1326,7 @@ fn draw_studio_workspace(
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
         .build(ui, || {
-            // Left: resource explorer Ã¢â‚¬â€ collapse/restore by dragging the splitter.
+            // Left: resource explorer ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
@@ -1288,7 +1356,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â fills available space)
+            // Center: 3D viewport (CE5 / Blender style ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -1404,7 +1472,10 @@ fn draw_studio_workspace(
                     let mut gizmo_active = false;
                     if let Some(s) = scene {
                         gizmo_active = draw_transform_gizmo(
-                            ui, s, view_pos, view_size,
+                            ui,
+                            s,
+                            view_pos,
+                            view_size,
                             viewport_settings.active_tool,
                             viewport_settings.selected_object,
                             &mut viewport_settings.gizmo_drag_axis,
@@ -1653,7 +1724,7 @@ fn draw_resources(
             icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ {}",
+            "{} {}\n      {} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -2383,13 +2454,15 @@ impl AppHandler {
                     }
                     app.log("[+] Added Cube to scene");
                 }
-                1 => app.log("[+] Light added (visual only â€” no light entity yet)"),
+                1 => app.log("[+] Light added (visual only Ã¢â‚¬â€ no light entity yet)"),
                 2 => app.log("[+] Camera added (uses the default viewport camera)"),
                 _ => {}
             }
         }
         if *pending_reset_transform.borrow() {
-            if let Some(s) = app.scene.as_mut() { s.reset_object(); }
+            if let Some(s) = app.scene.as_mut() {
+                s.reset_object();
+            }
             app.log("[*] Transform reset (location=0, rotation=0, scale=1)");
         }
         if *pending_dup.borrow() {
@@ -2552,7 +2625,4 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
-
-
-
 
