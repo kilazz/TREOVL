@@ -87,6 +87,7 @@ struct App {
     pending_open: Option<bool>,
     pending_mesh: Option<PathBuf>,
     pending_anim: Option<bool>,
+    pending_texture: Option<bool>,
     /// Native leaf currently open for element-level editing.
     native_leaf: Option<treovl_core::engine::container::native_edit::NativeLeaf>,
     selected_native: Option<usize>,
@@ -126,6 +127,7 @@ impl App {
             pending_open: None,
             pending_mesh: None,
             pending_anim: None,
+            pending_texture: None,
             native_leaf: None,
             selected_native: None,
             element_hex: String::new(),
@@ -243,6 +245,7 @@ fn draw_ui(
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
     on_load_anim: &dyn Fn(),
+    on_load_texture: &dyn Fn(),
     on_toggle_play: &dyn Fn(),
     on_set_time: &dyn Fn(f32),
     on_pack: &dyn Fn(),
@@ -298,6 +301,8 @@ fn draw_ui(
             }
             ui.separator();
             if ui.button("Load Animation...") { on_load_anim(); }
+            ui.same_line();
+            if ui.button("Load Texture...") { on_load_texture(); }
             if let Some((playing, t, dur, fps)) = scene_info {
                 ui.same_line();
                 if ui.button(if playing { "Pause" } else { "Play" }) { on_toggle_play(); }
@@ -736,6 +741,20 @@ impl AppHandler {
             return;
         };
 
+        if app.pending_texture.take().unwrap_or(false)
+            && let Some(path) = rfd::FileDialog::new().pick_file()
+        {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let msg = match app.scene.as_mut() {
+                    Some(s) => match s.load_texture(device, queue, &bytes) {
+                        Ok(info) => format!("[+] Loaded texture: {info}"),
+                        Err(e) => format!("[!] Texture load failed: {e}"),
+                    },
+                    None => "[!] No scene".to_string(),
+                };
+                app.log(msg);
+            }
+        }
         let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -878,9 +897,12 @@ impl AppHandler {
         let pending_toggle = Rc::new(RefCell::new(false));
         let pending_scrub = Rc::new(RefCell::new(None::<f32>));
         let q_anim = pending_anim_flag.clone();
+        let pending_tex_flag = Rc::new(RefCell::new(false));
+        let q_tex = pending_tex_flag.clone();
         let q_toggle = pending_toggle.clone();
         let q_scrub = pending_scrub.clone();
         let on_load_anim = move || { *q_anim.borrow_mut() = true; };
+        let on_load_texture = move || { *q_tex.borrow_mut() = true; };
         let on_toggle_play = move || { *q_toggle.borrow_mut() = true; };
         let on_set_time = move |t: f32| { *q_scrub.borrow_mut() = Some(t); };
 
@@ -904,6 +926,7 @@ impl AppHandler {
             &on_zoom,
             &on_load_mesh,
             &on_load_anim,
+            &on_load_texture,
             &on_toggle_play,
             &on_set_time,
             &on_pack,
@@ -935,6 +958,7 @@ impl AppHandler {
             }
         }
         if *pending_anim_flag.borrow() { app.pending_anim = Some(true); }
+        if *pending_tex_flag.borrow() { app.pending_texture = Some(true); }
         if *pending_toggle.borrow() {
             if let Some(s) = app.scene.as_mut() { s.toggle_play(); }
         }
