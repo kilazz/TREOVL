@@ -83,6 +83,7 @@ pub struct ViewportSettings {
     pub active_tool: u8,                // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
     pub selected_object: bool,          // true when the cube is selected via viewport click
     pub gizmo_drag_axis: Option<usize>, // latched gizmo axis while dragging
+    pub view_size: [f32; 2], // last measured 3D viewport size (set by draw_ui)
 }
 
 impl Default for ViewportSettings {
@@ -107,6 +108,7 @@ impl Default for ViewportSettings {
             active_tool: 2,
             selected_object: false,
             gizmo_drag_axis: None,
+            view_size: [640.0, 480.0],
         }
     }
 }
@@ -1447,6 +1449,7 @@ fn draw_studio_workspace(
                     let avail = ui.content_region_avail();
                     let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
+                    viewport_settings.view_size = view_size;
                     let view_pos = ui.cursor_screen_pos();
                     let view_local = ui.cursor_pos();
                     if let Some(tex) = scene_tex {
@@ -2160,6 +2163,7 @@ impl AppHandler {
             (s.is_playing(), t, d, f)
         });
         let vp = app.viewport.clone();
+        let surface_format = app.config.as_ref().map(|c| c.format).unwrap_or(wgpu::TextureFormat::Bgra8Unorm);
         let scene_tex = {
             let rendered_view = app.scene.as_mut().map(|s| {
                 s.set_view_flags(
@@ -2170,6 +2174,14 @@ impl AppHandler {
                     vp.shading,
                 );
                 s.set_selected(vp.selected_object);
+                // Keep the offscreen texture (and thus camera aspect ratio) in
+                // sync with the actual ImGui viewport rectangle.
+                s.resize(
+                    device,
+                    surface_format,
+                    vp.view_size[0].max(64.0) as u32,
+                    vp.view_size[1].max(64.0) as u32,
+                );
                 s.render(device, queue, 1.0 / 60.0);
                 s.color_view()
             });
