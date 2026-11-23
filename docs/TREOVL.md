@@ -101,6 +101,13 @@ scratch project (browse folder; name defaults to `NewPackage`), and
 refresh the workspace list and log to Terminal Log. The legacy `MenuRow`
 component was moved from `app.slint` into `ui/components/common.slint`.
 
+The workspace follows a Blender-style layout: the top bar has three panel
+toggles (**Files**, **Tools**, **Inspector**) that collapse/expand the left
+explorer, the quick-actions toolbar and the right inspector. The toolbar is
+collapsed by default, giving the centred 3D viewport the maximum area. State
+lives in `left_panel_visible`, `quick_toolbar_visible` and
+`right_panel_visible` on `AppWindow`.
+
 Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
 (1798), sibling container name (150), structural type/value (37). Verified:
 migrating 1651 names in `edit/<kind>/` (334 case-insensitive collisions keep the

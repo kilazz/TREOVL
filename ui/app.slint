@@ -1,4 +1,4 @@
-import {
+﻿import {
     TextEdit,
     LineEdit,
     ListView,
@@ -66,7 +66,7 @@ component MenuTrigger inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "Overlord Modding Studio — Workspace";
+    title: "Overlord Modding Studio â€” Workspace";
     min-width: 1080px;
     min-height: 720px;
     preferred-width: 1360px;
@@ -77,6 +77,11 @@ export component AppWindow inherits Window {
     in-out property <int> active_tab: 0;
     in-out property <length> sidebar_width: 440px;
     in-out property <length> inspector_width: 300px;
+
+    // Blender-style collapsible panels (toggle from the top bar).
+    in-out property <bool> left_panel_visible: true;
+    in-out property <bool> right_panel_visible: true;
+    in-out property <bool> quick_toolbar_visible: false;
 
     // Toolbox Subcategory Tab: 0 = Localization, 1 = Lighting & Env, 2 = 3D & Maps, 3 = Collision & Fonts, 4 = Textures & Audio
     in-out property <int> active_toolbox_tab: 0;
@@ -625,6 +630,26 @@ export component AppWindow inherits Window {
                 horizontal-stretch: 1;
             }
 
+            // Blender-style panel toggles
+            TabButton {
+                text: root.left_panel_visible ? "â—§ Hide Files" : "â—§ Files";
+                active: root.left_panel_visible;
+                accent-color: #23a55a;
+                clicked => { root.left_panel_visible = !root.left_panel_visible; }
+            }
+            TabButton {
+                text: root.quick_toolbar_visible ? "â–¤ Hide Tools" : "â–¤ Tools";
+                active: root.quick_toolbar_visible;
+                accent-color: #5865f2;
+                clicked => { root.quick_toolbar_visible = !root.quick_toolbar_visible; }
+            }
+            TabButton {
+                text: root.right_panel_visible ? "â—¨ Hide Inspector" : "â—¨ Inspector";
+                active: root.right_panel_visible;
+                accent-color: #f0b132;
+                clicked => { root.right_panel_visible = !root.right_panel_visible; }
+            }
+
             if root.active_project_dir != "": Text {
                 text: "Project: " + root.active_project_dir;
                 font-family: "Consolas";
@@ -648,8 +673,7 @@ export component AppWindow inherits Window {
         if root.active_tab == 0: VerticalLayout {
             spacing: 10px;
 
-            // QUICK ACTIONS TOOLBAR
-            Rectangle {
+            if root.quick_toolbar_visible: Rectangle {
                 height: 114px;
                 background: #2b2d31;
                 border-color: #1f2023;
@@ -688,7 +712,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "🌐 Localization";
+                                    text: "ðŸŒ Localization";
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 0 ? #ffffff : #c0c0c0;
@@ -711,7 +735,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "💡 Lighting & Env";
+                                    text: "ðŸ’¡ Lighting & Env";
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 1 ? #ffffff : #c0c0c0;
@@ -734,7 +758,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "🗺️ 3D & Maps";
+                                    text: "ðŸ—ºï¸ 3D & Maps";
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 2 ? #ffffff : #c0c0c0;
@@ -757,7 +781,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "🧱 Collision & Fonts";
+                                    text: "ðŸ§± Collision & Fonts";
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 3 ? #ffffff : #c0c0c0;
@@ -780,7 +804,7 @@ export component AppWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
-                                    text: "🎨 Textures & Audio";
+                                    text: "ðŸŽ¨ Textures & Audio";
                                     font-size: 11px;
                                     font-weight: 700;
                                     color: root.active_toolbox_tab == 4 ? #ffffff : #c0c0c0;
@@ -803,7 +827,7 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 0: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "🔓";
+                                icon: "ðŸ”“";
                                 text: "8LD -> XML (1 file)";
                                 primary-color: #d28e1b;
                                 min-w: 150px;
@@ -815,7 +839,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🗂️";
+                                icon: "ðŸ—‚ï¸";
                                 text: "8LD -> XML (Batch)";
                                 primary-color: #b57a16;
                                 min-w: 155px;
@@ -827,7 +851,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🔒";
+                                icon: "ðŸ”’";
                                 text: "XML -> 8LD (1 file)";
                                 primary-color: #23a55a;
                                 min-w: 150px;
@@ -839,7 +863,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "📦";
+                                icon: "ðŸ“¦";
                                 text: "XML -> 8LD (Batch)";
                                 primary-color: #1c8849;
                                 min-w: 155px;
@@ -851,7 +875,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🗣️";
+                                icon: "ðŸ—£ï¸";
                                 text: "VPK -> JSON";
                                 primary-color: #3e6a90;
                                 min-w: 135px;
@@ -863,7 +887,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🔒";
+                                icon: "ðŸ”’";
                                 text: "JSON -> VPK";
                                 primary-color: #1c8849;
                                 min-w: 135px;
@@ -881,7 +905,7 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 1: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "💡";
+                                icon: "ðŸ’¡";
                                 text: "DTA -> JSON";
                                 primary-color: #d28e1b;
                                 min-w: 135px;
@@ -893,7 +917,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🔒";
+                                icon: "ðŸ”’";
                                 text: "JSON -> DTA";
                                 primary-color: #23a55a;
                                 min-w: 135px;
@@ -908,7 +932,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🌌";
+                                icon: "ðŸŒŒ";
                                 text: "ENV -> JSON";
                                 primary-color: #3e6a90;
                                 min-w: 135px;
@@ -920,7 +944,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "💾";
+                                icon: "ðŸ’¾";
                                 text: "JSON -> ENV";
                                 primary-color: #1c8849;
                                 min-w: 135px;
@@ -940,7 +964,7 @@ export component AppWindow inherits Window {
 
                             // LEVEL & MAP WORKFLOW
                             CustomButton {
-                                icon: "🗺️";
+                                icon: "ðŸ—ºï¸";
                                 text: "Unpack Map (.omp)...";
                                 primary-color: #1c8849;
                                 min-w: 160px;
@@ -955,7 +979,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "💾";
+                                icon: "ðŸ’¾";
                                 text: "Pack Map (.omp)";
                                 primary-color: #23a55a;
                                 min-w: 145px;
@@ -967,7 +991,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🌐";
+                                icon: "ðŸŒ";
                                 text: "3D Scene (GLB)";
                                 primary-color: #d28e1b;
                                 min-w: 140px;
@@ -992,7 +1016,7 @@ export component AppWindow inherits Window {
 
                             // MESH & TERRAIN TOOLS
                             CustomButton {
-                                icon: "🗿";
+                                icon: "ðŸ—¿";
                                 text: "Mesh -> GLB/OBJ";
                                 primary-color: #3e6a90;
                                 min-w: 135px;
@@ -1004,7 +1028,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "📥";
+                                icon: "ðŸ“¥";
                                 text: "Inject 3D";
                                 primary-color: #4e5058;
                                 min-w: 110px;
@@ -1019,7 +1043,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "⛰️";
+                                icon: "â›°ï¸";
                                 text: "Terrain 3D";
                                 primary-color: #4e5058;
                                 min-w: 110px;
@@ -1034,7 +1058,7 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 3: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "🧱";
+                                icon: "ðŸ§±";
                                 text: "Collision -> 3D GLB";
                                 primary-color: #3e6a90;
                                 min-w: 160px;
@@ -1046,7 +1070,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "📥";
+                                icon: "ðŸ“¥";
                                 text: "Inject GLB into Collision";
                                 primary-color: #23a55a;
                                 min-w: 175px;
@@ -1061,7 +1085,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🔤";
+                                icon: "ðŸ”¤";
                                 text: "Font CLB -> JSON";
                                 primary-color: #5865f2;
                                 min-w: 150px;
@@ -1073,7 +1097,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🔒";
+                                icon: "ðŸ”’";
                                 text: "JSON -> Font CLB";
                                 primary-color: #1c8849;
                                 min-w: 150px;
@@ -1088,7 +1112,7 @@ export component AppWindow inherits Window {
                         if root.active_toolbox_tab == 4: HorizontalLayout {
                             spacing: 6px;
                             CustomButton {
-                                icon: "🎨";
+                                icon: "ðŸŽ¨";
                                 text: "Texture -> DDS/TGA";
                                 primary-color: #3e6a90;
                                 min-w: 160px;
@@ -1100,7 +1124,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "📥";
+                                icon: "ðŸ“¥";
                                 text: "Inject DDS into Texture";
                                 primary-color: #23a55a;
                                 min-w: 175px;
@@ -1115,7 +1139,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "🎵";
+                                icon: "ðŸŽµ";
                                 text: "Audio -> WAV";
                                 primary-color: #d28e1b;
                                 min-w: 135px;
@@ -1127,7 +1151,7 @@ export component AppWindow inherits Window {
                             }
 
                             CustomButton {
-                                icon: "📥";
+                                icon: "ðŸ“¥";
                                 text: "Inject WAV into Audio";
                                 primary-color: #1c8849;
                                 min-w: 165px;
@@ -1150,7 +1174,7 @@ export component AppWindow inherits Window {
                 spacing: 0px;
 
                 // LEFT EXPLORER SIDEBAR
-                Rectangle {
+                if root.left_panel_visible: Rectangle {
                     width: root.sidebar_width;
                     background: #2b2d31;
                     border-color: #1f2023;
@@ -1163,7 +1187,7 @@ export component AppWindow inherits Window {
 
                         LineEdit {
                             text <=> root.filter_text;
-                            placeholder-text: "🔍 Filter resources by name, ID or type...";
+                            placeholder-text: "ðŸ” Filter resources by name, ID or type...";
                             font-family: "Consolas";
                             font-size: 11px;
                             edited(text) => { root.filter_changed(text); }
@@ -1218,7 +1242,7 @@ export component AppWindow inherits Window {
                                             }
 
                                             Text {
-                                                text: item.kind_name + " • " + item.size_str;
+                                                text: item.kind_name + " â€¢ " + item.size_str;
                                                 color: root.selected_index == idx ? #dcdcdc : #949ba4;
                                                 font-size: 10px;
                                             }
@@ -1235,7 +1259,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                SplitterBar {
+                if root.left_panel_visible: SplitterBar {
                     target-width <=> root.sidebar_width;
                 }
 
@@ -1274,7 +1298,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 if root.active_file_path != "": CustomButton {
-                                    icon: "🔄";
+                                    icon: "ðŸ”„";
                                     text: "Reset to Vanilla";
                                     primary-color: #8b3a3a;
                                     min-w: 135px;
@@ -1298,7 +1322,7 @@ export component AppWindow inherits Window {
                                     alignment: start;
 
                                     Text {
-                                        text: "🔗 Linked:";
+                                        text: "ðŸ”— Linked:";
                                         font-size: 11px;
                                         font-weight: 700;
                                         color: #949ba4;
@@ -1409,7 +1433,7 @@ export component AppWindow inherits Window {
                                     height: 32px;
 
                                     CustomButton {
-                                        icon: "🗿";
+                                        icon: "ðŸ—¿";
                                         text: "Export 3D";
                                         primary-color: #3e6a90;
                                         min-w: 120px;
@@ -1417,7 +1441,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "📤";
+                                        icon: "ðŸ“¤";
                                         text: "Replace 3D";
                                         primary-color: #23a55a;
                                         min-w: 125px;
@@ -1425,7 +1449,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "⛰️";
+                                        icon: "â›°ï¸";
                                         text: "Terrain 3D";
                                         primary-color: #4e5058;
                                         min-w: 120px;
@@ -1433,7 +1457,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     if root.has_composite_available: CustomButton {
-                                        icon: "👥";
+                                        icon: "ðŸ‘¥";
                                         text: root.is_composite_active ? "Composite ON" : "Composite Full";
                                         primary-color: root.is_composite_active ? #23a55a : #3e6a90;
                                         min-w: 140px;
@@ -1456,7 +1480,7 @@ export component AppWindow inherits Window {
                                     height: 28px;
 
                                     CustomButton {
-                                        icon: "🦴";
+                                        icon: "ðŸ¦´";
                                         text: root.is_skinning_enabled ? "Skinning: ON" : "Skinning: OFF";
                                         primary-color: root.is_skinning_enabled ? #23a55a : #4e5058;
                                         min-w: 130px;
@@ -1464,7 +1488,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "🌐";
+                                        icon: "ðŸŒ";
                                         text: root.is_root_motion_enabled ? "Root Motion: ON" : "Root Motion: OFF";
                                         primary-color: root.is_root_motion_enabled ? #23a55a : #4e5058;
                                         min-w: 145px;
@@ -1472,7 +1496,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "📦";
+                                        icon: "ðŸ“¦";
                                         text: root.show_mesh ? "Mesh: ON" : "Mesh: OFF";
                                         primary-color: root.show_mesh ? #23a55a : #4e5058;
                                         min-w: 105px;
@@ -1480,7 +1504,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "🦴";
+                                        icon: "ðŸ¦´";
                                         text: root.show_skeleton ? "Skeleton: ON" : "Skeleton: OFF";
                                         primary-color: root.show_skeleton ? #3e6a90 : #4e5058;
                                         min-w: 125px;
@@ -1488,7 +1512,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "👁️";
+                                        icon: "ðŸ‘ï¸";
                                         text: root.show_xray ? "X-Ray: ON" : "X-Ray: OFF";
                                         primary-color: root.show_xray ? #d28e1b : #4e5058;
                                         min-w: 110px;
@@ -1496,7 +1520,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "🏷️";
+                                        icon: "ðŸ·ï¸";
                                         text: root.show_bone_names ? "Names: ON" : "Names: OFF";
                                         primary-color: root.show_bone_names ? #d28e1b : #4e5058;
                                         min-w: 110px;
@@ -1504,7 +1528,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "🕸️";
+                                        icon: "ðŸ•¸ï¸";
                                         text: root.show_wireframe ? "Wire: ON" : "Wire: OFF";
                                         primary-color: root.show_wireframe ? #5865f2 : #4e5058;
                                         min-w: 105px;
@@ -1512,7 +1536,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "✦";
+                                        icon: "âœ¦";
                                         text: root.show_deform_clusters ? "VL: ON" : "VL: OFF";
                                         primary-color: root.show_deform_clusters ? #f0b132 : #4e5058;
                                         min-w: 85px;
@@ -1520,7 +1544,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "〰";
+                                        icon: "ã€°";
                                         text: root.smooth_weights ? "SmoothW: ON" : "SmoothW: OFF";
                                         primary-color: root.smooth_weights ? #d29922 : #4e5058;
                                         min-w: 115px;
@@ -1528,7 +1552,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "🎨";
+                                        icon: "ðŸŽ¨";
                                         text: root.skin_debug ? "SkinW: ON" : "SkinW: OFF";
                                         primary-color: root.skin_debug ? #d29922 : #4e5058;
                                         min-w: 110px;
@@ -1536,7 +1560,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "▦";
+                                        icon: "â–¦";
                                         text: root.surface_wire ? "SurfWire: ON" : "SurfWire: OFF";
                                         primary-color: root.surface_wire ? #5865f2 : #4e5058;
                                         min-w: 115px;
@@ -1544,7 +1568,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "🔲";
+                                        icon: "ðŸ”²";
                                         text: root.show_grid ? "Grid: ON" : "Grid: OFF";
                                         primary-color: root.show_grid ? #4e5058 : #2b303c;
                                         min-w: 95px;
@@ -1580,7 +1604,7 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: #3e4450;
                                                 Text {
-                                                    text: "🎯 Fit";
+                                                    text: "ðŸŽ¯ Fit";
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1626,7 +1650,7 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: #3e4450;
                                                 Text {
-                                                    text: "–";
+                                                    text: "â€“";
                                                     font-size: 14px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1650,7 +1674,7 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: root.viewport_up_axis == 0 ? #57f287 : (root.viewport_up_axis == 1 ? #f0b132 : (root.viewport_up_axis == 2 ? #7983f5 : #3e4450));
                                                 Text {
-                                                    text: root.viewport_up_axis == 0 ? "📐 Ground (Default)" : (root.viewport_up_axis == 1 ? "📐 Pitch Up (+90°)" : (root.viewport_up_axis == 2 ? "📐 Pitch Down (-90°)" : (root.viewport_up_axis == 3 ? "📐 Invert (180°)" : (root.viewport_up_axis == 4 ? "📐 Roll Left (+90°)" : "📐 Roll Right (-90°)"))));
+                                                    text: root.viewport_up_axis == 0 ? "ðŸ“ Ground (Default)" : (root.viewport_up_axis == 1 ? "ðŸ“ Pitch Up (+90Â°)" : (root.viewport_up_axis == 2 ? "ðŸ“ Pitch Down (-90Â°)" : (root.viewport_up_axis == 3 ? "ðŸ“ Invert (180Â°)" : (root.viewport_up_axis == 4 ? "ðŸ“ Roll Left (+90Â°)" : "ðŸ“ Roll Right (-90Â°)"))));
                                                     font-size: 10.5px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1694,7 +1718,7 @@ export component AppWindow inherits Window {
                                             }
 
                                             Text {
-                                                text: Math.round(root.viewport_fov) + "°";
+                                                text: Math.round(root.viewport_fov) + "Â°";
                                                 font-family: "Consolas";
                                                 font-size: 11px;
                                                 font-weight: 700;
@@ -1718,7 +1742,7 @@ export component AppWindow inherits Window {
 
                                         HorizontalLayout {
                                             Text {
-                                                text: "Wire α:";
+                                                text: "Wire Î±:";
                                                 font-size: 11px;
                                                 color: #b5bac1;
                                             }
@@ -1755,7 +1779,7 @@ export component AppWindow inherits Window {
                                                 background: root.viewport_lighting == 0 ? #23a55a : (l0_ta.has-hover ? #3e4450 : #2b303c);
                                                 border-radius: 4px;
                                                 Text {
-                                                    text: "☀️ Studio";
+                                                    text: "â˜€ï¸ Studio";
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1779,7 +1803,7 @@ export component AppWindow inherits Window {
                                                 background: root.viewport_lighting == 1 ? #d28e1b : (l1_ta.has-hover ? #3e4450 : #2b303c);
                                                 border-radius: 4px;
                                                 Text {
-                                                    text: "💡 Bright";
+                                                    text: "ðŸ’¡ Bright";
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1803,7 +1827,7 @@ export component AppWindow inherits Window {
                                                 background: root.viewport_lighting == 2 ? #5865f2 : (l2_ta.has-hover ? #3e4450 : #2b303c);
                                                 border-radius: 4px;
                                                 Text {
-                                                    text: "🎨 Unlit";
+                                                    text: "ðŸŽ¨ Unlit";
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     color: #ffffff;
@@ -1897,7 +1921,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "⏮";
+                                                        text: "â®";
                                                         font-size: 11px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -1918,7 +1942,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "◀";
+                                                        text: "â—€";
                                                         font-size: 10px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -1943,7 +1967,7 @@ export component AppWindow inherits Window {
                                                         alignment: center;
                                                         spacing: 4px;
                                                         Text {
-                                                            text: root.is_anim_playing ? "⏸ Pause" : "▶ Play";
+                                                            text: root.is_anim_playing ? "â¸ Pause" : "â–¶ Play";
                                                             font-size: 10.5px;
                                                             font-weight: 700;
                                                             color: #ffffff;
@@ -1965,7 +1989,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "▶";
+                                                        text: "â–¶";
                                                         font-size: 10px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -1989,7 +2013,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: #343a46;
                                                     Text {
-                                                        text: "⏭";
+                                                        text: "â­";
                                                         font-size: 11px;
                                                         color: #ffffff;
                                                         horizontal-alignment: center;
@@ -2010,7 +2034,7 @@ export component AppWindow inherits Window {
                                                     border-width: 1px;
                                                     border-color: root.is_anim_looping ? #58a6ff : #343a46;
                                                     Text {
-                                                        text: "🔁";
+                                                        text: "ðŸ”";
                                                         font-size: 11px;
                                                         horizontal-alignment: center;
                                                         vertical-alignment: center;
@@ -2047,7 +2071,7 @@ export component AppWindow inherits Window {
                                                         }
 
                                                         Text {
-                                                            text: "•";
+                                                            text: "â€¢";
                                                             font-size: 10px;
                                                             color: #4a505b;
                                                             vertical-alignment: center;
@@ -2184,7 +2208,7 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: 8px;
                                     CustomButton {
-                                        icon: "📥";
+                                        icon: "ðŸ“¥";
                                         text: "Export to .luac";
                                         primary-color: #3e6a90;
                                         min-w: 125px;
@@ -2192,7 +2216,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     CustomButton {
-                                        icon: "📤";
+                                        icon: "ðŸ“¤";
                                         text: "Replace from .luac";
                                         primary-color: #23a55a;
                                         min-w: 135px;
@@ -2371,7 +2395,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    SplitterBar {
+                if root.right_panel_visible: SplitterBar {
                         target-width <=> root.inspector_width;
                         invert: true;
                         min-limit: 220px;
@@ -2379,7 +2403,7 @@ export component AppWindow inherits Window {
                     }
 
                     // THIRD COLUMN: ASSET INSPECTOR (TowerHeart-style)
-                Rectangle {
+                if root.right_panel_visible: Rectangle {
                         width: root.inspector_width;
                         background: #202225;
                         border-color: #1f2023;
@@ -2657,7 +2681,7 @@ export component AppWindow inherits Window {
                     alignment: start;
 
                     Text {
-                        text: "⏳ " + root.progress_label;
+                        text: "â³ " + root.progress_label;
                         color: #58a6ff;
                         font-size: 11.5px;
                         font-weight: 700;
