@@ -3,6 +3,7 @@
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
 mod scene;
+mod theme;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -100,6 +101,7 @@ impl App {
         let mut imgui = Context::create();
         let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
         imgui.io_mut().set_config_flags(flags);
+        theme::apply(&mut imgui);
         let platform = WinitPlatform::new(&mut imgui).expect("winit platform");
         let mut log = LogBuffer::default();
         log.push("[*] TREOVL ImGui frontend initialized.");
