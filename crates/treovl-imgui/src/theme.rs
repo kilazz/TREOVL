@@ -51,22 +51,26 @@ fn c(hex: u32) -> [f32; 4] {
 }
 
 /// Fonts used by the Slint-style UI.
-/// The first font added to the atlas becomes ImGui's default — Segoe UI,
-/// matching the sans-serif face used throughout the original Slint frontend.
-/// Consolas is only pushed explicitly for the log and hex editor.
+///
+/// Both fonts are embedded into the binary via `include_bytes!`, so the UI is
+/// fully portable and platform-independent — no system font installation and
+/// no runtime file paths. They are copied from Slint's own assets:
+///   - Inter (SIL Open Font License) — Slint's default `sharedfontique` face
+///   - Source Code Pro (SIL Open Font License) — Slint LSP's monospace face
 pub struct Fonts {
     pub ui_bold: Option<FontId>,
     pub mono: Option<FontId>,
 }
 
+/// Embedded font data. Inter is variable; stb_truetype uses its default instance.
+const INTER_TTF: &[u8] = include_bytes!("../assets/fonts/Inter-VariableFont.ttf");
+const SOURCE_CODE_PRO_TTF: &[u8] = include_bytes!("../assets/fonts/SourceCodePro-Medium.ttf");
+
 /// Load fonts at startup. Call once, before the renderer builds the atlas.
 pub fn load_fonts(imgui: &Context) -> Fonts {
     use dear_imgui_rs::FontSource;
-    // Plain stb_truetype rasterization — keeps text crisp and fully opaque.
-    // (Higher oversample/density made glyphs blurry and semi-transparent.)
-    let load = |path: &str, size: f32| -> Option<FontId> {
-        let bytes = std::fs::read(path).ok()?;
-        let data = StbTrueTypeFontData::from_bytes(bytes).ok()?;
+    let load = |bytes: &'static [u8], size: f32| -> Option<FontId> {
+        let data = StbTrueTypeFontData::from_slice(bytes).ok()?;
         Some(
             imgui
                 .font_atlas()
@@ -74,12 +78,10 @@ pub fn load_fonts(imgui: &Context) -> Fonts {
         )
     };
     // Order matters: the first font is ImGui's default for all regular text.
-    // Use Semibold as the default so labels read as bold, like Slint's
-    // `font-weight: 700` on buttons, tabs and section titles.
-    let ui_bold = load("C:\\Windows\\Fonts\\seguisb.ttf", 14.0);
+    let ui_bold = load(INTER_TTF, 14.0);
     Fonts {
         ui_bold,
-        mono: load("C:\\Windows\\Fonts\\consola.ttf", 12.0),
+        mono: load(SOURCE_CODE_PRO_TTF, 12.0),
     }
 }
 
