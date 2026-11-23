@@ -586,9 +586,23 @@ fn draw_transform_gizmo(
     const EDGES: [(usize, usize); 12] = [
         (0,1),(1,2),(2,3),(3,0), (4,5),(5,6),(6,7),(7,4), (0,4),(1,5),(2,6),(3,7),
     ];
-    let orange = [1.0, 0.62, 0.12, 1.0];
+    let orange = [1.0, 0.66, 0.15, 1.0];
+    // Double-stroke outline: dark wide base + bright thin core (high contrast).
     for (a, b) in EDGES {
-        dl.add_line(cs[a], cs[b], orange).thickness(2.0).build();
+        dl.add_line(cs[a], cs[b], [0.05, 0.03, 0.0, 0.9]).thickness(5.0).build();
+    }
+    for (a, b) in EDGES {
+        dl.add_line(cs[a], cs[b], orange).thickness(2.5).build();
+    }
+    // Corner brackets for a crisp Blender-like selection cue.
+    for (a, b) in EDGES {
+        let dx = cs[b][0] - cs[a][0];
+        let dy = cs[b][1] - cs[a][1];
+        let f = 0.18; // bracket length fraction
+        let ax = cs[a][0] + dx * f; let ay = cs[a][1] + dy * f;
+        let bx = cs[b][0] - dx * f; let by = cs[b][1] - dy * f;
+        dl.add_line(cs[a], [ax, ay], [1.0, 0.85, 0.4, 1.0]).thickness(4.0).build();
+        dl.add_line(cs[b], [bx, by], [1.0, 0.85, 0.4, 1.0]).thickness(4.0).build();
     }
 
     if tool != 2 && tool != 3 && tool != 4 { drop(dl); return false; }

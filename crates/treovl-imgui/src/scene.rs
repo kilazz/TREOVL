@@ -1,4 +1,4 @@
-//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
+﻿//! WGPU scene renderer: skinned meshes, DDS textures, Blinn-Phong + shadow map.
 use anyhow::Result;
 
 #[repr(C)]
@@ -23,6 +23,8 @@ struct Uniforms {
     use_texture: u32,
     shading_mode: u32,
     xray: u32,
+    selected: u32,
+    _pad2: u32,
 }
 
 const SHADER: &str = r#"
@@ -44,6 +46,8 @@ struct Uniforms {
     use_texture: u32,
     shading_mode: u32,
     xray: u32,
+    selected: u32,
+    _pad2: u32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -130,7 +134,12 @@ fn fs_main(in: VSOut) -> @location(0) vec4f {
         return vec4f(mc, select(1.0, 0.45, u.xray == 1u));
     }
     if (u.shading_mode == 3u) { ambient = 0.10; }
-    let c = albedo * (ambient + diff * 0.85) + vec3f(spec + rim);
+    var c = albedo * (ambient + diff * 0.85) + vec3f(spec + rim);
+    // Selected-object warm highlight (reinforces the orange outline).
+    if (u.selected == 1u) {
+        let glow = pow(1.0 - max(dot(n, v), 0.0), 2.0) * 0.35;
+        c = c + vec3f(1.0, 0.55, 0.12) * glow;
+    }
     return vec4f(c, select(1.0, 0.45, u.xray == 1u));
 }
 "#;
@@ -149,6 +158,8 @@ struct Uniforms {
     use_texture: u32,
     shading_mode: u32,
     xray: u32,
+    selected: u32,
+    _pad2: u32,
 };
 fn skin(pos: vec3f, joints: vec4u, weights: vec4f) -> vec4f {
     if (u.bone_count == 0u) { return vec4f(pos, 1.0); }
@@ -194,6 +205,8 @@ struct Uniforms {
     use_texture: u32,
     shading_mode: u32,
     xray: u32,
+    selected: u32,
+    _pad2: u32,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
@@ -491,7 +504,9 @@ impl SceneRenderer {
         });
         let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("uniforms"),
-            size: std::mem::size_of::<Uniforms>() as u64,
+            // WGSL rounds the uniform struct up to 256 bytes (16-byte alignment);
+            // Rust's size_of is 248 after adding selected/_pad2. Pad explicitly.
+            size: std::mem::size_of::<Uniforms>().next_multiple_of(16) as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -836,8 +851,8 @@ impl SceneRenderer {
         for (n, _corner) in faces {
             let base = verts.len() as u32;
             // Four corners of the face, generated from the normal axis.
-            // The face's fixed coordinate is the normal component (Â±1), and
-            // the two tangent axes vary over Â±1.
+            // The face's fixed coordinate is the normal component (Ã‚Â±1), and
+            // the two tangent axes vary over Ã‚Â±1.
             let (u, v) = if n[0].abs() > 0.5 {
                 ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
             } else if n[1].abs() > 0.5 {
@@ -1219,6 +1234,8 @@ impl SceneRenderer {
             use_texture: self.use_texture as u32,
             shading_mode: self.shading_mode as u32,
             xray: self.xray as u32,
+            selected: self.selected as u32,
+            _pad2: 0,
         };
         queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&u));
         let mesh = self.vertex_buf.as_ref().zip(self.index_buf.as_ref());
@@ -1278,7 +1295,7 @@ impl SceneRenderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            // Blender-style floor grid (drawn first, no depth write) â€” toggled by Overlays.
+            // Blender-style floor grid (drawn first, no depth write) Ã¢â‚¬â€ toggled by Overlays.
             if self.show_grid {
                 p.set_pipeline(&self.grid_pipeline);
                 p.set_bind_group(0, &self.bind_group, &[]);
@@ -1324,3 +1341,4 @@ fn mat_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
     }
     o
 }
+
