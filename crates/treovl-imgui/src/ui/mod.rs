@@ -20,92 +20,95 @@ pub(crate) use native_editor::draw_native_editor;
 pub(crate) use resources::*;
 pub(crate) use viewport::*;
 pub(crate) use workspace::draw_studio_workspace;
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_ui(
-    ui: &Ui,
-    status: &str,
-    log: &Rc<RefCell<LogBuffer>>,
-    resources: &[ResourceEntry],
-    native_leaves: &[NativeLeaf],
-    selected: &mut Option<usize>,
-    filter: &mut String,
-    native_filter: &mut String,
-    show_new_project: &mut bool,
-    show_authoring: &mut bool,
-    author_parent: &mut String,
-    author_id: &mut i32,
-    show_mods: &mut bool,
-    mod_id: &mut String,
-    new_project_dir: &mut String,
-    new_project_name: &mut String,
-    left_panel_visible: &mut bool,
-    right_panel_visible: &mut bool,
-    active_toolbox_tab: &mut usize,
-    sidebar_width: &mut f32,
-    inspector_width: &mut f32,
-    log_height: &mut f32,
-    is_busy: bool,
-    progress_value: f32,
-    progress_label: &str,
-    catalog: &i18n::Catalog,
-    actions: &Rc<RefCell<Vec<GuiAction>>>,
-    mono_font: Option<dear_imgui_rs::FontId>,
-    bold_font: Option<dear_imgui_rs::FontId>,
-    project: Option<&PathBuf>,
-    scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
-    scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
-    tex_preview: &mut TexturePreview,
-    mesh_stats: &mut MeshStatsCache,
-    rig_cache: &mut RigCache,
-    facefx_cache: &mut FaceFxCache,
-    transform: &mut [[f32; 3]; 3],
-    on_update_transform: &dyn Fn(),
-    entities: &[SceneEntity],
-    active_entity: Option<usize>,
-    viewport_settings: &mut ViewportSettings,
-    on_view: &dyn Fn(u8),
-    on_frame: &dyn Fn(),
-    on_add: &dyn Fn(u8),
-    on_reset_transform: &dyn Fn(),
-    on_dup: &dyn Fn(),
-    on_del: &dyn Fn(),
-    on_select_object: &dyn Fn(),
-    scene: Option<&scene::SceneRenderer>,
 
-    on_orbit: &dyn Fn(f32, f32),
-    on_zoom: &dyn Fn(f32),
-    on_load_mesh: &dyn Fn(),
-    on_load_anim: &dyn Fn(),
-    on_load_texture: &dyn Fn(),
-    on_toggle_play: &dyn Fn(),
-    on_set_time: &dyn Fn(f32),
-    on_pack: &dyn Fn(),
-    on_new_project: &dyn Fn(),
-    on_open: &dyn Fn(),
-    on_unpack: &dyn Fn(),
-    native_leaf: Option<&treovl_core::engine::container::native_edit::NativeLeaf>,
-    selected_native: &mut Option<usize>,
-    element_hex: &mut String,
-    element_msg: &mut String,
-    on_open_leaf: &dyn Fn(usize),
-    on_apply_element: &dyn Fn(usize, String),
-    on_restore_element: &dyn Fn(usize),
-) {
+/// Everything the ImGui drawing layer needs, grouped to avoid 60+ parameters.
+#[allow(clippy::too_many_arguments)]
+pub(crate) struct UiContext<'a> {
+    pub(crate) status: &'a str,
+    pub(crate) log: &'a Rc<RefCell<LogBuffer>>,
+    pub(crate) resources: &'a [ResourceEntry],
+    pub(crate) native_leaves: &'a [NativeLeaf],
+    pub(crate) selected: &'a mut Option<usize>,
+    pub(crate) filter: &'a mut String,
+    pub(crate) native_filter: &'a mut String,
+    pub(crate) show_new_project: &'a mut bool,
+    pub(crate) show_authoring: &'a mut bool,
+    pub(crate) author_parent: &'a mut String,
+    pub(crate) author_id: &'a mut i32,
+    pub(crate) show_mods: &'a mut bool,
+    pub(crate) mod_id: &'a mut String,
+    pub(crate) new_project_dir: &'a mut String,
+    pub(crate) new_project_name: &'a mut String,
+    pub(crate) left_panel_visible: &'a mut bool,
+    pub(crate) right_panel_visible: &'a mut bool,
+    pub(crate) active_toolbox_tab: &'a mut usize,
+    pub(crate) sidebar_width: &'a mut f32,
+    pub(crate) inspector_width: &'a mut f32,
+    pub(crate) log_height: &'a mut f32,
+    pub(crate) is_busy: bool,
+    pub(crate) progress_value: f32,
+    pub(crate) progress_label: &'a str,
+    pub(crate) catalog: &'a i18n::Catalog,
+    pub(crate) actions: &'a Rc<RefCell<Vec<GuiAction>>>,
+    pub(crate) mono_font: Option<dear_imgui_rs::FontId>,
+    pub(crate) bold_font: Option<dear_imgui_rs::FontId>,
+    pub(crate) project: Option<&'a PathBuf>,
+    pub(crate) scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+    pub(crate) scene_info: Option<(bool, f32, f32, f32)>,
+    pub(crate) tex_preview: &'a mut TexturePreview,
+    pub(crate) mesh_stats: &'a mut MeshStatsCache,
+    pub(crate) rig_cache: &'a mut RigCache,
+    pub(crate) facefx_cache: &'a mut FaceFxCache,
+    pub(crate) transform: &'a mut [[f32; 3]; 3],
+    pub(crate) on_update_transform: &'a dyn Fn(),
+    pub(crate) entities: &'a [SceneEntity],
+    pub(crate) active_entity: Option<usize>,
+    pub(crate) viewport_settings: &'a mut ViewportSettings,
+    pub(crate) on_view: &'a dyn Fn(u8),
+    pub(crate) on_frame: &'a dyn Fn(),
+    pub(crate) on_add: &'a dyn Fn(u8),
+    pub(crate) on_reset_transform: &'a dyn Fn(),
+    pub(crate) on_dup: &'a dyn Fn(),
+    pub(crate) on_del: &'a dyn Fn(),
+    pub(crate) on_select_object: &'a dyn Fn(),
+    pub(crate) scene: Option<&'a scene::SceneRenderer>,
+    pub(crate) on_orbit: &'a dyn Fn(f32, f32),
+    pub(crate) on_zoom: &'a dyn Fn(f32),
+    pub(crate) on_load_mesh: &'a dyn Fn(),
+    pub(crate) on_load_anim: &'a dyn Fn(),
+    pub(crate) on_load_texture: &'a dyn Fn(),
+    pub(crate) on_toggle_play: &'a dyn Fn(),
+    pub(crate) on_set_time: &'a dyn Fn(f32),
+    pub(crate) on_pack: &'a dyn Fn(),
+    pub(crate) on_new_project: &'a dyn Fn(),
+    pub(crate) on_open: &'a dyn Fn(),
+    pub(crate) on_unpack: &'a dyn Fn(),
+    pub(crate) native_leaf: Option<&'a treovl_core::engine::container::native_edit::NativeLeaf>,
+    pub(crate) selected_native: &'a mut Option<usize>,
+    pub(crate) element_hex: &'a mut String,
+    pub(crate) element_msg: &'a mut String,
+    pub(crate) on_open_leaf: &'a dyn Fn(usize),
+    pub(crate) on_apply_element: &'a dyn Fn(usize, String),
+    pub(crate) on_restore_element: &'a dyn Fn(usize),
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
     // Slint-style workspace: one full-window surface with a top menu bar,
     // three workspace tabs, a colored Toolbox and a three-column editor area.
     draw_menu_bar(
         ui,
-        status,
-        on_pack,
-        on_open,
-        &on_unpack,
-        show_new_project,
-        show_authoring,
-        show_mods,
-        actions,
-        catalog,
-        project,
-        resources.len(),
+        ctx.status,
+        ctx.on_pack,
+        ctx.on_open,
+        &ctx.on_unpack,
+        ctx.show_new_project,
+        ctx.show_authoring,
+        ctx.show_mods,
+        ctx.actions,
+        ctx.catalog,
+        ctx.project,
+        ctx.resources.len(),
     );
 
     let avail = ui.io().display_size();
@@ -123,121 +126,121 @@ pub(crate) fn draw_ui(
         .flags(root_flags)
         .build(|| {
             if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
-                if let Some(_tab) = ui.tab_item(catalog.tr("ui.imgui.studio_workspace")) {
+                if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.studio_workspace")) {
                     draw_studio_workspace(
                         ui,
-                        resources,
-                        selected,
-                        filter,
-                        scene_tex,
-                        scene_info,
-                        on_orbit,
-                        on_zoom,
-                        on_load_anim,
-                        on_load_texture,
-                        on_toggle_play,
-                        on_set_time,
-                        project,
-                        on_load_mesh,
-                        on_pack,
-                        status,
-                        bold_font,
-                        left_panel_visible,
-                        right_panel_visible,
-                        active_toolbox_tab,
-                        sidebar_width,
-                        inspector_width,
-                        log_height,
-                        is_busy,
-                        progress_value,
-                        progress_label,
-                        log,
-                        mono_font,
-                        viewport_settings,
-                        on_view,
-                        on_frame,
-                        on_add,
-                        on_reset_transform,
-                        on_dup,
-                        on_del,
-                        on_select_object,
-                        scene,
-                        actions,
-                        tex_preview,
-                        mesh_stats,
-                        rig_cache,
-                        facefx_cache,
-                        transform,
-                        on_update_transform,
-                        entities,
-                        active_entity,
-                        catalog,
+                        ctx.resources,
+                        ctx.selected,
+                        ctx.filter,
+                        ctx.scene_tex,
+                        ctx.scene_info,
+                        ctx.on_orbit,
+                        ctx.on_zoom,
+                        ctx.on_load_anim,
+                        ctx.on_load_texture,
+                        ctx.on_toggle_play,
+                        ctx.on_set_time,
+                        ctx.project,
+                        ctx.on_load_mesh,
+                        ctx.on_pack,
+                        ctx.status,
+                        ctx.bold_font,
+                        ctx.left_panel_visible,
+                        ctx.right_panel_visible,
+                        ctx.active_toolbox_tab,
+                        ctx.sidebar_width,
+                        ctx.inspector_width,
+                        ctx.log_height,
+                        ctx.is_busy,
+                        ctx.progress_value,
+                        ctx.progress_label,
+                        ctx.log,
+                        ctx.mono_font,
+                        ctx.viewport_settings,
+                        ctx.on_view,
+                        ctx.on_frame,
+                        ctx.on_add,
+                        ctx.on_reset_transform,
+                        ctx.on_dup,
+                        ctx.on_del,
+                        ctx.on_select_object,
+                        ctx.scene,
+                        ctx.actions,
+                        ctx.tex_preview,
+                        ctx.mesh_stats,
+                        ctx.rig_cache,
+                        ctx.facefx_cache,
+                        ctx.transform,
+                        ctx.on_update_transform,
+                        ctx.entities,
+                        ctx.active_entity,
+                        ctx.catalog,
                     );
                 }
-                if let Some(_tab) = ui.tab_item(catalog.tr("ui.imgui.native_editor")) {
+                if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.native_editor")) {
                     draw_native_editor(
                         ui,
-                        native_leaves,
-                        native_filter,
-                        native_leaf,
-                        selected_native,
-                        element_hex,
-                        element_msg,
-                        mono_font,
-                        on_open_leaf,
-                        on_apply_element,
-                        on_restore_element,
+                        ctx.native_leaves,
+                        ctx.native_filter,
+                        ctx.native_leaf,
+                        ctx.selected_native,
+                        ctx.element_hex,
+                        ctx.element_msg,
+                        ctx.mono_font,
+                        ctx.on_open_leaf,
+                        ctx.on_apply_element,
+                        ctx.on_restore_element,
                     );
                 }
             }
         });
 
     // Authoring popup: real Add Leaf / Add Container operations.
-    if *show_authoring {
+    if *ctx.show_authoring {
         ui.open_popup("Add Leaf / Container");
     }
     if let Some(_popup) = ui.begin_popup("Add Leaf / Container") {
         ui.text("Parent path (e.g. 0/23):");
-        ui.input_text("##author_parent", author_parent).build();
+        ui.input_text("##author_parent", ctx.author_parent).build();
         ui.text("Type ID (-1 = auto):");
-        ui.input_int("##author_id", author_id);
-        let id = if *author_id < 0 {
+        ui.input_int("##author_id", ctx.author_id);
+        let id = if *ctx.author_id < 0 {
             None
         } else {
-            Some(*author_id as u32)
+            Some(*ctx.author_id as u32)
         };
         if ui.button("Add Leaf... (raw .bin)") {
-            actions.borrow_mut().push(GuiAction::AddLeaf {
-                parent: author_parent.clone(),
+            ctx.actions.borrow_mut().push(GuiAction::AddLeaf {
+                parent: ctx.author_parent.clone(),
                 id,
             });
-            *show_authoring = false;
+            *ctx.show_authoring = false;
             ui.close_current_popup();
         }
         ui.same_line();
         if ui.button("Add Container") {
-            actions.borrow_mut().push(GuiAction::AddContainer {
-                parent: author_parent.clone(),
+            ctx.actions.borrow_mut().push(GuiAction::AddContainer {
+                parent: ctx.author_parent.clone(),
                 id,
             });
-            *show_authoring = false;
+            *ctx.show_authoring = false;
             ui.close_current_popup();
         }
         ui.same_line();
         if ui.button("Cancel") {
-            *show_authoring = false;
+            *ctx.show_authoring = false;
             ui.close_current_popup();
         }
     }
 
     // Mods popup: pick a mod id and apply/revert it for real.
-    if *show_mods {
+    if *ctx.show_mods {
         ui.open_popup("Mods");
     }
     if let Some(_popup) = ui.begin_popup("Mods") {
         ui.text("Mod ID:");
-        ui.input_text("##mod_id", mod_id).build();
-        let mods_dir = project
+        ui.input_text("##mod_id", ctx.mod_id).build();
+        let mods_dir = ctx.project
             .map(|p| p.join("mods"))
             .unwrap_or_else(|| PathBuf::from("mods"));
         let available: Vec<String> = std::fs::read_dir(&mods_dir)
@@ -257,39 +260,39 @@ pub(crate) fn draw_ui(
         if !available.is_empty() {
             ui.text(format!("Installed: {}", available.join(", ")));
         }
-        if ui.button("Apply Mod") && !mod_id.is_empty() {
-            actions
+        if ui.button("Apply Mod") && !ctx.mod_id.is_empty() {
+            ctx.actions
                 .borrow_mut()
-                .push(GuiAction::ApplyMod { id: mod_id.clone() });
+                .push(GuiAction::ApplyMod { id: ctx.mod_id.clone() });
         }
         ui.same_line();
-        if ui.button("Revert Mod") && !mod_id.is_empty() {
-            actions
+        if ui.button("Revert Mod") && !ctx.mod_id.is_empty() {
+            ctx.actions
                 .borrow_mut()
-                .push(GuiAction::RevertMod { id: mod_id.clone() });
+                .push(GuiAction::RevertMod { id: ctx.mod_id.clone() });
         }
         ui.separator();
         if ui.button("Close") {
-            *show_mods = false;
+            *ctx.show_mods = false;
             ui.close_current_popup();
         }
     }
 
-    if *show_new_project {
+    if *ctx.show_new_project {
         ui.open_popup("New Project");
     }
     if let Some(_popup) = ui.begin_popup("New Project") {
         ui.text("Directory:");
-        ui.input_text("##np_dir", new_project_dir).build();
+        ui.input_text("##np_dir", ctx.new_project_dir).build();
         ui.text("Package name:");
-        ui.input_text("##np_name", new_project_name).build();
+        ui.input_text("##np_name", ctx.new_project_name).build();
         if ui.button("Create") {
-            on_new_project();
+            (ctx.on_new_project)();
             ui.close_current_popup();
         }
         ui.same_line();
         if ui.button("Cancel") {
-            *show_new_project = false;
+            *ctx.show_new_project = false;
             ui.close_current_popup();
         }
     }
