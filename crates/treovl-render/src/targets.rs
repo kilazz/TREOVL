@@ -9,6 +9,8 @@ pub struct PersistentRenderTarget {
     pub render_view: wgpu::TextureView,
     pub depth_texture: wgpu::Texture,
     pub depth_view: wgpu::TextureView,
+    pub normal_texture: wgpu::Texture,
+    pub normal_view: wgpu::TextureView,
     pub staging_buffers: [wgpu::Buffer; STAGING_BUFFER_COUNT],
     pub current_staging_idx: usize,
     pub padded_bytes_per_row: u32,
@@ -48,6 +50,17 @@ impl PersistentRenderTarget {
             view_formats: &[],
         });
         let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let normal_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Persistent Normal Target"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let normal_view = normal_texture.create_view(&Default::default());
 
         let unpadded_bytes_per_row = width * 4;
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -76,6 +89,8 @@ impl PersistentRenderTarget {
             render_view,
             depth_texture,
             depth_view,
+        normal_texture,
+        normal_view,
             staging_buffers,
             current_staging_idx: 0,
             padded_bytes_per_row,

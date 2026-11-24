@@ -162,8 +162,20 @@ fn bone_color(bone: u32) -> vec3<f32> {
 fn linearize_depth(d: f32) -> f32 {
     return 0.1 * 2000.0 / max(2000.0 - d * (2000.0 - 0.1), 0.001);
 }
+struct MeshFragOut {
+    @location(0) color: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+};
+
+fn mesh_out(c: vec4<f32>, n: vec3<f32>) -> MeshFragOut {
+    var o: MeshFragOut;
+    o.color = c;
+    o.normal = vec4<f32>(normalize(n) * 0.5 + vec3<f32>(0.5), 1.0);
+    return o;
+}
+
 @fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_main(in: VertexOutput) -> MeshFragOut {
     // Skin-binding debug. `params.w`: 0 = off, 1 = smooth blend of all four
     // bone colors by weight, >=2 = weight heatmap for bone slot u32(w)-2.
     let debug_mode = scene.params.w;
@@ -184,7 +196,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
                 clamp(1.0 - abs(2.0 * t - 1.0), 0.0, 1.0),
                 clamp(1.0 - 2.0 * t, 0.0, 1.0),
             );
-            return vec4<f32>(heat, 1.0);
+            return mesh_out(vec4<f32>(heat, 1.0), normalize(in.world_normal));
         }
         // Smooth blend: weights are interpolated across the triangle by the
         // rasterizer, so boundaries are gradients like a weight-paint view.
@@ -194,14 +206,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         let c3 = bone_color(j.w);
         let sum = max(w.x + w.y + w.z + w.w, 1e-5);
         let rgb = (c0 * w.x + c1 * w.y + c2 * w.z + c3 * w.w) / sum;
-        return vec4<f32>(rgb, 1.0);
+        return mesh_out(vec4<f32>(rgb, 1.0), normalize(in.world_normal));
     }
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let mode = u32(scene.params.x);
 
     // Mode 2: Unlit (still respects the brightness slider).
     if (mode == 2u) {
-        return vec4<f32>(tex_color.rgb * scene.extras.x, 1.0);
+        return mesh_out(vec4<f32>(tex_color.rgb * scene.extras.x, 1.0), normalize(in.world_normal));
     }
 
     // TBN (Tangent, Bitangent, Normal) Basis Matrix Calculation
@@ -303,7 +315,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff;
     let brightness = scene.extras.x;
-    return vec4<f32>(tex_color.rgb * lighting * brightness + vec3<f32>(spec) * brightness, 1.0);
+    return mesh_out(vec4<f32>(tex_color.rgb * lighting * brightness + vec3<f32>(spec) * brightness, 1.0), norm);
 }
 
 // =========================================================================

@@ -17,6 +17,7 @@ impl WgpuRenderer {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         color_view: &wgpu::TextureView,
+        normal_view: &wgpu::TextureView,
         depth_view: &wgpu::TextureView,
         setup: &FrameSetup,
         draw_calls: &[PreparedDrawCall],
@@ -62,20 +63,36 @@ impl WgpuRenderer {
 
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Main Render Pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: color_view,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.11,
-                        g: 0.11,
-                        b: 0.13,
-                        a: 1.0,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-                depth_slice: None,
-            })],
+            color_attachments: &[
+                Some(wgpu::RenderPassColorAttachment {
+                    view: color_view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.11,
+                            g: 0.11,
+                            b: 0.13,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                }),
+                Some(wgpu::RenderPassColorAttachment {
+                    view: normal_view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.5,
+                            g: 0.5,
+                            b: 1.0,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                }),
+            ],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_view,
                 depth_ops: Some(wgpu::Operations {
@@ -155,7 +172,7 @@ impl WgpuRenderer {
         height: u32,
     ) -> Result<RgbaBuffer> {
         self.pipelines.resize_prev_depth(&self.device, width, height);
-        let (render_texture, render_view, depth_view, depth_texture, staging_buffer, padded_stride, unpadded_stride) = {
+        let (render_texture, render_view, normal_view, depth_view, depth_texture, staging_buffer, padded_stride, unpadded_stride) = {
             let targets = self
                 .targets_manager
                 .get_or_create(&self.device, width, height);
@@ -164,6 +181,7 @@ impl WgpuRenderer {
             (
                 targets.render_texture.clone(),
                 targets.render_view.clone(),
+                targets.normal_view.clone(),
                 targets.depth_view.clone(),
                 targets.depth_texture.clone(),
                 targets.staging_buffers[idx].clone(),
@@ -177,7 +195,7 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Main Render Encoder"),
             });
-        self.record_pass(&mut encoder, &render_view, &depth_view, setup, draw_calls);
+        self.record_pass(&mut encoder, &render_view, &normal_view, &depth_view, setup, draw_calls);
         // Keep the just-rendered depth for the next frame's screen-space AO.
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
@@ -285,7 +303,26 @@ impl WgpuRenderer {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             }));
+            self.direct_normal = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Direct Path Normal"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            }));
         }
+        let normal_view = self
+            .direct_normal
+            .as_ref()
+            .expect("direct normal texture")
+            .create_view(&Default::default());
         let depth_view = self
             .direct_depth
             .as_ref()
@@ -296,7 +333,7 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Direct Render Encoder"),
             });
-        self.record_pass(&mut encoder, target_view, &depth_view, setup, draw_calls);
+        self.record_pass(&mut encoder, target_view, &normal_view, &depth_view, setup, draw_calls);
         // Keep the just-rendered depth for the next frame's screen-space AO.
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {

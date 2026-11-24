@@ -134,6 +134,7 @@ pub struct WgpuRenderer {
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
     direct_depth: Option<wgpu::Texture>,
+    direct_normal: Option<wgpu::Texture>,
 }
 
 impl WgpuRenderer {
@@ -158,6 +159,7 @@ impl WgpuRenderer {
             last_render_key: None,
             last_direct_key: None,
             direct_depth: None,
+            direct_normal: None,
         })
     }
 
@@ -206,6 +208,7 @@ impl WgpuRenderer {
             last_render_key: None,
             last_direct_key: None,
             direct_depth: None,
+            direct_normal: None,
         })
     }
 }
