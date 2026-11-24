@@ -24,7 +24,9 @@ struct Uniforms {
     shading_mode: u32,
     xray: u32,
     selected: u32,
-    _pad2: u32,
+    convert_zup: u32,
+    grid_radius: f32,
+    _pad3: u32,
 }
 
 const SHADER: &str = include_str!("../shaders/scene.wgsl");
@@ -1080,7 +1082,14 @@ impl SceneRenderer {
             shading_mode: self.shading_mode as u32,
             xray: self.xray as u32,
             selected: self.selected as u32,
-            _pad2: 0,
+            convert_zup: if self.has_custom_mesh { 1 } else { 0 },
+            grid_radius: {
+                let e = self.bounds_max.iter().zip(self.bounds_min.iter())
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0f32, f32::max);
+                (e * 1.6).clamp(2.0, 50.0)
+            },
+            _pad3: 0,
         };
         queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&u));
         let mesh = self.vertex_buf.as_ref().zip(self.index_buf.as_ref());

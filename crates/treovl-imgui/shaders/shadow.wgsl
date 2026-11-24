@@ -12,7 +12,9 @@ struct Uniforms {
     shading_mode: u32,
     xray: u32,
     selected: u32,
-    _pad2: u32,
+    convert_zup: u32,
+    grid_radius: f32,
+    _pad3: u32,
 };
 fn skin(pos: vec3f, joints: vec4u, weights: vec4f) -> vec4f {
     if (u.bone_count == 0u) { return vec4f(pos, 1.0); }

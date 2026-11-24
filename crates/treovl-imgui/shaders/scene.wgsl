@@ -17,7 +17,9 @@ struct Uniforms {
     shading_mode: u32,
     xray: u32,
     selected: u32,
-    _pad2: u32,
+    convert_zup: u32,
+    grid_radius: f32,
+    _pad3: u32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -53,10 +55,18 @@ fn vs_main(
     @location(4) weights: vec4f,
 ) -> VSOut {
     var out: VSOut;
-    let p = skin(pos, joints, weights);
+    // Overlord mesh chunks are authored Z-up; the world is Y-up (as in the
+    // original treovl-render). The default cube is already Y-up.
+    var base = pos;
+    var nrm = normal;
+    if (u.convert_zup == 1u) {
+        base = vec3f(pos.x, -pos.z, pos.y);
+        nrm = vec3f(normal.x, -normal.z, normal.y);
+    }
+    let p = skin(base, joints, weights);
     out.pos = u.mvp * u.model * p;
     out.world = p.xyz;
-    out.normal = normal;
+    out.normal = nrm;
     out.uv = uv;
     out.light_pos = u.light_mvp * p;
     return out;

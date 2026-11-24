@@ -13,15 +13,17 @@ struct Uniforms {
     shading_mode: u32,
     xray: u32,
     selected: u32,
-    _pad2: u32,
+    convert_zup: u32,
+    grid_radius: f32,
+    _pad3: u32,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> GridOut {
     let corners = array<vec2f, 6>(
-        vec2f(-50.0, -50.0), vec2f(50.0, -50.0), vec2f(-50.0, 50.0),
-        vec2f(-50.0, 50.0), vec2f(50.0, -50.0), vec2f(50.0, 50.0),
+        vec2f(-u.grid_radius, -u.grid_radius), vec2f(u.grid_radius, -u.grid_radius), vec2f(-u.grid_radius, u.grid_radius),
+        vec2f(-u.grid_radius, u.grid_radius), vec2f(u.grid_radius, -u.grid_radius), vec2f(u.grid_radius, u.grid_radius),
     );
     let p = corners[i];
     var o: GridOut;
@@ -39,9 +41,9 @@ fn grid_line(coord: f32, spacing: f32, width: f32) -> f32 {
 fn fs_main(in: GridOut) -> @location(0) vec4f {
     // Fade out with camera distance so the floor melts into the background.
     let d = length(in.world.xz - u.camera_pos.xz);
-    let fade = 1.0 - smoothstep(12.0, 45.0, d);
-    let minor = max(grid_line(in.world.x, 1.0, 0.012), grid_line(in.world.z, 1.0, 0.012));
-    let major = max(grid_line(in.world.x, 10.0, 0.02), grid_line(in.world.z, 10.0, 0.02));
+    let fade = 1.0 - smoothstep(u.grid_radius * 0.4, u.grid_radius, d);
+    let minor = max(grid_line(in.world.x, max(0.2, u.grid_radius / 10.0), 0.012), grid_line(in.world.z, max(0.2, u.grid_radius / 10.0), 0.012));
+    let major = max(grid_line(in.world.x, max(2.0, u.grid_radius), 0.02), grid_line(in.world.z, max(2.0, u.grid_radius), 0.02));
     // Axis lines: X red, Z green (Blender convention).
     let ax = 1.0 - smoothstep(0.0, 0.02, abs(in.world.z));
     let az = 1.0 - smoothstep(0.0, 0.02, abs(in.world.x));
