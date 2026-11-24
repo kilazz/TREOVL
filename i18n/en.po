@@ -18,17 +18,17 @@ msgid "menu.unpack"
 msgstr "Unpack PRP..."
 
 msgid "panel.files.hide"
-msgstr "◧ Hide Files"
+msgstr "> Hide Files"
 msgid "panel.files.show"
-msgstr "◧ Files"
+msgstr "> Files"
 msgid "panel.tools.hide"
-msgstr "▤ Hide Tools"
+msgstr "# Hide Tools"
 msgid "panel.tools.show"
-msgstr "▤ Tools"
+msgstr "# Tools"
 msgid "panel.inspector.hide"
-msgstr "◨ Hide Inspector"
+msgstr "< Hide Inspector"
 msgid "panel.inspector.show"
-msgstr "◨ Inspector"
+msgstr "< Inspector"
 
 msgid "ui.0000"
 msgstr "0.5x"
@@ -325,7 +325,7 @@ msgid "ui.0097"
 msgstr "Validate Chunk"
 
 msgid "ui.0098"
-msgstr "Wire Î±:"
+msgstr "Wire I+/:"
 
 msgid "ui.0099"
 msgstr "XML -> 8LD (1 file)"
@@ -337,275 +337,275 @@ msgid "ui.0101"
 msgstr "[MOD]"
 
 msgid "ui.0102"
-msgstr "â­"
+msgstr "a-"
 
 msgid "ui.0103"
-msgstr "â®"
+msgstr "a(R)"
 
 msgid "ui.0104"
-msgstr "â³ "
+msgstr "a3 "
 
 msgid "ui.0105"
-msgstr "âœ¦"
+msgstr "aoe|"
 
 msgid "ui.0106"
-msgstr "â˜€ï¸ Studio"
+msgstr "a~$i Studio"
 
 msgid "ui.0107"
-msgstr "â–¦"
+msgstr "a-|"
 
 msgid "ui.0108"
-msgstr "â–¶"
+msgstr "a-P"
 
 msgid "ui.0109"
-msgstr "â—€"
+msgstr "a--$"
 
 msgid "ui.0110"
-msgstr "â›°ï¸"
+msgstr "a>degi"
 
 msgid "ui.0111"
-msgstr "â€¢"
+msgstr "a$c"
 
 msgid "ui.0112"
-msgstr "â€“"
+msgstr "a$""
 
 msgid "ui.0113"
-msgstr "ã€°"
+msgstr "a$deg"
 
 msgid "ui.0114"
-msgstr "ðŸ·ï¸"
+msgstr "dY.i"
 
 msgid "ui.0115"
-msgstr "ðŸ¦´"
+msgstr "dY|'"
 
 msgid "ui.0116"
-msgstr "ðŸ§±"
+msgstr "dYS+/"
 
 msgid "ui.0117"
-msgstr "ðŸ§± Collision & Fonts"
+msgstr "dYS+/ Collision & Fonts"
 
 msgid "ui.0118"
-msgstr "ðŸŒ"
+msgstr "dYOE"
 
 msgid "ui.0119"
-msgstr "ðŸŒ Localization"
+msgstr "dYOE Localization"
 
 msgid "ui.0120"
-msgstr "ðŸŒŒ"
+msgstr "dYOEOE"
 
 msgid "ui.0121"
-msgstr "ðŸŽ¨"
+msgstr "dYZ""
 
 msgid "ui.0122"
-msgstr "ðŸŽ¨ Textures & Audio"
+msgstr "dYZ" Textures & Audio"
 
 msgid "ui.0123"
-msgstr "ðŸŽ¨ Unlit"
+msgstr "dYZ" Unlit"
 
 msgid "ui.0124"
-msgstr "ðŸŽ¯ Fit"
+msgstr "dYZ_ Fit"
 
 msgid "ui.0125"
-msgstr "ðŸŽµ"
+msgstr "dYZu"
 
 msgid "ui.0126"
-msgstr "ðŸ—£ï¸"
+msgstr "dY--Li"
 
 msgid "ui.0127"
-msgstr "ðŸ—ºï¸"
+msgstr "dY--oi"
 
 msgid "ui.0128"
-msgstr "ðŸ—ºï¸ 3D & Maps"
+msgstr "dY--oi 3D & Maps"
 
 msgid "ui.0129"
-msgstr "ðŸ—¿"
+msgstr "dY--?"
 
 msgid "ui.0130"
-msgstr "ðŸ—‚ï¸"
+msgstr "dY--,i"
 
 msgid "ui.0131"
-msgstr "ðŸ‘ï¸"
+msgstr "dY'i"
 
 msgid "ui.0132"
-msgstr "ðŸ‘¥"
+msgstr "dY'Y"
 
 msgid "ui.0133"
-msgstr "ðŸ’¡"
+msgstr "dY'!"
 
 msgid "ui.0134"
-msgstr "ðŸ’¡ Bright"
+msgstr "dY'! Bright"
 
 msgid "ui.0135"
-msgstr "ðŸ’¡ Lighting & Env"
+msgstr "dY'! Lighting & Env"
 
 msgid "ui.0136"
-msgstr "ðŸ’¾"
+msgstr "dY'3/4"
 
 msgid "ui.0137"
-msgstr "ðŸ“¤"
+msgstr "dY"o"
 
 msgid "ui.0138"
-msgstr "ðŸ“¥"
+msgstr "dY"Y"
 
 msgid "ui.0139"
-msgstr "ðŸ“¦"
+msgstr "dY"|"
 
 msgid "ui.0140"
-msgstr "ðŸ”"
+msgstr "dY""
 
 msgid "ui.0141"
-msgstr "ðŸ” Filter resources by name, ID or type..."
+msgstr "dY" Filter resources by name, ID or type..."
 
 msgid "ui.0142"
-msgstr "ðŸ”¤"
+msgstr "dY"o"
 
 msgid "ui.0143"
-msgstr "ðŸ”²"
+msgstr "dY"2"
 
 msgid "ui.0144"
-msgstr "ðŸ”— Linked:"
+msgstr "dY"-- Linked:"
 
 msgid "ui.0145"
-msgstr "ðŸ”’"
+msgstr "dY"'"
 
 msgid "ui.0146"
-msgstr "ðŸ”“"
+msgstr "dY"""
 
 msgid "ui.0147"
-msgstr "ðŸ”„"
+msgstr "dY"""
 
 msgid "ui.0148"
-msgstr "ðŸ•¸ï¸"
+msgstr "dY*i"
 
 msgid "icon.0000"
-msgstr "ðŸ”“"
+msgstr "dY"""
 
 msgid "icon.0001"
-msgstr "ðŸ—‚ï¸"
+msgstr "dY--,i"
 
 msgid "icon.0002"
-msgstr "ðŸ”’"
+msgstr "dY"'"
 
 msgid "icon.0003"
-msgstr "ðŸ“¦"
+msgstr "dY"|"
 
 msgid "icon.0004"
-msgstr "ðŸ—£ï¸"
+msgstr "dY--Li"
 
 msgid "icon.0005"
-msgstr "ðŸ”’"
+msgstr "dY"'"
 
 msgid "icon.0006"
-msgstr "ðŸ’¡"
+msgstr "dY'!"
 
 msgid "icon.0007"
-msgstr "ðŸ”’"
+msgstr "dY"'"
 
 msgid "icon.0008"
-msgstr "ðŸŒŒ"
+msgstr "dYOEOE"
 
 msgid "icon.0009"
-msgstr "ðŸ’¾"
+msgstr "dY'3/4"
 
 msgid "icon.0010"
-msgstr "ðŸ—ºï¸"
+msgstr "dY--oi"
 
 msgid "icon.0011"
-msgstr "ðŸ’¾"
+msgstr "dY'3/4"
 
 msgid "icon.0012"
-msgstr "ðŸŒ"
+msgstr "dYOE"
 
 msgid "icon.0013"
-msgstr "ðŸ—¿"
+msgstr "dY--?"
 
 msgid "icon.0014"
-msgstr "ðŸ“¥"
+msgstr "dY"Y"
 
 msgid "icon.0015"
-msgstr "â›°ï¸"
+msgstr "a>degi"
 
 msgid "icon.0016"
-msgstr "ðŸ§±"
+msgstr "dYS+/"
 
 msgid "icon.0017"
-msgstr "ðŸ“¥"
+msgstr "dY"Y"
 
 msgid "icon.0018"
-msgstr "ðŸ”¤"
+msgstr "dY"o"
 
 msgid "icon.0019"
-msgstr "ðŸ”’"
+msgstr "dY"'"
 
 msgid "icon.0020"
-msgstr "ðŸŽ¨"
+msgstr "dYZ""
 
 msgid "icon.0021"
-msgstr "ðŸ“¥"
+msgstr "dY"Y"
 
 msgid "icon.0022"
-msgstr "ðŸŽµ"
+msgstr "dYZu"
 
 msgid "icon.0023"
-msgstr "ðŸ“¥"
+msgstr "dY"Y"
 
 msgid "icon.0024"
-msgstr "ðŸ”„"
+msgstr "dY"""
 
 msgid "icon.0025"
 msgstr "??"
 
 msgid "icon.0026"
-msgstr "ðŸ—¿"
+msgstr "dY--?"
 
 msgid "icon.0027"
-msgstr "ðŸ“¤"
+msgstr "dY"o"
 
 msgid "icon.0028"
-msgstr "â›°ï¸"
+msgstr "a>degi"
 
 msgid "icon.0029"
-msgstr "ðŸ‘¥"
+msgstr "dY'Y"
 
 msgid "icon.0030"
-msgstr "ðŸ¦´"
+msgstr "dY|'"
 
 msgid "icon.0031"
-msgstr "ðŸŒ"
+msgstr "dYOE"
 
 msgid "icon.0032"
-msgstr "ðŸ“¦"
+msgstr "dY"|"
 
 msgid "icon.0033"
-msgstr "ðŸ¦´"
+msgstr "dY|'"
 
 msgid "icon.0034"
-msgstr "ðŸ‘ï¸"
+msgstr "dY'i"
 
 msgid "icon.0035"
-msgstr "ðŸ·ï¸"
+msgstr "dY.i"
 
 msgid "icon.0036"
-msgstr "ðŸ•¸ï¸"
+msgstr "dY*i"
 
 msgid "icon.0037"
-msgstr "âœ¦"
+msgstr "aoe|"
 
 msgid "icon.0038"
-msgstr "ã€°"
+msgstr "a$deg"
 
 msgid "icon.0039"
-msgstr "ðŸŽ¨"
+msgstr "dYZ""
 
 msgid "icon.0040"
-msgstr "â–¦"
+msgstr "a-|"
 
 msgid "icon.0041"
-msgstr "ðŸ”²"
+msgstr "dY"2"
 
 msgid "icon.0042"
-msgstr "ðŸ“¥"
+msgstr "dY"Y"
 
 msgid "icon.0043"
-msgstr "ðŸ“¤"
+msgstr "dY"o"
 
