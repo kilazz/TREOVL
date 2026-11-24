@@ -2,9 +2,9 @@
 
 use std::time::{Duration, Instant};
 
+use super::texture::RgbaBuffer;
 use anyhow::Result;
 use glam::{Mat4, Vec3};
-use super::texture::RgbaBuffer;
 
 use super::camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
 use super::gizmo::build_gpu_gizmo_vertices;
@@ -47,7 +47,8 @@ impl WgpuRenderer {
         let now = Instant::now();
         if now.duration_since(self.last_frame_time) < Duration::from_millis(15)
             && let Some(ref prev) = self.last_pixel_buffer
-            && prev.width == width && prev.height == height
+            && prev.width == width
+            && prev.height == height
         {
             return Ok(prev.clone());
         }

@@ -773,34 +773,6 @@ fn draw_transform_gizmo(
     dragging
 }
 
-/// Blender-style axis gizmo in the top-right corner, rotating with the scene.
-fn axis_gizmo(ui: &Ui, pos: [f32; 2], size: [f32; 2], scene: &scene::SceneRenderer) {
-    let dl = ui.get_foreground_draw_list();
-    let _clip = dl.push_clip_rect([pos[0], pos[1]], [pos[0] + size[0], pos[1] + size[1]], true);
-    let cx = pos[0] + size[0] - 34.0;
-    let cy = pos[1] + 34.0;
-    let r = 22.0;
-    dl.add_circle([cx, cy], r, [0.15, 0.15, 0.15, 0.6])
-        .filled(true)
-        .build();
-    // Project the three world axes into NDC; use their screen-space direction
-    // so the gizmo turns as the user orbits the camera.
-    let axes: [([f32; 3], [f32; 4]); 3] = [
-        ([1.0, 0.0, 0.0], [0.85, 0.25, 0.25, 1.0]),
-        ([0.0, 1.0, 0.0], [0.30, 0.75, 0.35, 1.0]),
-        ([0.0, 0.0, 1.0], [0.30, 0.50, 0.95, 1.0]),
-    ];
-    for (axis, col) in axes {
-        let ndc = scene.world_to_ndc(axis);
-        let dx = ndc[0];
-        let dy = -ndc[1];
-        let len = (dx * dx + dy * dy).sqrt().max(0.001);
-        let ex = cx + dx / len * r;
-        let ey = cy + dy / len * r;
-        dl.add_line([cx, cy], [ex, ey], col).build();
-    }
-}
-
 /// Draw viewport overlay hints on top of the 3D image (CE5/Blender style).
 fn dl_overlay(
     ui: &Ui,
@@ -1575,9 +1547,7 @@ fn draw_studio_workspace(
                     );
                     // Vertical tool shelf and axis gizmo (Blender-style).
                     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
-                    if let Some(s) = scene {
-                        axis_gizmo(ui, view_pos, view_size, s);
-                    }
+                    // Axis gizmo and grid are drawn by the original treovl-render.
 
                     // Animation controls between the 3D view and the terminal log (Blender-style).
                     if let Some((playing, t, dur, fps)) = scene_info {

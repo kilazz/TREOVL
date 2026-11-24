@@ -1,15 +1,11 @@
-//! 3D scene viewport — adapter around the original `treovl-render` WgpuRenderer.
+//! 3D scene viewport â€” adapter around the original `treovl-render` WgpuRenderer.
 //! Keeps the ImGui-facing API (load_mesh, orbit, gizmo projection, color_view)
 //! while delegating real GPU rendering to the original renderer pipeline.
 use anyhow::Result;
 
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
-use treovl_render::{
-    RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer,
-};
-use treovl_render::gizmo::build_gpu_gizmo_vertices;
-use treovl_render::grid::build_gpu_grid_vertices;
+use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
 pub struct SceneRenderer {
@@ -54,8 +50,14 @@ impl SceneRenderer {
             .expect("treovl-render WgpuRenderer");
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene-framebuffer"),
-            size: wgpu::Extent3d { width: width.max(1), height: height.max(1), depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
@@ -66,23 +68,44 @@ impl SceneRenderer {
             camera: ViewportCamera::default(),
             mesh: None,
             device: device.clone(),
-            texture, texture_view,
-            width: width.max(1), height: height.max(1),
-            show_grid: true, wireframe: false, xray: false, shading: 0,
+            texture,
+            texture_view,
+            width: width.max(1),
+            height: height.max(1),
+            show_grid: true,
+            wireframe: false,
+            xray: false,
+            shading: 0,
             selected: false,
-            obj_position: [0.0; 3], obj_rotation: 0.0, obj_scale: 1.0,
-            bounds_min: [-1.0; 3], bounds_max: [1.0; 3], has_custom_mesh: false,
-            time: 0.0, playing: false, duration: 1.0, frame_rate: 15.0,
+            obj_position: [0.0; 3],
+            obj_rotation: 0.0,
+            obj_scale: 1.0,
+            bounds_min: [-1.0; 3],
+            bounds_max: [1.0; 3],
+            has_custom_mesh: false,
+            time: 0.0,
+            playing: false,
+            duration: 1.0,
+            frame_rate: 15.0,
         }
     }
 
     pub fn resize(&mut self, _device: &wgpu::Device, _format: wgpu::TextureFormat, w: u32, h: u32) {
-        if self.width == w.max(1) && self.height == h.max(1) { return; }
-        self.width = w.max(1); self.height = h.max(1);
+        if self.width == w.max(1) && self.height == h.max(1) {
+            return;
+        }
+        self.width = w.max(1);
+        self.height = h.max(1);
         self.texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene-framebuffer-resized"),
-            size: wgpu::Extent3d { width: self.width, height: self.height, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            size: wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
@@ -90,7 +113,14 @@ impl SceneRenderer {
         self.texture_view = self.texture.create_view(&Default::default());
     }
 
-    pub fn set_view_flags(&mut self, show_grid: bool, _show_axes: bool, wireframe: bool, xray: bool, shading: u8) {
+    pub fn set_view_flags(
+        &mut self,
+        show_grid: bool,
+        _show_axes: bool,
+        wireframe: bool,
+        xray: bool,
+        shading: u8,
+    ) {
         self.show_grid = show_grid;
         self.wireframe = wireframe;
         self.xray = xray;
@@ -98,10 +128,26 @@ impl SceneRenderer {
     }
     pub fn set_named_view(&mut self, view: u8) {
         match view {
-            0 => { self.camera.yaw = 0.785; self.camera.pitch = 0.35; self.camera.distance = 3.5; }
-            1 => { self.camera.yaw = 0.0; self.camera.pitch = 0.0; self.camera.distance = 3.5; }
-            2 => { self.camera.yaw = 0.0; self.camera.pitch = 1.5; self.camera.distance = 3.5; }
-            3 => { self.camera.yaw = std::f32::consts::FRAC_PI_2; self.camera.pitch = 0.0; self.camera.distance = 3.5; }
+            0 => {
+                self.camera.yaw = 0.785;
+                self.camera.pitch = 0.35;
+                self.camera.distance = 3.5;
+            }
+            1 => {
+                self.camera.yaw = 0.0;
+                self.camera.pitch = 0.0;
+                self.camera.distance = 3.5;
+            }
+            2 => {
+                self.camera.yaw = 0.0;
+                self.camera.pitch = 1.5;
+                self.camera.distance = 3.5;
+            }
+            3 => {
+                self.camera.yaw = std::f32::consts::FRAC_PI_2;
+                self.camera.pitch = 0.0;
+                self.camera.distance = 3.5;
+            }
             _ => {}
         }
     }
@@ -109,12 +155,20 @@ impl SceneRenderer {
         self.camera.yaw += dx * 0.01;
         self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
     }
-    pub fn zoom(&mut self, delta: f32) { self.camera.zoom(1.0 + delta * 0.01); }
+    pub fn zoom(&mut self, delta: f32) {
+        self.camera.zoom(1.0 + delta * 0.01);
+    }
 
-    pub fn object_position(&self) -> [f32; 3] { self.obj_position }
-    pub fn set_selected(&mut self, s: bool) { self.selected = s; }
+    pub fn object_position(&self) -> [f32; 3] {
+        self.obj_position
+    }
+    pub fn set_selected(&mut self, s: bool) {
+        self.selected = s;
+    }
     pub fn reset_object(&mut self) {
-        self.obj_position = [0.0; 3]; self.obj_rotation = 0.0; self.obj_scale = 1.0;
+        self.obj_position = [0.0; 3];
+        self.obj_rotation = 0.0;
+        self.obj_scale = 1.0;
     }
     pub fn drag_object(&mut self, axis: usize, delta: f32, tool: u8) {
         match tool {
@@ -137,7 +191,10 @@ impl SceneRenderer {
             [self.bounds_max[0], self.bounds_min[1], self.bounds_max[2]],
             [self.bounds_max[0], self.bounds_max[1], self.bounds_max[2]],
             [self.bounds_min[0], self.bounds_max[1], self.bounds_max[2]],
-        ].iter().enumerate() {
+        ]
+        .iter()
+        .enumerate()
+        {
             let p = [
                 c[0] * self.obj_scale + self.obj_position[0],
                 c[1] * self.obj_scale + self.obj_position[1],
@@ -151,19 +208,29 @@ impl SceneRenderer {
     pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
         // Approximate projection using the same camera math as the original.
         let (yaw, pitch, dist) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
-        let eye = [yaw.sin()*pitch.cos()*dist, pitch.sin()*dist, yaw.cos()*pitch.cos()*dist];
-        let el = (eye[0]*eye[0]+eye[1]*eye[1]+eye[2]*eye[2]).sqrt().max(1e-6);
-        let f = [-eye[0]/el, -eye[1]/el, -eye[2]/el];
-        let len = (f[0]*f[0]+f[1]*f[1]+f[2]*f[2]).sqrt().max(1e-6);
-        let f = [f[0]/len, f[1]/len, f[2]/len];
+        let eye = [
+            yaw.sin() * pitch.cos() * dist,
+            pitch.sin() * dist,
+            yaw.cos() * pitch.cos() * dist,
+        ];
+        let el = (eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2])
+            .sqrt()
+            .max(1e-6);
+        let f = [-eye[0] / el, -eye[1] / el, -eye[2] / el];
+        let len = (f[0] * f[0] + f[1] * f[1] + f[2] * f[2]).sqrt().max(1e-6);
+        let f = [f[0] / len, f[1] / len, f[2] / len];
         let r = [f[2], 0.0, -f[0]];
-        let rl = (r[0]*r[0]+r[2]*r[2]).sqrt().max(1e-6);
-        let r = [r[0]/rl, 0.0, r[2]/rl];
-        let u = [r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
-        let d = [p[0]-eye[0], p[1]-eye[1], p[2]-eye[2]];
-        let cx = d[0]*r[0]+d[1]*r[1]+d[2]*r[2];
-        let cy = d[0]*u[0]+d[1]*u[1]+d[2]*u[2];
-        let cz = d[0]*f[0]+d[1]*f[1]+d[2]*f[2];
+        let rl = (r[0] * r[0] + r[2] * r[2]).sqrt().max(1e-6);
+        let r = [r[0] / rl, 0.0, r[2] / rl];
+        let u = [
+            r[1] * f[2] - r[2] * f[1],
+            r[2] * f[0] - r[0] * f[2],
+            r[0] * f[1] - r[1] * f[0],
+        ];
+        let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+        let cx = d[0] * r[0] + d[1] * r[1] + d[2] * r[2];
+        let cy = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+        let cz = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let tf = 1.0 / (self.camera.fov_degrees.to_radians() / 2.0).tan();
         [cx * tf / aspect / cz.max(0.001), cy * tf / cz.max(0.001)]
@@ -172,21 +239,33 @@ impl SceneRenderer {
     pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue) {
         self.mesh = None;
         self.has_custom_mesh = false;
-        self.bounds_min = [-1.0; 3]; self.bounds_max = [1.0; 3];
+        self.bounds_min = [-1.0; 3];
+        self.bounds_max = [1.0; 3];
         self.reset_object();
     }
 
-    pub fn load_mesh(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, chunk: &[u8]) -> Result<usize> {
+    pub fn load_mesh(
+        &mut self,
+        _device: &wgpu::Device,
+        _queue: &wgpu::Queue,
+        chunk: &[u8],
+    ) -> Result<usize> {
         let mesh = treovl_core::engine::assets::mesh::extract_mesh_geometry(chunk)?;
-        if mesh.positions.is_empty() || mesh.indices.is_empty() { anyhow::bail!("empty mesh"); }
+        if mesh.positions.is_empty() || mesh.indices.is_empty() {
+            anyhow::bail!("empty mesh");
+        }
         // Bounds for outline/grid (kept in local space; original renderer handles Z-up).
         let mut bmin = [f32::INFINITY; 3];
         let mut bmax = [f32::NEG_INFINITY; 3];
         for p in &mesh.positions {
             let a = [p.x, p.y, p.z];
-            for k in 0..3 { bmin[k] = bmin[k].min(a[k]); bmax[k] = bmax[k].max(a[k]); }
+            for k in 0..3 {
+                bmin[k] = bmin[k].min(a[k]);
+                bmax[k] = bmax[k].max(a[k]);
+            }
         }
-        self.bounds_min = bmin; self.bounds_max = bmax;
+        self.bounds_min = bmin;
+        self.bounds_max = bmax;
         self.has_custom_mesh = true;
         self.selected = true;
         self.reset_object();
@@ -201,35 +280,61 @@ impl SceneRenderer {
         Ok(verts)
     }
 
-    pub fn load_texture(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, _chunk: &[u8]) -> Result<String> {
+    pub fn load_texture(
+        &mut self,
+        _device: &wgpu::Device,
+        _queue: &wgpu::Queue,
+        _chunk: &[u8],
+    ) -> Result<String> {
         Ok("texture handled by original renderer".to_string())
     }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
-        use treovl_core::engine::assets::animation::{parse_animation_clip, import_animation_from_json};
+        use treovl_core::engine::assets::animation::{
+            import_animation_from_json, parse_animation_clip,
+        };
         let clip = if json {
             let raw = import_animation_from_json(std::str::from_utf8(bytes)?, &[])?;
             parse_animation_clip(&raw)?
-        } else { parse_animation_clip(bytes)? };
+        } else {
+            parse_animation_clip(bytes)?
+        };
         let name = clip.name.clone();
         self.frame_rate = clip.frame_rate.max(1.0);
         self.duration = clip.duration_seconds.max(0.1);
-        self.time = 0.0; self.playing = true;
+        self.time = 0.0;
+        self.playing = true;
         Ok(name)
     }
-    pub fn toggle_play(&mut self) { self.playing = !self.playing; }
-    pub fn is_playing(&self) -> bool { self.playing }
-    pub fn timeline(&self) -> (f32, f32, f32) { (self.time, self.duration, self.frame_rate) }
-    pub fn set_time(&mut self, t: f32) { self.time = t.clamp(0.0, self.duration); }
+    pub fn toggle_play(&mut self) {
+        self.playing = !self.playing;
+    }
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
+    pub fn timeline(&self) -> (f32, f32, f32) {
+        (self.time, self.duration, self.frame_rate)
+    }
+    pub fn set_time(&mut self, t: f32) {
+        self.time = t.clamp(0.0, self.duration);
+    }
 
     pub fn render(&mut self, _device: &wgpu::Device, queue: &wgpu::Queue, delta: f32) {
-        if self.playing { self.time = (self.time + delta) % self.duration; }
+        if self.playing {
+            self.time = (self.time + delta) % self.duration;
+        }
         let (w, h) = (self.width, self.height);
         // Ensure the ImGui-facing texture matches the render target size.
         if self.texture.width() != w || self.texture.height() != h {
             self.texture = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("scene-framebuffer-render"),
-                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
@@ -255,19 +360,8 @@ impl SceneRenderer {
             None => Vec::new(),
         };
 
-        let radius = {
-            let e = self.bounds_max.iter().zip(self.bounds_min.iter())
-                .map(|(a,b)| (a-b).abs()).fold(0.0f32, f32::max);
-            (e * 1.6).clamp(2.0, 50.0)
-        };
-        let grid = build_gpu_grid_vertices(
-            glam::Vec3::new(0.0, self.bounds_min[1], 0.0),
-            self.bounds_min[1], radius,
-        );
-        let mut lines = grid;
-        // Gizmo in NDC when selected (original GPU gizmo).
-        if self.selected { lines.extend(build_gpu_gizmo_vertices(&self.camera)); }
-
+        // Grid and gizmo are built internally by the original renderer.
+        let lines: Vec<treovl_core::engine::math::GridVertex> = Vec::new();
         let opts = RenderOptions {
             is_skinning_enabled: self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false),
             show_grid: self.show_grid,
@@ -282,28 +376,45 @@ impl SceneRenderer {
             bounds_max: self.bounds_max,
         };
         let skin_matrices: Vec<glam::Mat4> = Vec::new();
-        match self.renderer.render(&sub, &lines, &skin_matrices, opts, &self.camera) {
+        match self
+            .renderer
+            .render(&sub, &lines, &skin_matrices, opts, &self.camera)
+        {
             Ok(pixels) => {
                 let needed = (w * h * 4) as usize;
                 if pixels.data.len() < needed {
-                    eprintln!("[scene] framebuffer {} < expected {}", pixels.data.len(), needed);
+                    eprintln!(
+                        "[scene] framebuffer {} < expected {}",
+                        pixels.data.len(),
+                        needed
+                    );
                     return;
                 }
                 queue.write_texture(
                     wgpu::TexelCopyTextureInfo {
-                        texture: &self.texture, mip_level: 0,
-                        origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All,
+                        texture: &self.texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
                     },
                     &pixels.data,
                     wgpu::TexelCopyBufferLayout {
-                        offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h),
+                        offset: 0,
+                        bytes_per_row: Some(w * 4),
+                        rows_per_image: Some(h),
                     },
-                    wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                    wgpu::Extent3d {
+                        width: w,
+                        height: h,
+                        depth_or_array_layers: 1,
+                    },
                 );
             }
             Err(e) => eprintln!("[scene] render error: {e}"),
         }
     }
 
-    pub fn color_view(&self) -> wgpu::TextureView { self.texture_view.clone() }
+    pub fn color_view(&self) -> wgpu::TextureView {
+        self.texture_view.clone()
+    }
 }

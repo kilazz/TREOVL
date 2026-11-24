@@ -8,7 +8,11 @@ pub struct RgbaBuffer {
 
 impl RgbaBuffer {
     pub fn new(width: u32, height: u32) -> Self {
-        Self { width, height, data: vec![0; (width * height * 4) as usize] }
+        Self {
+            width,
+            height,
+            data: vec![0; (width * height * 4) as usize],
+        }
     }
 }
 

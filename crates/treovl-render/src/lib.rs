@@ -15,9 +15,9 @@ pub use texture::TextureData;
 pub use upload::map_palette_slot;
 
 use anyhow::{Context, Result};
-use texture::RgbaBuffer;
 use std::collections::HashMap;
 use std::time::Instant;
+use texture::RgbaBuffer;
 
 use pipelines::{Pipelines, create_pipelines};
 use targets::RenderTargetManager;

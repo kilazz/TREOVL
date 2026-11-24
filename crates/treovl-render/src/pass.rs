@@ -2,8 +2,8 @@
 
 use std::iter;
 
-use anyhow::{Context, Result};
 use super::texture::RgbaBuffer;
+use anyhow::{Context, Result};
 
 use super::frame::FrameSetup;
 use super::targets::STAGING_BUFFER_COUNT;
