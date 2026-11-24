@@ -93,9 +93,10 @@ pub(crate) fn draw_studio_workspace(
     // View controls moved here from the viewport header.
     ui.text_colored(theme::accent::GOLD, "VIEW CTRL");
     ui.same_line();
-    if ui.button_with_size("V", [34.0, 24.0]) {
+    if ui.button_with_size("V", [26.0, 22.0]) {
         ui.open_popup("##view_menu");
     }
+    ui.set_tooltip("View");
     if let Some(_p) = ui.begin_popup("##view_menu") {
         let mut view = None;
         let mut frame = false;
@@ -108,16 +109,18 @@ pub(crate) fn draw_studio_workspace(
         }
     }
     ui.same_line();
-    if ui.button_with_size("S", [34.0, 24.0]) {
+    if ui.button_with_size("*", [26.0, 22.0]) {
         ui.open_popup("##select_menu");
     }
+    ui.set_tooltip("Select");
     if let Some(_p) = ui.begin_popup("##select_menu") {
         draw_select_menu(ui, selected, resources.len());
     }
     ui.same_line();
-    if ui.button_with_size("A", [34.0, 24.0]) {
+    if ui.button_with_size("+", [26.0, 22.0]) {
         ui.open_popup("##add_menu");
     }
+    ui.set_tooltip("Add");
     if let Some(_p) = ui.begin_popup("##add_menu") {
         let mut add = None;
         draw_add_menu(ui, &mut add);
@@ -126,9 +129,10 @@ pub(crate) fn draw_studio_workspace(
         }
     }
     ui.same_line();
-    if ui.button_with_size("O", [34.0, 24.0]) {
+    if ui.button_with_size("O", [26.0, 22.0]) {
         ui.open_popup("##object_menu");
     }
+    ui.set_tooltip("Object");
     if let Some(_p) = ui.begin_popup("##object_menu") {
         let mut reset = false;
         let mut dup = false;
@@ -145,23 +149,26 @@ pub(crate) fn draw_studio_workspace(
         }
     }
     ui.same_line();
-    if ui.button_with_size("Ov", [38.0, 24.0]) {
+    if ui.button_with_size("OV", [30.0, 22.0]) {
         ui.open_popup("##overlays_popup");
     }
+    ui.set_tooltip("Overlays");
     if let Some(_p) = ui.begin_popup("##overlays_popup") {
         draw_overlays_popup(ui, viewport_settings);
     }
     ui.same_line();
-    if ui.button_with_size("Sh", [38.0, 24.0]) {
+    if ui.button_with_size("SH", [30.0, 22.0]) {
         ui.open_popup("##shading_popup");
     }
+    ui.set_tooltip("Shading");
     if let Some(_p) = ui.begin_popup("##shading_popup") {
         draw_shading_popup(ui, viewport_settings);
     }
     ui.same_line();
-    if ui.button_with_size("Gz", [38.0, 24.0]) {
+    if ui.button_with_size("GZ", [30.0, 22.0]) {
         ui.open_popup("##gizmos_popup");
     }
+    ui.set_tooltip("Gizmos");
     if let Some(_p) = ui.begin_popup("##gizmos_popup") {
         draw_gizmos_popup(ui, viewport_settings);
     }

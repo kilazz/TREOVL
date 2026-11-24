@@ -154,7 +154,11 @@ pub(crate) fn draw_object_toolbar(
     ui.set_next_item_width(46.0);
     ui.input_int("##skindbg_bone", &mut vp.skin_debug_bone);
     ui.same_line();
-    if ui.small_button(if vp.composite { "Composite:ON" } else { "Composite:OFF" }) {
+    if ui.small_button(if vp.composite {
+        "Composite:ON"
+    } else {
+        "Composite:OFF"
+    }) {
         vp.composite = !vp.composite;
         actions.borrow_mut().push(GuiAction::ToggleComposite {
             enabled: vp.composite,
@@ -165,7 +169,11 @@ pub(crate) fn draw_object_toolbar(
     // ---- LIGHT: shadows, AO and exposure --------------------------------
     ui.text_colored(theme::accent::GOLD, "LIGHT");
     ui.same_line();
-    if ui.small_button(if vp.shadows { "Shadows:ON" } else { "Shadows:OFF" }) {
+    if ui.small_button(if vp.shadows {
+        "Shadows:ON"
+    } else {
+        "Shadows:OFF"
+    }) {
         vp.shadows = !vp.shadows;
     }
     ui.same_line();
