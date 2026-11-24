@@ -1,6 +1,6 @@
 //! Inspector: texture preview, 3D Object Entity Editor, generic properties.
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use dear_imgui_rs::Ui;
@@ -116,8 +116,10 @@ pub(crate) fn draw_texture_inspector(
         }
     }
 
-    if preview.path != r.path {
+    let stamp = file_stamp(Path::new(&r.path));
+    if preview.path != r.path || preview.stamp != stamp {
         preview.path = r.path.clone();
+        preview.stamp = stamp;
         preview.pending = None;
         preview.id = None;
         preview.face = 0;
@@ -282,8 +284,10 @@ pub(crate) fn draw_object_editor(
 
     // Parse geometry ONLY when the selection changes (the old code re-read and
     // re-parsed a 400 KB chunk on every single frame).
-    if mesh_stats.path != r.path {
+    let stamp = file_stamp(Path::new(&r.path));
+    if mesh_stats.path != r.path || mesh_stats.stamp != stamp {
         mesh_stats.path = r.path.clone();
+        mesh_stats.stamp = stamp;
         mesh_stats.vertices = 0;
         mesh_stats.triangles = 0;
         mesh_stats.submeshes = 0;
@@ -362,8 +366,10 @@ pub(crate) fn draw_object_editor(
     }
 
     // Skeletons / Rigs discovered from the mesh and the whole project.
-    if rig_cache.path != r.path {
+    let stamp = file_stamp(Path::new(&r.path));
+    if rig_cache.path != r.path || rig_cache.stamp != stamp {
         rig_cache.path = r.path.clone();
+        rig_cache.stamp = stamp;
         rig_cache.rigs =
             discover_all_project_rigs(&mesh_stats.bone_list, project.map(|p| p.as_path()));
         // Auto-pick a rig that actually fits this mesh: bounds fit first, then
@@ -470,8 +476,10 @@ pub(crate) fn draw_object_editor(
         });
 
     // FaceFX discovery scans the project tree — cache it per selection.
-    if facefx_cache.path != r.path {
+    let stamp = file_stamp(Path::new(&r.path));
+    if facefx_cache.path != r.path || facefx_cache.stamp != stamp {
         facefx_cache.path = r.path.clone();
+        facefx_cache.stamp = stamp;
         facefx_cache.clips = project
             .map(|p| discover_facefx_animations(&r.display_name, &stem, Some(p)))
             .unwrap_or_default();

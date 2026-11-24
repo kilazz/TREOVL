@@ -4,10 +4,10 @@ use treovl_core::engine::mods::ModManager;
 
 impl App {
     pub(crate) fn create_patch(&mut self) {
-        let Some(base) = rfd::FileDialog::new().pick_folder() else {
+        let Some(base) = crate::dialogs::pick_folder() else {
             return;
         };
-        let Some(mod_dir) = rfd::FileDialog::new().pick_folder() else {
+        let Some(mod_dir) = crate::dialogs::pick_folder() else {
             return;
         };
         let Some(out) = save_dialog("patch.json", "json") else {
@@ -84,7 +84,7 @@ impl App {
         }
     }
     pub(crate) fn package_mod(&mut self) {
-        let Some(mod_dir) = rfd::FileDialog::new().pick_folder() else {
+        let Some(mod_dir) = crate::dialogs::pick_folder() else {
             return;
         };
         let Some(out) = save_dialog("mod.pmod", "pmod") else {

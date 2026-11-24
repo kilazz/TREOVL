@@ -133,10 +133,10 @@ impl App {
                 }
             }
             "l8ld_batch_export" | "l8ld_batch_import" => {
-                let Some(src) = rfd::FileDialog::new().pick_folder() else {
+                let Some(src) = crate::dialogs::pick_folder() else {
                     return;
                 };
-                let Some(dst) = rfd::FileDialog::new().pick_folder() else {
+                let Some(dst) = crate::dialogs::pick_folder() else {
                     return;
                 };
                 let export = spec.ends_with("export");

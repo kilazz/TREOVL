@@ -2,6 +2,7 @@
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod actions;
+mod dialogs;
 mod i18n;
 mod icons;
 mod png_decode;

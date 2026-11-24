@@ -1,10 +1,12 @@
 //! 3D scene viewport â€” adapter around the original `treovl-render` WgpuRenderer.
 //! Keeps the ImGui-facing API (load_mesh, orbit, gizmo projection, color_view)
 //! while delegating real GPU rendering to the original renderer pipeline.
+mod skinning;
+
 use anyhow::Result;
 
 use treovl_core::engine::assets::animation::{
-    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices, map_rigs_by_name,
+    AnimationClip, ObjectBone, map_rigs_by_name,
 };
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
@@ -511,7 +513,7 @@ impl SceneRenderer {
         Ok("texture handled by original renderer".to_string())
     }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
-        use treovl_core::engine::assets::animation::{
+use treovl_core::engine::assets::animation::{
             import_animation_from_json, parse_animation_clip,
         };
         let clip = if json {
@@ -661,106 +663,19 @@ impl SceneRenderer {
             Vec::new()
         };
 
-        // Evaluate the loaded clip. Matrices are indexed in the MESH palette
-        // space; a separately selected master rig is the one that gets animated.
-        let skin_output = if self.skinning {
-            if let Some(clip) = &self.clip {
-                let mesh_bones = if self.mesh_palette.is_empty() {
-                    &self.rig_bones
-                } else {
-                    &self.mesh_palette
-                };
-                let anim_bones = if self.rig_bones.is_empty() {
-                    mesh_bones
-                } else {
-                    &self.rig_bones
-                };
-                if mesh_bones.is_empty() || anim_bones.is_empty() {
-                    None
-                } else {
-                    Some(compute_skinning_matrices(
-                        mesh_bones,
-                        anim_bones,
-                        clip,
-                        self.time,
-                        self.root_motion,
-                    ))
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        // Grid and gizmo are built internally by the original renderer.
-        // Additional lines draw the (optionally animated) bone hierarchy.
-        let lines: Vec<treovl_core::engine::math::GridVertex> = if self.show_bones && self.show_skeleton {
-            let empty: &[ObjectBone] = &[];
-            let bones = if !self.rig_bones.is_empty() {
-                &self.rig_bones
-            } else if !self.mesh_palette.is_empty() {
-                &self.mesh_palette
-            } else {
-                empty
-            };
-            // Skeleton chunks are ALREADY Y-up. Applying the mesh's Z-up->Y-up
-            // conversion here lays the character face-down and detaches it.
-            let to_array = |v: &glam::Vec3| -> [f32; 3] { [v.x, v.y, v.z] };
-            let mut out = Vec::with_capacity(bones.len() * 8);
-            for (i, b) in bones.iter().enumerate() {
-                if i >= bones.len() {
-                    break;
-                }
-                let child = if let Some(eval) = &skin_output
-                    && eval.bone_positions.len() > i
-                {
-                    to_array(&eval.bone_positions[i])
-                } else {
-                    [b.matrix[12], b.matrix[13], b.matrix[14]]
-                };
-                let parent_idx = b.parent_index;
-                if parent_idx >= 0 && (parent_idx as usize) < bones.len() {
-                    let parent = if let Some(eval) = &skin_output
-                        && eval.bone_positions.len() > parent_idx as usize
-                    {
-                        to_array(&eval.bone_positions[parent_idx as usize])
-                    } else {
-                        let pb = &bones[parent_idx as usize];
-                        [pb.matrix[12], pb.matrix[13], pb.matrix[14]]
-                    };
-                    out.push(treovl_core::engine::math::GridVertex {
-                        position: parent,
-                        color: [1.0, 0.0, 1.0, 0.9],
-                    });
-                    out.push(treovl_core::engine::math::GridVertex {
-                        position: child,
-                        color: [0.0, 1.0, 1.0, 0.9],
-                    });
-                }
-                // Small three-axis cross at each joint (as in the original).
-                const D: f32 = 0.025;
-                for axis in 0..3 {
-                    let mut a = child;
-                    let mut c = child;
-                    a[axis] -= D;
-                    c[axis] += D;
-                    out.push(treovl_core::engine::math::GridVertex {
-                        position: a,
-                        color: [1.0, 0.8, 0.2, 1.0],
-                    });
-                    out.push(treovl_core::engine::math::GridVertex {
-                        position: c,
-                        color: [1.0, 0.8, 0.2, 1.0],
-                    });
-                }
-            }
-            out
-        } else {
-            Vec::new()
-        };
+        // Skin evaluation and skeleton overlay are handled by a pure module.
+        let frame = skinning::evaluate(
+            &self.mesh_palette,
+            &self.rig_bones,
+            self.clip.as_ref(),
+            self.time,
+            self.root_motion,
+            self.show_bones && self.show_skeleton,
+        );
+        let lines = frame.lines;
+        let skin_matrices = frame.matrices;
         let opts = RenderOptions {
-            is_skinning_enabled: skin_output.is_some()
+            is_skinning_enabled: !skin_matrices.is_empty()
                 || (self.skinning && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false)),
             show_grid: self.show_grid,
             show_axes: self.show_axes,
@@ -776,10 +691,6 @@ impl SceneRenderer {
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,
         };
-        let skin_matrices: Vec<glam::Mat4> = skin_output
-            .as_ref()
-            .map(|o| o.matrices.clone())
-            .unwrap_or_default();
         match self
             .renderer
             .render(&sub, &lines, &skin_matrices, opts, &self.camera)

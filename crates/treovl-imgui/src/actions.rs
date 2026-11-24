@@ -25,11 +25,7 @@ pub(crate) fn pick_source(app: &App, kind_hint: &str, exts: &[&str]) -> Option<P
     {
         return Some(PathBuf::from(&r.path));
     }
-    let mut dialog = rfd::FileDialog::new();
-    if let Some(dir) = &app.project_dir {
-        dialog = dialog.set_directory(dir);
-    }
-    dialog.add_filter("Source chunk", exts).pick_file()
+    crate::dialogs::pick_file_in(app.project_dir.as_deref(), "Source chunk", exts)
 }
 
 pub(crate) fn pick_target(app: &App, kind_hint: &str, exts: &[&str]) -> Option<PathBuf> {
@@ -37,16 +33,14 @@ pub(crate) fn pick_target(app: &App, kind_hint: &str, exts: &[&str]) -> Option<P
 }
 
 pub(crate) fn save_dialog(name: &str, ext: &str) -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_file_name(name)
-        .add_filter(ext, &[ext])
-        .save_file()
+    crate::dialogs::save_file(name, ext)
 }
 
 mod conversions;
 mod facefx_ops;
 mod mods_ops;
 mod texture_ops;
+
 impl App {
     pub(crate) fn perform_action(&mut self, action: GuiAction) {
         use treovl_core::engine::container::authoring::{add_container, add_leaf};
@@ -55,7 +49,7 @@ impl App {
 
         match action {
             GuiAction::OpenAssetsFolder => {
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                if let Some(dir) = crate::dialogs::pick_folder() {
                     self.open_project(dir);
                 }
             }
@@ -84,10 +78,10 @@ impl App {
                 });
             }
             GuiAction::MassUnpack => {
-                let Some(src) = rfd::FileDialog::new().pick_folder() else {
+                let Some(src) = crate::dialogs::pick_folder() else {
                     return;
                 };
-                let Some(dst) = rfd::FileDialog::new().pick_folder() else {
+                let Some(dst) = crate::dialogs::pick_folder() else {
                     return;
                 };
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -328,4 +322,27 @@ impl App {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::chunk_rel_path;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn maps_absolute_chunk_to_data_relative() {
+        let project = Path::new(r"E:\Games\Overlord\Resources\zzzzzzzz");
+        let path = project.join("data/0/26/48/chunk_0055_id0x30.bin");
+        assert_eq!(
+            chunk_rel_path(&path, project).as_deref(),
+            Some("data/0/26/48/chunk_0055_id0x30.bin")
+        );
+    }
+
+    #[test]
+    fn leaves_paths_without_data_component_untouched_for_fallback() {
+        let project = PathBuf::from(r"C:\tmp\project");
+        let outside = PathBuf::from(r"C:\elsewhere\file.bin");
+        assert_eq!(chunk_rel_path(&outside, &project), None);
+    }
 }

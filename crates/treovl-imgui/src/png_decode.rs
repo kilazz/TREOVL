@@ -104,3 +104,55 @@ pub fn decode_png(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     };
     Ok((width, height, rgba))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    fn chunk(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(tag);
+        out.extend_from_slice(data);
+        out.extend_from_slice(&[0; 4]); // CRC is not checked by the decoder
+        out
+    }
+
+    #[test]
+    fn decodes_rgb_png_with_filters() {
+        let (w, h) = (2u32, 2u32);
+        // Two rows: filter byte + 6 RGB bytes each (sub filter on row 1).
+        let raw = [
+            0u8, 255, 0, 0, 0, 255, 0,
+            1u8, 10, 20, 30, 5, 5, 5,
+        ];
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+        enc.write_all(&raw).unwrap();
+        let idat = enc.finish().unwrap();
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend(chunk(b"IHDR", &ihdr));
+        png.extend(chunk(b"IDAT", &idat));
+        png.extend(chunk(b"IEND", &[]));
+
+        let (dw, dh, rgba) = decode_png(&png).unwrap();
+        assert_eq!((dw, dh), (w, h));
+        assert_eq!(rgba.len(), 16);
+        assert_eq!(&rgba[0..4], &[255, 0, 0, 255]);
+        assert_eq!(&rgba[4..8], &[0, 255, 0, 255]);
+        // Row 1 uses the Sub filter: first pixel is verbatim, second adds 10/20/30.
+        assert_eq!(&rgba[8..12], &[10, 20, 30, 255]);
+        assert_eq!(&rgba[12..16], &[15, 25, 35, 255]);
+    }
+
+    #[test]
+    fn rejects_non_png() {
+        assert!(decode_png(b"not a png").is_err());
+    }
+}

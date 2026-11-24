@@ -49,11 +49,51 @@ pub(crate) struct NativeLeaf {
     pub(crate) depth: usize,
 }
 
+/// Content stamp used to invalidate inspector caches after an external or
+/// native-editor write to the same chunk.
+pub(crate) fn file_stamp(path: &Path) -> (u128, u64) {
+    match std::fs::metadata(path) {
+        Ok(meta) => {
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            (mtime, meta.len())
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_stamp;
+    use std::io::Write;
+
+    #[test]
+    fn stamp_tracks_length_and_changes_on_write() {
+        let path = std::env::temp_dir().join(format!("treovl_stamp_{}.bin", std::process::id()));
+        let mut f = std::fs::File::create(&path).unwrap();
+        f.write_all(&[1, 2, 3]).unwrap();
+        drop(f);
+        let (_, len) = file_stamp(&path);
+        assert_eq!(len, 3);
+        let mut f = std::fs::File::create(&path).unwrap();
+        f.write_all(&[1, 2, 3, 4, 5]).unwrap();
+        drop(f);
+        let (_, len2) = file_stamp(&path);
+        assert_eq!(len2, 5);
+        std::fs::remove_file(&path).ok();
+    }
+}
+
 /// Cached geometry stats for the selected mesh (parsing 400 KB chunks every
 /// frame was the main inspector slowdown).
 #[derive(Default)]
 pub(crate) struct MeshStatsCache {
     pub(crate) path: String,
+    pub(crate) stamp: (u128, u64),
     pub(crate) vertices: usize,
     pub(crate) triangles: usize,
     pub(crate) submeshes: usize,
@@ -69,6 +109,7 @@ pub(crate) struct MeshStatsCache {
 #[derive(Default)]
 pub(crate) struct RigCache {
     pub(crate) path: String,
+    pub(crate) stamp: (u128, u64),
     pub(crate) rigs: Vec<treovl_core::engine::project::AvailableRig>,
     pub(crate) selected: usize,
 }
@@ -77,6 +118,7 @@ pub(crate) struct RigCache {
 #[derive(Default)]
 pub(crate) struct FaceFxCache {
     pub(crate) path: String,
+    pub(crate) stamp: (u128, u64),
     pub(crate) clips: Vec<treovl_core::engine::assets::animation::AnimationClip>,
 }
 
@@ -152,6 +194,7 @@ pub(crate) enum GuiAction {
 #[derive(Default)]
 pub(crate) struct TexturePreview {
     pub(crate) path: String,
+    pub(crate) stamp: (u128, u64),
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) format: String,
