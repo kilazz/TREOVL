@@ -377,6 +377,35 @@ impl App {
                     self.log("[*] Transform stored as default scene transform");
                 }
             }
+            GuiAction::ToggleComposite { enabled } => {
+                use treovl_core::engine::project::build_composite_mesh_assembly;
+                if enabled {
+                    let (subs, has_composite) =
+                        build_composite_mesh_assembly("", self.project_dir.as_deref());
+                    if has_composite {
+                        let count = subs.len();
+                        if let Some(s) = self.scene.as_mut() {
+                            s.set_composite(subs);
+                        }
+                        self.log(format!("[+] Composite mesh: {count} parts assembled"));
+                    } else {
+                        self.log("[!] No composite parts found in edit/meshes");
+                    }
+                } else if let Some(s) = self.scene.as_mut() {
+                    s.clear_composite();
+                    self.log("[*] Composite view disabled");
+                }
+            }
+            GuiAction::SelectRig(index) => {
+                self.rig_cache.selected = index;
+                if let Some(rig) = self.rig_cache.rigs.get(index) {
+                    self.log(format!(
+                        "[+] Selected rig '{}' ({} bones)",
+                        rig.name,
+                        rig.bones.len()
+                    ));
+                }
+            }
             GuiAction::LoadAnim(path) => {
                 let json = path.extension().and_then(|e| e.to_str()) == Some("json");
                 if let Ok(bytes) = std::fs::read(&path)

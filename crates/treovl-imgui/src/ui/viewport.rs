@@ -98,7 +98,11 @@ pub(crate) fn ascii_toggle(ui: &Ui, label: &str, value: &mut bool) {
 
 /// Blender-style Viewport Overlays popup (full settings).
 /// Blender-style object toolbar: small toggles in a row above the 3D view.
-pub(crate) fn draw_object_toolbar(ui: &Ui, vp: &mut ViewportSettings) {
+pub(crate) fn draw_object_toolbar(
+    ui: &Ui,
+    vp: &mut ViewportSettings,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
     let toggles: [(&str, &mut bool); 9] = [
         ("Skin", &mut vp.skinning),
         ("Root", &mut vp.root_motion),
@@ -145,6 +149,17 @@ pub(crate) fn draw_object_toolbar(ui: &Ui, vp: &mut ViewportSettings) {
         "Together:OFF"
     }) {
         vp.together = !vp.together;
+    }
+    ui.same_line();
+    if ui.small_button(if vp.composite {
+        "Composite:ON"
+    } else {
+        "Composite:OFF"
+    }) {
+        vp.composite = !vp.composite;
+        actions.borrow_mut().push(GuiAction::ToggleComposite {
+            enabled: vp.composite,
+        });
     }
     ui.separator();
     ui.text("FOV");

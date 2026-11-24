@@ -62,6 +62,15 @@ pub(crate) struct MeshStatsCache {
     pub(crate) bones: usize,
     pub(crate) palette: Vec<String>,
     pub(crate) bone_weights: Vec<(String, f32)>,
+    pub(crate) bone_list: Vec<treovl_core::engine::assets::animation::ObjectBone>,
+}
+
+/// Cached skeleton/rig list for the selected mesh.
+#[derive(Default)]
+pub(crate) struct RigCache {
+    pub(crate) path: String,
+    pub(crate) rigs: Vec<treovl_core::engine::project::AvailableRig>,
+    pub(crate) selected: usize,
 }
 
 /// Cached FaceFX clip list for the selected mesh.
@@ -133,6 +142,8 @@ pub(crate) enum GuiAction {
         json: String,
     },
     UpdateTransform,
+    ToggleComposite { enabled: bool },
+    SelectRig(usize),
 }
 
 /// State for the texture preview shown in the inspector.
@@ -189,6 +200,7 @@ pub struct ViewportSettings {
     pub skin_debug: bool,
     pub surface_wire: bool,
     pub together: bool,
+    pub composite: bool,
     pub fov: f32,
     pub brightness: f32,
     pub light_set: usize,
@@ -229,6 +241,7 @@ impl Default for ViewportSettings {
             skin_debug: false,
             surface_wire: false,
             together: false,
+            composite: false,
             fov: 45.0,
             brightness: 0.7,
             light_set: 0,
@@ -296,6 +309,7 @@ pub(crate) struct App {
     /// Texture inspector state.
     pub(crate) tex_preview: TexturePreview,
     pub(crate) mesh_stats: MeshStatsCache,
+    pub(crate) rig_cache: RigCache,
     pub(crate) facefx_cache: FaceFxCache,
     /// Scene graph entities created through the viewport Add menu.
     pub(crate) entities: Vec<SceneEntity>,
@@ -368,6 +382,7 @@ impl App {
             show_mods: false,
             tex_preview: TexturePreview::default(),
             mesh_stats: MeshStatsCache::default(),
+            rig_cache: RigCache::default(),
             facefx_cache: FaceFxCache::default(),
             entities: Vec::new(),
             active_entity: None,

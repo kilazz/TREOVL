@@ -56,6 +56,7 @@ pub(crate) fn draw_ui(
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
     tex_preview: &mut TexturePreview,
     mesh_stats: &mut MeshStatsCache,
+    rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
     transform: &mut [[f32; 3]; 3],
     on_update_transform: &dyn Fn(),
@@ -164,6 +165,7 @@ pub(crate) fn draw_ui(
                         actions,
                         tex_preview,
                         mesh_stats,
+                        rig_cache,
                         facefx_cache,
                         transform,
                         on_update_transform,

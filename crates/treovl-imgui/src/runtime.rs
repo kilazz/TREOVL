@@ -276,9 +276,15 @@ impl AppHandler {
                     vp.surface_wire,
                     vp.skin_debug,
                     (vp.skin_debug_bone >= 0).then_some(vp.skin_debug_bone as u32),
+                    vp.show_bones,
                 );
                 s.set_fov(vp.fov);
                 s.set_display_options(vp.brightness, vp.light_set as u8);
+                if let Some(rig) = app.rig_cache.rigs.get(app.rig_cache.selected) {
+                    s.set_active_rig(&rig.bones, &rig.name);
+                } else {
+                    s.set_active_rig(&[], "");
+                }
                 s.set_selected(vp.selected_object);
                 // Keep the offscreen texture (and thus camera aspect ratio) in
                 // sync with the actual ImGui viewport rectangle.
@@ -515,6 +521,7 @@ impl AppHandler {
             scene_info,
             &mut app.tex_preview,
             &mut app.mesh_stats,
+            &mut app.rig_cache,
             &mut app.facefx_cache,
             &mut app.transform,
             &on_update_transform,

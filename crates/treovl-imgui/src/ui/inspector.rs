@@ -18,6 +18,7 @@ pub(crate) fn draw_inspector(
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
     mesh_stats: &mut MeshStatsCache,
+    rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
     entities: &[SceneEntity],
     active_entity: Option<usize>,
@@ -64,6 +65,7 @@ pub(crate) fn draw_inspector(
             actions,
             catalog,
             mesh_stats,
+            rig_cache,
             facefx_cache,
         );
         return;
@@ -270,10 +272,12 @@ pub(crate) fn draw_object_editor(
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     catalog: &i18n::Catalog,
     mesh_stats: &mut MeshStatsCache,
+    rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
 ) {
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
+    use treovl_core::engine::project::discover_all_project_rigs;
 
     // Parse geometry ONLY when the selection changes (the old code re-read and
     // re-parsed a 400 KB chunk on every single frame).
@@ -287,6 +291,7 @@ pub(crate) fn draw_object_editor(
         mesh_stats.bones = 0;
         mesh_stats.palette.clear();
         mesh_stats.bone_weights.clear();
+        mesh_stats.bone_list.clear();
         if let Ok(bytes) = std::fs::read(&r.path)
             && let Ok(mesh) = extract_mesh_geometry(&bytes)
         {
@@ -297,6 +302,7 @@ pub(crate) fn draw_object_editor(
             mesh_stats.bounds = treovl_core::engine::project::mesh::mesh_bounds(&mesh.positions)
                 .map(|(min, max)| ([min.x, min.y, min.z], [max.x, max.y, max.z]));
             mesh_stats.bones = mesh.bones.len();
+            mesh_stats.bone_list = mesh.bones.clone();
             mesh_stats.palette = mesh.palette_names.clone();
             if !mesh.weights.is_empty() {
                 let mut sums: std::collections::HashMap<usize, f32> =
@@ -353,6 +359,38 @@ pub(crate) fn draw_object_editor(
                 }
             });
     }
+
+    // Skeletons / Rigs discovered from the mesh and the whole project.
+    if rig_cache.path != r.path {
+        rig_cache.path = r.path.clone();
+        rig_cache.rigs = discover_all_project_rigs(&mesh_stats.bone_list, project.map(|p| p.as_path()));
+        rig_cache.selected = 0;
+    }
+    ui.text_colored(
+        theme::accent::GOLD,
+        format!("{} ({})", catalog.tr("ui.imgui.rigs"), rig_cache.rigs.len()),
+    );
+    ui.child_window("##rigs")
+        .size([0.0, 110.0])
+        .border(true)
+        .build(ui, || {
+            for (i, rig) in rig_cache.rigs.iter().enumerate().take(20) {
+                if ui
+                    .selectable_config(&format!(
+                        "{}: {} ({} bones)",
+                        i, rig.name, rig.bone_count
+                    ))
+                    .selected(rig_cache.selected == i)
+                    .build()
+                {
+                    rig_cache.selected = i;
+                    actions.borrow_mut().push(GuiAction::SelectRig(i));
+                }
+            }
+            if rig_cache.rigs.is_empty() {
+                ui.text("No rigs found");
+            }
+        });
 
     // Body animations: prefer clips whose name matches this mesh's stem,
     // otherwise show all project clips so the panel is never empty.

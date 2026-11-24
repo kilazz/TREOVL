@@ -3,7 +3,11 @@
 //! while delegating real GPU rendering to the original renderer pipeline.
 use anyhow::Result;
 
+use treovl_core::engine::assets::animation::{
+    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices_for_rig,
+};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
+use treovl_core::engine::project::types::RenderSubmesh;
 use treovl_core::engine::math::Vector3;
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
@@ -12,6 +16,12 @@ pub struct SceneRenderer {
     renderer: WgpuRenderer,
     camera: ViewportCamera,
     mesh: Option<ParsedMeshData>,
+    /// Character assembled from multiple chunks ("Composite Full").
+    composite: Option<Vec<RenderSubmesh>>,
+    /// Currently loaded animation and the bones used to evaluate it.
+    clip: Option<AnimationClip>,
+    rig_bones: Vec<ObjectBone>,
+    rig_name: String,
     // GPU texture that receives the CPU framebuffer for ImGui display.
     device: wgpu::Device,
     texture: wgpu::Texture,
@@ -28,6 +38,7 @@ pub struct SceneRenderer {
     surface_wire: bool,
     skin_debug: bool,
     skin_debug_bone: Option<u32>,
+    show_bones: bool,
     brightness: f32,
     light_set: u8,
     selected: bool,
@@ -77,6 +88,10 @@ impl SceneRenderer {
             renderer,
             camera: ViewportCamera::default(),
             mesh: None,
+            composite: None,
+            clip: None,
+            rig_bones: Vec::new(),
+            rig_name: String::new(),
             device: device.clone(),
             texture,
             texture_view,
@@ -91,6 +106,7 @@ impl SceneRenderer {
             surface_wire: false,
             skin_debug: false,
             skin_debug_bone: None,
+            show_bones: true,
             brightness: 0.7,
             light_set: 0,
             selected: false,
@@ -180,11 +196,13 @@ impl SceneRenderer {
         surface_wire: bool,
         skin_debug: bool,
         skin_debug_bone: Option<u32>,
+        show_bones: bool,
     ) {
         if self.skinning != skinning
             || self.surface_wire != surface_wire
             || self.skin_debug != skin_debug
             || self.skin_debug_bone != skin_debug_bone
+            || self.show_bones != show_bones
         {
             self.dirty = true;
         }
@@ -192,6 +210,7 @@ impl SceneRenderer {
         self.surface_wire = surface_wire;
         self.skin_debug = skin_debug;
         self.skin_debug_bone = skin_debug_bone;
+        self.show_bones = show_bones;
     }
 
     pub fn set_fov(&mut self, fov: f32) {
@@ -244,6 +263,27 @@ impl SceneRenderer {
         }
         self.selected = s;
     }
+    /// Assemble several character chunks into a single preview.
+    pub fn set_composite(&mut self, parts: Vec<RenderSubmesh>) {
+        self.composite = Some(parts);
+        self.dirty = true;
+    }
+
+    pub fn clear_composite(&mut self) {
+        self.composite = None;
+        self.dirty = true;
+    }
+
+    /// Set the skeleton used for skinning/skeleton overlay (only on change).
+    pub fn set_active_rig(&mut self, bones: &[ObjectBone], name: &str) {
+        if self.rig_name == name {
+            return;
+        }
+        self.rig_name = name.to_string();
+        self.rig_bones = bones.to_vec();
+        self.dirty = true;
+    }
+
     pub fn reset_object(&mut self) {
         self.obj_position = [0.0; 3];
         self.obj_rotation = 0.0;
@@ -460,6 +500,7 @@ impl SceneRenderer {
             parse_animation_clip(bytes)?
         };
         let name = clip.name.clone();
+        self.clip = Some(clip.clone());
         self.frame_rate = clip.frame_rate.max(1.0);
         self.duration = clip.duration_seconds.max(0.1);
         self.time = 0.0;
@@ -485,6 +526,8 @@ impl SceneRenderer {
     pub fn render(&mut self, _device: &wgpu::Device, queue: &wgpu::Queue, delta: f32) {
         if self.playing {
             self.time = (self.time + delta) % self.duration;
+            // Animations now drive real skin matrices, so playing frames are dirty.
+            self.dirty = true;
         }
         // The original renderer reads every frame back to CPU (RgbaBuffer).
         // Idle frames reuse the previous GPU texture instead of paying that cost.
@@ -512,9 +555,38 @@ impl SceneRenderer {
             self.texture_view = self.texture.create_view(&Default::default());
         }
 
-        // Build SubmeshDrawData from the loaded ParsedMeshData (or a cube fallback).
-        let sub: Vec<SubmeshDrawData> = match &self.mesh {
-            Some(m) => vec![SubmeshDrawData {
+        // Build SubmeshDrawData from the composite parts or the single mesh.
+        let sub: Vec<SubmeshDrawData> = if let Some(parts) = &self.composite {
+            parts
+                .iter()
+                .map(|m| SubmeshDrawData {
+                    positions: &m.rest_positions,
+                    indices: &m.indices,
+                    normals: &m.rest_normals,
+                    tangents: &m.rest_tangents,
+                    uvs: &m.uvs,
+                    joints: &m.joints,
+                    weights: &m.weights,
+                    has_skin_data: m.has_skin_data,
+                    joint_remap: None,
+                    texture: m.texture.as_ref().map(|t| {
+                        treovl_render::TextureData {
+                            width: t.0,
+                            height: t.1,
+                            rgba: &t.2,
+                        }
+                    }),
+                    normal_texture: m.normal_texture.as_ref().map(|t| {
+                        treovl_render::TextureData {
+                            width: t.0,
+                            height: t.1,
+                            rgba: &t.2,
+                        }
+                    }),
+                })
+                .collect()
+        } else if let Some(m) = &self.mesh {
+            vec![SubmeshDrawData {
                 positions: &m.positions,
                 indices: &m.indices,
                 normals: &m.normals,
@@ -526,15 +598,78 @@ impl SceneRenderer {
                 joint_remap: None,
                 texture: None,
                 normal_texture: None,
-            }],
-            None => Vec::new(),
+            }]
+        } else {
+            Vec::new()
+        };
+
+        // Evaluate the loaded clip into skinning matrices with the active rig.
+        let skin_output = if self.skinning {
+            if let Some(clip) = &self.clip {
+                let empty: &[ObjectBone] = &[];
+                let bones = if !self.rig_bones.is_empty() {
+                    &self.rig_bones
+                } else {
+                    self.mesh.as_ref().map(|m| &m.bones[..]).unwrap_or(empty)
+                };
+                Some(compute_skinning_matrices_for_rig(bones, clip, self.time))
+            } else {
+                None
+            }
+        } else {
+            None
         };
 
         // Grid and gizmo are built internally by the original renderer.
-        let lines: Vec<treovl_core::engine::math::GridVertex> = Vec::new();
+        // Additional lines draw the (optionally animated) bone hierarchy.
+        let lines: Vec<treovl_core::engine::math::GridVertex> = if self.show_bones {
+            let empty: &[ObjectBone] = &[];
+            let bones = if !self.rig_bones.is_empty() {
+                &self.rig_bones
+            } else {
+                self.mesh.as_ref().map(|m| &m.bones[..]).unwrap_or(empty)
+            };
+            let world = |p: [f32; 3]| -> [f32; 3] { [p[0], -p[2], p[1]] };
+            let mut out = Vec::with_capacity(bones.len() * 2);
+            for (i, b) in bones.iter().enumerate() {
+                if b.parent_index < 0 {
+                    continue;
+                }
+                let Some(parent) = bones.get(b.parent_index as usize) else {
+                    continue;
+                };
+                let (a, c) = if let Some(eval) = &skin_output
+                    && eval.bone_positions.len() > i
+                    && eval.bone_positions.len() > b.parent_index as usize
+                {
+                    let to_array = |v: &glam::Vec3| [v.x, v.y, v.z];
+                    (
+                        world(to_array(&eval.bone_positions[b.parent_index as usize])),
+                        world(to_array(&eval.bone_positions[i])),
+                    )
+                } else {
+                    let translation = |bone: &ObjectBone| {
+                        [bone.matrix[12], bone.matrix[13], bone.matrix[14]]
+                    };
+                    (world(translation(parent)), world(translation(b)))
+                };
+                out.push(treovl_core::engine::math::GridVertex {
+                    position: a,
+                    color: [0.1, 0.85, 0.45, 1.0],
+                });
+                out.push(treovl_core::engine::math::GridVertex {
+                    position: c,
+                    color: [0.95, 0.9, 0.25, 1.0],
+                });
+            }
+            out
+        } else {
+            Vec::new()
+        };
         let opts = RenderOptions {
-            is_skinning_enabled: self.skinning
-                && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false),
+            is_skinning_enabled: skin_output.is_some()
+                || (self.skinning
+                    && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false)),
             show_grid: self.show_grid,
             show_axes: self.show_axes,
             show_wire: self.wireframe,
@@ -549,7 +684,10 @@ impl SceneRenderer {
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,
         };
-        let skin_matrices: Vec<glam::Mat4> = Vec::new();
+        let skin_matrices: Vec<glam::Mat4> = skin_output
+            .as_ref()
+            .map(|o| o.matrices.clone())
+            .unwrap_or_default();
         match self
             .renderer
             .render(&sub, &lines, &skin_matrices, opts, &self.camera)

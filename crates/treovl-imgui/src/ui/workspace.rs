@@ -48,6 +48,7 @@ pub(crate) fn draw_studio_workspace(
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
     mesh_stats: &mut MeshStatsCache,
+    rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
     transform: &mut [[f32; 3]; 3],
     on_update_transform: &dyn Fn(),
@@ -267,17 +268,14 @@ pub(crate) fn draw_studio_workspace(
                     }
 
                     // View controls are right-aligned relative to the full child width.
-                    let hdr_w = ui.calc_text_size("User Perspective")[0]
-                        + 8.0  // spacing before V
-                        + 300.0 // V S A O (34px) + Ov Sh Gz (38px) + gaps
-                        + 8.0;
+                    let text_w = ui.calc_text_size("User Perspective")[0];
+                    let controls_w = 34.0 * 4.0 + 38.0 * 3.0 + 8.0 * 6.0;
+                    let hdr_w = controls_w + 8.0 + text_w;
                     // Right-align relative to the full child-window content width.
                     let win_w = ui.window_width();
                     if win_w > hdr_w {
                         ui.set_cursor_pos_x(win_w - hdr_w - 8.0);
                     }
-                    ui.text_disabled("User Perspective");
-                    ui.same_line();
                     if ui.button_with_size("V", [34.0, 24.0]) {
                         ui.open_popup("##view_menu");
                     }
@@ -350,10 +348,12 @@ pub(crate) fn draw_studio_workspace(
                     if let Some(_p) = ui.begin_popup("##gizmos_popup") {
                         draw_gizmos_popup(ui, viewport_settings);
                     }
+                    ui.same_line();
+                    ui.text_disabled("User Perspective");
                     ui.separator();
                     // Object Entity Editor toggles live in the viewport header,
                     // next to the view controls (Blender-style toolbar row).
-                    draw_object_toolbar(ui, viewport_settings);
+                    draw_object_toolbar(ui, viewport_settings, actions);
                     ui.separator();
 
                     // The 3D view, with an animation bar and terminal log docked below.
@@ -458,7 +458,9 @@ pub(crate) fn draw_studio_workspace(
                                 ui.same_line();
                                 let frame = (t * fps).round() as i32;
                                 let total = (dur * fps).round() as i32;
-                                ui.text(format!("Frame {frame} / {total}  |  Start 0  End {total}"));
+                                ui.text(format!(
+                                    "Frame {frame} / {total}  |  Start 0  End {total}"
+                                ));
                                 ui.separator();
                                 let mut scrub = t;
                                 if ui.slider("##timeline", 0.0, dur, &mut scrub) {
@@ -509,7 +511,10 @@ pub(crate) fn draw_studio_workspace(
                         ui.separator();
 
                         // Blender-style Outliner: scene entities at the top.
-                        if ui.collapsing_header(catalog.tr("ui.imgui.outliner"), TreeNodeFlags::DEFAULT_OPEN) {
+                        if ui.collapsing_header(
+                            catalog.tr("ui.imgui.outliner"),
+                            TreeNodeFlags::DEFAULT_OPEN,
+                        ) {
                             ui.child_window("##outliner")
                                 .size([0.0, 90.0])
                                 .border(true)
@@ -525,7 +530,10 @@ pub(crate) fn draw_studio_workspace(
                                     }
                                 });
                         }
-                        if ui.collapsing_header(catalog.tr("ui.imgui.transform"), TreeNodeFlags::DEFAULT_OPEN) {
+                        if ui.collapsing_header(
+                            catalog.tr("ui.imgui.transform"),
+                            TreeNodeFlags::DEFAULT_OPEN,
+                        ) {
                             draw_transform_editor(
                                 ui,
                                 selected.and_then(|i| resources.get(i)),
@@ -533,7 +541,10 @@ pub(crate) fn draw_studio_workspace(
                                 on_update_transform,
                             );
                         }
-                        if ui.collapsing_header(catalog.tr("ui.imgui.properties"), TreeNodeFlags::DEFAULT_OPEN) {
+                        if ui.collapsing_header(
+                            catalog.tr("ui.imgui.properties"),
+                            TreeNodeFlags::DEFAULT_OPEN,
+                        ) {
                             draw_inspector(
                                 ui,
                                 resources,
@@ -545,6 +556,7 @@ pub(crate) fn draw_studio_workspace(
                                 actions,
                                 tex_preview,
                                 mesh_stats,
+                                rig_cache,
                                 facefx_cache,
                                 entities,
                                 active_entity,
