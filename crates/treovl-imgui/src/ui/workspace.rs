@@ -249,7 +249,16 @@ pub(crate) fn draw_studio_workspace(
                 .build(ui, || {
                     // Blender-style viewport header ├óΓé¼ΓÇ¥ right-aligned compact menus.
                     // Compute the total width of the header widgets and push the
-                    // cursor to the right edge of the content region.
+                    // Panel toggles stay pinned to the LEFT edge of the header.
+                    if ui.button_with_size(if *left_panel_visible { "L<<" } else { ">>L" }, [40.0, 24.0]) {
+                        *left_panel_visible = !*left_panel_visible;
+                    }
+                    ui.same_line();
+                    if ui.button_with_size(if *right_panel_visible { "R>>" } else { "<<R" }, [40.0, 24.0]) {
+                        *right_panel_visible = !*right_panel_visible;
+                    }
+
+                    // View controls are right-aligned relative to the full child width.
                     let hdr_w = ui.calc_text_size("User Perspective")[0]
                         + 8.0  // spacing before V
                         + 300.0 // V S A O (34px) + Ov Sh Gz (38px) + gaps
@@ -332,14 +341,6 @@ pub(crate) fn draw_studio_workspace(
                     }
                     if let Some(_p) = ui.begin_popup("##gizmos_popup") {
                         draw_gizmos_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size(if *left_panel_visible { "L<<" } else { ">>L" }, [40.0, 24.0]) {
-                        *left_panel_visible = !*left_panel_visible;
-                    }
-                    ui.same_line();
-                    if ui.button_with_size(if *right_panel_visible { "R>>" } else { "<<R" }, [40.0, 24.0]) {
-                        *right_panel_visible = !*right_panel_visible;
                     }
                     ui.separator();
 
