@@ -23,6 +23,10 @@ pub struct SceneRenderer {
     wireframe: bool,
     xray: bool,
     shading: u8,
+    skinning: bool,
+    surface_wire: bool,
+    skin_debug: bool,
+    skin_debug_bone: Option<u32>,
     selected: bool,
     // Object transform (gizmo drag)
     obj_position: [f32; 3],
@@ -76,6 +80,10 @@ impl SceneRenderer {
             wireframe: false,
             xray: false,
             shading: 0,
+            skinning: true,
+            surface_wire: false,
+            skin_debug: false,
+            skin_debug_bone: None,
             selected: false,
             obj_position: [0.0; 3],
             obj_rotation: 0.0,
@@ -126,6 +134,25 @@ impl SceneRenderer {
         self.xray = xray;
         self.shading = shading;
     }
+
+    /// Wire the Object Editor toggles that the original renderer supports.
+    pub fn set_object_toggles(
+        &mut self,
+        skinning: bool,
+        surface_wire: bool,
+        skin_debug: bool,
+        skin_debug_bone: Option<u32>,
+    ) {
+        self.skinning = skinning;
+        self.surface_wire = surface_wire;
+        self.skin_debug = skin_debug;
+        self.skin_debug_bone = skin_debug_bone;
+    }
+
+    pub fn set_fov(&mut self, fov: f32) {
+        self.camera.fov_degrees = fov.clamp(10.0, 150.0);
+    }
+
     pub fn set_named_view(&mut self, view: u8) {
         match view {
             0 => {
@@ -196,6 +223,31 @@ impl SceneRenderer {
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let tf = 1.0 / (self.camera.fov_degrees.to_radians() / 2.0).tan();
         [cx * tf / aspect / cz.max(0.001), cy * tf / cz.max(0.001)]
+    }
+
+    /// Screen-space AABB of the loaded mesh, used for viewport picking.
+    /// Returns NDC min/max; `None` when only the default cube is shown.
+    pub fn screen_bounds(&self) -> Option<([f32; 2], [f32; 2])> {
+        if !self.has_custom_mesh {
+            return None;
+        }
+        let mut min = [f32::INFINITY; 2];
+        let mut max = [f32::NEG_INFINITY; 2];
+        for x in [self.bounds_min[0], self.bounds_max[0]] {
+            for y in [self.bounds_min[1], self.bounds_max[1]] {
+                for z in [self.bounds_min[2], self.bounds_max[2]] {
+                    let ndc = self.world_to_ndc([x, y, z]);
+                    if !ndc[0].is_finite() || !ndc[1].is_finite() {
+                        continue;
+                    }
+                    for k in 0..2 {
+                        min[k] = min[k].min(ndc[k]);
+                        max[k] = max[k].max(ndc[k]);
+                    }
+                }
+            }
+        }
+        (min[0] <= max[0] && min[1] <= max[1]).then_some((min, max))
     }
 
     pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue) {
@@ -325,13 +377,14 @@ impl SceneRenderer {
         // Grid and gizmo are built internally by the original renderer.
         let lines: Vec<treovl_core::engine::math::GridVertex> = Vec::new();
         let opts = RenderOptions {
-            is_skinning_enabled: self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false),
+            is_skinning_enabled: self.skinning
+                && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false),
             show_grid: self.show_grid,
             show_wire: self.wireframe,
             show_xray: self.xray,
-            skin_debug: false,
-            skin_debug_bone: None,
-            surface_wire: false,
+            skin_debug: self.skin_debug,
+            skin_debug_bone: self.skin_debug_bone,
+            surface_wire: self.surface_wire,
             wire_opacity: 1.0,
             size: (w, h),
             bounds_min: self.bounds_min,

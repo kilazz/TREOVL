@@ -609,3 +609,56 @@ msgstr "dY"Y"
 msgid "icon.0043"
 msgstr "dY"o"
 
+msgid "menu.open_assets_folder"
+msgstr "Open Assets Folder..."
+
+msgid "menu.clean_rebuild"
+msgstr "Clean Rebuild"
+
+msgid "menu.mass_unpack"
+msgstr "Mass Unpack (folder)..."
+
+msgid "menu.add_leaf"
+msgstr "Add Leaf (raw .bin)..."
+
+msgid "menu.add_container"
+msgstr "Add Container..."
+
+msgid "menu.generate_facefx_dumps"
+msgstr "Generate FaceFX dumps..."
+
+msgid "menu.create_patch"
+msgstr "Create Patch..."
+
+msgid "menu.apply_patch"
+msgstr "Apply Patch..."
+
+msgid "menu.apply_mod"
+msgstr "Apply Mod..."
+
+msgid "menu.apply_profile"
+msgstr "Apply Mod Profile..."
+
+msgid "menu.revert_mod"
+msgstr "Revert Mod..."
+
+msgid "menu.package_mod"
+msgstr "Package Mod..."
+
+msgid "menu.install_mod_package"
+msgstr "Install Mod Package..."
+
+msgid "menu.export_image"
+msgstr "Export to Image..."
+
+msgid "menu.replace_image"
+msgstr "Replace from Image..."
+
+msgid "menu.validate_chunk"
+msgstr "Validate Chunk"
+
+msgid "menu.dump_tag_tree"
+msgstr "Dump Tag Tree"
+
+msgid "menu.reset_vanilla"
+msgstr "Reset to Vanilla"
