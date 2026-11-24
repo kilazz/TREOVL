@@ -21,7 +21,10 @@ pub(crate) struct SkinFrame {
 pub(crate) struct SampledPose {
     /// Empty when no track is active — the mesh then stays in bind pose.
     pub(crate) matrices: Vec<Mat4>,
+    /// Mesh-space joint positions for the skeleton overlay.
     pub(crate) positions: Vec<Vec3>,
+    /// Animated-rig joint positions (for `Show: Rig`).
+    pub(crate) rig_positions: Vec<Vec3>,
 }
 
 #[inline]
@@ -79,12 +82,11 @@ pub(crate) fn sample_tracks(
     let mut matrices: Vec<Mat4> = Vec::new();
     let mut bind_positions = bind_world_positions(mesh_bones);
     let mut positions = bind_positions.clone();
+    let rig_bind = bind_world_positions(anim_bones);
+    let mut rig_positions = rig_bind.clone();
     let any_solo = tracks.iter().any(|t| t.solo);
 
-    for track in tracks
-        .iter()
-        .filter(|t| !t.muted && (!any_solo || t.solo))
-    {
+    for track in tracks.iter().filter(|t| !t.muted && (!any_solo || t.solo)) {
         let Some(clip) = track.clip.as_ref() else {
             continue;
         };
@@ -136,6 +138,16 @@ pub(crate) fn sample_tracks(
                 NlaBlend::Add => *dst += (*src - Mat4::IDENTITY) * weight,
             }
         }
+        for (index, (dst, src)) in rig_positions
+            .iter_mut()
+            .zip(out.bone_positions.iter())
+            .enumerate()
+        {
+            match track.blend {
+                NlaBlend::Replace => *dst = *dst * (1.0 - weight) + *src * weight,
+                NlaBlend::Add => *dst += (*src - rig_bind[index]) * weight,
+            }
+        }
     }
 
     // Joint positions come from the SAME blended matrices that deform the
@@ -148,10 +160,68 @@ pub(crate) fn sample_tracks(
         }
     }
 
-    SampledPose { matrices, positions }
+    SampledPose {
+        matrices,
+        positions,
+        rig_positions,
+    }
 }
 
 /// Build the NLA-blended pose, skeleton lines and name labels.
+fn push_skeleton(
+    lines: &mut Vec<GridVertex>,
+    bones: &[ObjectBone],
+    positions: &[Vec3],
+    face_bones: &[&str],
+) {
+    const D: f32 = 0.025;
+    for (i, bone) in bones.iter().enumerate() {
+        let child = positions.get(i).copied().unwrap_or(Vec3::new(
+            bone.matrix[12],
+            bone.matrix[13],
+            bone.matrix[14],
+        ));
+        let parent_idx = bone.parent_index;
+        if parent_idx >= 0 && (parent_idx as usize) < bones.len() {
+            let parent_bone = &bones[parent_idx as usize];
+            let parent = positions
+                .get(parent_idx as usize)
+                .copied()
+                .unwrap_or(Vec3::new(
+                    parent_bone.matrix[12],
+                    parent_bone.matrix[13],
+                    parent_bone.matrix[14],
+                ));
+            let face_bone = face_bones.contains(&bone.name.as_str());
+            lines.push(GridVertex {
+                position: [parent.x, parent.y, parent.z],
+                color: if face_bone {
+                    [1.0, 0.85, 0.3, 0.95]
+                } else {
+                    [1.0, 0.0, 1.0, 0.9]
+                },
+            });
+            lines.push(GridVertex {
+                position: [child.x, child.y, child.z],
+                color: if face_bone {
+                    [0.3, 1.0, 0.8, 0.95]
+                } else {
+                    [0.0, 1.0, 1.0, 0.9]
+                },
+            });
+        }
+        for axis in 0..3 {
+            let mut a = [child.x, child.y, child.z];
+            let mut c = a;
+            a[axis] -= D;
+            c[axis] += D;
+            let color = [1.0, 0.8, 0.2, 1.0];
+            lines.push(GridVertex { position: a, color });
+            lines.push(GridVertex { position: c, color });
+        }
+    }
+}
+
 pub(crate) fn evaluate(
     mesh_palette: &[ObjectBone],
     rig_bones: &[ObjectBone],
@@ -159,6 +229,7 @@ pub(crate) fn evaluate(
     time: f32,
     root_motion: bool,
     show_skeleton: bool,
+    skeleton_target: usize,
 ) -> SkinFrame {
     let mesh_bones = if mesh_palette.is_empty() {
         rig_bones
@@ -172,7 +243,7 @@ pub(crate) fn evaluate(
     };
     let pose = sample_tracks(mesh_bones, anim_bones, tracks, time, root_motion);
 
-    // Highlight bones driven by a face track inside the SAME skeleton.
+    // Highlight bones driven by a face track inside the same skeleton.
     let face_bones: Vec<&str> = tracks
         .iter()
         .filter(|t| t.name.to_ascii_lowercase().contains("face"))
@@ -182,71 +253,32 @@ pub(crate) fn evaluate(
         .collect();
 
     let mut lines = Vec::new();
-    if show_skeleton && !mesh_bones.is_empty() {
-        const D: f32 = 0.025;
-        for (i, bone) in mesh_bones.iter().enumerate() {
-            let child = pose
-                .positions
-                .get(i)
-                .copied()
-                .unwrap_or(Vec3::new(bone.matrix[12], bone.matrix[13], bone.matrix[14]));
-            let parent_idx = bone.parent_index;
-            if parent_idx >= 0 && (parent_idx as usize) < mesh_bones.len() {
-                let parent_bone = &mesh_bones[parent_idx as usize];
-                let parent = pose
-                    .positions
-                    .get(parent_idx as usize)
-                    .copied()
-                    .unwrap_or(Vec3::new(
-                        parent_bone.matrix[12],
-                        parent_bone.matrix[13],
-                        parent_bone.matrix[14],
-                    ));
-                let face_bone = face_bones.contains(&bone.name.as_str());
-                lines.push(GridVertex {
-                    position: [parent.x, parent.y, parent.z],
-                    color: if face_bone {
-                        [1.0, 0.85, 0.3, 0.95]
-                    } else {
-                        [1.0, 0.0, 1.0, 0.9]
-                    },
-                });
-                lines.push(GridVertex {
-                    position: [child.x, child.y, child.z],
-                    color: if face_bone {
-                        [0.3, 1.0, 0.8, 0.95]
-                    } else {
-                        [0.0, 1.0, 1.0, 0.9]
-                    },
-                });
-            }
-            for axis in 0..3 {
-                let mut a = [child.x, child.y, child.z];
-                let mut c = a;
-                a[axis] -= D;
-                c[axis] += D;
-                let color = [1.0, 0.8, 0.2, 1.0];
-                lines.push(GridVertex {
-                    position: a,
-                    color,
-                });
-                lines.push(GridVertex {
-                    position: c,
-                    color,
-                });
-            }
+    if show_skeleton {
+        let show_mesh = skeleton_target != 1;
+        let show_rig = skeleton_target != 0;
+        if show_mesh {
+            push_skeleton(&mut lines, mesh_bones, &pose.positions, &face_bones);
+        }
+        if show_rig && !anim_bones.is_empty() {
+            push_skeleton(&mut lines, anim_bones, &pose.rig_positions, &face_bones);
         }
     }
 
-    let bone_world = mesh_bones
+    // Names follow the mesh palette unless only the rig is shown.
+    let (label_bones, label_positions) = if skeleton_target == 1 {
+        (anim_bones, pose.rig_positions.as_slice())
+    } else {
+        (mesh_bones, pose.positions.as_slice())
+    };
+    let bone_world = label_bones
         .iter()
         .enumerate()
         .map(|(i, b)| {
-            let p = pose
-                .positions
-                .get(i)
-                .copied()
-                .unwrap_or(Vec3::new(b.matrix[12], b.matrix[13], b.matrix[14]));
+            let p = label_positions.get(i).copied().unwrap_or(Vec3::new(
+                b.matrix[12],
+                b.matrix[13],
+                b.matrix[14],
+            ));
             (b.name.clone(), [p.x, p.y, p.z])
         })
         .collect();
@@ -257,7 +289,6 @@ pub(crate) fn evaluate(
         bone_world,
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::sample_influence;
@@ -266,9 +297,18 @@ mod tests {
     #[test]
     fn influence_curve_interpolates_and_clamps() {
         let keys = [
-            InfluenceKey { time: 0.0, value: 0.0 },
-            InfluenceKey { time: 1.0, value: 1.0 },
-            InfluenceKey { time: 2.0, value: 0.25 },
+            InfluenceKey {
+                time: 0.0,
+                value: 0.0,
+            },
+            InfluenceKey {
+                time: 1.0,
+                value: 1.0,
+            },
+            InfluenceKey {
+                time: 2.0,
+                value: 0.25,
+            },
         ];
         assert!((sample_influence(&keys, -1.0) - 0.0).abs() < 1e-6);
         assert!((sample_influence(&keys, 0.5) - 0.5).abs() < 1e-6);

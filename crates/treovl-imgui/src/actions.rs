@@ -1,4 +1,5 @@
 //! GUI action handlers split by domain.
+use crate::scene::CharacterPart;
 use crate::state::*;
 use std::path::{Path, PathBuf};
 
@@ -36,8 +37,36 @@ pub(crate) fn save_dialog(name: &str, ext: &str) -> Option<PathBuf> {
     crate::dialogs::save_file(name, ext)
 }
 
+/// Build a character part from an unpacked resource entry.
+fn part_from_resource(app: &App, resource: &ResourceEntry) -> Option<CharacterPart> {
+    use treovl_core::engine::project::load_mesh_with_smart_texture;
+    let project = app.project_dir.as_deref()?;
+    let bytes = std::fs::read(&resource.path).ok()?;
+    let stem = resource
+        .display_name
+        .split('.')
+        .next()
+        .unwrap_or(&resource.display_name)
+        .to_owned();
+    let mesh = load_mesh_with_smart_texture(&bytes, &stem, Some(project))?;
+    let mesh_path = Path::new(&resource.path)
+        .strip_prefix(project)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| resource.path.clone());
+    Some(CharacterPart {
+        name: resource.display_name.clone(),
+        mesh_path,
+        mesh,
+        rig: None,
+        rig_name: String::new(),
+        enabled: true,
+    })
+}
+
 /// Load an animation clip from a JSON dump or a raw PRP animation chunk.
-fn load_clip_file(path: &Path) -> anyhow::Result<treovl_core::engine::assets::animation::AnimationClip> {
+fn load_clip_file(
+    path: &Path,
+) -> anyhow::Result<treovl_core::engine::assets::animation::AnimationClip> {
     use treovl_core::engine::assets::animation::parse_animation_clip;
     let bytes = std::fs::read(path)?;
     if path.extension().and_then(|e| e.to_str()) == Some("json") {
@@ -53,6 +82,63 @@ mod mods_ops;
 mod texture_ops;
 
 impl App {
+    /// Scan `edit/meshes` for exported character parts and load them with
+    /// their original chunk palettes and smart textures.
+    pub(crate) fn auto_character_parts(&self) -> Vec<CharacterPart> {
+        use treovl_core::engine::project::load_mesh_with_smart_texture;
+        let Some(dir) = self.project_dir.as_deref() else {
+            return Vec::new();
+        };
+        let meshes_dir = dir.join("edit/meshes");
+        let mut glbs: Vec<PathBuf> = std::fs::read_dir(&meshes_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("glb"))
+            .collect();
+        glbs.sort();
+        let mut parts = Vec::new();
+        for glb in &glbs {
+            let stem = glb
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if stem.ends_with("_MASTER_RIG") {
+                continue;
+            }
+            let chunk = self.resources.iter().find(|r| {
+                let name = r
+                    .display_name
+                    .split('.')
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches(".glb");
+                name == stem
+            });
+            let bytes = chunk
+                .and_then(|r| std::fs::read(&r.path).ok())
+                .or_else(|| std::fs::read(glb).ok());
+            let Some(mesh) = bytes.and_then(|b| load_mesh_with_smart_texture(&b, &stem, Some(dir)))
+            else {
+                continue;
+            };
+            let mesh_path = glb
+                .strip_prefix(dir)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| glb.to_string_lossy().into_owned());
+            parts.push(CharacterPart {
+                name: stem,
+                mesh_path,
+                mesh,
+                rig: None,
+                rig_name: String::new(),
+                enabled: true,
+            });
+        }
+        parts
+    }
+
     pub(crate) fn perform_action(&mut self, action: GuiAction) {
         use treovl_core::engine::container::authoring::{add_container, add_leaf};
         use treovl_core::engine::container::project::unpack_archive_with_options;
@@ -406,6 +492,172 @@ impl App {
                     s.nla_touch();
                 }
             }
+            GuiAction::CharacterAddPart => {
+                let Some(index) = self.selected else {
+                    self.log("[!] Select a Mesh resource first");
+                    return;
+                };
+                let Some(part) = self
+                    .resources
+                    .get(index)
+                    .and_then(|r| part_from_resource(self, r))
+                else {
+                    self.log("[!] Selected resource is not a usable mesh");
+                    return;
+                };
+                let name = part.name.clone();
+                if let Some(s) = self.scene.as_mut() {
+                    s.add_part(part);
+                }
+                self.log(format!("[+] Character part added: {name}"));
+            }
+            GuiAction::CharacterRemovePart(index) => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.remove_part(index);
+                }
+            }
+            GuiAction::CharacterMovePart { index, up } => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.move_part(index, up);
+                }
+            }
+            GuiAction::CharacterSetPartEnabled { index, enabled } => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.set_part_enabled(index, enabled);
+                }
+            }
+            GuiAction::CharacterSetPartRig { index, rig_index } => {
+                let rig = rig_index.and_then(|i| self.rig_cache.rigs.get(i));
+                let (bones, name) = rig
+                    .map(|r| (Some(r.bones.clone()), r.name.clone()))
+                    .unwrap_or((None, String::new()));
+                if let Some(s) = self.scene.as_mut() {
+                    s.set_part_rig(index, bones, name.clone());
+                }
+                self.log(format!(
+                    "[+] Part {index} rig: {}",
+                    if name.is_empty() { "default" } else { &name }
+                ));
+            }
+            GuiAction::CharacterAutoAssemble => {
+                let parts = self.auto_character_parts();
+                if parts.len() > 1 {
+                    let count = parts.len();
+                    if let Some(s) = self.scene.as_mut() {
+                        s.set_parts(parts);
+                    }
+                    self.log(format!("[+] Character: {count} parts assembled"));
+                } else {
+                    self.log("[!] Auto-assemble found no exported parts");
+                }
+            }
+            GuiAction::CharacterClear => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.clear_parts();
+                }
+                self.log("[*] Character stack cleared");
+            }
+            GuiAction::CharacterSavePreset { name } => {
+                let Some(dir) = self.project_dir.as_deref() else {
+                    self.log("[!] No project loaded");
+                    return;
+                };
+                let Some(s) = self.scene.as_ref() else {
+                    self.log("[!] No scene");
+                    return;
+                };
+                let default_rig = self
+                    .rig_cache
+                    .rigs
+                    .get(self.rig_cache.selected)
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default();
+                let preset = CharacterPreset {
+                    name: name.clone(),
+                    default_rig,
+                    parts: s
+                        .character_parts()
+                        .iter()
+                        .map(|p| CharacterPartRef {
+                            name: p.name.clone(),
+                            mesh_path: p.mesh_path.clone(),
+                            rig_name: p.rig_name.clone(),
+                            enabled: p.enabled,
+                        })
+                        .collect(),
+                };
+                let out_dir = dir.join("edit/characters");
+                if let Err(e) = std::fs::create_dir_all(&out_dir) {
+                    self.log(format!("[!] Cannot create characters dir: {e}"));
+                    return;
+                }
+                let path = out_dir.join(format!("{name}.json"));
+                match serde_json::to_string_pretty(&preset) {
+                    Ok(json) => match std::fs::write(&path, json) {
+                        Ok(()) => self.log(format!("[+] Character preset saved: {}", path.display())),
+                        Err(e) => self.log(format!("[!] Preset write failed: {e}")),
+                    },
+                    Err(e) => self.log(format!("[!] Preset serialize failed: {e}")),
+                }
+            }
+            GuiAction::CharacterLoadPreset { path } => {
+                let Some(dir) = self.project_dir.as_deref() else {
+                    self.log("[!] No project loaded");
+                    return;
+                };
+                let preset: CharacterPreset = match std::fs::read(&path)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                {
+                    Some(p) => p,
+                    None => {
+                        self.log("[!] Cannot read character preset");
+                        return;
+                    }
+                };
+                use treovl_core::engine::project::load_mesh_with_smart_texture;
+                let mut parts = Vec::new();
+                for pref in &preset.parts {
+                    let mesh_path = Path::new(&pref.mesh_path);
+                    let full = if mesh_path.is_absolute() {
+                        mesh_path.to_path_buf()
+                    } else {
+                        dir.join(mesh_path)
+                    };
+                    let Some(bytes) = std::fs::read(&full).ok() else {
+                        self.log(format!("[!] Missing part mesh: {}", full.display()));
+                        continue;
+                    };
+                    let stem = Path::new(&pref.mesh_path)
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| pref.name.clone());
+                    let Some(mesh) = load_mesh_with_smart_texture(&bytes, &stem, Some(dir)) else {
+                        continue;
+                    };
+                    let rig = if pref.rig_name.is_empty() {
+                        None
+                    } else {
+                        self.rig_cache
+                            .rigs
+                            .iter()
+                            .find(|r| r.name == pref.rig_name)
+                            .map(|r| r.bones.clone())
+                    };
+                    parts.push(CharacterPart {
+                        name: pref.name.clone(),
+                        mesh_path: pref.mesh_path.clone(),
+                        mesh,
+                        rig,
+                        rig_name: pref.rig_name.clone(),
+                        enabled: pref.enabled,
+                    });
+                }
+                if let Some(s) = self.scene.as_mut() {
+                    s.set_parts(parts);
+                }
+                self.log(format!("[+] Character preset loaded: {}", preset.name));
+            }
             GuiAction::UpdateTransform => {
                 if let Some(i) = self.active_entity {
                     let name = self
@@ -422,70 +674,24 @@ impl App {
                 }
             }
             GuiAction::ToggleComposite { enabled } => {
-                use treovl_core::engine::project::load_mesh_with_smart_texture;
                 if enabled {
-                    let Some(dir) = self.project_dir.clone() else {
+                    if self.project_dir.is_none() {
                         self.log("[!] No project loaded");
                         return;
-                    };
-                    let meshes_dir = dir.join("edit/meshes");
-                    let mut glbs: Vec<PathBuf> = std::fs::read_dir(&meshes_dir)
-                        .into_iter()
-                        .flatten()
-                        .flatten()
-                        .map(|e| e.path())
-                        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("glb"))
-                        .collect();
-                    glbs.sort();
-                    let mut parts = Vec::new();
-                    let mut skipped = 0usize;
-                    for glb in &glbs {
-                        let stem = glb
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        if stem.ends_with("_MASTER_RIG") {
-                            continue;
-                        }
-                        // Exported names here have no `_chunk_` suffix, so map
-                        // each GLB back to its original chunk through the
-                        // scanned resource list (keeps the skin palette).
-                        let chunk = self.resources.iter().find(|r| {
-                            let name = r
-                                .display_name
-                                .split('.')
-                                .next()
-                                .unwrap_or("")
-                                .trim_end_matches(".glb");
-                            name == stem
-                        });
-                        let bytes = chunk
-                            .and_then(|r| std::fs::read(&r.path).ok())
-                            .or_else(|| std::fs::read(glb).ok());
-                        match bytes
-                            .and_then(|b| load_mesh_with_smart_texture(&b, &stem, Some(&dir)))
-                        {
-                            Some(part) => parts.push(part),
-                            None => skipped += 1,
-                        }
                     }
+                    let parts = self.auto_character_parts();
                     if parts.len() > 1 {
                         let count = parts.len();
                         if let Some(s) = self.scene.as_mut() {
-                            s.set_composite(parts);
+                            s.set_parts(parts);
                         }
-                        self.log(format!(
-                            "[+] Composite mesh: {count} parts assembled ({skipped} skipped)"
-                        ));
+                        self.log(format!("[+] Character: {count} parts assembled"));
                     } else {
-                        self.log(format!(
-                            "[!] Composite needs >1 part (found {}, skipped {skipped})",
-                            parts.len()
-                        ));
+                        self.log("[!] Auto-assemble needs >1 mesh part");
                     }
                 } else if let Some(s) = self.scene.as_mut() {
-                    s.clear_composite();
-                    self.log("[*] Composite view disabled");
+                    s.clear_parts();
+                    self.log("[*] Character stack cleared");
                 }
             }
             GuiAction::SelectRig(index) => {

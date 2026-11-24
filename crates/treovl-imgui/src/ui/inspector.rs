@@ -13,7 +13,7 @@ pub(crate) fn draw_inspector(
     selected: Option<usize>,
     project: Option<&PathBuf>,
     on_load_mesh: &dyn Fn(),
-    _scene: Option<&scene::SceneRenderer>,
+    scene: Option<&scene::SceneRenderer>,
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
@@ -67,6 +67,7 @@ pub(crate) fn draw_inspector(
             mesh_stats,
             rig_cache,
             facefx_cache,
+            scene,
         );
         return;
     }
@@ -276,6 +277,7 @@ pub(crate) fn draw_object_editor(
     mesh_stats: &mut MeshStatsCache,
     rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
+    scene: Option<&scene::SceneRenderer>,
 ) {
     use treovl_core::engine::assets::animation::normalize_bone_name;
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
@@ -443,6 +445,135 @@ pub(crate) fn draw_object_editor(
                 ui.text("No rigs found");
             }
         });
+    ui.text("Show");
+    ui.same_line();
+    let targets = ["Mesh", "Rig", "Both"];
+    ui.set_next_item_width(90.0);
+    ui.combo("##skeleton_target", &mut vp.skeleton_target, &targets, |t| {
+        std::borrow::Cow::Borrowed(*t)
+    });
+
+    // Explicit character assembly: any mesh + any rig per part.
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "Character Assembly");
+    let parts = scene.map(|s| s.character_parts()).unwrap_or_default();
+    ui.child_window("##character_parts")
+        .size([0.0, 110.0])
+        .border(true)
+        .build(ui, || {
+            if parts.is_empty() {
+                ui.text_disabled("No parts. Add a mesh or auto-assemble.");
+            }
+            for (i, part) in parts.iter().enumerate() {
+                let selected_part = vp.character_part == Some(i);
+                if ui
+                    .selectable_config(&format!(
+                        "{}: {} [{}]{}",
+                        i,
+                        part.name,
+                        if part.rig_name.is_empty() {
+                            "default"
+                        } else {
+                            &part.rig_name
+                        },
+                        if part.enabled { "" } else { " OFF" }
+                    ))
+                    .selected(selected_part)
+                    .build()
+                {
+                    vp.character_part = Some(i);
+                }
+            }
+        });
+    if ui.small_button("Add Mesh") {
+        actions.borrow_mut().push(GuiAction::CharacterAddPart);
+    }
+    ui.same_line();
+    if ui.small_button("Auto") {
+        actions.borrow_mut().push(GuiAction::CharacterAutoAssemble);
+    }
+    ui.same_line();
+    if ui.small_button("Clear") {
+        actions.borrow_mut().push(GuiAction::CharacterClear);
+    }
+    if let Some(i) = vp.character_part
+        && i < parts.len()
+    {
+            ui.text(format!("Part {i}: {}", parts[i].name));
+            if ui.small_button("Up") {
+                actions
+                    .borrow_mut()
+                    .push(GuiAction::CharacterMovePart { index: i, up: true });
+            }
+            ui.same_line();
+            if ui.small_button("Down") {
+                actions.borrow_mut().push(GuiAction::CharacterMovePart {
+                    index: i,
+                    up: false,
+                });
+            }
+            ui.same_line();
+            let on = parts[i].enabled;
+            if ui.small_button(if on { "Disable" } else { "Enable" }) {
+                actions.borrow_mut().push(GuiAction::CharacterSetPartEnabled {
+                    index: i,
+                    enabled: !on,
+                });
+            }
+            ui.same_line();
+            if ui.small_button("Remove") {
+                actions
+                    .borrow_mut()
+                    .push(GuiAction::CharacterRemovePart(i));
+                vp.character_part = None;
+            }
+            ui.text("Rig override");
+            ui.same_line();
+            let mut rig_index = if parts[i].rig_name.is_empty() {
+                0
+            } else {
+                rig_cache
+                    .rigs
+                    .iter()
+                    .position(|r| r.name == parts[i].rig_name)
+                    .unwrap_or(0)
+            };
+            let mut rig_labels: Vec<String> = vec!["default".to_owned()];
+            rig_labels.extend(rig_cache.rigs.iter().map(|r| r.name.clone()));
+            ui.set_next_item_width(180.0);
+            let rig_refs: Vec<&str> = rig_labels.iter().map(|s| s.as_str()).collect();
+            if ui.combo(
+                format!("##part_rig_{i}"),
+                &mut rig_index,
+                &rig_refs,
+                |s| std::borrow::Cow::Borrowed(*s),
+            ) {
+                let chosen = rig_index.checked_sub(1);
+                actions
+                    .borrow_mut()
+                    .push(GuiAction::CharacterSetPartRig {
+                        index: i,
+                        rig_index: chosen,
+                    });
+            }
+        }
+    ui.set_next_item_width(180.0);
+    ui.input_text("##char_preset_name", &mut vp.character_preset_name)
+        .build();
+    ui.same_line();
+    if ui.small_button("Save") {
+        actions.borrow_mut().push(GuiAction::CharacterSavePreset {
+            name: vp.character_preset_name.clone(),
+        });
+    }
+    ui.same_line();
+    if ui.small_button("Load")
+        && let Some(path) = crate::dialogs::pick_file("Character preset", &["json"])
+    {
+        actions
+            .borrow_mut()
+            .push(GuiAction::CharacterLoadPreset { path });
+    }
 
     // Body animations: prefer clips whose name matches this mesh's stem,
     // otherwise show all project clips so the panel is never empty.

@@ -87,7 +87,8 @@ impl NlaTrack {
         if let Some(key) = self.influence_keys.get_mut(index) {
             key.time = time.max(0.0);
             key.value = value.clamp(0.0, 1.0);
-            self.influence_keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+            self.influence_keys
+                .sort_by(|a, b| a.time.total_cmp(&b.time));
         }
     }
 
@@ -96,7 +97,8 @@ impl NlaTrack {
             time: time.max(0.0),
             value: value.clamp(0.0, 1.0),
         });
-        self.influence_keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+        self.influence_keys
+            .sort_by(|a, b| a.time.total_cmp(&b.time));
     }
 
     /// Length of this strip on the master timeline.
@@ -190,6 +192,26 @@ pub(crate) struct MeshStatsCache {
     pub(crate) positions: Vec<treovl_core::engine::math::Vector3>,
     pub(crate) joints: Vec<[u16; 4]>,
     pub(crate) weights: Vec<treovl_core::engine::math::Vector4>,
+}
+
+/// Serialized part of a character preset.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct CharacterPartRef {
+    pub name: String,
+    /// Path relative to the project directory when possible.
+    pub mesh_path: String,
+    /// Empty means "use the character's default rig".
+    pub rig_name: String,
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+/// A reusable character assembly saved to `edit/characters/<name>.json`.
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct CharacterPreset {
+    pub name: String,
+    pub default_rig: String,
+    pub parts: Vec<CharacterPartRef>,
 }
 
 /// Cached skeleton/rig list for the selected mesh.
@@ -321,6 +343,29 @@ pub(crate) enum GuiAction {
         index: usize,
     },
     NlaClearInfluenceKeys(usize),
+    CharacterAddPart,
+    CharacterRemovePart(usize),
+    CharacterMovePart {
+        index: usize,
+        up: bool,
+    },
+    CharacterSetPartEnabled {
+        index: usize,
+        enabled: bool,
+    },
+    CharacterSetPartRig {
+        index: usize,
+        /// `None` means the character's default rig.
+        rig_index: Option<usize>,
+    },
+    CharacterAutoAssemble,
+    CharacterClear,
+    CharacterSavePreset {
+        name: String,
+    },
+    CharacterLoadPreset {
+        path: PathBuf,
+    },
     ToggleComposite {
         enabled: bool,
     },
@@ -388,6 +433,10 @@ pub struct ViewportSettings {
     pub ao: bool,
     /// Show the full NLA track editor instead of the compact timeline.
     pub nla: bool,
+    /// Which skeleton the overlay draws: 0 Mesh, 1 Rig, 2 Both.
+    pub skeleton_target: usize,
+    pub character_preset_name: String,
+    pub character_part: Option<usize>,
     pub props_tab: u8,
     pub view_screen_pos: [f32; 2],
     pub fov: f32,
@@ -436,6 +485,9 @@ impl Default for ViewportSettings {
             shadows: true,
             ao: true,
             nla: true,
+            skeleton_target: 2,
+            character_preset_name: "NewCharacter".into(),
+            character_part: None,
             props_tab: 0,
             view_screen_pos: [0.0; 2],
             fov: 45.0,

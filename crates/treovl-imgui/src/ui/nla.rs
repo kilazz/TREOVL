@@ -35,7 +35,11 @@ pub(crate) fn draw_nla_editor(
     }
     ui.same_line();
     if ui.button_with_size(
-        if playing { "||##nla_play" } else { ">##nla_play" },
+        if playing {
+            "||##nla_play"
+        } else {
+            ">##nla_play"
+        },
         [32.0, 22.0],
     ) {
         actions.borrow_mut().push(GuiAction::TogglePlay);
@@ -60,7 +64,11 @@ pub(crate) fn draw_nla_editor(
             (fd * ff).round() as i32
         )
     } else {
-        format!("Frame {}/{}", (time * fps).round() as i32, (duration * fps).round() as i32)
+        format!(
+            "Frame {}/{}",
+            (time * fps).round() as i32,
+            (duration * fps).round() as i32
+        )
     };
     ui.text(counter);
     ui.separator();
@@ -127,9 +135,12 @@ pub(crate) fn draw_nla_editor(
         // Blend mode.
         ui.set_next_item_width(86.0);
         let blends = ["Replace", "Add"];
-        if ui.combo(format!("##nla_blend_{id}"), &mut blend_index, &blends, |b| {
-            std::borrow::Cow::Borrowed(*b)
-        }) {
+        if ui.combo(
+            format!("##nla_blend_{id}"),
+            &mut blend_index,
+            &blends,
+            |b| std::borrow::Cow::Borrowed(*b),
+        ) {
             let blend = if blend_index == 0 {
                 NlaBlend::Replace
             } else {
@@ -213,7 +224,9 @@ pub(crate) fn draw_nla_editor(
         }
         ui.same_line();
         if ui.small_button(format!("Clr##nla_{id}")) {
-            actions.borrow_mut().push(GuiAction::NlaClearInfluenceKeys(i));
+            actions
+                .borrow_mut()
+                .push(GuiAction::NlaClearInfluenceKeys(i));
         }
         if i >= 2 {
             ui.same_line();
@@ -306,9 +319,13 @@ pub(crate) fn draw_nla_editor(
             }
             for key in &track.influence_keys {
                 let p = key_pos(key.time, key.value);
-                dl.add_rect([p[0] - 3.0, p[1] - 3.0], [p[0] + 3.0, p[1] + 3.0], [1.0, 1.0, 1.0, 1.0])
-                    .filled(true)
-                    .build();
+                dl.add_rect(
+                    [p[0] - 3.0, p[1] - 3.0],
+                    [p[0] + 3.0, p[1] + 3.0],
+                    [1.0, 1.0, 1.0, 1.0],
+                )
+                .filled(true)
+                .build();
             }
         }
         let curve_before = ui.cursor_pos();
@@ -321,7 +338,10 @@ pub(crate) fn draw_nla_editor(
             .enumerate()
             .map(|(idx, key)| {
                 let p = key_pos(key.time, key.value);
-                (idx, ((mouse[0] - p[0]).powi(2) + (mouse[1] - p[1]).powi(2)).sqrt())
+                (
+                    idx,
+                    ((mouse[0] - p[0]).powi(2) + (mouse[1] - p[1]).powi(2)).sqrt(),
+                )
             })
             .filter(|(_, d)| *d < 9.0)
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -331,10 +351,9 @@ pub(crate) fn draw_nla_editor(
         if ui.is_item_clicked_with_button(dear_imgui_rs::MouseButton::Right)
             && let Some(index) = nearest
         {
-            actions.borrow_mut().push(GuiAction::NlaRemoveInfluenceKey {
-                track: i,
-                index,
-            });
+            actions
+                .borrow_mut()
+                .push(GuiAction::NlaRemoveInfluenceKey { track: i, index });
         } else if ui.is_item_clicked() {
             if let Some(index) = nearest {
                 // Clicking an existing key keeps it; dragging edits it below.
@@ -364,12 +383,18 @@ pub(crate) fn draw_nla_editor(
     let area_end = ui.cursor_screen_pos();
     let play_x = area_start[0] + time.min(duration) * px_per_sec;
     ui.get_foreground_draw_list()
-        .add_line([play_x, area_start[1]], [play_x, area_end[1]], [1.0, 0.85, 0.3, 0.95])
+        .add_line(
+            [play_x, area_start[1]],
+            [play_x, area_end[1]],
+            [1.0, 0.85, 0.3, 0.95],
+        )
         .thickness(1.5)
         .build();
 
     ui.separator();
-    ui.text(format!("Master: {time:.2}s / {duration:.2}s @ {fps:.1} fps"));
+    ui.text(format!(
+        "Master: {time:.2}s / {duration:.2}s @ {fps:.1} fps"
+    ));
     ui.same_line();
     if ui.small_button("Add Track") {
         actions.borrow_mut().push(GuiAction::NlaAddTrack);

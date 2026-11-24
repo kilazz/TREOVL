@@ -13,13 +13,24 @@ use treovl_core::engine::project::resolve_smart_textures_for_mesh;
 use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
+/// One mesh part of a character assembly. `rig` is an optional per-part
+/// animation-rig override; `None` uses the character's active rig.
+pub struct CharacterPart {
+    pub name: String,
+    pub mesh_path: String,
+    pub mesh: RenderSubmesh,
+    pub rig: Option<Vec<ObjectBone>>,
+    pub rig_name: String,
+    pub enabled: bool,
+}
+
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
 pub struct SceneRenderer {
     renderer: WgpuRenderer,
     camera: ViewportCamera,
     mesh: Option<ParsedMeshData>,
-    /// Character assembled from multiple chunks ("Composite Full").
-    composite: Option<Vec<RenderSubmesh>>,
+    /// Explicit character stack (empty means the single loaded mesh).
+    parts: Vec<CharacterPart>,
     /// NLA track stack. Index 0 is Body, index 1 is FaceFX by default.
     tracks: Vec<NlaTrack>,
     rig_bones: Vec<ObjectBone>,
@@ -55,6 +66,8 @@ pub struct SceneRenderer {
     show_skeleton: bool,
     brightness: f32,
     light_set: u8,
+    /// 0 = mesh palette, 1 = active rig, 2 = both.
+    skeleton_target: usize,
     selected: bool,
     /// True when GPU framebuffer must be regenerated (the renderer does a
     /// costly CPU readback, so idle frames reuse the existing texture).
@@ -104,7 +117,7 @@ impl SceneRenderer {
             renderer,
             camera: ViewportCamera::default(),
             mesh: None,
-            composite: None,
+            parts: Vec::new(),
             tracks: vec![
                 NlaTrack::new(0, "Body", [0.30, 0.65, 1.0, 1.0]),
                 NlaTrack::new(1, "FaceFX", [1.0, 0.70, 0.25, 1.0]),
@@ -139,6 +152,7 @@ impl SceneRenderer {
             show_skeleton: true,
             brightness: 0.7,
             light_set: 0,
+            skeleton_target: 2,
             selected: false,
             dirty: true,
             obj_position: [0.0; 3],
@@ -314,16 +328,85 @@ impl SceneRenderer {
         }
         self.selected = s;
     }
-    /// Assemble several character chunks into a single preview.
-    pub fn set_composite(&mut self, parts: Vec<RenderSubmesh>) {
-        self.mesh_palette = parts.first().map(|p| p.bones.clone()).unwrap_or_default();
-        self.composite = Some(parts);
+    /// Replace the whole character stack.
+    pub fn set_parts(&mut self, parts: Vec<CharacterPart>) {
+        self.mesh_palette = parts
+            .iter()
+            .find(|p| p.enabled)
+            .map(|p| p.mesh.bones.clone())
+            .unwrap_or_default();
+        self.parts = parts;
         self.dirty = true;
     }
 
-    pub fn clear_composite(&mut self) {
-        self.composite = None;
+    pub fn clear_parts(&mut self) {
+        self.parts.clear();
         self.dirty = true;
+    }
+
+    pub fn character_parts(&self) -> &[CharacterPart] {
+        &self.parts
+    }
+
+    pub fn add_part(&mut self, part: CharacterPart) {
+        if self.parts.is_empty() {
+            self.mesh_palette = part.mesh.bones.clone();
+        }
+        self.parts.push(part);
+        self.dirty = true;
+    }
+
+    pub fn remove_part(&mut self, index: usize) {
+        if index < self.parts.len() {
+            self.parts.remove(index);
+            self.mesh_palette = self
+                .parts
+                .first()
+                .map(|p| p.mesh.bones.clone())
+                .unwrap_or_default();
+            self.dirty = true;
+        }
+    }
+
+    pub fn move_part(&mut self, index: usize, up: bool) {
+        let other = if up {
+            index.checked_sub(1)
+        } else if index + 1 < self.parts.len() {
+            Some(index + 1)
+        } else {
+            None
+        };
+        if let Some(other) = other
+            && index < self.parts.len()
+        {
+            self.parts.swap(index, other);
+            self.dirty = true;
+        }
+    }
+
+    pub fn set_part_enabled(&mut self, index: usize, enabled: bool) {
+        if let Some(part) = self.parts.get_mut(index) {
+            part.enabled = enabled;
+            self.dirty = true;
+        }
+    }
+
+    pub fn set_part_rig(
+        &mut self,
+        index: usize,
+        rig: Option<Vec<ObjectBone>>,
+        rig_name: String,
+    ) {
+        if let Some(part) = self.parts.get_mut(index) {
+            part.rig = rig;
+            part.rig_name = rig_name;
+            self.dirty = true;
+        }
+    }
+
+    pub fn set_skeleton_target(&mut self, target: usize) {
+        self.dirty = true;
+        self.skeleton_target = target;
     }
 
     /// Set the skeleton used for skinning/skeleton overlay (only on change).
@@ -645,9 +728,8 @@ impl SceneRenderer {
             let Some(clip) = track.clip.as_ref() else {
                 continue;
             };
-            duration = duration.max(
-                track.offset + clip.duration_seconds / track.time_scale.max(0.01),
-            );
+            duration =
+                duration.max(track.offset + clip.duration_seconds / track.time_scale.max(0.01));
             if !got_fps {
                 fps = clip.frame_rate.max(1.0);
                 got_fps = true;
@@ -673,11 +755,8 @@ impl SceneRenderer {
             track.time_scale = 1.0;
             track.muted = false;
         } else {
-            let mut track = NlaTrack::new(
-                self.tracks.len() as u64,
-                "FaceFX",
-                [1.0, 0.70, 0.25, 1.0],
-            );
+            let mut track =
+                NlaTrack::new(self.tracks.len() as u64, "FaceFX", [1.0, 0.70, 0.25, 1.0]);
             track.clip = Some(clip.clone());
             self.tracks.push(track);
         }
@@ -810,43 +889,39 @@ impl SceneRenderer {
             .as_ref()
             .and_then(|m| make_remap(&self.mesh_palette, &m.bones, 0));
 
-        let mut composite_mats: Option<Vec<glam::Mat4>> = None;
-        let composite_remaps: Vec<Option<Vec<u16>>> = if let Some(parts) = self.composite.as_ref()
-            && self.skinning
-            && !anim_bones.is_empty()
-        {
+        let has_parts = self.parts.iter().any(|p| p.enabled);
+        let mut part_mats: Option<Vec<glam::Mat4>> = None;
+        let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
+        let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
+        if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
-            let mut remaps = Vec::new();
-            for part in parts {
+            for part in self.parts.iter().filter(|p| p.enabled) {
                 let offset = mats.len() as u16;
-                // The SAME NLA stack drives every part, so composite and
-                // single-mesh rendering cannot diverge.
+                // Per-part rig override, otherwise the character's active rig.
+                let part_anim = part.rig.as_deref().unwrap_or(anim_bones);
                 let pose = skinning::sample_tracks(
-                    &part.bones,
-                    anim_bones,
+                    &part.mesh.bones,
+                    part_anim,
                     &self.tracks,
                     self.time,
                     self.root_motion,
                 );
                 mats.extend(pose.matrices);
-                remaps.push(make_remap(&part.bones, &part.bones, offset));
+                part_remaps.push(make_remap(&part.mesh.bones, &part.mesh.bones, offset));
+                part_meshes.push(&part.mesh);
             }
-            composite_mats = Some(mats);
-            remaps
-        } else if let Some(parts) = self.composite.as_ref() {
-            parts
-                .iter()
-                .map(|p| make_remap(&p.bones, &p.bones, 0))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        // Build SubmeshDrawData from the composite parts or the single mesh.
+            part_mats = Some(mats);
+        } else if has_parts {
+            for part in self.parts.iter().filter(|p| p.enabled) {
+                part_remaps.push(make_remap(&part.mesh.bones, &part.mesh.bones, 0));
+                part_meshes.push(&part.mesh);
+            }
+        }
+        // Build SubmeshDrawData from the character stack or the single mesh.
         let sub: Vec<SubmeshDrawData> = if !self.show_mesh {
             Vec::new()
-        } else if let Some(parts) = &self.composite {
-            let remaps = &composite_remaps;
-            parts
+        } else if has_parts {
+            part_meshes
                 .iter()
                 .enumerate()
                 .map(|(idx, m)| SubmeshDrawData {
@@ -858,20 +933,19 @@ impl SceneRenderer {
                     joints: &m.joints,
                     weights: &m.weights,
                     has_skin_data: m.has_skin_data,
-                    joint_remap: remaps[idx].as_deref(),
+                    joint_remap: part_remaps[idx].as_deref(),
                     texture: m.texture.as_ref().map(|t| treovl_render::TextureData {
                         width: t.0,
                         height: t.1,
                         rgba: &t.2,
                     }),
-                    normal_texture: m
-                        .normal_texture
-                        .as_ref()
-                        .map(|t| treovl_render::TextureData {
+                    normal_texture: m.normal_texture.as_ref().map(|t| {
+                        treovl_render::TextureData {
                             width: t.0,
                             height: t.1,
                             rgba: &t.2,
-                        }),
+                        }
+                    }),
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -914,21 +988,22 @@ impl SceneRenderer {
             self.time,
             self.root_motion,
             self.show_bones && self.show_skeleton,
+            self.skeleton_target,
         );
         let lines = frame.lines;
         // With Skin OFF the mesh must stay in its authored bind pose. Passing
         // the clip matrices anyway (even with a "no remap" composite) explodes
         // the parts, because their joints address a different palette.
         let skin_matrices = if self.skinning {
-            composite_mats.unwrap_or(frame.matrices)
+            part_mats.unwrap_or(frame.matrices)
         } else {
             Vec::new()
         };
         self.bone_labels_world = frame.bone_world;
         let has_skinned_submesh = self
-            .composite
-            .as_ref()
-            .is_some_and(|parts| parts.iter().any(|m| m.has_skin_data))
+            .parts
+            .iter()
+            .any(|p| p.enabled && p.mesh.has_skin_data)
             || self.mesh.as_ref().is_some_and(|m| m.is_skinned);
         let opts = RenderOptions {
             is_skinning_enabled: self.skinning && has_skinned_submesh,
