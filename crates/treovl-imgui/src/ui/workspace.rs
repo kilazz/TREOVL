@@ -6,6 +6,7 @@ use std::rc::Rc;
 use dear_imgui_rs::{TreeNodeFlags, Ui};
 
 use super::*;
+use n_panel::draw_toolbox;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_studio_workspace(
     ui: &Ui,
@@ -166,96 +167,102 @@ pub(crate) fn draw_studio_workspace(
                         *right_panel_visible = !*right_panel_visible;
                     }
                     ui.same_line();
-                    if ui.button_with_size(if viewport_settings.show_n_panel { "N<" } else { "N>" }, [34.0, 24.0]) {
+                    if ui.button_with_size(
+                        if viewport_settings.show_n_panel {
+                            "N<"
+                        } else {
+                            "N>"
+                        },
+                        [34.0, 24.0],
+                    ) {
                         viewport_settings.show_n_panel = !viewport_settings.show_n_panel;
                     }
 
                     if !viewport_settings.show_n_panel {
-                    // View controls are right-aligned relative to the full child width.
-                    let text_w = ui.calc_text_size("User Perspective")[0];
-                    let controls_w = 34.0 * 4.0 + 38.0 * 3.0 + 8.0 * 6.0;
-                    let hdr_w = controls_w + 8.0 + text_w;
-                    // Right-align relative to the full child-window content width.
-                    let win_w = ui.window_width();
-                    if win_w > hdr_w {
-                        ui.set_cursor_pos_x(win_w - hdr_w - 8.0);
-                    }
-                    if ui.button_with_size("V", [34.0, 24.0]) {
-                        ui.open_popup("##view_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##view_menu") {
-                        let mut view = None;
-                        let mut frame = false;
-                        draw_view_menu(ui, &mut view, &mut frame);
-                        if let Some(v) = view {
-                            on_view(v);
+                        // View controls are right-aligned relative to the full child width.
+                        let text_w = ui.calc_text_size("User Perspective")[0];
+                        let controls_w = 34.0 * 4.0 + 38.0 * 3.0 + 8.0 * 6.0;
+                        let hdr_w = controls_w + 8.0 + text_w;
+                        // Right-align relative to the full child-window content width.
+                        let win_w = ui.window_width();
+                        if win_w > hdr_w {
+                            ui.set_cursor_pos_x(win_w - hdr_w - 8.0);
                         }
-                        if frame {
-                            on_frame();
+                        if ui.button_with_size("V", [34.0, 24.0]) {
+                            ui.open_popup("##view_menu");
                         }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("S", [34.0, 24.0]) {
-                        ui.open_popup("##select_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##select_menu") {
-                        draw_select_menu(ui, selected, resources.len());
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("A", [34.0, 24.0]) {
-                        ui.open_popup("##add_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##add_menu") {
-                        let mut add = None;
-                        draw_add_menu(ui, &mut add);
-                        if let Some(a) = add {
-                            on_add(a);
+                        if let Some(_p) = ui.begin_popup("##view_menu") {
+                            let mut view = None;
+                            let mut frame = false;
+                            draw_view_menu(ui, &mut view, &mut frame);
+                            if let Some(v) = view {
+                                on_view(v);
+                            }
+                            if frame {
+                                on_frame();
+                            }
                         }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("O", [34.0, 24.0]) {
-                        ui.open_popup("##object_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##object_menu") {
-                        let mut reset = false;
-                        let mut dup = false;
-                        let mut del = false;
-                        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
-                        if reset {
-                            on_reset_transform();
+                        ui.same_line();
+                        if ui.button_with_size("S", [34.0, 24.0]) {
+                            ui.open_popup("##select_menu");
                         }
-                        if dup {
-                            on_dup();
+                        if let Some(_p) = ui.begin_popup("##select_menu") {
+                            draw_select_menu(ui, selected, resources.len());
                         }
-                        if del {
-                            on_del();
+                        ui.same_line();
+                        if ui.button_with_size("A", [34.0, 24.0]) {
+                            ui.open_popup("##add_menu");
                         }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Ov", [38.0, 24.0]) {
-                        ui.open_popup("##overlays_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##overlays_popup") {
-                        draw_overlays_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Sh", [38.0, 24.0]) {
-                        ui.open_popup("##shading_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##shading_popup") {
-                        draw_shading_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Gz", [38.0, 24.0]) {
-                        ui.open_popup("##gizmos_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
-                        draw_gizmos_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    ui.text_disabled("User Perspective");
-                    ui.separator();
-
+                        if let Some(_p) = ui.begin_popup("##add_menu") {
+                            let mut add = None;
+                            draw_add_menu(ui, &mut add);
+                            if let Some(a) = add {
+                                on_add(a);
+                            }
+                        }
+                        ui.same_line();
+                        if ui.button_with_size("O", [34.0, 24.0]) {
+                            ui.open_popup("##object_menu");
+                        }
+                        if let Some(_p) = ui.begin_popup("##object_menu") {
+                            let mut reset = false;
+                            let mut dup = false;
+                            let mut del = false;
+                            draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
+                            if reset {
+                                on_reset_transform();
+                            }
+                            if dup {
+                                on_dup();
+                            }
+                            if del {
+                                on_del();
+                            }
+                        }
+                        ui.same_line();
+                        if ui.button_with_size("Ov", [38.0, 24.0]) {
+                            ui.open_popup("##overlays_popup");
+                        }
+                        if let Some(_p) = ui.begin_popup("##overlays_popup") {
+                            draw_overlays_popup(ui, viewport_settings);
+                        }
+                        ui.same_line();
+                        if ui.button_with_size("Sh", [38.0, 24.0]) {
+                            ui.open_popup("##shading_popup");
+                        }
+                        if let Some(_p) = ui.begin_popup("##shading_popup") {
+                            draw_shading_popup(ui, viewport_settings);
+                        }
+                        ui.same_line();
+                        if ui.button_with_size("Gz", [38.0, 24.0]) {
+                            ui.open_popup("##gizmos_popup");
+                        }
+                        if let Some(_p) = ui.begin_popup("##gizmos_popup") {
+                            draw_gizmos_popup(ui, viewport_settings);
+                        }
+                        ui.same_line();
+                        ui.text_disabled("User Perspective");
+                        ui.separator();
                     }
 
                     // The 3D view, with an animation bar and terminal log docked below.
@@ -423,87 +430,117 @@ pub(crate) fn draw_studio_workspace(
                     .size([*inspector_width, 0.0])
                     .border(true)
                     .build(ui, || {
-                        bold_text(
-                            ui,
-                            bold_font,
-                            theme::accent::GOLD,
-                            &catalog.tr("ui.imgui.inspector"),
-                        );
-                        ui.separator();
-                        if let Some(idx) = *selected {
-                            if let Some(r) = resources.get(idx) {
-                                ui.text(&r.display_name);
-                            }
-                        } else {
-                            ui.text("No selection");
-                        }
-                        ui.separator();
-
-                        // Blender-style Outliner: scene entities at the top.
-                        if ui.collapsing_header(
-                            catalog.tr("ui.imgui.outliner"),
-                            TreeNodeFlags::DEFAULT_OPEN,
-                        ) {
-                            ui.child_window("##outliner")
-                                .size([0.0, 90.0])
-                                .border(true)
-                                .build(ui, || {
-                                    for (i, e) in entities.iter().enumerate() {
-                                        ui.text(format!("[{}] {} ({})", i, e.name, e.kind));
+                        let content_w = (*inspector_width - 30.0).max(120.0);
+                        ui.child_window("##inspector_body")
+                            .size([content_w, 0.0])
+                            .build(ui, || {
+                                bold_text(
+                                    ui,
+                                    bold_font,
+                                    theme::accent::GOLD,
+                                    &catalog.tr("ui.imgui.inspector"),
+                                );
+                                ui.separator();
+                                if let Some(idx) = *selected {
+                                    if let Some(r) = resources.get(idx) {
+                                        ui.text(&r.display_name);
                                     }
-                                    if entities.is_empty() {
-                                        ui.text("Use Add > Mesh / Light / Camera");
-                                    }
-                                    if let Some(i) = active_entity {
-                                        ui.text(format!("Active: {i}"));
-                                    }
-                                });
-                        }
-                        if ui.collapsing_header(
-                            catalog.tr("ui.imgui.transform"),
-                            TreeNodeFlags::DEFAULT_OPEN,
-                        ) {
-                            draw_transform_editor(
-                                ui,
-                                selected.and_then(|i| resources.get(i)),
-                                transform,
-                                on_update_transform,
-                            );
-                        }
-                        if ui.collapsing_header(
-                            catalog.tr("ui.imgui.properties"),
-                            TreeNodeFlags::DEFAULT_OPEN,
-                        ) {
-                            draw_inspector(
-                                ui,
-                                resources,
-                                *selected,
-                                project,
-                                on_load_mesh,
-                                scene,
-                                viewport_settings,
-                                actions,
-                                tex_preview,
-                                mesh_stats,
-                                rig_cache,
-                                facefx_cache,
-                                entities,
-                                active_entity,
-                                catalog,
-                            );
-                        }
-                        if ui.collapsing_header(catalog.tr("ui.imgui.path"), TreeNodeFlags::NONE) {
-                            if let Some(idx) = *selected {
-                                if let Some(r) = resources.get(idx) {
-                                    ui.text_wrapped(&r.path);
+                                } else {
+                                    ui.text("No selection");
                                 }
-                            } else {
-                                ui.text("No resource selected");
-                            }
-                        }
-                        if ui.collapsing_header(catalog.tr("ui.imgui.links"), TreeNodeFlags::NONE) {
-                            ui.text("No links");
-                        }
+                                ui.separator();
+
+                                match viewport_settings.props_tab {
+                                    // Item: outliner + transform (Blender's Item tab).
+                                    0 => {
+                                        if ui.collapsing_header(
+                                            catalog.tr("ui.imgui.outliner"),
+                                            TreeNodeFlags::DEFAULT_OPEN,
+                                        ) {
+                                            ui.child_window("##outliner")
+                                                .size([0.0, 90.0])
+                                                .border(true)
+                                                .build(ui, || {
+                                                    for (i, ent) in entities.iter().enumerate() {
+                                                        ui.text(format!("[{}] {} ({})", i, ent.name, ent.kind));
+                                                    }
+                                                    if entities.is_empty() {
+                                                        ui.text("Use Add > Mesh / Light / Camera");
+                                                    }
+                                                    if let Some(i) = active_entity {
+                                                        ui.text(format!("Active: {i}"));
+                                                    }
+                                                });
+                                        }
+                                        if ui.collapsing_header(
+                                            catalog.tr("ui.imgui.transform"),
+                                            TreeNodeFlags::DEFAULT_OPEN,
+                                        ) {
+                                            draw_transform_editor(
+                                                ui,
+                                                selected.and_then(|i| resources.get(i)),
+                                                transform,
+                                                on_update_transform,
+                                            );
+                                        }
+                                    }
+                                    // Scene: asset/mesh/animation inspectors.
+                                    1 => {
+                                        if ui.collapsing_header(
+                                            catalog.tr("ui.imgui.properties"),
+                                            TreeNodeFlags::DEFAULT_OPEN,
+                                        ) {
+                                            draw_inspector(
+                                                ui,
+                                                resources,
+                                                *selected,
+                                                project,
+                                                on_load_mesh,
+                                                scene,
+                                                viewport_settings,
+                                                actions,
+                                                tex_preview,
+                                                mesh_stats,
+                                                rig_cache,
+                                                facefx_cache,
+                                                entities,
+                                                active_entity,
+                                                catalog,
+                                            );
+                                        }
+                                        if ui.collapsing_header(catalog.tr("ui.imgui.path"), TreeNodeFlags::NONE)
+                                            && let Some(idx) = *selected
+                                            && let Some(r) = resources.get(idx)
+                                        {
+                                            ui.text_wrapped(&r.path);
+                                        }
+                                        if ui.collapsing_header(catalog.tr("ui.imgui.links"), TreeNodeFlags::NONE) {
+                                            ui.text("No links");
+                                        }
+                                    }
+                                    // Tool: toolbox + object settings.
+                                    _ => {
+                                        draw_toolbox(ui, active_toolbox_tab, actions, catalog);
+                                        ui.separator();
+                                        draw_object_toolbar(ui, viewport_settings, actions);
+                                    }
+                                }
+                            });
+
+                        ui.same_line();
+                        ui.child_window("##props_tabs")
+                            .size([28.0, 0.0])
+                            .build(ui, || {
+                                if ui.button_with_size("O", [24.0, 24.0]) {
+                                    viewport_settings.props_tab = 0;
+                                }
+                                if ui.button_with_size("S", [24.0, 24.0]) {
+                                    viewport_settings.props_tab = 1;
+                                }
+                                if ui.button_with_size("T", [24.0, 24.0]) {
+                                    viewport_settings.props_tab = 2;
+                                }
+                            });
                     });
             } else {
                 ui.same_line();

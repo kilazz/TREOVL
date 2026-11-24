@@ -318,7 +318,8 @@ impl App {
                 if let Some(s) = self.scene.as_mut() {
                     s.set_named_view(0);
                 }
-            }            GuiAction::LoadAnim(path) => {
+            }
+            GuiAction::LoadAnim(path) => {
                 let json = path.extension().and_then(|e| e.to_str()) == Some("json");
                 if let Ok(bytes) = std::fs::read(&path)
                     && let Some(s) = self.scene.as_mut()

@@ -38,7 +38,12 @@ pub(crate) fn draw_toolbox(
                 1.0,
             ]
         } else {
-            [0x20 as f32 / 255.0, 0x21 as f32 / 255.0, 0x24 as f32 / 255.0, 1.0]
+            [
+                0x20 as f32 / 255.0,
+                0x21 as f32 / 255.0,
+                0x24 as f32 / 255.0,
+                1.0,
+            ]
         };
         if accent_button(ui, &format!("{} {}", TAB_ICONS[i], label), color) {
             *active_toolbox_tab = i;
