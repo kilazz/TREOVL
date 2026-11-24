@@ -1,12 +1,21 @@
-//! Central icon/text-glyph registry for the ImGui frontend.
-//!
-//! All symbols are plain ASCII so they work with the embedded Inter font
-//! (no emoji glyphs are available). Swap these constants for proper icon-font
-//! codepoints once an icon font is bundled.
+//! Central icon registry (Slint-style glyphs supported by the embedded Inter font).
+// These unicode symbols render as monochrome glyphs with Inter — no emoji font needed.
 
-// Resource kind icons
-pub const KIND_PARTICLE: &str = "*";
-pub const KIND_MESH: &str = "^";
-pub const KIND_TEXTURE: &str = "@";
-pub const KIND_SHADER: &str = "#";
-pub const KIND_DEFAULT: &str = "+";
+// Toolbox category icons (Slint originals).
+pub const LOCALIZATION: &str = "⚙"; // gear
+pub const LIGHTING: &str = "☀"; // sun
+pub const MAPS_3D: &str = "◈"; // diamond
+pub const COLLISION: &str = "✕"; // cross
+pub const TEXTURES: &str = "◉"; // circle
+
+// Resource kind icons.
+pub const KIND_PARTICLE: &str = "✦";
+pub const KIND_MESH: &str = "▲";
+pub const KIND_TEXTURE: &str = "◉";
+pub const KIND_SHADER: &str = "◆";
+pub const KIND_DEFAULT: &str = "⚙";
+
+// Viewport tool shelf (Blender-style, Inter glyphs).
+pub const TOOL_GLYPHS: [&str; 10] = [
+    "□", "✛", "✥", "↻", "⤢", "◈", "✎", "⌖", "⬡", "☀",
+];

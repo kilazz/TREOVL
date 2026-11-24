@@ -1,4 +1,4 @@
-﻿//! TREOVL - Dear ImGui frontend.
+//! TREOVL - Dear ImGui frontend.
 //!
 //! Reuses `treovl-core` for all domain logic (unpack/pack, scan, authoring).
 mod i18n;
@@ -83,7 +83,7 @@ pub struct ViewportSettings {
     pub active_tool: u8,                // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
     pub selected_object: bool,          // true when the cube is selected via viewport click
     pub gizmo_drag_axis: Option<usize>, // latched gizmo axis while dragging
-    pub view_size: [f32; 2], // last measured 3D viewport size (set by draw_ui)
+    pub view_size: [f32; 2],            // last measured 3D viewport size (set by draw_ui)
 }
 
 impl Default for ViewportSettings {
@@ -250,7 +250,7 @@ impl App {
                     .to_string();
                 let edit_path = edit_by_chunk.get(&chunk).cloned().unwrap_or_default();
                 ResourceEntry {
-                    display_name: i.display_name.clone(),
+                    display_name: fix_mojibake(&i.display_name),
                     kind_name: i.kind_name.to_string(),
                     path: i.path.to_string_lossy().to_string(),
                     size: format!("{}B", i.size_bytes),
@@ -476,6 +476,19 @@ fn draw_ui(
     }
 }
 
+/// Repair UTF-8 bytes that were decoded as Latin-1 (mojibake like `Ð¢`).
+fn fix_mojibake(s: &str) -> String {
+    if !s.chars().any(|c| ('\u{00C0}'..='\u{00FF}').contains(&c)) {
+        return s.to_string();
+    }
+    let raw: Vec<u8> = s.chars().take_while(|&c| (c as u32) <= 0xFF).map(|c| c as u8).collect();
+    if raw.is_empty() { return s.to_string(); }
+    match String::from_utf8(raw) {
+        Ok(ok) if !ok.contains('\u{FFFD}') => ok,
+        _ => s.to_string(),
+    }
+}
+
 /// Bold text helper using the Consolas Bold font from the Slint theme.
 fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text: &str) {
     let _f = font.map(|f| ui.push_font(f));
@@ -488,9 +501,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
     // Blender-like tool icons rendered with vector-ish ASCII glyphs.
     // Index: 0 select-box, 1 cursor, 2 move, 3 rotate, 4 scale, 5 transform,
     //        6 annotate, 7 measure, 8 add-cube, 9 light.
-    const GLYPHS: [&str; 10] = [
-        "[ ]", "(*)", "<+>", "(R)", "[S]", "<T>", "/", "~", "#8", "*L",
-    ];
+    let glyphs = icons::TOOL_GLYPHS;
     const TIPS: [&str; 10] = [
         "Select Box",
         "3D Cursor",
@@ -522,7 +533,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
             1.0,
         ],
     );
-    for (i, glyph) in GLYPHS.iter().enumerate() {
+    for (i, glyph) in glyphs.iter().enumerate() {
         ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 8.0 + i as f32 * 28.0]);
         // Highlight the active tool (Blender blue).
         let _sel = ui.push_style_color(
@@ -1271,35 +1282,81 @@ fn draw_studio_workspace(
     ui.text("Toolbox:");
     ui.same_line();
     const TABS: [(&str, u32); 5] = [
-        ("[L] Localization", 0x3e6a90),
-        ("[*] Lighting & Env", 0xd28e1b),
-        ("[#] 3D & Maps", 0x23a55a),
-        ("[X] Collision & Fonts", 0x5865f2),
-        ("[@] Textures & Audio", 0xb57a16),
+        ("Localization", 0x3e6a90),
+        ("Lighting & Env", 0xd28e1b),
+        ("3D & Maps", 0x23a55a),
+        ("Collision & Fonts", 0x5865f2),
+        ("Textures & Audio", 0xb57a16),
+    ];
+    const TAB_ICONS: [&str; 5] = [
+        icons::LOCALIZATION, icons::LIGHTING, icons::MAPS_3D,
+        icons::COLLISION, icons::TEXTURES,
     ];
     for (i, (label, col)) in TABS.iter().enumerate() {
-        if i > 0 { ui.same_line(); }
+        if i > 0 {
+            ui.same_line();
+        }
         let active = *active_toolbox_tab == i;
         let color = if active {
-            [((col >> 16) & 0xff) as f32 / 255.0,
-             ((col >> 8) & 0xff) as f32 / 255.0,
-             (col & 0xff) as f32 / 255.0, 1.0]
+            [
+                ((col >> 16) & 0xff) as f32 / 255.0,
+                ((col >> 8) & 0xff) as f32 / 255.0,
+                (col & 0xff) as f32 / 255.0,
+                1.0,
+            ]
         } else {
-            [0x20 as f32 / 255.0, 0x21 as f32 / 255.0, 0x24 as f32 / 255.0, 1.0]
+            [
+                0x20 as f32 / 255.0,
+                0x21 as f32 / 255.0,
+                0x24 as f32 / 255.0,
+                1.0,
+            ]
         };
-        if accent_button(ui, label, color) { *active_toolbox_tab = i; }
+        let tab_text = format!("{} {}", TAB_ICONS[i], label);
+        if accent_button(ui, &tab_text, color) {
+            *active_toolbox_tab = i;
+        }
     }
     ui.separator();
     const ACTIONS: [[(&str, u32); 4]; 5] = [
-        [("8LD -> XML", 0xd28e1b), ("XML -> 8LD", 0x23a55a), ("VPK -> JSON", 0x3e6a90), ("JSON -> VPK", 0x1c8849)],
-        [("DTA -> JSON", 0xd28e1b), ("JSON -> DTA", 0x23a55a), ("Reload Lighting", 0x3e6a90), ("", 0)],
-        [("Level -> JSON", 0xd28e1b), ("JSON -> Level", 0x23a55a), ("Load Mesh", 0x3e6a90), ("", 0)],
-        [("Collision -> GLB", 0xd28e1b), ("GLB -> Collision", 0x23a55a), ("Font -> JSON", 0x3e6a90), ("", 0)],
-        [("Texture -> DDS", 0xd28e1b), ("DDS -> Texture", 0x23a55a), ("Audio -> WAV", 0x3e6a90), ("", 0)],
+        [
+            ("8LD -> XML", 0xd28e1b),
+            ("XML -> 8LD", 0x23a55a),
+            ("VPK -> JSON", 0x3e6a90),
+            ("JSON -> VPK", 0x1c8849),
+        ],
+        [
+            ("DTA -> JSON", 0xd28e1b),
+            ("JSON -> DTA", 0x23a55a),
+            ("Reload Lighting", 0x3e6a90),
+            ("", 0),
+        ],
+        [
+            ("Level -> JSON", 0xd28e1b),
+            ("JSON -> Level", 0x23a55a),
+            ("Load Mesh", 0x3e6a90),
+            ("", 0),
+        ],
+        [
+            ("Collision -> GLB", 0xd28e1b),
+            ("GLB -> Collision", 0x23a55a),
+            ("Font -> JSON", 0x3e6a90),
+            ("", 0),
+        ],
+        [
+            ("Texture -> DDS", 0xd28e1b),
+            ("DDS -> Texture", 0x23a55a),
+            ("Audio -> WAV", 0x3e6a90),
+            ("", 0),
+        ],
     ];
     for (i, (label, col)) in ACTIONS[*active_toolbox_tab].iter().enumerate() {
-        if label.is_empty() { continue; }
-        if i > 0 { ui.same_line(); }
+        if label.is_empty() {
+            continue;
+        }
+        if i > 0 {
+            ui.same_line();
+        }
         let r = ((col >> 16) & 0xff) as f32 / 255.0;
         let g = ((col >> 8) & 0xff) as f32 / 255.0;
         let b = (col & 0xff) as f32 / 255.0;
@@ -2163,7 +2220,11 @@ impl AppHandler {
             (s.is_playing(), t, d, f)
         });
         let vp = app.viewport.clone();
-        let surface_format = app.config.as_ref().map(|c| c.format).unwrap_or(wgpu::TextureFormat::Bgra8Unorm);
+        let surface_format = app
+            .config
+            .as_ref()
+            .map(|c| c.format)
+            .unwrap_or(wgpu::TextureFormat::Bgra8Unorm);
         let scene_tex = {
             let rendered_view = app.scene.as_mut().map(|s| {
                 s.set_view_flags(
@@ -2452,7 +2513,9 @@ impl AppHandler {
                     }
                     app.log("[+] Added Cube to scene");
                 }
-                1 => app.log("[+] Light added (visual only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no light entity yet)"),
+                1 => {
+                    app.log("[+] Light added (visual only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no light entity yet)")
+                }
                 2 => app.log("[+] Camera added (uses the default viewport camera)"),
                 _ => {}
             }
@@ -2623,4 +2686,3 @@ fn main() {
     let mut handler = AppHandler { app: App::new() };
     event_loop.run_app(&mut handler).expect("run");
 }
-
