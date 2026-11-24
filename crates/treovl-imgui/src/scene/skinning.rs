@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use crate::state::{InfluenceKey, NlaBlend, NlaTrack};
 use glam::{Mat4, Vec3};
 use treovl_core::engine::assets::animation::{
-    ObjectBone, kinematics::compute_skinning_matrices, rig::normalize_bone_name,
+    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices, rig::normalize_bone_name,
 };
 use treovl_core::engine::math::GridVertex;
 
@@ -55,26 +55,6 @@ fn sample_influence(keys: &[InfluenceKey], t: f32) -> f32 {
     keys.last().map(|k| k.value).unwrap_or(1.0)
 }
 
-/// Approximate bind-pose world positions by accumulating local translations
-/// along the parent chain. ImGui-facing code only needs this for overlays.
-fn bind_world_positions(bones: &[ObjectBone]) -> Vec<Vec3> {
-    bones
-        .iter()
-        .map(|bone| {
-            let mut pos = Vec3::new(bone.matrix[12], bone.matrix[13], bone.matrix[14]);
-            let mut parent = bone.parent_index;
-            let mut guard = 0;
-            while parent >= 0 && (parent as usize) < bones.len() && guard < bones.len() {
-                let p = &bones[parent as usize];
-                pos += Vec3::new(p.matrix[12], p.matrix[13], p.matrix[14]);
-                parent = p.parent_index;
-                guard += 1;
-            }
-            pos
-        })
-        .collect()
-}
-
 /// Sample and blend all active NLA tracks at `time` (master seconds).
 pub(crate) fn sample_tracks(
     mesh_bones: &[ObjectBone],
@@ -84,9 +64,34 @@ pub(crate) fn sample_tracks(
     root_motion: bool,
 ) -> SampledPose {
     let mut matrices: Vec<Mat4> = Vec::new();
-    let mut bind_positions = bind_world_positions(mesh_bones);
+    // The core rig builder supplies exact bind globals in the same Y-up space
+    // as the rendered mesh. Local bone translations must NOT be accumulated
+    // manually — that put the skeleton far away from the model.
+    let empty_clip = AnimationClip {
+        name: "bind".into(),
+        target_rig: String::new(),
+        frame_rate: 30.0,
+        duration_seconds: 0.0,
+        bone_tracks: Vec::new(),
+        offsets_to_rest_pose: false,
+    };
+    let bind_out = compute_skinning_matrices(mesh_bones, anim_bones, &empty_clip, 0.0, root_motion);
+    let mut bind_positions: Vec<Vec3> = bind_out
+        .bind_pose
+        .global
+        .iter()
+        .map(|m| m.transform_point3(Vec3::ZERO))
+        .collect();
     let mut positions = bind_positions.clone();
-    let rig_bind = bind_world_positions(anim_bones);
+    let rig_bind: Vec<Vec3> = {
+        let rig_out = compute_skinning_matrices(anim_bones, anim_bones, &empty_clip, 0.0, root_motion);
+        rig_out
+            .bind_pose
+            .global
+            .iter()
+            .map(|m| m.transform_point3(Vec3::ZERO))
+            .collect()
+    };
     let mut rig_positions = rig_bind.clone();
     let any_solo = tracks.iter().any(|t| t.solo);
 
