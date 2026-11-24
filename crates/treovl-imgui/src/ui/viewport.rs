@@ -163,7 +163,9 @@ pub(crate) fn draw_object_toolbar(
     if ui.slider("##text_scale", 0.9, 1.5, &mut vp.font_scale)
         && (vp.font_scale - font_scale).abs() > 1e-3
     {
-        actions.borrow_mut().push(GuiAction::SetFontScale(vp.font_scale));
+        actions
+            .borrow_mut()
+            .push(GuiAction::SetFontScale(vp.font_scale));
     }
     ui.separator();
 
