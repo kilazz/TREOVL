@@ -264,12 +264,9 @@ impl SceneRenderer {
             target[1] + pitch.sin() * dist,
             target[2] + yaw.cos() * pitch.cos() * dist,
         ];
-        let sub = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
-            [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-        };
-        let dot = |a: [f32; 3], b: [f32; 3]| -> f32 {
-            a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-        };
+        let sub =
+            |a: [f32; 3], b: [f32; 3]| -> [f32; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] };
+        let dot = |a: [f32; 3], b: [f32; 3]| -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] };
         let cross = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
             [
                 a[1] * b[2] - a[2] * b[1],
@@ -298,15 +295,9 @@ impl SceneRenderer {
             forward[2] + rx[2] + uy[2],
         ]);
 
-        let world = |p: &treovl_core::engine::math::Vector3| -> [f32; 3] {
-            [p.x, -p.z, p.y]
-        };
+        let world = |p: &treovl_core::engine::math::Vector3| -> [f32; 3] { [p.x, -p.z, p.y] };
         for tri in mesh.indices.as_chunks::<3>().0 {
-            let (Some(&ia), Some(&ib), Some(&ic)) = (
-                tri.first(),
-                tri.get(1),
-                tri.get(2),
-            ) else {
+            let (Some(&ia), Some(&ib), Some(&ic)) = (tri.first(), tri.get(1), tri.get(2)) else {
                 continue;
             };
             let (Some(pa), Some(pb), Some(pc)) = (

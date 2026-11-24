@@ -1,9 +1,9 @@
 //! Application state, shared types and project loading.
 use std::cell::RefCell;
-use std::sync::mpsc;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc;
 
 use dear_imgui_rs::Context;
 use dear_imgui_winit::WinitPlatform;
@@ -74,18 +74,31 @@ pub(crate) enum GuiAction {
     OpenAssetsFolder,
     CleanRebuild,
     MassUnpack,
-    AddLeaf { parent: String, id: Option<u32> },
-    AddContainer { parent: String, id: Option<u32> },
+    AddLeaf {
+        parent: String,
+        id: Option<u32>,
+    },
+    AddContainer {
+        parent: String,
+        id: Option<u32>,
+    },
     GenerateFaceFxDumps,
     CreatePatch,
     ApplyPatch,
-    ApplyMod { id: String },
+    ApplyMod {
+        id: String,
+    },
     ApplyProfile,
-    RevertMod { id: String },
+    RevertMod {
+        id: String,
+    },
     PackageMod,
     InstallModPackage,
     /// Toolbox button: (tab index, button index).
-    Convert { tab: usize, idx: usize },
+    Convert {
+        tab: usize,
+        idx: usize,
+    },
     ExportImage,
     ReplaceImage,
     ValidateChunk,
@@ -137,12 +150,12 @@ pub struct ViewportSettings {
     pub gizmo_move: bool,
     pub gizmo_rotate: bool,
     pub gizmo_scale: bool,
-    pub orientation: u8,       // 0 Global, 1 Local, 2 View, 3 Cursor
+    pub orientation: u8, // 0 Global, 1 Local, 2 View, 3 Cursor
     #[allow(dead_code)] // kept for parity with the original select-mode UI
-    pub select_mode: u8,       // 0 Select Box, 1 Circle, 2 Lasso
-    pub active_tool: u8,       // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
+    pub select_mode: u8, // 0 Select Box, 1 Circle, 2 Lasso
+    pub active_tool: u8, // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
     pub selected_object: bool, // true when the cube is selected via viewport click
-    pub view_size: [f32; 2],   // last measured 3D viewport size (set by draw_ui)
+    pub view_size: [f32; 2], // last measured 3D viewport size (set by draw_ui)
     // 3D Object Entity Editor toggles (mirrors the original Slint toolbar).
     pub skinning: bool,
     pub root_motion: bool,

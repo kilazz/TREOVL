@@ -100,7 +100,11 @@ impl App {
                         .map(|e| e.path())
                         .filter(|p| {
                             matches!(
-                                p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str(),
+                                p.extension()
+                                    .and_then(|e| e.to_str())
+                                    .unwrap_or("")
+                                    .to_lowercase()
+                                    .as_str(),
                                 "prp" | "psp" | "omp"
                             )
                         })
@@ -111,7 +115,10 @@ impl App {
                     for (i, path) in archives.iter().enumerate() {
                         let _ = tx.send(WorkerMsg::Progress(
                             i as f32 / total as f32,
-                            format!("Unpacking {}", path.file_name().unwrap_or_default().to_string_lossy()),
+                            format!(
+                                "Unpacking {}",
+                                path.file_name().unwrap_or_default().to_string_lossy()
+                            ),
                         ));
                         let stem = path
                             .file_stem()
@@ -119,7 +126,10 @@ impl App {
                             .unwrap_or_else(|| "archive".into());
                         let out = dst.join(stem);
                         if let Err(e) = std::fs::create_dir_all(&out) {
-                            let _ = tx.send(WorkerMsg::Error(format!("Cannot create {}: {e}", out.display())));
+                            let _ = tx.send(WorkerMsg::Error(format!(
+                                "Cannot create {}: {e}",
+                                out.display()
+                            )));
                             failed += 1;
                             continue;
                         }
@@ -280,7 +290,10 @@ impl App {
                 let mods_dir = dir.join("mods");
                 match ModManager::new(mods_dir).apply_profile(&dir, &profile) {
                     Ok(_) => {
-                        self.log(format!("[+] Applied mod profile ({} mods)", profile.mods.len()));
+                        self.log(format!(
+                            "[+] Applied mod profile ({} mods)",
+                            profile.mods.len()
+                        ));
                         self.refresh_after_edit();
                     }
                     Err(e) => self.log(format!("[!] Apply profile failed: {e}")),
@@ -351,7 +364,11 @@ impl App {
             }
             GuiAction::UpdateTransform => {
                 if let Some(i) = self.active_entity {
-                    let name = self.entities.get(i).map(|e| e.name.clone()).unwrap_or_default();
+                    let name = self
+                        .entities
+                        .get(i)
+                        .map(|e| e.name.clone())
+                        .unwrap_or_default();
                     if let Some(e) = self.entities.get_mut(i) {
                         e.transform = self.transform;
                     }
@@ -457,7 +474,10 @@ impl App {
                             let _ = tx.send(WorkerMsg::Progress(p, label.to_string()));
                         };
                         match treovl_core::engine::container::project::pack_archive_with_progress(
-                            &dir, &out, 0, Some(&progress),
+                            &dir,
+                            &out,
+                            0,
+                            Some(&progress),
                         ) {
                             Ok(n) => {
                                 let _ = tx.send(WorkerMsg::Done(format!(
@@ -525,11 +545,9 @@ impl App {
                             .map(|s| s.to_string_lossy().into_owned())
                             .unwrap_or_default();
                         let result = if export && ext == "8ld" {
-                            decompile_8ld_file(&p, &dst.join(format!("{stem}.xml")))
-                                .map(|_| ())
+                            decompile_8ld_file(&p, &dst.join(format!("{stem}.xml"))).map(|_| ())
                         } else if !export && ext == "xml" {
-                            compile_8ld_file(&p, &dst.join(format!("{stem}.8ld")))
-                                .map(|_| ())
+                            compile_8ld_file(&p, &dst.join(format!("{stem}.8ld"))).map(|_| ())
                         } else {
                             continue;
                         };
@@ -545,7 +563,9 @@ impl App {
                 if let Some((p, bytes)) = read_src(self, "vpk", &["bin"]) {
                     let name = format!(
                         "{}.json",
-                        p.file_stem().map(|s| s.to_string_lossy()).unwrap_or("vpk".into())
+                        p.file_stem()
+                            .map(|s| s.to_string_lossy())
+                            .unwrap_or("vpk".into())
                     );
                     match assets::media::vpk::export_vpk_to_json(&bytes) {
                         Ok(j) => self.log(save_json(&name, &j)),
@@ -578,7 +598,11 @@ impl App {
                 }
             }
             "dta_export" | "env_export" => {
-                let hint = if spec == "dta_export" { "dta" } else { "environment" };
+                let hint = if spec == "dta_export" {
+                    "dta"
+                } else {
+                    "environment"
+                };
                 if let Some((p, bytes)) = read_src(self, hint, &["bin"]) {
                     let stem = p
                         .file_stem()
@@ -603,7 +627,11 @@ impl App {
                 else {
                     return;
                 };
-                let hint = if spec == "dta_import" { "dta" } else { "environment" };
+                let hint = if spec == "dta_import" {
+                    "dta"
+                } else {
+                    "environment"
+                };
                 let Some(target) = pick_target(self, hint, &["bin"]) else {
                     return;
                 };
@@ -661,7 +689,10 @@ impl App {
                     if let Some((p, bytes)) = read_src(self, "terrain", &["bin"]) {
                         match assets::world::terrain::export_terrain_to_glb(&bytes) {
                             Ok((glb, v, t)) => {
-                                let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "terrain".into());
+                                let stem = p
+                                    .file_stem()
+                                    .map(|s| s.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "terrain".into());
                                 self.log(save_bytes(&format!("{stem}.glb"), "glb", &glb));
                                 self.log(format!("[+] Terrain: {v} vertices, {t} triangles"));
                             }
@@ -704,7 +735,10 @@ impl App {
                 if let Some((p, bytes)) = read_src(self, "collision", &["bin"]) {
                     match assets::collision::export_collision_to_glb(&bytes) {
                         Ok(glb) => {
-                            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "collision".into());
+                            let stem = p
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "collision".into());
                             self.log(save_bytes(&format!("{stem}.glb"), "glb", &glb));
                         }
                         Err(e) => self.log(format!("[!] Collision export failed: {e}")),
@@ -724,7 +758,9 @@ impl App {
                 if let Ok(g) = std::fs::read(&glb) {
                     match assets::collision::import_collision_from_glb(&g) {
                         Ok(b2) => match self.write_chunk(&target, &b2) {
-                            Ok(_) => self.log(format!("[+] Injected collision -> {}", target.display())),
+                            Ok(_) => {
+                                self.log(format!("[+] Injected collision -> {}", target.display()))
+                            }
                             Err(e) => self.log(format!("[!] Write failed: {e}")),
                         },
                         Err(e) => self.log(format!("[!] Collision import failed: {e}")),
@@ -735,7 +771,10 @@ impl App {
                 if let Some((p, bytes)) = read_src(self, "font", &["bin"]) {
                     match assets::ui::font::export_font_to_json(&bytes) {
                         Ok(j) => {
-                            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "font".into());
+                            let stem = p
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "font".into());
                             self.log(save_json(&format!("{stem}.json"), &j));
                         }
                         Err(e) => self.log(format!("[!] Font export failed: {e}")),
@@ -770,7 +809,10 @@ impl App {
                 if let Some((p, bytes)) = read_src(self, "sound", &["bin"]) {
                     match assets::media::audio::export_wav(&bytes) {
                         Ok(wav) => {
-                            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "audio".into());
+                            let stem = p
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "audio".into());
                             self.log(save_bytes(&format!("{stem}.wav"), "wav", &wav));
                         }
                         Err(e) => self.log(format!("[!] WAV export failed: {e}")),
@@ -852,8 +894,8 @@ impl App {
         let Ok(bytes) = std::fs::read(&path) else {
             return;
         };
-        use treovl_core::utils::dds_decoder::decode_to_rgba;
         use treovl_core::engine::assets::texture::parse_texture_chunk;
+        use treovl_core::utils::dds_decoder::decode_to_rgba;
         let tex = match parse_texture_chunk(&bytes) {
             Ok(t) => t,
             Err(e) => {
@@ -900,7 +942,8 @@ impl App {
                 Ok((w, h, rgba)) => {
                     use treovl_core::utils::dds_decoder::TextureFormat;
                     use treovl_core::utils::dds_encoder::generate_dds_header;
-                    let mut dds = generate_dds_header(w, h, TextureFormat::UncompressedRGBA, 1, false);
+                    let mut dds =
+                        generate_dds_header(w, h, TextureFormat::UncompressedRGBA, 1, false);
                     dds.extend_from_slice(&rgba);
                     dds
                 }

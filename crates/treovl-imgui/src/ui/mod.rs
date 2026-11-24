@@ -252,11 +252,15 @@ pub(crate) fn draw_ui(
             ui.text(format!("Installed: {}", available.join(", ")));
         }
         if ui.button("Apply Mod") && !mod_id.is_empty() {
-            actions.borrow_mut().push(GuiAction::ApplyMod { id: mod_id.clone() });
+            actions
+                .borrow_mut()
+                .push(GuiAction::ApplyMod { id: mod_id.clone() });
         }
         ui.same_line();
         if ui.button("Revert Mod") && !mod_id.is_empty() {
-            actions.borrow_mut().push(GuiAction::RevertMod { id: mod_id.clone() });
+            actions
+                .borrow_mut()
+                .push(GuiAction::RevertMod { id: mod_id.clone() });
         }
         ui.separator();
         if ui.button("Close") {
@@ -608,7 +612,11 @@ pub(crate) fn restore_splitter(
 }
 
 /// Docked terminal log.
-pub(crate) fn draw_log(ui: &Ui, log: &Rc<RefCell<LogBuffer>>, mono_font: Option<dear_imgui_rs::FontId>) {
+pub(crate) fn draw_log(
+    ui: &Ui,
+    log: &Rc<RefCell<LogBuffer>>,
+    mono_font: Option<dear_imgui_rs::FontId>,
+) {
     let _font = mono_font.map(|f| ui.push_font(f));
     let borrowed = log.borrow();
     for line in &borrowed.lines {

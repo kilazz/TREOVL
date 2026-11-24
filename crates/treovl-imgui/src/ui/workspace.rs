@@ -231,12 +231,14 @@ pub(crate) fn draw_studio_workspace(
             }
 
             // Center: 3D viewport (CE5 / Blender style ├óΓé¼ΓÇ¥ fills available space)
-            let center_w = ui.content_region_avail()[0]
-                - if *right_panel_visible {
-                    *inspector_width
-                } else {
-                    0.0
-                };
+            // Reserve the 8px splitter/restore gutter so the collapsed right
+            // panel still has a visible handle to drag from.
+            let right_gutter = if *right_panel_visible {
+                *inspector_width + 8.0
+            } else {
+                8.0
+            };
+            let center_w = ui.content_region_avail()[0] - right_gutter;
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
@@ -448,7 +450,12 @@ pub(crate) fn draw_studio_workspace(
                     .size([*inspector_width, 0.0])
                     .border(true)
                     .build(ui, || {
-                        bold_text(ui, bold_font, theme::accent::GOLD, &catalog.tr("ui.imgui.inspector"));
+                        bold_text(
+                            ui,
+                            bold_font,
+                            theme::accent::GOLD,
+                            &catalog.tr("ui.imgui.inspector"),
+                        );
                         ui.separator();
                         if let Some(idx) = *selected {
                             if let Some(r) = resources.get(idx) {

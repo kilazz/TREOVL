@@ -9,11 +9,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowId};
 
-use crate::{
-    scene,
-    state::*,
-    ui::draw_ui,
-};
+use crate::{scene, state::*, ui::draw_ui};
 pub(crate) struct AppHandler {
     pub(crate) app: App,
 }

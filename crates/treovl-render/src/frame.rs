@@ -190,12 +190,7 @@ impl WgpuRenderer {
                     0.0
                 },
             ],
-            extras: [
-                options.brightness,
-                options.light_set as f32,
-                0.0,
-                0.0,
-            ],
+            extras: [options.brightness, options.light_set as f32, 0.0, 0.0],
         };
 
         self.queue.write_buffer(
