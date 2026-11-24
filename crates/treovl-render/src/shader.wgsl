@@ -129,9 +129,23 @@ var shadow_sampler: sampler_comparison;
 
 @vertex
 fn vs_shadow(model: VertexInput) -> @builtin(position) vec4<f32> {
-    // Static shadow caster: same Z-up -> Y-up mapping as vs_main.
-    let world_pos = vec3<f32>(model.position.x, -model.position.z, model.position.y);
-    return scene.view_proj * vec4<f32>(world_pos, 1.0);
+    // Same Z-up -> Y-up mapping and skinning as vs_main (uses the shadow
+    // uniform buffer's scene.params.y flag and the shared bone palette).
+    var base_world_pos = vec3<f32>(model.position.x, -model.position.z, model.position.y);
+    let is_skinned = scene.params.y > 0.5;
+    let weight_sum = model.weights.x + model.weights.y + model.weights.z + model.weights.w;
+    if (is_skinned && weight_sum > 0.001) {
+        let j_x = min(model.joints.x, 255u);
+        let j_y = min(model.joints.y, 255u);
+        let j_z = min(model.joints.z, 255u);
+        let j_w = min(model.joints.w, 255u);
+        let bone_m = model.weights.x * bones.matrices[j_x]
+                   + model.weights.y * bones.matrices[j_y]
+                   + model.weights.z * bones.matrices[j_z]
+                   + model.weights.w * bones.matrices[j_w];
+        base_world_pos = (bone_m * vec4<f32>(base_world_pos, 1.0)).xyz;
+    }
+    return scene.view_proj * vec4<f32>(base_world_pos, 1.0);
 }
 
 fn bone_color(bone: u32) -> vec3<f32> {
