@@ -3,6 +3,7 @@ struct SceneUniform {
     params: vec4<f32>, // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
     extras: vec4<f32>, // x: brightness, y: lighting set, zw: reserved
     light_view_proj: mat4x4<f32>,
+    flags: vec4<f32>, // x: shadows, y: ao
 };
 
 struct BonesUniform {
@@ -253,7 +254,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         vec2<f32>(scene.extras.z - 1.0, scene.extras.w - 1.0)
     ));
     // Clamp and soften CORTAO occlusion so ambient never drops to black.
-    let ao_raw = clamp(textureLoad(ao_map, ao_px, 0).r, 0.0, 1.0);
+    let ao_raw = select(1.0, clamp(textureLoad(ao_map, ao_px, 0).r, 0.0, 1.0), scene.flags.y > 0.5);
     let ao = mix(1.0, ao_raw, 0.65) * 0.5 + 0.5;
     var ambient = 0.35 * ao;
     if (mode == 1u) {
@@ -274,7 +275,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     var key_shadow = 1.0;
     let lp = in.light_pos.xyz / in.light_pos.w;
     let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
-    if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && lp.z <= 1.0) {
+    if (scene.flags.x > 0.5 && suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && lp.z <= 1.0) {
         key_shadow = textureSampleCompare(shadow_map, shadow_sampler, suv, lp.z - 0.002);
     }
     let shadowed_key = key_diff * mix(0.25, 1.0, key_shadow);

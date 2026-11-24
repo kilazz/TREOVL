@@ -5,7 +5,7 @@ mod skinning;
 
 use anyhow::Result;
 
-use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone, map_rigs_by_name};
+use treovl_core::engine::assets::animation::{ kinematics::compute_skinning_matrices,AnimationClip, ObjectBone, map_rigs_by_name};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
 use treovl_core::engine::project::types::RenderSubmesh;
@@ -45,6 +45,8 @@ pub struct SceneRenderer {
     surface_wire: bool,
     skin_debug: bool,
     smooth_weights: bool,
+    shadows: bool,
+    ao: bool,
     skin_debug_bone: Option<u32>,
     show_mesh: bool,
     show_bones: bool,
@@ -124,6 +126,8 @@ impl SceneRenderer {
             surface_wire: false,
             skin_debug: false,
             smooth_weights: true,
+            shadows: true,
+            ao: true,
             skin_debug_bone: None,
             show_mesh: true,
             show_bones: true,
@@ -225,6 +229,8 @@ impl SceneRenderer {
         smooth_weights: bool,
         show_skeleton: bool,
         show_mesh: bool,
+        shadows: bool,
+        ao: bool,
     ) {
         if self.skinning != skinning
             || self.surface_wire != surface_wire
@@ -235,6 +241,8 @@ impl SceneRenderer {
             || self.smooth_weights != smooth_weights
             || self.show_skeleton != show_skeleton
             || self.show_mesh != show_mesh
+            || self.shadows != shadows
+            || self.ao != ao
         {
             self.dirty = true;
         }
@@ -247,6 +255,8 @@ impl SceneRenderer {
         self.smooth_weights = smooth_weights;
         self.show_skeleton = show_skeleton;
         self.show_mesh = show_mesh;
+        self.shadows = shadows;
+        self.ao = ao;
     }
 
     pub fn set_fov(&mut self, fov: f32) {
@@ -555,7 +565,6 @@ impl SceneRenderer {
         Ok(info)
     }
 
-
     pub fn set_together(&mut self, enabled: bool) {
         if self.together != enabled {
             self.together = enabled;
@@ -575,8 +584,7 @@ impl SceneRenderer {
         Ok(name)
     }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
-        use treovl_core::engine::assets::animation::{
-            import_animation_from_json, parse_animation_clip,
+        use treovl_core::engine::assets::animation::{ import_animation_from_json, parse_animation_clip,
         };
         let clip = if json {
             let raw = import_animation_from_json(std::str::from_utf8(bytes)?, &[])?;
@@ -642,17 +650,19 @@ impl SceneRenderer {
             self.texture_view = self.texture.create_view(&Default::default());
         }
 
-        // Bone index space used by the mesh palette (for joint remapping).
-        let bone_source = if self.mesh_palette.is_empty() {
-            &self.rig_bones
-        } else {
+        // Skin matrices are stored in one shared palette buffer. For composite
+        // characters each part gets its own slot range, with its joints remapped
+        // by name into that range (the renderer only has one BonesUniform).
+        let anim_bones: &[ObjectBone] = if self.rig_bones.is_empty() {
             &self.mesh_palette
+        } else {
+            &self.rig_bones
         };
-        let make_remap = |bones: &[ObjectBone]| -> Option<Vec<u16>> {
-            if bone_source.is_empty() || bones.is_empty() {
+        let make_remap = |base: &[ObjectBone], bones: &[ObjectBone], offset: u16| -> Option<Vec<u16>> {
+            if base.is_empty() || bones.is_empty() {
                 return None;
             }
-            let mapping = map_rigs_by_name(bone_source, bones);
+            let mapping = map_rigs_by_name(base, bones);
             Some(
                 mapping
                     .target_to_source
@@ -661,21 +671,48 @@ impl SceneRenderer {
                         if src == usize::MAX {
                             u16::MAX
                         } else {
-                            src as u16
+                            src as u16 + offset
                         }
                     })
                     .collect(),
             )
         };
 
-        // Remap buffers must outlive the `SubmeshDrawData` slice that borrows them.
-        let composite_remaps: Vec<Option<Vec<u16>>> = self
-            .composite
+        let single_remap = self
+            .mesh
             .as_ref()
-            .map(|parts| parts.iter().map(|m| make_remap(&m.bones)).collect())
-            .unwrap_or_default();
-        let single_remap: Option<Vec<u16>> = self.mesh.as_ref().and_then(|m| make_remap(&m.bones));
+            .and_then(|m| make_remap(&self.mesh_palette, &m.bones, 0));
 
+        let mut composite_mats: Option<Vec<glam::Mat4>> = None;
+        let composite_remaps: Vec<Option<Vec<u16>>> = if let (Some(parts), Some(clip)) =
+            (self.composite.as_ref(), self.clip.as_ref())
+            && self.skinning
+            && !anim_bones.is_empty()
+        {
+            let mut mats = Vec::new();
+            let mut remaps = Vec::new();
+            for part in parts {
+                let offset = mats.len() as u16;
+                let out = compute_skinning_matrices(
+                    &part.bones,
+                    anim_bones,
+                    clip,
+                    self.time,
+                    self.root_motion,
+                );
+                mats.extend(out.matrices);
+                remaps.push(make_remap(&part.bones, &part.bones, offset));
+            }
+            composite_mats = Some(mats);
+            remaps
+        } else if let Some(parts) = self.composite.as_ref() {
+            parts
+                .iter()
+                .map(|p| make_remap(&p.bones, &p.bones, 0))
+                .collect()
+        } else {
+            Vec::new()
+        };
         // Build SubmeshDrawData from the composite parts or the single mesh.
         let sub: Vec<SubmeshDrawData> = if !self.show_mesh {
             Vec::new()
@@ -732,13 +769,17 @@ impl SceneRenderer {
             &self.mesh_palette,
             &self.rig_bones,
             self.clip.as_ref(),
-            if self.together { self.face_clip.as_ref().map(|c| (c, 0.5)) } else { None },
+            if self.together {
+                self.face_clip.as_ref().map(|c| (c, 0.5))
+            } else {
+                None
+            },
             self.time,
             self.root_motion,
             self.show_bones && self.show_skeleton,
         );
         let lines = frame.lines;
-        let skin_matrices = frame.matrices;
+        let skin_matrices = composite_mats.unwrap_or(frame.matrices);
         self.bone_labels_world = frame.bone_world;
         let opts = RenderOptions {
             is_skinning_enabled: !skin_matrices.is_empty()
@@ -749,6 +790,8 @@ impl SceneRenderer {
             show_xray: self.xray,
             skin_debug: self.skin_debug,
             smooth_weights: self.smooth_weights,
+            shadows: self.shadows,
+            ao: self.ao,
             skin_debug_bone: self.skin_debug_bone,
             surface_wire: self.surface_wire,
             wire_opacity: 1.0,

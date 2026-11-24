@@ -267,6 +267,7 @@ impl WgpuRenderer {
                 height as f32,
             ],
             light_view_proj: light_view_proj.to_cols_array(),
+            flags: [if options.shadows { 1.0 } else { 0.0 }, if options.ao { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
         let shadow_uniform = SceneUniform {
             view_proj: light_view_proj.to_cols_array(),

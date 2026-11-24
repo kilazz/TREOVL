@@ -161,6 +161,14 @@ pub(crate) fn draw_object_toolbar(
             enabled: vp.composite,
         });
     }
+    ui.same_line();
+    if ui.small_button(if vp.shadows { "Shadows:ON" } else { "Shadows:OFF" }) {
+        vp.shadows = !vp.shadows;
+    }
+    ui.same_line();
+    if ui.small_button(if vp.ao { "AO:ON" } else { "AO:OFF" }) {
+        vp.ao = !vp.ao;
+    }
     ui.separator();
     ui.text("FOV");
     ui.same_line();

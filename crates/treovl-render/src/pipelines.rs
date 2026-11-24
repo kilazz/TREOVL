@@ -23,6 +23,7 @@ pub struct SceneUniform {
     pub params: [f32; 4], // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
     pub extras: [f32; 4], // x: brightness, y: lighting set, zw: reserved
     pub light_view_proj: [f32; 16],
+    pub flags: [f32; 4],
 }
 
 #[repr(C)]

@@ -288,6 +288,8 @@ impl AppHandler {
                     vp.smooth_weights,
                     vp.show_skeleton,
                     vp.show_mesh,
+                    vp.shadows,
+                    vp.ao,
                 );
                 s.set_fov(vp.fov);
                 s.set_together(vp.together);

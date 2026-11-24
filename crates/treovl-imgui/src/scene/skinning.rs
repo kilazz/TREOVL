@@ -72,7 +72,11 @@ pub(crate) fn evaluate(
             let blended: [f32; 16] = std::array::from_fn(|i| a[i] * (1.0 - w) + b[i] * w);
             *dst = glam::Mat4::from_cols_array(&blended);
         }
-        for (dst, src) in output.bone_positions.iter_mut().zip(other.bone_positions.iter()) {
+        for (dst, src) in output
+            .bone_positions
+            .iter_mut()
+            .zip(other.bone_positions.iter())
+        {
             *dst = *dst * (1.0 - w) + *src * w;
         }
     }

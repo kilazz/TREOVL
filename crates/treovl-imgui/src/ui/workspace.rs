@@ -357,7 +357,6 @@ pub(crate) fn draw_studio_workspace(
                     ui.text_disabled("User Perspective");
                     ui.separator();
 
-
                     // The 3D view, with an animation bar and terminal log docked below.
                     let anim_h = if scene_info.is_some() { 48.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
