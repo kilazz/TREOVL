@@ -159,9 +159,6 @@ impl SceneRenderer {
         self.camera.zoom(1.0 + delta * 0.01);
     }
 
-    pub fn object_position(&self) -> [f32; 3] {
-        self.obj_position
-    }
     pub fn set_selected(&mut self, s: bool) {
         self.selected = s;
     }
@@ -170,41 +167,6 @@ impl SceneRenderer {
         self.obj_rotation = 0.0;
         self.obj_scale = 1.0;
     }
-    pub fn drag_object(&mut self, axis: usize, delta: f32, tool: u8) {
-        match tool {
-            2 => self.obj_position[axis] += delta,
-            3 => self.obj_rotation += delta * 2.0,
-            4 => self.obj_scale = (self.obj_scale + delta).clamp(0.1, 10.0),
-            _ => {}
-        }
-    }
-
-    /// 8 corners of the selected object's bounds in NDC (for ImGui outline).
-    pub fn cube_corners_ndc(&self) -> [[f32; 2]; 8] {
-        let mut out = [[0.0f32; 2]; 8];
-        for (i, c) in [
-            [self.bounds_min[0], self.bounds_min[1], self.bounds_min[2]],
-            [self.bounds_max[0], self.bounds_min[1], self.bounds_min[2]],
-            [self.bounds_max[0], self.bounds_max[1], self.bounds_min[2]],
-            [self.bounds_min[0], self.bounds_max[1], self.bounds_min[2]],
-            [self.bounds_min[0], self.bounds_min[1], self.bounds_max[2]],
-            [self.bounds_max[0], self.bounds_min[1], self.bounds_max[2]],
-            [self.bounds_max[0], self.bounds_max[1], self.bounds_max[2]],
-            [self.bounds_min[0], self.bounds_max[1], self.bounds_max[2]],
-        ]
-        .iter()
-        .enumerate()
-        {
-            let p = [
-                c[0] * self.obj_scale + self.obj_position[0],
-                c[1] * self.obj_scale + self.obj_position[1],
-                c[2] * self.obj_scale + self.obj_position[2],
-            ];
-            out[i] = self.world_to_ndc(p);
-        }
-        out
-    }
-
     pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
         // Approximate projection using the same camera math as the original.
         let (yaw, pitch, dist) = (self.camera.yaw, self.camera.pitch, self.camera.distance);

@@ -82,7 +82,6 @@ pub struct ViewportSettings {
     pub select_mode: u8,                // 0 Select Box, 1 Circle, 2 Lasso
     pub active_tool: u8,                // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
     pub selected_object: bool,          // true when the cube is selected via viewport click
-    pub gizmo_drag_axis: Option<usize>, // latched gizmo axis while dragging
     pub view_size: [f32; 2],            // last measured 3D viewport size (set by draw_ui)
 }
 
@@ -107,7 +106,6 @@ impl Default for ViewportSettings {
             select_mode: 0,
             active_tool: 2,
             selected_object: false,
-            gizmo_drag_axis: None,
             view_size: [640.0, 480.0],
         }
     }
@@ -349,7 +347,7 @@ fn draw_ui(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
-    on_gizmo_drag: &dyn Fn(usize, f32, u8, f32),
+
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_load_mesh: &dyn Fn(),
@@ -437,7 +435,7 @@ fn draw_ui(
                         on_del,
                         on_select_object,
                         scene,
-                        on_gizmo_drag,
+
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Terminal Log") {
@@ -481,7 +479,7 @@ fn draw_ui(
     }
 }
 
-/// Repair UTF-8 bytes that were decoded as Latin-1 (mojibake like `Ð¢`).
+/// Repair UTF-8 bytes that were decoded as Latin-1 (mojibake like `ÃÂ¢`).
 fn fix_mojibake(s: &str) -> String {
     if !s.chars().any(|c| ('\u{00C0}'..='\u{00FF}').contains(&c)) {
         return s.to_string();
@@ -575,202 +573,6 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
     }
     ui.set_cursor_pos(saved);
     36.0
-}
-
-/// Draw a Blender-style transform gizmo on the selected object (cube at origin).
-/// `scene` provides world-to-NDC projection; `view_pos/size` map NDC to screen pixels.
-#[allow(clippy::collapsible_if, clippy::too_many_arguments)]
-fn draw_transform_gizmo(
-    ui: &Ui,
-    scene: &scene::SceneRenderer,
-    view_pos: [f32; 2],
-    view_size: [f32; 2],
-    tool: u8,
-    selected: bool,
-    drag_axis: &mut Option<usize>,
-    on_drag: &dyn Fn(usize, f32, u8, f32), // (axis, delta, tool, screen_dir_sign)
-) -> bool {
-    if !selected {
-        return false;
-    }
-    let mut dragging = false;
-    let scr = |ndc: [f32; 2]| -> [f32; 2] {
-        [
-            view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
-            view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1],
-        ]
-    };
-    let dl = ui.get_foreground_draw_list();
-    // Clip all gizmo drawing to the viewport rectangle so it never spills
-    // into the Inspector or the docked terminal log.
-    let _clip = dl.push_clip_rect(
-        [view_pos[0], view_pos[1]],
-        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
-        true,
-    );
-
-    // Orange selection outline: 12 edges of the transformed cube.
-    let corners = scene.cube_corners_ndc();
-    let cs: Vec<[f32; 2]> = corners.iter().map(|&c| scr(c)).collect();
-    const EDGES: [(usize, usize); 12] = [
-        (0, 1),
-        (1, 2),
-        (2, 3),
-        (3, 0),
-        (4, 5),
-        (5, 6),
-        (6, 7),
-        (7, 4),
-        (0, 4),
-        (1, 5),
-        (2, 6),
-        (3, 7),
-    ];
-    let orange = [1.0, 0.66, 0.15, 1.0];
-    // Double-stroke outline: dark wide base + bright thin core (high contrast).
-    for (a, b) in EDGES {
-        dl.add_line(cs[a], cs[b], [0.05, 0.03, 0.0, 0.9])
-            .thickness(5.0)
-            .build();
-    }
-    for (a, b) in EDGES {
-        dl.add_line(cs[a], cs[b], orange).thickness(2.5).build();
-    }
-    // Corner brackets for a crisp Blender-like selection cue.
-    for (a, b) in EDGES {
-        let dx = cs[b][0] - cs[a][0];
-        let dy = cs[b][1] - cs[a][1];
-        let f = 0.18; // bracket length fraction
-        let ax = cs[a][0] + dx * f;
-        let ay = cs[a][1] + dy * f;
-        let bx = cs[b][0] - dx * f;
-        let by = cs[b][1] - dy * f;
-        dl.add_line(cs[a], [ax, ay], [1.0, 0.85, 0.4, 1.0])
-            .thickness(4.0)
-            .build();
-        dl.add_line(cs[b], [bx, by], [1.0, 0.85, 0.4, 1.0])
-            .thickness(4.0)
-            .build();
-    }
-
-    if tool != 2 && tool != 3 && tool != 4 {
-        return false;
-    }
-
-    let o = scr(scene.world_to_ndc(scene.object_position()));
-    let axis_col = [
-        [0.85, 0.25, 0.25, 1.0],
-        [0.30, 0.75, 0.35, 1.0],
-        [0.30, 0.50, 0.95, 1.0],
-    ];
-    let ends: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    // Clear the latched axis once the mouse button is released.
-    if !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left) {
-        *drag_axis = None;
-    }
-    // Screen-space direction of the latched axis (for correct drag sign).
-    let mut latched_dir: [f32; 2] = [1.0, 0.0];
-    // Hit-test only when not dragging; while dragging we keep the latched axis.
-    let hittest = !ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left);
-
-    if tool == 2 {
-        for i in 0..3 {
-            let e = scr(scene.world_to_ndc([
-                scene.object_position()[0] + ends[i][0],
-                scene.object_position()[1] + ends[i][1],
-                scene.object_position()[2] + ends[i][2],
-            ]));
-            dl.add_line(o, e, axis_col[i]).thickness(4.0).build();
-            let dx = e[0] - o[0];
-            let dy = e[1] - o[1];
-            let l = (dx * dx + dy * dy).sqrt().max(1.0);
-            let ux = dx / l;
-            let uy = dy / l;
-            if *drag_axis == Some(i) {
-                latched_dir = [ux, uy];
-            }
-            let hx = e[0] - ux * 12.0;
-            let hy = e[1] - uy * 12.0;
-            dl.add_line(e, [hx - uy * 6.0, hy + ux * 6.0], axis_col[i])
-                .thickness(3.0)
-                .build();
-            dl.add_line(e, [hx + uy * 6.0, hy - ux * 6.0], axis_col[i])
-                .thickness(3.0)
-                .build();
-            // Hit-test: click near the axis line segment.
-            let mp = ui.mouse_pos();
-            let t = ((mp[0] - o[0]) * dx + (mp[1] - o[1]) * dy) / (l * l);
-            if t > 0.15 && t < 1.15 {
-                let px = o[0] + dx * t;
-                let py = o[1] + dy * t;
-                if ((mp[0] - px).powi(2) + (mp[1] - py).powi(2)).sqrt() < 22.0 {
-                    if hittest {
-                        *drag_axis = Some(i);
-                    }
-                }
-            }
-        }
-    } else if tool == 3 {
-        for i in 0..3 {
-            let e = scr(scene.world_to_ndc([
-                scene.object_position()[0] + ends[i][0] * 0.9,
-                scene.object_position()[1] + ends[i][1] * 0.9,
-                scene.object_position()[2] + ends[i][2] * 0.9,
-            ]));
-            let r = ((e[0] - o[0]).powi(2) + (e[1] - o[1]).powi(2))
-                .sqrt()
-                .max(20.0);
-            dl.add_circle(o, r, axis_col[i]).build();
-            let mp = ui.mouse_pos();
-            let md = ((mp[0] - o[0]).powi(2) + (mp[1] - o[1]).powi(2)).sqrt();
-            if (md - r).abs() < 14.0 {
-                if hittest {
-                    *drag_axis = Some(i);
-                }
-            }
-        }
-    } else if tool == 4 {
-        for i in 0..3 {
-            let e = scr(scene.world_to_ndc([
-                scene.object_position()[0] + ends[i][0],
-                scene.object_position()[1] + ends[i][1],
-                scene.object_position()[2] + ends[i][2],
-            ]));
-            dl.add_line(o, e, axis_col[i]).thickness(4.0).build();
-            dl.add_rect(
-                [e[0] - 5.0, e[1] - 5.0],
-                [e[0] + 5.0, e[1] + 5.0],
-                axis_col[i],
-            )
-            .filled(true)
-            .build();
-            let mp = ui.mouse_pos();
-            if ((mp[0] - e[0]).powi(2) + (mp[1] - e[1]).powi(2)).sqrt() < 22.0 {
-                if hittest {
-                    *drag_axis = Some(i);
-                }
-            }
-        }
-    }
-
-    // Apply drag: project mouse movement onto the dragged axis.
-    if let Some(axis) = *drag_axis {
-        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
-            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-            // Project mouse motion onto the axis' screen direction so dragging
-            // along the visible arrow always moves the object in that direction.
-            let signed = if tool == 2 {
-                d[0] * latched_dir[0] + d[1] * latched_dir[1]
-            } else {
-                d[0] + d[1]
-            };
-            let amount = signed * 0.01;
-            on_drag(axis, amount, tool, 1.0);
-            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-            dragging = true;
-        }
-    }
-    dragging
 }
 
 /// Draw viewport overlay hints on top of the 3D image (CE5/Blender style).
@@ -1225,7 +1027,7 @@ fn draw_studio_workspace(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
-    on_gizmo_drag: &dyn Fn(usize, f32, u8, f32),
+
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -1349,7 +1151,7 @@ fn draw_studio_workspace(
         .size([0.0, avail_h.max(120.0)])
         .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
         .build(ui, || {
-            // Left: resource explorer — collapse/restore by dragging the splitter.
+            // Left: resource explorer â€” collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
@@ -1379,7 +1181,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style — fills available space)
+            // Center: 3D viewport (CE5 / Blender style â€” fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -1391,7 +1193,7 @@ fn draw_studio_workspace(
                 .border(true)
                 .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
                 .build(ui, || {
-                    // Blender-style viewport header — right-aligned compact menus.
+                    // Blender-style viewport header â€” right-aligned compact menus.
                     // Compute the total width of the header widgets and push the
                     // cursor to the right edge of the content region.
                     let hdr_w = ui.calc_text_size("User Perspective")[0]
@@ -1492,22 +1294,8 @@ fn draw_studio_workspace(
                     } else {
                         ui.dummy(view_size);
                     }
-                    // Gizmo drag takes priority over camera orbit.
-                    let mut gizmo_active = false;
-                    if let Some(s) = scene {
-                        gizmo_active = draw_transform_gizmo(
-                            ui,
-                            s,
-                            view_pos,
-                            view_size,
-                            viewport_settings.active_tool,
-                            viewport_settings.selected_object,
-                            &mut viewport_settings.gizmo_drag_axis,
-                            on_gizmo_drag,
-                        );
-                    }
-
-                    // Orbit / zoom anywhere in the viewport (unless dragging a gizmo).
+                    // Orbit / zoom anywhere in the viewport.
+                    let gizmo_active = false;
                     if ui.is_mouse_hovering_rect(
                         view_pos,
                         [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
@@ -2317,12 +2105,6 @@ impl AppHandler {
             // Object selection is tracked in ViewportSettings; kept for future
             // outliner sync / property panel focus.
         };
-        let pending_gizmo_drag = Rc::new(RefCell::new(None::<(usize, f32, u8)>));
-        let q_drag = pending_gizmo_drag.clone();
-        let on_gizmo_drag = move |axis: usize, delta: f32, tool: u8, _dir: f32| {
-            *q_drag.borrow_mut() = Some((axis, delta, tool));
-        };
-
         let on_orbit = move |dx: f32, dy: f32| {
             let mut q = orbit_q.borrow_mut();
             q.0 += dx;
@@ -2455,7 +2237,7 @@ impl AppHandler {
             &on_del,
             &on_select_object,
             app.scene.as_ref(),
-            &on_gizmo_drag,
+
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
@@ -2475,12 +2257,6 @@ impl AppHandler {
             &on_apply_element,
             &on_restore_element,
         );
-        // Apply interactive gizmo drag to the selected object.
-        if let Some((axis, delta, tool)) = pending_gizmo_drag.borrow_mut().take() {
-            if let Some(s) = app.scene.as_mut() {
-                s.drag_object(axis, delta, tool);
-            }
-        }
         // Apply View / Add / Object menu actions from the viewport header.
         if let Some(v) = pending_view.borrow_mut().take() {
             if let Some(s) = app.scene.as_mut() {
