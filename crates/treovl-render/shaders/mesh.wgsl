@@ -276,17 +276,34 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         key_tint = vec3<f32>(0.72, 1.0, 0.78);
     }
 
-    // Key-light shadow map lookup (PCF via comparison sampler).
+    // Key-light shadow lookup: normal-offset position, slope-scaled bias and
+    // a real 3x3 PCF kernel (the previous single tap was not PCF at all).
     var key_shadow = 1.0;
-    let lp = in.light_pos.xyz / in.light_pos.w;
-    let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
-    // Orthographic projection maps depth to [-1,1]; hardware shadow maps store [0,1].
-    let shadow_depth = lp.z * 0.5 + 0.5;
-    if (scene.flags.x > 0.5 && suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0
-        && shadow_depth > 0.0 && shadow_depth < 1.0) {
-        key_shadow = textureSampleCompare(shadow_map, shadow_sampler, suv, shadow_depth - 0.0015);
+    if (scene.flags.x > 0.5) {
+        let N = normalize(in.world_normal);
+        let light_dir = normalize(vec3<f32>(scene.flags.z, scene.flags.w, scene.extras.z));
+        let ndl = max(dot(N, light_dir), 0.0);
+        // Push the sample position along the normal; grazing angles need more.
+        let offset_pos = in.world_pos + N * scene.extras.w * 2.0 * (1.0 - ndl);
+        let lp = (scene.light_view_proj * vec4<f32>(offset_pos, 1.0)).xyz;
+        let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+        // Orthographic depth is [-1,1]; hardware maps store [0,1].
+        let shadow_depth = lp.z * 0.5 + 0.5;
+        let texel = 1.0 / vec2<f32>(textureDimensions(shadow_map));
+        let bias = max(0.0008 * (1.0 - ndl), 0.00015);
+        if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0
+            && shadow_depth > 0.0 && shadow_depth < 1.0) {
+            var sum = 0.0;
+            for (var oy: i32 = -1; oy <= 1; oy = oy + 1) {
+                for (var ox: i32 = -1; ox <= 1; ox = ox + 1) {
+                    let coord = suv + vec2<f32>(f32(ox), f32(oy)) * texel;
+                    sum += textureSampleCompare(shadow_map, shadow_sampler, coord, shadow_depth - bias);
+                }
+            }
+            key_shadow = sum / 9.0;
+        }
     }
-    let shadowed_key = key_diff * mix(0.25, 1.0, key_shadow);
+    let shadowed_key = key_diff * mix(0.18, 1.0, key_shadow);
 
     // Optional HDRI environment lighting (black placeholder when none is loaded).
     let refl = reflect(normalize(in.world_pos), norm);

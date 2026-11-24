@@ -1,12 +1,14 @@
 //! 3D scene viewport â€” adapter around the original `treovl-render` WgpuRenderer.
 //! Keeps the ImGui-facing API (load_mesh, orbit, gizmo projection, color_view)
 //! while delegating real GPU rendering to the original renderer pipeline.
+mod render_helpers;
+use render_helpers::remap_bones;
 mod skinning;
 
 use crate::state::NlaTrack;
 use anyhow::Result;
 
-use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone, map_rigs_by_name};
+use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone};
 use treovl_core::engine::assets::collision::{OrientedBoundingBox, parse_collision_boxes};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::GridVertex;
@@ -1023,138 +1025,6 @@ fn parse_face_clip(bytes: &[u8], json: bool) -> anyhow::Result<AnimationClip> {
     }
 }
 
-/// Map mesh bones into a shared palette slot range by name.
-fn remap_bones(base: &[ObjectBone], bones: &[ObjectBone], offset: u16) -> Option<Vec<u16>> {
-    if base.is_empty() || bones.is_empty() {
-        return None;
-    }
-    let mapping = map_rigs_by_name(base, bones);
-    Some(
-        mapping
-            .target_to_source
-            .iter()
-            .map(|&src| {
-                if src == usize::MAX {
-                    u16::MAX
-                } else {
-                    src as u16 + offset
-                }
-            })
-            .collect(),
-    )
-}
-
-impl SceneRenderer {
-    fn ensure_texture(&mut self) {
-        let (w, h) = (self.width, self.height);
-        if self.texture.width() != w || self.texture.height() != h {
-            self.texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("scene-framebuffer-render"),
-                size: wgpu::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            });
-            self.texture_view = self.texture.create_view(&Default::default());
-        }
-    }
-
-    fn collision_overlay_lines(&self) -> Vec<GridVertex> {
-        let mut lines = Vec::new();
-        if self.show_collision {
-            // OBB edges in the same Y-up world space as the rendered mesh.
-            const EDGES: [(usize, usize); 12] = [
-                (0, 1),
-                (1, 3),
-                (3, 2),
-                (2, 0),
-                (4, 5),
-                (5, 7),
-                (7, 6),
-                (6, 4),
-                (0, 4),
-                (1, 5),
-                (2, 6),
-                (3, 7),
-            ];
-            let color = [0.30, 1.0, 0.55, 0.95];
-            for b in &self.collision_boxes {
-                let mut corners = [[0.0f32; 3]; 8];
-                for (idx, corner) in corners.iter_mut().enumerate() {
-                    let local = [
-                        if idx & 1 == 0 {
-                            -b.half_extents[0]
-                        } else {
-                            b.half_extents[0]
-                        },
-                        if idx & 2 == 0 {
-                            -b.half_extents[1]
-                        } else {
-                            b.half_extents[1]
-                        },
-                        if idx & 4 == 0 {
-                            -b.half_extents[2]
-                        } else {
-                            b.half_extents[2]
-                        },
-                    ];
-                    let mut world = [0.0f32; 3];
-                    for axis in 0..3 {
-                        world[axis] = b.center[axis]
-                            + b.rotation[axis][0] * local[0]
-                            + b.rotation[axis][1] * local[1]
-                            + b.rotation[axis][2] * local[2];
-                    }
-                    *corner = [world[0], -world[2], world[1]];
-                }
-                for (a, c) in EDGES {
-                    lines.push(GridVertex {
-                        position: corners[a],
-                        color,
-                    });
-                    lines.push(GridVertex {
-                        position: corners[c],
-                        color,
-                    });
-                }
-            }
-        }
-        lines
-    }
-
-    fn render_options(&self, w: u32, h: u32) -> RenderOptions {
-        let has_skinned_submesh = self.parts.iter().any(|p| p.enabled && p.mesh.has_skin_data)
-            || self.mesh.as_ref().is_some_and(|m| m.is_skinned);
-        RenderOptions {
-            is_skinning_enabled: self.skinning && has_skinned_submesh,
-            show_grid: self.show_grid,
-            show_axes: self.show_axes,
-            show_wire: self.wireframe,
-            show_xray: self.xray,
-            skin_debug: self.skin_debug,
-            smooth_weights: self.smooth_weights,
-            shadows: self.shadows,
-            ao: self.ao,
-            skin_debug_bone: self.skin_debug_bone,
-            surface_wire: self.surface_wire,
-            wire_opacity: 1.0,
-            brightness: self.brightness,
-            light_set: self.light_set,
-            size: (w, h),
-            bounds_min: self.bounds_min,
-            bounds_max: self.bounds_max,
-        }
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::parse_face_clip;

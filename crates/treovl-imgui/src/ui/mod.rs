@@ -564,11 +564,26 @@ pub(crate) fn hsplitter_bar(
     let active = ui.is_item_active();
     let dl = ui.get_foreground_draw_list();
     let col = if hovered || active {
-        [0x4a as f32 / 255.0, 0x4a as f32 / 255.0, 0x52 as f32 / 255.0, 1.0]
+        [
+            0x4a as f32 / 255.0,
+            0x4a as f32 / 255.0,
+            0x52 as f32 / 255.0,
+            1.0,
+        ]
     } else if *visible {
-        [0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 1.0]
+        [
+            0x14 as f32 / 255.0,
+            0x14 as f32 / 255.0,
+            0x14 as f32 / 255.0,
+            1.0,
+        ]
     } else {
-        [0x2b as f32 / 255.0, 0x2d as f32 / 255.0, 0x31 as f32 / 255.0, 1.0]
+        [
+            0x2b as f32 / 255.0,
+            0x2d as f32 / 255.0,
+            0x31 as f32 / 255.0,
+            1.0,
+        ]
     };
     dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 8.0], col)
         .filled(true)

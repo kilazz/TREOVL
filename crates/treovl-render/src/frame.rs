@@ -222,26 +222,48 @@ impl WgpuRenderer {
         let light_dir = Vec3::new(0.5, 0.85, 0.65).normalize();
         let light_eye = light_center + light_dir * radius * 3.0;
         let light_view = look_at_rh(light_eye, light_center, Vec3::Y);
-        // Right-handed orthographic projection (glam build here has no helper).
-        let (near, far) = (0.1f32, radius * 8.0);
+
+        // Fit the ortho frustum tightly around the model in LIGHT space.
+        // A radius-based square wasted most of the 2048² map on empty space.
+        let mut lmin = Vec3::splat(f32::INFINITY);
+        let mut lmax = Vec3::splat(f32::NEG_INFINITY);
+        for x in [wmin.x, wmax.x] {
+            for y in [wmin.y, wmax.y] {
+                for z in [wmin.z, wmax.z] {
+                    let p = light_view.transform_point3(Vec3::new(x, y, z));
+                    lmin = lmin.min(p);
+                    lmax = lmax.max(p);
+                }
+            }
+        }
+        let pad = 0.15 * (lmax - lmin).max_element().max(0.1);
+        lmin -= Vec3::splat(pad);
+        lmax += Vec3::splat(pad);
+        let (left, right, bottom, top) = (lmin.x, lmax.x, lmin.y, lmax.y);
+        let near = (-lmax.z).max(0.1);
+        let far = (-lmin.z).max(near + 0.1);
+        let sx = 2.0 / (right - left);
+        let sy = 2.0 / (top - bottom);
+        let sz = -2.0 / (far - near);
         let light_proj = Mat4::from_cols_array(&[
-            1.0 / radius,
+            sx,
             0.0,
             0.0,
             0.0,
             0.0,
-            1.0 / radius,
+            sy,
             0.0,
             0.0,
             0.0,
             0.0,
-            -2.0 / (far - near),
+            sz,
             0.0,
-            0.0,
-            0.0,
+            -(right + left) / (right - left),
+            -(top + bottom) / (top - bottom),
             -(far + near) / (far - near),
             1.0,
         ]);
+        let shadow_texel_world = (right - left).max(top - bottom) / 2048.0;
         let light_view_proj = light_proj * light_view;
 
         let scene_uniform = SceneUniform {
@@ -268,15 +290,15 @@ impl WgpuRenderer {
             extras: [
                 options.brightness,
                 options.light_set as f32,
-                width as f32,
-                height as f32,
+                light_dir.z,
+                shadow_texel_world,
             ],
             light_view_proj: light_view_proj.to_cols_array(),
             flags: [
                 if options.shadows { 1.0 } else { 0.0 },
                 if options.ao { 1.0 } else { 0.0 },
-                0.0,
-                0.0,
+                light_dir.x,
+                light_dir.y,
             ],
         };
         let shadow_uniform = SceneUniform {

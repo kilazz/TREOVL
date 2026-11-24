@@ -323,8 +323,8 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
 
     // ---- Shadow map resources ------------------------------------------
     let shadow_extent = wgpu::Extent3d {
-        width: 1024,
-        height: 1024,
+        width: 2048,
+        height: 2048,
         depth_or_array_layers: 1,
     };
     let shadow_texture = device.create_texture(&wgpu::TextureDescriptor {

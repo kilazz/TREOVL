@@ -7,12 +7,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use dear_imgui_rs::{
-    DockLayout, DockLayoutApply, DockSplit, Ui, WindowKey,
-};
+use dear_imgui_rs::{DockLayout, DockLayoutApply, DockSplit, Ui, WindowKey};
 
-use super::*;
 use super::workspace::{draw_animation_bar, draw_viewport_content};
+use super::*;
 
 struct Keys {
     outliner: WindowKey,

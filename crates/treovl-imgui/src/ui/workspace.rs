@@ -229,7 +229,8 @@ pub(crate) fn draw_studio_workspace(
                         on_orbit,
                         on_zoom,
                         on_select_object,
-                    );                    if scene_info.is_some() {
+                    );
+                    if scene_info.is_some() {
                         hsplitter_bar(
                             ui,
                             "##anim_splitter",
@@ -301,7 +302,12 @@ fn draw_status_bar(ui: &Ui, status: &str) {
     let status_color = if status.contains('!') || status.to_lowercase().contains("error") {
         theme::accent::RED
     } else {
-        [0x4c as f32 / 255.0, 0xaf as f32 / 255.0, 0x50 as f32 / 255.0, 1.0]
+        [
+            0x4c as f32 / 255.0,
+            0xaf as f32 / 255.0,
+            0x50 as f32 / 255.0,
+            1.0,
+        ]
     };
     ui.text_colored(theme::accent::GOLD, "Project:");
     ui.same_line();
@@ -654,7 +660,8 @@ pub(crate) fn draw_viewport_content(
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_select_object: &dyn Fn(),
-) {    if let Some(tex) = scene_tex {
+) {
+    if let Some(tex) = scene_tex {
         ui.image(tex.texture_id(), view_size);
     } else {
         ui.dummy(view_size);
@@ -717,5 +724,4 @@ pub(crate) fn draw_viewport_content(
     // Vertical tool shelf and axis gizmo (Blender-style).
     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
     // Axis gizmo and grid are drawn by the original treovl-render.
-
 }
