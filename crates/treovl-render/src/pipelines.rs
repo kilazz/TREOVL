@@ -3,7 +3,7 @@ use anyhow::Result;
 use bytemuck::{Pod, Zeroable};
 use treovl_core::engine::math::MAX_SKIN_BONES;
 
-const SHADER_SRC: &str = include_str!("shader.wgsl");
+const SHADER_SRC: &str = include_str!("../shaders/mesh.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
