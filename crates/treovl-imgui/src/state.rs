@@ -49,6 +49,14 @@ pub(crate) struct NativeLeaf {
     pub(crate) depth: usize,
 }
 
+/// A lightweight scene-graph entry (mesh / light / camera).
+#[derive(Clone, Debug)]
+pub(crate) struct SceneEntity {
+    pub(crate) name: String,
+    pub(crate) kind: &'static str,
+    pub(crate) transform: [[f32; 3]; 3],
+}
+
 /// Messages sent by background workers to the UI thread.
 #[derive(Clone, Debug)]
 pub(crate) enum WorkerMsg {
@@ -84,7 +92,12 @@ pub(crate) enum GuiAction {
     DumpTagTree,
     ResetVanilla,
     LoadAnim(PathBuf),
-    LoadFaceFx { index: usize, name: String },
+    LoadFaceFx {
+        index: usize,
+        name: String,
+        json: String,
+    },
+    UpdateTransform,
 }
 
 /// State for the texture preview shown in the inspector.
@@ -247,6 +260,11 @@ pub(crate) struct App {
     pub(crate) show_mods: bool,
     /// Texture inspector state.
     pub(crate) tex_preview: TexturePreview,
+    /// Scene graph entities created through the viewport Add menu.
+    pub(crate) entities: Vec<SceneEntity>,
+    pub(crate) active_entity: Option<usize>,
+    /// Editable transform of the active entity (Location / Rotation / Scale).
+    pub(crate) transform: [[f32; 3]; 3],
     /// Last selection index for which a mesh was auto-loaded into the viewport.
     pub(crate) last_loaded_selection: Option<usize>,
     /// Native leaf currently open for element-level editing.
@@ -312,6 +330,9 @@ impl App {
             mod_id: String::new(),
             show_mods: false,
             tex_preview: TexturePreview::default(),
+            entities: Vec::new(),
+            active_entity: None,
+            transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
             last_loaded_selection: None,
             native_leaf: None,
             selected_native: None,

@@ -339,9 +339,26 @@ impl App {
             GuiAction::ValidateChunk => self.validate_selected_chunk(),
             GuiAction::DumpTagTree => self.dump_selected_tag_tree(),
             GuiAction::ResetVanilla => self.reset_selected_to_vanilla(),
-            GuiAction::LoadFaceFx { index, name } => {
+            GuiAction::LoadFaceFx { index, name, json } => {
                 self.viewport.facefx_anim = index;
-                self.log(format!("[+] Selected FaceFX clip {index}: {name}"));
+                match self.scene.as_mut() {
+                    Some(s) => match s.load_animation(json.as_bytes(), true) {
+                        Ok(_) => self.log(format!("[+] Playing FaceFX clip {index}: {name}")),
+                        Err(e) => self.log(format!("[!] FaceFX clip load failed: {e}")),
+                    },
+                    None => self.log(format!("[+] Selected FaceFX clip {index}: {name}")),
+                }
+            }
+            GuiAction::UpdateTransform => {
+                if let Some(i) = self.active_entity {
+                    let name = self.entities.get(i).map(|e| e.name.clone()).unwrap_or_default();
+                    if let Some(e) = self.entities.get_mut(i) {
+                        e.transform = self.transform;
+                    }
+                    self.log(format!("[+] Transform applied to {name}"));
+                } else {
+                    self.log("[*] Transform stored as default scene transform");
+                }
             }
             GuiAction::LoadAnim(path) => {
                 let json = path.extension().and_then(|e| e.to_str()) == Some("json");

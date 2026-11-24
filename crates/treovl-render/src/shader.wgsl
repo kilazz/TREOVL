@@ -1,6 +1,7 @@
 struct SceneUniform {
     view_proj: mat4x4<f32>,
-    params: vec4<f32>, // x: lighting_mode, y: is_skinned, z: up_axis, w: padding
+    params: vec4<f32>, // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
+    extras: vec4<f32>, // x: brightness, y: lighting set, zw: reserved
 };
 
 struct BonesUniform {
@@ -164,9 +165,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
     let mode = u32(scene.params.x);
 
-    // Mode 2: Unlit
+    // Mode 2: Unlit (still respects the brightness slider).
     if (mode == 2u) {
-        return vec4<f32>(tex_color.rgb, 1.0);
+        return vec4<f32>(tex_color.rgb * scene.extras.x, 1.0);
     }
 
     // TBN (Tangent, Bitangent, Normal) Basis Matrix Calculation
@@ -200,8 +201,20 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         ambient = 0.65;
     }
 
-    let lighting = ambient + key_diff + fill_diff + back_diff;
-    return vec4<f32>(tex_color.rgb * lighting + vec3<f32>(spec), 1.0);
+    // Lighting set tints the key light (Ground / Underground / Town / Sky).
+    var key_tint = vec3<f32>(1.0, 1.0, 1.0);
+    let light_set = u32(scene.extras.y);
+    if (light_set == 1u) {
+        key_tint = vec3<f32>(1.0, 0.78, 0.62);
+    } else if (light_set == 2u) {
+        key_tint = vec3<f32>(0.82, 0.9, 1.0);
+    } else if (light_set == 3u) {
+        key_tint = vec3<f32>(0.72, 1.0, 0.78);
+    }
+
+    let lighting = ambient + key_diff * key_tint + fill_diff + back_diff;
+    let brightness = scene.extras.x;
+    return vec4<f32>(tex_color.rgb * lighting * brightness + vec3<f32>(spec) * brightness, 1.0);
 }
 
 // =========================================================================

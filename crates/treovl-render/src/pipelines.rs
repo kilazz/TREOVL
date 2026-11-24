@@ -20,7 +20,8 @@ pub struct Vertex {
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct SceneUniform {
     pub view_proj: [f32; 16],
-    pub params: [f32; 4], // x: lighting_mode, y: is_skinned, z: up_axis, w: padding
+    pub params: [f32; 4], // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
+    pub extras: [f32; 4], // x: brightness, y: lighting set, zw: reserved
 }
 
 #[repr(C)]

@@ -17,7 +17,27 @@ pub(crate) fn draw_inspector(
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
+    entities: &[SceneEntity],
+    active_entity: Option<usize>,
+    catalog: &i18n::Catalog,
 ) {
+    ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.scene_entities"));
+    ui.child_window("##scene_entities")
+        .size([0.0, 70.0])
+        .border(true)
+        .build(ui, || {
+            for (i, e) in entities.iter().enumerate() {
+                ui.text(format!("[{}] {} ({})", i, e.name, e.kind));
+            }
+            if entities.is_empty() {
+                ui.text("Use Add > Mesh / Light / Camera");
+            }
+            if let Some(i) = active_entity {
+                ui.text(format!("Active: {i}"));
+            }
+        });
+    ui.separator();
+
     let Some(idx) = selected else {
         ui.text("No resource selected");
         return;
@@ -48,7 +68,7 @@ pub(crate) fn draw_inspector(
 
     // 3D Object Entity Editor panels.
     if kind.contains("mesh") {
-        draw_object_editor(ui, r, resources, project, vp, actions);
+        draw_object_editor(ui, r, resources, project, vp, actions, catalog);
         return;
     }
 
@@ -196,6 +216,7 @@ pub(crate) fn draw_object_editor(
     project: Option<&PathBuf>,
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
+    catalog: &i18n::Catalog,
 ) {
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
@@ -254,7 +275,7 @@ pub(crate) fn draw_object_editor(
         && let Ok(mesh) = extract_mesh_geometry(&bytes)
     {
         let bounds = treovl_core::engine::project::mesh::mesh_bounds(&mesh.positions);
-            ui.text_colored(theme::accent::GOLD, "Geometry Stats");
+            ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.geometry_stats"));
             ui.text(format!("Vertices: {}", mesh.positions.len()));
             ui.text(format!("Triangles: {}", mesh.indices.len() / 3));
             ui.text(format!("Submeshes: {}", mesh.aux_blocks.len().max(1)));
@@ -285,7 +306,7 @@ pub(crate) fn draw_object_editor(
                 let mut bones: Vec<(usize, f32)> = sums.into_iter().collect();
                 bones.sort_by(|a, b| b.1.total_cmp(&a.1));
                 if !bones.is_empty() {
-                    ui.text_colored(theme::accent::GOLD, "ALL BONES");
+                    ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.all_bones"));
                     ui.child_window("##bone_palette")
                         .size([0.0, 120.0])
                         .border(true)
@@ -306,15 +327,31 @@ pub(crate) fn draw_object_editor(
         }
     }
 
-    // Body animations from the project resource list.
-    let anims: Vec<&ResourceEntry> = resources
+    // Body animations: prefer clips whose name matches this mesh's stem,
+    // otherwise show all project clips so the panel is never empty.
+    let stem = r
+        .display_name
+        .split('.')
+        .next()
+        .unwrap_or(&r.display_name)
+        .to_lowercase();
+    let all_anims: Vec<&ResourceEntry> = resources
         .iter()
         .filter(|e| {
             let k = e.kind_name.to_lowercase();
             k.contains("animation") || k.contains("clip")
         })
         .collect();
-    ui.text_colored(theme::accent::GOLD, format!("Body Animations ({})", anims.len()));
+    let matched: Vec<&ResourceEntry> = all_anims
+        .iter()
+        .copied()
+        .filter(|e| e.display_name.to_lowercase().contains(&stem))
+        .collect();
+    let anims = if matched.is_empty() { all_anims } else { matched };
+    ui.text_colored(
+        theme::accent::GOLD,
+        format!("{} ({})", catalog.tr("ui.imgui.body_anims"), anims.len()),
+    );
     ui.child_window("##body_anims")
         .size([0.0, 110.0])
         .border(true)
@@ -331,11 +368,10 @@ pub(crate) fn draw_object_editor(
         });
 
     // FaceFX animations discovered for this mesh.
-    let stem = r.display_name.split('.').next().unwrap_or(&r.display_name);
     let facefx = project
-        .map(|p| discover_facefx_animations(&r.display_name, stem, Some(p)))
+        .map(|p| discover_facefx_animations(&r.display_name, &stem, Some(p)))
         .unwrap_or_default();
-    ui.text_colored(theme::accent::GOLD, format!("FaceFX Animations ({})", facefx.len()));
+    ui.text_colored(theme::accent::GOLD, format!("{} ({})", catalog.tr("ui.imgui.facefx_anims"), facefx.len()));
     ui.child_window("##facefx_anims")
         .size([0.0, 110.0])
         .border(true)
@@ -348,9 +384,11 @@ pub(crate) fn draw_object_editor(
                 .selected(vp.facefx_anim == i)
                 .build()
                 {
+                    let json = serde_json::to_string(clip).unwrap_or_default();
                     actions.borrow_mut().push(GuiAction::LoadFaceFx {
                         index: i,
                         name: clip.name.clone(),
+                        json,
                     });
                 }
             }

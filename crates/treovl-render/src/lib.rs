@@ -39,6 +39,10 @@ pub struct RenderOptions {
     pub surface_wire: bool,
     /// Alpha of the surface wire overlay, 0..1.
     pub wire_opacity: f32,
+    /// Multiplier applied to the final shaded color.
+    pub brightness: f32,
+    /// Lighting preset index (0 Ground, 1 Underground, 2 Town, 3 Sky).
+    pub light_set: u8,
     pub size: (u32, u32),
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],

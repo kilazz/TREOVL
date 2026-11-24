@@ -175,7 +175,12 @@ pub(crate) fn draw_gizmos_popup(ui: &Ui, v: &mut ViewportSettings) {
 }
 
 /// Editable transform panel in Inspector: Location, Rotation, Scale.
-pub(crate) fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>, log: &Rc<RefCell<LogBuffer>>) {
+pub(crate) fn draw_transform_editor(
+    ui: &Ui,
+    sel: Option<&ResourceEntry>,
+    transform: &mut [[f32; 3]; 3],
+    on_update: &dyn Fn(),
+) {
     let title = if let Some(r) = sel {
         r.display_name.as_str()
     } else {
@@ -186,20 +191,14 @@ pub(crate) fn draw_transform_editor(ui: &Ui, sel: Option<&ResourceEntry>, log: &
     const LABELS: [&str; 3] = ["Location", "Rotation", "Scale"];
     for (i, &label) in LABELS.iter().enumerate() {
         ui.text(format!("{label}:"));
-        for j in 0..3 {
+        for (j, value) in transform[i].iter_mut().enumerate() {
             let id = format!("##tr_{i}_{j}");
             ui.same_line();
             ui.set_next_item_width(56.0);
-            let mut v = match (i, j) {
-                (2, _) => 1.0,
-                _ => 0.0,
-            };
-            ui.input_float(&id, &mut v);
+            ui.input_float(&id, value);
         }
     }
-    // Apply button: prompts a log entry since actual mesh edits are per-asset.
     if ui.button_with_size("Update Plane", [84.0, 22.0]) {
-        log.borrow_mut()
-            .push("[+] Transform updated (plane expansion: edit Plane JSON asset)");
+        on_update();
     }
 }

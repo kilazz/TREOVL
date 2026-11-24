@@ -282,6 +282,7 @@ impl AppHandler {
                     (vp.skin_debug_bone >= 0).then_some(vp.skin_debug_bone as u32),
                 );
                 s.set_fov(vp.fov);
+                s.set_display_options(vp.brightness, vp.light_set as u8);
                 s.set_selected(vp.selected_object);
                 // Keep the offscreen texture (and thus camera aspect ratio) in
                 // sync with the actual ImGui viewport rectangle.
@@ -470,9 +471,13 @@ impl AppHandler {
         let on_set_time = move |t: f32| {
             *q_scrub.borrow_mut() = Some(t);
         };
-
         // Real commands queued from menus and toolbox buttons.
         let actions = Rc::new(RefCell::new(Vec::<GuiAction>::new()));
+        let q_update = actions.clone();
+        let on_update_transform = move || {
+            q_update.borrow_mut().push(GuiAction::UpdateTransform);
+        };
+
         let mut show_authoring = app.show_authoring;
         let mut author_parent = app.author_parent.clone();
         let mut author_id = app.author_id;
@@ -513,6 +518,10 @@ impl AppHandler {
             scene_tex,
             scene_info,
             &mut app.tex_preview,
+            &mut app.transform,
+            &on_update_transform,
+            &app.entities,
+            app.active_entity,
             &mut app.viewport,
             &on_view,
             &on_frame,
@@ -604,33 +613,71 @@ impl AppHandler {
             }
         }
         if let Some(a) = pending_add.borrow_mut().take() {
-            match a {
-                0 => {
-                    // Add Cube: reset the default cube geometry in the scene.
-                    if let (Some(d), Some(q)) = (app.device.as_ref(), app.queue.as_ref()) {
-                        if let Some(s) = app.scene.as_mut() {
-                            s.load_default_cube(d, q);
-                        }
-                    }
-                    app.log("[+] Added Cube to scene");
+            let (kind, name) = match a {
+                0 => ("Mesh", format!("Cube {}", app.entities.len() + 1)),
+                1 => ("Light", format!("Point Light {}", app.entities.len() + 1)),
+                2 => ("Camera", format!("Camera {}", app.entities.len() + 1)),
+                _ => ("Unknown", "Entity".to_string()),
+            };
+            if a == 0 {
+                if let (Some(d), Some(q)) = (app.device.as_ref(), app.queue.as_ref())
+                    && let Some(s) = app.scene.as_mut()
+                {
+                    s.load_default_cube(d, q);
                 }
-                1 => app.log("[+] Light added (visual only - no light entity yet)"),
-                2 => app.log("[+] Camera added (uses the default viewport camera)"),
-                _ => {}
             }
+            app.entities.push(SceneEntity {
+                name: name.clone(),
+                kind,
+                transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
+            });
+            app.active_entity = Some(app.entities.len() - 1);
+            app.transform = [[0.0; 3], [0.0; 3], [1.0; 3]];
+            app.log(format!("[+] Added {kind} entity '{name}'"));
         }
         if *pending_reset_transform.borrow() {
             if let Some(s) = app.scene.as_mut() {
                 s.reset_object();
             }
+            app.transform = [[0.0; 3], [0.0; 3], [1.0; 3]];
+            if let Some(i) = app.active_entity
+                && let Some(e) = app.entities.get_mut(i)
+            {
+                e.transform = app.transform;
+            }
             app.log("[*] Transform reset (location=0, rotation=0, scale=1)");
         }
         if *pending_dup.borrow() {
-            app.log("[*] Duplicate queued (mesh copy not yet implemented)");
+            if let Some(i) = app.active_entity
+                && let Some(src) = app.entities.get(i).cloned()
+            {
+                let copy = SceneEntity {
+                    name: format!("{} copy", src.name),
+                    ..src
+                };
+                app.entities.push(copy);
+                app.active_entity = Some(app.entities.len() - 1);
+                app.log("[+] Duplicated entity");
+            } else {
+                app.log("[!] No active entity to duplicate");
+            }
         }
         if *pending_del.borrow() {
-            app.log("[*] Delete queued (selection cleared)");
+            if let Some(i) = app.active_entity.take() {
+                if let Some(e) = app.entities.get(i)
+                    && e.kind == "Mesh"
+                    && let (Some(d), Some(q)) = (app.device.as_ref(), app.queue.as_ref())
+                    && let Some(s) = app.scene.as_mut()
+                {
+                    s.load_default_cube(d, q);
+                }
+                if i < app.entities.len() {
+                    app.entities.remove(i);
+                }
+                app.log("[+] Deleted entity");
+            }
             app.selected = None;
+            app.viewport.selected_object = false;
         }
         {
             let (dx, dy) = *orbit_delta.borrow();

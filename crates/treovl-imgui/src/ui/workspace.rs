@@ -47,6 +47,11 @@ pub(crate) fn draw_studio_workspace(
     scene: Option<&scene::SceneRenderer>,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
+    transform: &mut [[f32; 3]; 3],
+    on_update_transform: &dyn Fn(),
+    entities: &[SceneEntity],
+    active_entity: Option<usize>,
+    catalog: &i18n::Catalog,
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -77,7 +82,7 @@ pub(crate) fn draw_studio_workspace(
     }
 
     // ---- Toolbox: 5 real category tabs + contextual action buttons ----------
-    ui.text("Toolbox:");
+    ui.text(catalog.tr("ui.imgui.toolbox"));
     ui.same_line();
     const TABS: [(&str, u32); 5] = [
         ("Localization", 0x3e6a90),
@@ -355,23 +360,28 @@ pub(crate) fn draw_studio_workspace(
                         if ui.get_mouse_wheel() != 0.0 {
                             on_zoom(ui.get_mouse_wheel());
                         }
-                        // Click near the cube's projected center to select it (Blender-style).
+                        // Exact triangle pick for loaded meshes; AABB fallback only
+                        // for the default cube (which has no parsed geometry).
                         if ui.is_mouse_clicked(dear_imgui_rs::MouseButton::Left) {
                             let mp = ui.mouse_pos();
                             if let Some(s) = scene {
-                                // Pick against the loaded mesh's projected bounds;
-                                // fall back to the default cube centre.
-                                let hit = if let Some((mn, mx)) = s.screen_bounds() {
-                                    let x0 = view_pos[0] + (mn[0] * 0.5 + 0.5) * view_size[0];
-                                    let x1 = view_pos[0] + (mx[0] * 0.5 + 0.5) * view_size[0];
-                                    let y0 = view_pos[1] + (0.5 - mx[1] * 0.5) * view_size[1];
-                                    let y1 = view_pos[1] + (0.5 - mn[1] * 0.5) * view_size[1];
-                                    mp[0] >= x0 && mp[0] <= x1 && mp[1] >= y0 && mp[1] <= y1
-                                } else {
-                                    let ndc = s.world_to_ndc([0.0, 0.0, 0.0]);
-                                    let cx = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
-                                    let cy = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];
+                                let inside = mp[0] >= view_pos[0]
+                                    && mp[0] <= view_pos[0] + view_size[0]
+                                    && mp[1] >= view_pos[1]
+                                    && mp[1] <= view_pos[1] + view_size[1];
+                                let ndc = [
+                                    (mp[0] - view_pos[0]) / view_size[0].max(1.0) * 2.0 - 1.0,
+                                    1.0 - (mp[1] - view_pos[1]) / view_size[1].max(1.0) * 2.0,
+                                ];
+                                let hit = if s.screen_bounds().is_some() {
+                                    s.pick_mesh(ndc)
+                                } else if inside {
+                                    let ndc0 = s.world_to_ndc([0.0, 0.0, 0.0]);
+                                    let cx = view_pos[0] + (ndc0[0] * 0.5 + 0.5) * view_size[0];
+                                    let cy = view_pos[1] + (0.5 - ndc0[1] * 0.5) * view_size[1];
                                     ((mp[0] - cx).powi(2) + (mp[1] - cy).powi(2)).sqrt() < 70.0
+                                } else {
+                                    false
                                 };
                                 viewport_settings.selected_object = hit;
                                 if hit {
@@ -438,7 +448,7 @@ pub(crate) fn draw_studio_workspace(
                     .size([*inspector_width, 0.0])
                     .border(true)
                     .build(ui, || {
-                        bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
+                        bold_text(ui, bold_font, theme::accent::GOLD, &catalog.tr("ui.imgui.inspector"));
                         ui.separator();
                         if let Some(idx) = *selected {
                             if let Some(r) = resources.get(idx) {
@@ -448,11 +458,16 @@ pub(crate) fn draw_studio_workspace(
                             ui.text("No selection");
                         }
                         ui.separator();
-                        ui.text_colored(theme::accent::MINT, "TRANSFORM");
+                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.transform"));
                         ui.separator();
-                        draw_transform_editor(ui, selected.and_then(|i| resources.get(i)), log);
+                        draw_transform_editor(
+                            ui,
+                            selected.and_then(|i| resources.get(i)),
+                            transform,
+                            on_update_transform,
+                        );
                         ui.separator();
-                        ui.text_colored(theme::accent::MINT, "PROPERTIES");
+                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.properties"));
                         ui.separator();
                         draw_inspector(
                             ui,
@@ -464,9 +479,12 @@ pub(crate) fn draw_studio_workspace(
                             viewport_settings,
                             actions,
                             tex_preview,
+                            entities,
+                            active_entity,
+                            catalog,
                         );
                         ui.separator();
-                        ui.text_colored(theme::accent::MINT, "PATH");
+                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.path"));
                         ui.separator();
                         if let Some(idx) = *selected {
                             if let Some(r) = resources.get(idx) {
@@ -476,7 +494,7 @@ pub(crate) fn draw_studio_workspace(
                             ui.text("No resource selected");
                         }
                         ui.separator();
-                        ui.text_colored(theme::accent::MINT, "LINKS");
+                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.links"));
                         ui.separator();
                         ui.child_window("##links")
                             .size([0.0, 120.0])

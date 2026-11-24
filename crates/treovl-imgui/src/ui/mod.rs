@@ -55,6 +55,10 @@ pub(crate) fn draw_ui(
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
     tex_preview: &mut TexturePreview,
+    transform: &mut [[f32; 3]; 3],
+    on_update_transform: &dyn Fn(),
+    entities: &[SceneEntity],
+    active_entity: Option<usize>,
     viewport_settings: &mut ViewportSettings,
     on_view: &dyn Fn(u8),
     on_frame: &dyn Fn(),
@@ -116,7 +120,7 @@ pub(crate) fn draw_ui(
         .flags(root_flags)
         .build(|| {
             if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
-                if let Some(_tab) = ui.tab_item("Studio Workspace") {
+                if let Some(_tab) = ui.tab_item(catalog.tr("ui.imgui.studio_workspace")) {
                     draw_studio_workspace(
                         ui,
                         resources,
@@ -157,9 +161,14 @@ pub(crate) fn draw_ui(
                         scene,
                         actions,
                         tex_preview,
+                        transform,
+                        on_update_transform,
+                        entities,
+                        active_entity,
+                        catalog,
                     );
                 }
-                if let Some(_tab) = ui.tab_item("Native Editor") {
+                if let Some(_tab) = ui.tab_item(catalog.tr("ui.imgui.native_editor")) {
                     draw_native_editor(
                         ui,
                         native_leaves,

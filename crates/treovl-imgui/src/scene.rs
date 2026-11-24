@@ -28,6 +28,8 @@ pub struct SceneRenderer {
     surface_wire: bool,
     skin_debug: bool,
     skin_debug_bone: Option<u32>,
+    brightness: f32,
+    light_set: u8,
     selected: bool,
     // Object transform (gizmo drag)
     obj_position: [f32; 3],
@@ -86,6 +88,8 @@ impl SceneRenderer {
             surface_wire: false,
             skin_debug: false,
             skin_debug_bone: None,
+            brightness: 0.7,
+            light_set: 0,
             selected: false,
             obj_position: [0.0; 3],
             obj_rotation: 0.0,
@@ -136,6 +140,19 @@ impl SceneRenderer {
         self.wireframe = wireframe;
         self.xray = xray;
         self.shading = shading;
+        // Shading presets map onto the original renderer's lighting modes:
+        // Studio -> Lit, MatCap -> Bright Fill, Flat -> Unlit, Scene -> Lit.
+        self.camera.lighting_mode = match shading {
+            1 => 1,
+            2 => 2,
+            _ => 0,
+        };
+    }
+
+    /// Apply Object Editor display options to the GPU uniform block.
+    pub fn set_display_options(&mut self, brightness: f32, light_set: u8) {
+        self.brightness = brightness.clamp(0.05, 2.0);
+        self.light_set = light_set.min(3);
     }
 
     /// Wire the Object Editor toggles that the original renderer supports.
@@ -226,6 +243,105 @@ impl SceneRenderer {
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let tf = 1.0 / (self.camera.fov_degrees.to_radians() / 2.0).tan();
         [cx * tf / aspect / cz.max(0.001), cy * tf / cz.max(0.001)]
+    }
+
+    /// Exact ray/triangle pick against the loaded mesh in screen NDC space.
+    /// Vertices use the same Z-up -> Y-up mapping as `shader.wgsl`.
+    pub fn pick_mesh(&self, ndc: [f32; 2]) -> bool {
+        let Some(mesh) = self.mesh.as_ref() else {
+            return false;
+        };
+        let target = [
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        ];
+        let yaw = self.camera.yaw;
+        let pitch = self.camera.pitch;
+        let dist = self.camera.distance;
+        let eye = [
+            target[0] + yaw.sin() * pitch.cos() * dist,
+            target[1] + pitch.sin() * dist,
+            target[2] + yaw.cos() * pitch.cos() * dist,
+        ];
+        let sub = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
+            [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+        };
+        let dot = |a: [f32; 3], b: [f32; 3]| -> f32 {
+            a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+        };
+        let cross = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let norm = |a: [f32; 3]| -> [f32; 3] {
+            let l = dot(a, a).sqrt().max(1e-8);
+            [a[0] / l, a[1] / l, a[2] / l]
+        };
+        let forward = norm(sub(target, eye));
+        let mut right = cross(forward, [0.0, 1.0, 0.0]);
+        if dot(right, right) < 1e-8 {
+            right = [1.0, 0.0, 0.0];
+        }
+        let right = norm(right);
+        let up = cross(right, forward);
+        let tf = (self.camera.fov_degrees.to_radians() / 2.0).tan();
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let rx = right.map(|v| v * ndc[0] * tf * aspect);
+        let uy = up.map(|v| v * ndc[1] * tf);
+        let dir = norm([
+            forward[0] + rx[0] + uy[0],
+            forward[1] + rx[1] + uy[1],
+            forward[2] + rx[2] + uy[2],
+        ]);
+
+        let world = |p: &treovl_core::engine::math::Vector3| -> [f32; 3] {
+            [p.x, -p.z, p.y]
+        };
+        for tri in mesh.indices.as_chunks::<3>().0 {
+            let (Some(&ia), Some(&ib), Some(&ic)) = (
+                tri.first(),
+                tri.get(1),
+                tri.get(2),
+            ) else {
+                continue;
+            };
+            let (Some(pa), Some(pb), Some(pc)) = (
+                mesh.positions.get(ia as usize),
+                mesh.positions.get(ib as usize),
+                mesh.positions.get(ic as usize),
+            ) else {
+                continue;
+            };
+            let a = world(pa);
+            let b = world(pb);
+            let c = world(pc);
+            let e1 = sub(b, a);
+            let e2 = sub(c, a);
+            let pvec = cross(dir, e2);
+            let det = dot(e1, pvec);
+            if det.abs() < 1e-8 {
+                continue;
+            }
+            let inv = 1.0 / det;
+            let tvec = sub(eye, a);
+            let u = dot(tvec, pvec) * inv;
+            if !(0.0..=1.0).contains(&u) {
+                continue;
+            }
+            let qvec = cross(tvec, e1);
+            let v = dot(dir, qvec) * inv;
+            if v < 0.0 || u + v > 1.0 {
+                continue;
+            }
+            if dot(e2, qvec) * inv > 0.0 {
+                return true;
+            }
+        }
+        false
     }
 
     /// Screen-space AABB of the loaded mesh, used for viewport picking.
@@ -390,6 +506,8 @@ impl SceneRenderer {
             skin_debug_bone: self.skin_debug_bone,
             surface_wire: self.surface_wire,
             wire_opacity: 1.0,
+            brightness: self.brightness,
+            light_set: self.light_set,
             size: (w, h),
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,

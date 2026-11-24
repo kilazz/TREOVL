@@ -662,3 +662,41 @@ msgstr "Dump Tag Tree"
 
 msgid "menu.reset_vanilla"
 msgstr "Reset to Vanilla"
+msgid "ui.imgui.toolbox"
+msgstr "Toolbox:"
+
+msgid "ui.imgui.inspector"
+msgstr "INSPECTOR"
+
+msgid "ui.imgui.transform"
+msgstr "TRANSFORM"
+
+msgid "ui.imgui.properties"
+msgstr "PROPERTIES"
+
+msgid "ui.imgui.path"
+msgstr "PATH"
+
+msgid "ui.imgui.links"
+msgstr "LINKS"
+
+msgid "ui.imgui.scene_entities"
+msgstr "SCENE ENTITIES"
+
+msgid "ui.imgui.geometry_stats"
+msgstr "Geometry Stats"
+
+msgid "ui.imgui.body_anims"
+msgstr "Body Animations"
+
+msgid "ui.imgui.facefx_anims"
+msgstr "FaceFX Animations"
+
+msgid "ui.imgui.all_bones"
+msgstr "ALL BONES"
+
+msgid "ui.imgui.studio_workspace"
+msgstr "Studio Workspace"
+
+msgid "ui.imgui.native_editor"
+msgstr "Native Editor"
