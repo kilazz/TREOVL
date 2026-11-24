@@ -248,13 +248,15 @@ impl WgpuRenderer {
                     0.0
                 },
                 cam.up_axis as f32,
-                if options.skin_debug {
+                if !options.skin_debug {
+                    0.0
+                } else if options.smooth_weights {
+                    1.0
+                } else {
                     options
                         .skin_debug_bone
                         .map(|b| (b + 2) as f32)
-                        .unwrap_or(1.0)
-                } else {
-                    0.0
+                        .unwrap_or(2.0)
                 },
             ],
             extras: [

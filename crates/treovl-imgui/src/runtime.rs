@@ -285,6 +285,7 @@ impl AppHandler {
                     (vp.skin_debug_bone >= 0).then_some(vp.skin_debug_bone as u32),
                     vp.show_bones,
                     vp.root_motion,
+                    vp.smooth_weights,
                     vp.show_skeleton,
                     vp.show_mesh,
                 );

@@ -41,6 +41,7 @@ pub struct SceneRenderer {
     skinning: bool,
     surface_wire: bool,
     skin_debug: bool,
+    smooth_weights: bool,
     skin_debug_bone: Option<u32>,
     show_mesh: bool,
     show_bones: bool,
@@ -116,6 +117,7 @@ impl SceneRenderer {
             skinning: true,
             surface_wire: false,
             skin_debug: false,
+            smooth_weights: true,
             skin_debug_bone: None,
             show_mesh: true,
             show_bones: true,
@@ -214,6 +216,7 @@ impl SceneRenderer {
         skin_debug_bone: Option<u32>,
         show_bones: bool,
         root_motion: bool,
+        smooth_weights: bool,
         show_skeleton: bool,
         show_mesh: bool,
     ) {
@@ -223,6 +226,7 @@ impl SceneRenderer {
             || self.skin_debug_bone != skin_debug_bone
             || self.show_bones != show_bones
             || self.root_motion != root_motion
+            || self.smooth_weights != smooth_weights
             || self.show_skeleton != show_skeleton
             || self.show_mesh != show_mesh
         {
@@ -234,6 +238,7 @@ impl SceneRenderer {
         self.skin_debug_bone = skin_debug_bone;
         self.show_bones = show_bones;
         self.root_motion = root_motion;
+        self.smooth_weights = smooth_weights;
         self.show_skeleton = show_skeleton;
         self.show_mesh = show_mesh;
     }
@@ -331,16 +336,19 @@ impl SceneRenderer {
         let f = [-eye[0] / el, -eye[1] / el, -eye[2] / el];
         let len = (f[0] * f[0] + f[1] * f[1] + f[2] * f[2]).sqrt().max(1e-6);
         let f = [f[0] / len, f[1] / len, f[2] / len];
-        let r = [f[2], 0.0, -f[0]];
-        let rl = (r[0] * r[0] + r[2] * r[2]).sqrt().max(1e-6);
-        let r = [r[0] / rl, 0.0, r[2] / rl];
+        // Match `look_at_rh`: s = normalize(f × up), u = s × f.
+        // The previous basis was negated, which mirrored labels vertically.
+        let sx = -f[2];
+        let sz = f[0];
+        let sl = (sx * sx + sz * sz).sqrt().max(1e-6);
+        let s = [sx / sl, 0.0, sz / sl];
         let u = [
-            r[1] * f[2] - r[2] * f[1],
-            r[2] * f[0] - r[0] * f[2],
-            r[0] * f[1] - r[1] * f[0],
+            s[1] * f[2] - s[2] * f[1],
+            s[2] * f[0] - s[0] * f[2],
+            s[0] * f[1] - s[1] * f[0],
         ];
         let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-        let cx = d[0] * r[0] + d[1] * r[1] + d[2] * r[2];
+        let cx = d[0] * s[0] + d[1] * s[1] + d[2] * s[2];
         let cy = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
         let cz = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
         let aspect = self.width as f32 / self.height.max(1) as f32;
@@ -452,6 +460,28 @@ impl SceneRenderer {
                     && ndc[1] <= 1.0
                 {
                     Some((name.clone(), ndc))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// Joint indices for the VL (vertex/label) overlay.
+    pub fn joint_labels(&self) -> Vec<(String, [f32; 2])> {
+        self.bone_labels_world
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (_, pos))| {
+                let ndc = self.world_to_ndc(*pos);
+                if ndc[0].is_finite()
+                    && ndc[1].is_finite()
+                    && ndc[0] >= -1.0
+                    && ndc[0] <= 1.0
+                    && ndc[1] >= -1.0
+                    && ndc[1] <= 1.0
+                {
+                    Some((format!("{i}"), ndc))
                 } else {
                     None
                 }
@@ -719,6 +749,7 @@ impl SceneRenderer {
             show_wire: self.wireframe,
             show_xray: self.xray,
             skin_debug: self.skin_debug,
+            smooth_weights: self.smooth_weights,
             skin_debug_bone: self.skin_debug_bone,
             surface_wire: self.surface_wire,
             wire_opacity: 1.0,

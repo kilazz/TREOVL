@@ -434,6 +434,17 @@ pub(crate) fn draw_studio_workspace(
                             dl.add_text([x + 2.0, y + 2.0], theme::accent::GOLD, &name);
                         }
                     }
+                    // VL: joint indices (short labels next to bone names).
+                    if viewport_settings.vertex_labels
+                        && let Some(s) = scene
+                    {
+                        let dl = ui.get_foreground_draw_list();
+                        for (idx, ndc) in s.joint_labels() {
+                            let x = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
+                            let y = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];
+                            dl.add_text([x - 10.0, y + 12.0], [0.3, 0.8, 1.0, 1.0], &idx);
+                        }
+                    }
                     // Vertical tool shelf and axis gizmo (Blender-style).
                     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
                     // Axis gizmo and grid are drawn by the original treovl-render.
@@ -455,7 +466,11 @@ pub(crate) fn draw_studio_workspace(
                                     on_set_time(t - 1.0 / fps);
                                 }
                                 ui.same_line();
-                                if ui.small_button(if playing { "||##tl_play" } else { ">##tl_play" }) {
+                                if ui.small_button(if playing {
+                                    "||##tl_play"
+                                } else {
+                                    ">##tl_play"
+                                }) {
                                     on_toggle_play();
                                 }
                                 ui.same_line();
