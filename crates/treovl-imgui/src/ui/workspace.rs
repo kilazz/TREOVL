@@ -47,6 +47,8 @@ pub(crate) fn draw_studio_workspace(
     scene: Option<&scene::SceneRenderer>,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
+    mesh_stats: &mut MeshStatsCache,
+    facefx_cache: &mut FaceFxCache,
     transform: &mut [[f32; 3]; 3],
     on_update_transform: &dyn Fn(),
     entities: &[SceneEntity],
@@ -250,11 +252,17 @@ pub(crate) fn draw_studio_workspace(
                     // Blender-style viewport header ├óΓé¼ΓÇ¥ right-aligned compact menus.
                     // Compute the total width of the header widgets and push the
                     // Panel toggles stay pinned to the LEFT edge of the header.
-                    if ui.button_with_size(if *left_panel_visible { "L<<" } else { ">>L" }, [40.0, 24.0]) {
+                    if ui.button_with_size(
+                        if *left_panel_visible { "L<<" } else { ">>L" },
+                        [40.0, 24.0],
+                    ) {
                         *left_panel_visible = !*left_panel_visible;
                     }
                     ui.same_line();
-                    if ui.button_with_size(if *right_panel_visible { "R>>" } else { "<<R" }, [40.0, 24.0]) {
+                    if ui.button_with_size(
+                        if *right_panel_visible { "R>>" } else { "<<R" },
+                        [40.0, 24.0],
+                    ) {
                         *right_panel_visible = !*right_panel_visible;
                     }
 
@@ -495,6 +503,8 @@ pub(crate) fn draw_studio_workspace(
                             viewport_settings,
                             actions,
                             tex_preview,
+                            mesh_stats,
+                            facefx_cache,
                             entities,
                             active_entity,
                             catalog,

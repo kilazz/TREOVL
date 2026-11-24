@@ -49,6 +49,28 @@ pub(crate) struct NativeLeaf {
     pub(crate) depth: usize,
 }
 
+/// Cached geometry stats for the selected mesh (parsing 400 KB chunks every
+/// frame was the main inspector slowdown).
+#[derive(Default)]
+pub(crate) struct MeshStatsCache {
+    pub(crate) path: String,
+    pub(crate) vertices: usize,
+    pub(crate) triangles: usize,
+    pub(crate) submeshes: usize,
+    pub(crate) skinned: bool,
+    pub(crate) bounds: Option<([f32; 3], [f32; 3])>,
+    pub(crate) bones: usize,
+    pub(crate) palette: Vec<String>,
+    pub(crate) bone_weights: Vec<(String, f32)>,
+}
+
+/// Cached FaceFX clip list for the selected mesh.
+#[derive(Default)]
+pub(crate) struct FaceFxCache {
+    pub(crate) path: String,
+    pub(crate) clips: Vec<treovl_core::engine::assets::animation::AnimationClip>,
+}
+
 /// A lightweight scene-graph entry (mesh / light / camera).
 #[derive(Clone, Debug)]
 pub(crate) struct SceneEntity {
@@ -273,6 +295,8 @@ pub(crate) struct App {
     pub(crate) show_mods: bool,
     /// Texture inspector state.
     pub(crate) tex_preview: TexturePreview,
+    pub(crate) mesh_stats: MeshStatsCache,
+    pub(crate) facefx_cache: FaceFxCache,
     /// Scene graph entities created through the viewport Add menu.
     pub(crate) entities: Vec<SceneEntity>,
     pub(crate) active_entity: Option<usize>,
@@ -343,6 +367,8 @@ impl App {
             mod_id: String::new(),
             show_mods: false,
             tex_preview: TexturePreview::default(),
+            mesh_stats: MeshStatsCache::default(),
+            facefx_cache: FaceFxCache::default(),
             entities: Vec::new(),
             active_entity: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],

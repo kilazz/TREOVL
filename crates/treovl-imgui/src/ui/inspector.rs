@@ -17,6 +17,8 @@ pub(crate) fn draw_inspector(
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     tex_preview: &mut TexturePreview,
+    mesh_stats: &mut MeshStatsCache,
+    facefx_cache: &mut FaceFxCache,
     entities: &[SceneEntity],
     active_entity: Option<usize>,
     catalog: &i18n::Catalog,
@@ -68,7 +70,17 @@ pub(crate) fn draw_inspector(
 
     // 3D Object Entity Editor panels.
     if kind.contains("mesh") {
-        draw_object_editor(ui, r, resources, project, vp, actions, catalog);
+        draw_object_editor(
+            ui,
+            r,
+            resources,
+            project,
+            vp,
+            actions,
+            catalog,
+            mesh_stats,
+            facefx_cache,
+        );
         return;
     }
 
@@ -263,6 +275,7 @@ pub(crate) fn draw_texture_inspector(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_object_editor(
     ui: &Ui,
     r: &ResourceEntry,
@@ -271,6 +284,8 @@ pub(crate) fn draw_object_editor(
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     catalog: &i18n::Catalog,
+    mesh_stats: &mut MeshStatsCache,
+    facefx_cache: &mut FaceFxCache,
 ) {
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
@@ -336,60 +351,83 @@ pub(crate) fn draw_object_editor(
     });
     ui.separator();
 
-    // Geometry stats from the real chunk bytes.
-    if let Ok(bytes) = std::fs::read(&r.path)
-        && let Ok(mesh) = extract_mesh_geometry(&bytes)
-    {
-        let bounds = treovl_core::engine::project::mesh::mesh_bounds(&mesh.positions);
-        ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.geometry_stats"));
-        ui.text(format!("Vertices: {}", mesh.positions.len()));
-        ui.text(format!("Triangles: {}", mesh.indices.len() / 3));
-        ui.text(format!("Submeshes: {}", mesh.aux_blocks.len().max(1)));
-        ui.text(format!("Skinned: {}", mesh.is_skinned));
-        if let Some((min, max)) = bounds {
-            ui.text(format!(
-                "Bounds: [{:.2},{:.2},{:.2}] .. [{:.2},{:.2},{:.2}]",
-                min.x, min.y, min.z, max.x, max.y, max.z
-            ));
-        }
-        ui.text(format!("Bones: {}", mesh.bones.len()));
-        ui.text(format!("Palette: {} names", mesh.palette_names.len()));
-
-        // Bone weight palette (average weight per joint).
-        if !mesh.weights.is_empty() {
-            let mut sums: std::collections::HashMap<usize, f32> = std::collections::HashMap::new();
-            for (i, w) in mesh.weights.iter().enumerate() {
-                let Some(js) = mesh.joints.get(i) else {
-                    break;
-                };
-                let components = [w.x, w.y, w.z, w.w];
-                for k in 0..4 {
-                    let joint = js[k] as usize;
-                    *sums.entry(joint).or_default() += components[k];
+    // Parse geometry ONLY when the selection changes (the old code re-read and
+    // re-parsed a 400 KB chunk on every single frame).
+    if mesh_stats.path != r.path {
+        mesh_stats.path = r.path.clone();
+        mesh_stats.vertices = 0;
+        mesh_stats.triangles = 0;
+        mesh_stats.submeshes = 0;
+        mesh_stats.skinned = false;
+        mesh_stats.bounds = None;
+        mesh_stats.bones = 0;
+        mesh_stats.palette.clear();
+        mesh_stats.bone_weights.clear();
+        if let Ok(bytes) = std::fs::read(&r.path)
+            && let Ok(mesh) = extract_mesh_geometry(&bytes)
+        {
+            mesh_stats.vertices = mesh.positions.len();
+            mesh_stats.triangles = mesh.indices.len() / 3;
+            mesh_stats.submeshes = mesh.aux_blocks.len().max(1);
+            mesh_stats.skinned = mesh.is_skinned;
+            mesh_stats.bounds = treovl_core::engine::project::mesh::mesh_bounds(&mesh.positions)
+                .map(|(min, max)| ([min.x, min.y, min.z], [max.x, max.y, max.z]));
+            mesh_stats.bones = mesh.bones.len();
+            mesh_stats.palette = mesh.palette_names.clone();
+            if !mesh.weights.is_empty() {
+                let mut sums: std::collections::HashMap<usize, f32> =
+                    std::collections::HashMap::new();
+                for (i, w) in mesh.weights.iter().enumerate() {
+                    let Some(js) = mesh.joints.get(i) else { break };
+                    let components = [w.x, w.y, w.z, w.w];
+                    for k in 0..4 {
+                        *sums.entry(js[k] as usize).or_default() += components[k];
+                    }
                 }
-            }
-            let mut bones: Vec<(usize, f32)> = sums.into_iter().collect();
-            bones.sort_by(|a, b| b.1.total_cmp(&a.1));
-            if !bones.is_empty() {
-                ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.all_bones"));
-                ui.child_window("##bone_palette")
-                    .size([0.0, 120.0])
-                    .border(true)
-                    .build(ui, || {
-                        let max = bones[0].1.max(1e-5);
-                        for (joint, weight) in bones.iter().take(40) {
-                            let name = mesh
-                                .palette_names
-                                .get(*joint)
-                                .cloned()
-                                .unwrap_or_else(|| format!("joint_{joint}"));
-                            let cells = ((weight / max) * 16.0).round() as usize;
-                            let bar = format!("{}{}", "#".repeat(cells), "-".repeat(16 - cells));
-                            ui.text(format!("{name}: [{bar}]"));
-                        }
-                    });
+                let mut bones: Vec<(usize, f32)> = sums.into_iter().collect();
+                bones.sort_by(|a, b| b.1.total_cmp(&a.1));
+                mesh_stats.bone_weights = bones
+                    .into_iter()
+                    .take(40)
+                    .map(|(joint, weight)| {
+                        let name = mesh_stats
+                            .palette
+                            .get(joint)
+                            .cloned()
+                            .unwrap_or_else(|| format!("joint_{joint}"));
+                        (name, weight)
+                    })
+                    .collect();
             }
         }
+    }
+
+    ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.geometry_stats"));
+    ui.text(format!("Vertices: {}", mesh_stats.vertices));
+    ui.text(format!("Triangles: {}", mesh_stats.triangles));
+    ui.text(format!("Submeshes: {}", mesh_stats.submeshes));
+    ui.text(format!("Skinned: {}", mesh_stats.skinned));
+    if let Some((min, max)) = mesh_stats.bounds {
+        ui.text(format!(
+            "Bounds: [{:.2},{:.2},{:.2}] .. [{:.2},{:.2},{:.2}]",
+            min[0], min[1], min[2], max[0], max[1], max[2]
+        ));
+    }
+    ui.text(format!("Bones: {}", mesh_stats.bones));
+    ui.text(format!("Palette: {} names", mesh_stats.palette.len()));
+    if !mesh_stats.bone_weights.is_empty() {
+        ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.all_bones"));
+        ui.child_window("##bone_palette")
+            .size([0.0, 120.0])
+            .border(true)
+            .build(ui, || {
+                let max = mesh_stats.bone_weights[0].1.max(1e-5);
+                for (name, weight) in &mesh_stats.bone_weights {
+                    let cells = ((weight / max) * 16.0).round() as usize;
+                    let bar = format!("{}{}", "#".repeat(cells), "-".repeat(16 - cells));
+                    ui.text(format!("{name}: [{bar}]"));
+                }
+            });
     }
 
     // Body animations: prefer clips whose name matches this mesh's stem,
@@ -439,10 +477,14 @@ pub(crate) fn draw_object_editor(
             }
         });
 
-    // FaceFX animations discovered for this mesh.
-    let facefx = project
-        .map(|p| discover_facefx_animations(&r.display_name, &stem, Some(p)))
-        .unwrap_or_default();
+    // FaceFX discovery scans the project tree — cache it per selection.
+    if facefx_cache.path != r.path {
+        facefx_cache.path = r.path.clone();
+        facefx_cache.clips = project
+            .map(|p| discover_facefx_animations(&r.display_name, &stem, Some(p)))
+            .unwrap_or_default();
+    }
+    let facefx = &facefx_cache.clips;
     ui.text_colored(
         theme::accent::GOLD,
         format!("{} ({})", catalog.tr("ui.imgui.facefx_anims"), facefx.len()),

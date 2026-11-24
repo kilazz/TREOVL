@@ -55,6 +55,8 @@ pub(crate) fn draw_ui(
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
     scene_info: Option<(bool, f32, f32, f32)>, // playing, time, duration, frame_rate
     tex_preview: &mut TexturePreview,
+    mesh_stats: &mut MeshStatsCache,
+    facefx_cache: &mut FaceFxCache,
     transform: &mut [[f32; 3]; 3],
     on_update_transform: &dyn Fn(),
     entities: &[SceneEntity],
@@ -161,6 +163,8 @@ pub(crate) fn draw_ui(
                         scene,
                         actions,
                         tex_preview,
+                        mesh_stats,
+                        facefx_cache,
                         transform,
                         on_update_transform,
                         entities,

@@ -514,6 +514,8 @@ impl AppHandler {
             scene_tex,
             scene_info,
             &mut app.tex_preview,
+            &mut app.mesh_stats,
+            &mut app.facefx_cache,
             &mut app.transform,
             &on_update_transform,
             &app.entities,

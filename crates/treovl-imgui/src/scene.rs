@@ -31,6 +31,9 @@ pub struct SceneRenderer {
     brightness: f32,
     light_set: u8,
     selected: bool,
+    /// True when GPU framebuffer must be regenerated (the renderer does a
+    /// costly CPU readback, so idle frames reuse the existing texture).
+    dirty: bool,
     // Object transform (gizmo drag)
     obj_position: [f32; 3],
     obj_rotation: f32,
@@ -91,6 +94,7 @@ impl SceneRenderer {
             brightness: 0.7,
             light_set: 0,
             selected: false,
+            dirty: true,
             obj_position: [0.0; 3],
             obj_rotation: 0.0,
             obj_scale: 1.0,
@@ -125,6 +129,7 @@ impl SceneRenderer {
             view_formats: &[],
         });
         self.texture_view = self.texture.create_view(&Default::default());
+        self.dirty = true;
     }
 
     pub fn set_view_flags(
@@ -135,6 +140,11 @@ impl SceneRenderer {
         xray: bool,
         shading: u8,
     ) {
+        let changed = self.show_grid != show_grid
+            || self.show_axes != show_axes
+            || self.wireframe != wireframe
+            || self.xray != xray
+            || self.shading != shading;
         self.show_grid = show_grid;
         self.show_axes = show_axes;
         self.wireframe = wireframe;
@@ -147,12 +157,20 @@ impl SceneRenderer {
             2 => 2,
             _ => 0,
         };
+        if changed {
+            self.dirty = true;
+        }
     }
 
     /// Apply Object Editor display options to the GPU uniform block.
     pub fn set_display_options(&mut self, brightness: f32, light_set: u8) {
-        self.brightness = brightness.clamp(0.05, 2.0);
-        self.light_set = light_set.min(3);
+        let brightness = brightness.clamp(0.05, 2.0);
+        let light_set = light_set.min(3);
+        if self.brightness != brightness || self.light_set != light_set {
+            self.dirty = true;
+        }
+        self.brightness = brightness;
+        self.light_set = light_set;
     }
 
     /// Wire the Object Editor toggles that the original renderer supports.
@@ -163,6 +181,13 @@ impl SceneRenderer {
         skin_debug: bool,
         skin_debug_bone: Option<u32>,
     ) {
+        if self.skinning != skinning
+            || self.surface_wire != surface_wire
+            || self.skin_debug != skin_debug
+            || self.skin_debug_bone != skin_debug_bone
+        {
+            self.dirty = true;
+        }
         self.skinning = skinning;
         self.surface_wire = surface_wire;
         self.skin_debug = skin_debug;
@@ -170,7 +195,11 @@ impl SceneRenderer {
     }
 
     pub fn set_fov(&mut self, fov: f32) {
-        self.camera.fov_degrees = fov.clamp(10.0, 150.0);
+        let fov = fov.clamp(10.0, 150.0);
+        if self.camera.fov_degrees != fov {
+            self.dirty = true;
+        }
+        self.camera.fov_degrees = fov;
     }
 
     pub fn set_named_view(&mut self, view: u8) {
@@ -197,16 +226,22 @@ impl SceneRenderer {
             }
             _ => {}
         }
+        self.dirty = true;
     }
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.camera.yaw += dx * 0.01;
         self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
+        self.dirty = true;
     }
     pub fn zoom(&mut self, delta: f32) {
         self.camera.zoom(1.0 + delta * 0.01);
+        self.dirty = true;
     }
 
     pub fn set_selected(&mut self, s: bool) {
+        if self.selected != s {
+            self.dirty = true;
+        }
         self.selected = s;
     }
     pub fn reset_object(&mut self) {
@@ -366,6 +401,7 @@ impl SceneRenderer {
         self.bounds_min = [-1.0; 3];
         self.bounds_max = [1.0; 3];
         self.reset_object();
+        self.dirty = true;
     }
 
     pub fn load_mesh(
@@ -401,6 +437,7 @@ impl SceneRenderer {
         };
         let verts = mesh.positions.len();
         self.mesh = Some(mesh);
+        self.dirty = true;
         Ok(verts)
     }
 
@@ -427,10 +464,12 @@ impl SceneRenderer {
         self.duration = clip.duration_seconds.max(0.1);
         self.time = 0.0;
         self.playing = true;
+        self.dirty = true;
         Ok(name)
     }
     pub fn toggle_play(&mut self) {
         self.playing = !self.playing;
+        self.dirty = true;
     }
     pub fn is_playing(&self) -> bool {
         self.playing
@@ -440,12 +479,19 @@ impl SceneRenderer {
     }
     pub fn set_time(&mut self, t: f32) {
         self.time = t.clamp(0.0, self.duration);
+        self.dirty = true;
     }
 
     pub fn render(&mut self, _device: &wgpu::Device, queue: &wgpu::Queue, delta: f32) {
         if self.playing {
             self.time = (self.time + delta) % self.duration;
         }
+        // The original renderer reads every frame back to CPU (RgbaBuffer).
+        // Idle frames reuse the previous GPU texture instead of paying that cost.
+        if !self.dirty {
+            return;
+        }
+        self.dirty = false;
         let (w, h) = (self.width, self.height);
         // Ensure the ImGui-facing texture matches the render target size.
         if self.texture.width() != w || self.texture.height() != h {
