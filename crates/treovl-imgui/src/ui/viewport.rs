@@ -162,7 +162,11 @@ pub(crate) fn draw_object_toolbar(
         });
     }
     ui.same_line();
-    if ui.small_button(if vp.shadows { "Shadows:ON" } else { "Shadows:OFF" }) {
+    if ui.small_button(if vp.shadows {
+        "Shadows:ON"
+    } else {
+        "Shadows:OFF"
+    }) {
         vp.shadows = !vp.shadows;
     }
     ui.same_line();

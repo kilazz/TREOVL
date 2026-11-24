@@ -92,8 +92,12 @@ pub(crate) fn draw_native_editor(
                 ui.separator();
                 ui.text("Element hex (space-separated bytes):");
                 let _font = mono_font.map(|f| ui.push_font(f));
-                ui.input_text_multiline("##element_hex", element_hex, [0.0, (height * 0.45).max(120.0)])
-                    .build();
+                ui.input_text_multiline(
+                    "##element_hex",
+                    element_hex,
+                    [0.0, (height * 0.45).max(120.0)],
+                )
+                .build();
                 drop(_font);
                 if let Some(sel) = *selected_native {
                     if ui.button("Apply element") {

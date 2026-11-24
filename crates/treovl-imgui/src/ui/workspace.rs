@@ -210,8 +210,11 @@ pub(crate) fn draw_studio_workspace(
                     .size([*sidebar_width, 0.0])
                     .border(true)
                     .build(ui, || {
-                        draw_resources(ui, resources, selected, filter);
-                        // Object Editor settings live in the left panel.
+                        // Reserve space for the Object Editor settings block so
+                        // the resource list cannot push it out of the panel.
+                        let avail_h = ui.content_region_avail()[1];
+                        let list_h = (avail_h - 92.0).max(80.0);
+                        draw_resources(ui, resources, selected, filter, list_h);
                         ui.separator();
                         draw_object_toolbar(ui, viewport_settings, actions);
                     });

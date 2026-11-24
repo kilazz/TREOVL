@@ -5,7 +5,9 @@ mod skinning;
 
 use anyhow::Result;
 
-use treovl_core::engine::assets::animation::{ kinematics::compute_skinning_matrices,AnimationClip, ObjectBone, map_rigs_by_name};
+use treovl_core::engine::assets::animation::{
+    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices, map_rigs_by_name,
+};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
 use treovl_core::engine::project::types::RenderSubmesh;
@@ -584,7 +586,8 @@ impl SceneRenderer {
         Ok(name)
     }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
-        use treovl_core::engine::assets::animation::{ import_animation_from_json, parse_animation_clip,
+        use treovl_core::engine::assets::animation::{
+            import_animation_from_json, parse_animation_clip,
         };
         let clip = if json {
             let raw = import_animation_from_json(std::str::from_utf8(bytes)?, &[])?;
@@ -658,25 +661,26 @@ impl SceneRenderer {
         } else {
             &self.rig_bones
         };
-        let make_remap = |base: &[ObjectBone], bones: &[ObjectBone], offset: u16| -> Option<Vec<u16>> {
-            if base.is_empty() || bones.is_empty() {
-                return None;
-            }
-            let mapping = map_rigs_by_name(base, bones);
-            Some(
-                mapping
-                    .target_to_source
-                    .iter()
-                    .map(|&src| {
-                        if src == usize::MAX {
-                            u16::MAX
-                        } else {
-                            src as u16 + offset
-                        }
-                    })
-                    .collect(),
-            )
-        };
+        let make_remap =
+            |base: &[ObjectBone], bones: &[ObjectBone], offset: u16| -> Option<Vec<u16>> {
+                if base.is_empty() || bones.is_empty() {
+                    return None;
+                }
+                let mapping = map_rigs_by_name(base, bones);
+                Some(
+                    mapping
+                        .target_to_source
+                        .iter()
+                        .map(|&src| {
+                            if src == usize::MAX {
+                                u16::MAX
+                            } else {
+                                src as u16 + offset
+                            }
+                        })
+                        .collect(),
+                )
+            };
 
         let single_remap = self
             .mesh

@@ -7,13 +7,14 @@ pub(crate) fn draw_resources(
     resources: &[ResourceEntry],
     selected: &mut Option<usize>,
     filter: &mut String,
+    list_height: f32,
 ) {
     // Filter stays fixed above the scrollable list.
     ui.input_text("##filter", filter)
         .hint("(?) Filter resources by name, ID or type...")
         .build();
     ui.separator();
-    let list_h = ui.content_region_avail()[1].max(60.0);
+    let list_h = list_height.max(60.0);
     ui.child_window("##resource_list")
         .size([0.0, list_h])
         .build(ui, || draw_resource_list(ui, resources, selected, filter));
