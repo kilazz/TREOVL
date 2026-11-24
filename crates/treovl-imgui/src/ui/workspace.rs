@@ -90,6 +90,84 @@ pub(crate) fn draw_studio_workspace(
     ui.separator();
     draw_object_toolbar(ui, viewport_settings, actions);
     ui.separator();
+    // View controls moved here from the viewport header.
+                    if ui.button_with_size("V", [34.0, 24.0]) {
+                        ui.open_popup("##view_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##view_menu") {
+                        let mut view = None;
+                        let mut frame = false;
+                        draw_view_menu(ui, &mut view, &mut frame);
+                        if let Some(v) = view {
+                            on_view(v);
+                        }
+                        if frame {
+                            on_frame();
+                        }
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("S", [34.0, 24.0]) {
+                        ui.open_popup("##select_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##select_menu") {
+                        draw_select_menu(ui, selected, resources.len());
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("A", [34.0, 24.0]) {
+                        ui.open_popup("##add_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##add_menu") {
+                        let mut add = None;
+                        draw_add_menu(ui, &mut add);
+                        if let Some(a) = add {
+                            on_add(a);
+                        }
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("O", [34.0, 24.0]) {
+                        ui.open_popup("##object_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##object_menu") {
+                        let mut reset = false;
+                        let mut dup = false;
+                        let mut del = false;
+                        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
+                        if reset {
+                            on_reset_transform();
+                        }
+                        if dup {
+                            on_dup();
+                        }
+                        if del {
+                            on_del();
+                        }
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Ov", [38.0, 24.0]) {
+                        ui.open_popup("##overlays_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##overlays_popup") {
+                        draw_overlays_popup(ui, viewport_settings);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Sh", [38.0, 24.0]) {
+                        ui.open_popup("##shading_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##shading_popup") {
+                        draw_shading_popup(ui, viewport_settings);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Gz", [38.0, 24.0]) {
+                        ui.open_popup("##gizmos_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
+                        draw_gizmos_popup(ui, viewport_settings);
+                    }
+                    ui.same_line();
+                    
+                    
+
+    ui.separator();
     // ---- Three-column editor area (fills remaining height) ---------------
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
@@ -165,90 +243,6 @@ pub(crate) fn draw_studio_workspace(
                     ) {
                         *right_panel_visible = !*right_panel_visible;
                     }
-                    // View controls are right-aligned relative to the full child width.
-                    let text_w = ui.calc_text_size("User Perspective")[0];
-                    let controls_w = 34.0 * 4.0 + 38.0 * 3.0 + 8.0 * 6.0;
-                    let hdr_w = controls_w + 8.0 + text_w;
-                    // Right-align relative to the full child-window content width.
-                    let win_w = ui.window_width();
-                    if win_w > hdr_w {
-                        ui.set_cursor_pos_x(win_w - hdr_w - 8.0);
-                    }
-                    if ui.button_with_size("V", [34.0, 24.0]) {
-                        ui.open_popup("##view_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##view_menu") {
-                        let mut view = None;
-                        let mut frame = false;
-                        draw_view_menu(ui, &mut view, &mut frame);
-                        if let Some(v) = view {
-                            on_view(v);
-                        }
-                        if frame {
-                            on_frame();
-                        }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("S", [34.0, 24.0]) {
-                        ui.open_popup("##select_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##select_menu") {
-                        draw_select_menu(ui, selected, resources.len());
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("A", [34.0, 24.0]) {
-                        ui.open_popup("##add_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##add_menu") {
-                        let mut add = None;
-                        draw_add_menu(ui, &mut add);
-                        if let Some(a) = add {
-                            on_add(a);
-                        }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("O", [34.0, 24.0]) {
-                        ui.open_popup("##object_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##object_menu") {
-                        let mut reset = false;
-                        let mut dup = false;
-                        let mut del = false;
-                        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
-                        if reset {
-                            on_reset_transform();
-                        }
-                        if dup {
-                            on_dup();
-                        }
-                        if del {
-                            on_del();
-                        }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Ov", [38.0, 24.0]) {
-                        ui.open_popup("##overlays_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##overlays_popup") {
-                        draw_overlays_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Sh", [38.0, 24.0]) {
-                        ui.open_popup("##shading_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##shading_popup") {
-                        draw_shading_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Gz", [38.0, 24.0]) {
-                        ui.open_popup("##gizmos_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
-                        draw_gizmos_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    ui.text_disabled("User Perspective");
-                    ui.separator();
                     // The 3D view, with an animation bar and terminal log docked below.
                     let anim_h = if scene_info.is_some() { 48.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
