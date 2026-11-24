@@ -228,9 +228,8 @@ impl App {
                 Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
             },
             GuiAction::LoadDemoHdri => {
-                const DEMO: &[u8] = include_bytes!(
-                    "../../../crates/treovl-render/shaders/hdri/studio_sky.hdr"
-                );
+                const DEMO: &[u8] =
+                    include_bytes!("../../../crates/treovl-render/shaders/hdri/studio_sky.hdr");
                 if let Some(s) = self.scene.as_mut() {
                     match s.load_hdri(DEMO) {
                         Ok(info) => self.log(format!("[+] {info} (demo studio sky)")),
