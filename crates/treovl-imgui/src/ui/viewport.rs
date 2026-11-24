@@ -137,16 +137,17 @@ pub(crate) fn draw_object_toolbar(
     // ---- VIEW: overlays and camera -------------------------------------
     ui.text_colored(theme::accent::GOLD, "VIEW");
     ui.same_line();
+    let flags = &mut vp.flags;
     let view_toggles: [(&str, &mut bool); 9] = [
-        ("Grid", &mut vp.show_grid),
-        ("Axes", &mut vp.show_axes),
-        ("Gizmo", &mut vp.show_gizmos),
-        ("Stats", &mut vp.show_stats),
-        ("XRay", &mut vp.xray),
-        ("Wire", &mut vp.wireframe),
-        ("SurfW", &mut vp.surface_wire),
-        ("Names", &mut vp.names),
-        ("NLA", &mut vp.nla),
+        ("Grid", &mut flags.show_grid),
+        ("Axes", &mut flags.show_axes),
+        ("Gizmo", &mut flags.show_gizmos),
+        ("Stats", &mut flags.show_stats),
+        ("XRay", &mut flags.xray),
+        ("Wire", &mut flags.wireframe),
+        ("SurfW", &mut flags.surface_wire),
+        ("Names", &mut flags.names),
+        ("NLA", &mut flags.nla),
     ];
     for (label, value) in view_toggles {
         styled_toggle(ui, label, value);
@@ -174,13 +175,13 @@ pub(crate) fn draw_object_toolbar(
     ui.text_colored(theme::accent::GOLD, "SKIN");
     ui.same_line();
     let skin_toggles: [(&str, &mut bool); 7] = [
-        ("Skin", &mut vp.skinning),
-        ("Root", &mut vp.root_motion),
-        ("Mesh", &mut vp.show_mesh),
-        ("Skel", &mut vp.show_skeleton),
-        ("VL", &mut vp.vertex_labels),
-        ("SkinDbg", &mut vp.skin_debug),
-        ("SmoothW", &mut vp.smooth_weights),
+        ("Skin", &mut flags.skinning),
+        ("Root", &mut flags.root_motion),
+        ("Mesh", &mut flags.show_mesh),
+        ("Skel", &mut flags.show_skeleton),
+        ("VL", &mut flags.vertex_labels),
+        ("SkinDbg", &mut flags.skin_debug),
+        ("SmoothW", &mut flags.smooth_weights),
     ];
     for (label, value) in skin_toggles {
         styled_toggle(ui, label, value);

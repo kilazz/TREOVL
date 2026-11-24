@@ -16,7 +16,8 @@ fn load_clip_file(
 
 impl App {
     pub(crate) fn handle_nla_action(&mut self, action: GuiAction) {
-        match action {            GuiAction::NlaLoadClip { track } => {
+        match action {
+            GuiAction::NlaLoadClip { track } => {
                 let Some(path) = crate::dialogs::pick_file("Animation clip", &["bin", "json"])
                 else {
                     return;

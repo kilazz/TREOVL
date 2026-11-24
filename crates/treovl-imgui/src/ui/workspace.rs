@@ -218,12 +218,31 @@ pub(crate) fn draw_studio_workspace(
                         }
                     }
 
-                    draw_viewport_overlays(ui, view_pos, view_size, selected, resources, scene_tex.is_some(), scene, viewport_settings);
+                    draw_viewport_overlays(
+                        ui,
+                        view_pos,
+                        view_size,
+                        selected,
+                        resources,
+                        scene_tex.is_some(),
+                        scene,
+                        viewport_settings,
+                    );
                     // Vertical tool shelf and axis gizmo (Blender-style).
                     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
                     // Axis gizmo and grid are drawn by the original treovl-render.
 
-                    draw_animation_bar(ui, scene_info, face_info, scene, actions, viewport_settings, on_toggle_play, on_set_time, anim_h);
+                    draw_animation_bar(
+                        ui,
+                        scene_info,
+                        face_info,
+                        scene,
+                        actions,
+                        viewport_settings,
+                        on_toggle_play,
+                        on_set_time,
+                        anim_h,
+                    );
                     // Terminal log docked under the viewport via horizontal splitter.
                     hsplitter_bar(ui, "##log_splitter", log_height, 60.0, 300.0);
                     ui.child_window("##docked_log")
@@ -275,7 +294,8 @@ pub(crate) fn draw_studio_workspace(
 
 // ---- Extracted drawing helpers -------------------------------------------
 
-fn draw_workspace_progress(ui: &Ui, is_busy: bool, progress_value: f32, progress_label: &str) {    if is_busy {
+fn draw_workspace_progress(ui: &Ui, is_busy: bool, progress_value: f32, progress_label: &str) {
+    if is_busy {
         let pct = progress_value.clamp(0.0, 1.0);
         let _bg = ui.push_style_color(
             dear_imgui_rs::StyleColor::PlotHistogram,
@@ -301,7 +321,6 @@ fn draw_workspace_progress(ui: &Ui, is_busy: bool, progress_value: f32, progress
             .build();
         ui.separator();
     }
-
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -314,15 +333,9 @@ fn draw_viewport_overlays(
     has_texture: bool,
     scene: Option<&scene::SceneRenderer>,
     viewport_settings: &ViewportSettings,
-) {    // Overlay hints drawn on top of the viewport.
-    dl_overlay(
-        ui,
-        view_pos,
-        view_size,
-        selected,
-        resources,
-        has_texture,
-    );
+) {
+    // Overlay hints drawn on top of the viewport.
+    dl_overlay(ui, view_pos, view_size, selected, resources, has_texture);
     // Always show which rig is actually driving the animation.
     if let Some(name) = scene.and_then(|s| {
         let name = s.active_rig_name();
@@ -369,7 +382,8 @@ fn draw_animation_bar(
     on_toggle_play: &dyn Fn(),
     on_set_time: &dyn Fn(f32),
     anim_h: f32,
-) {    // Animation controls between the 3D view and the terminal log (Blender-style).
+) {
+    // Animation controls between the 3D view and the terminal log (Blender-style).
     if scene_info.is_some() {
         ui.child_window("##animation_bar")
             .size([0.0, anim_h])
@@ -411,9 +425,9 @@ fn draw_animation_bar(
                 // One master phase drives body and FaceFX.
                 let counter = if let Some((ft, fdur, ffps)) = face_info {
                     format!(
-        "Frame {frame} / {total}  |  Face {}/{}",
-        (ft * ffps).round() as i32,
-        (fdur * ffps).round() as i32
+                        "Frame {frame} / {total}  |  Face {}/{}",
+                        (ft * ffps).round() as i32,
+                        (fdur * ffps).round() as i32
                     )
                 } else {
                     format!("Frame {frame} / {total}")
@@ -427,7 +441,6 @@ fn draw_animation_bar(
                 }
             });
     }
-
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -473,133 +486,130 @@ fn draw_right_panel(
             .size([*inspector_width, 0.0])
             .border(true)
             .build(ui, || {
-        let content_w = *inspector_width;
-        ui.child_window("##inspector_body")
-            .size([content_w, 0.0])
-            .build(ui, || {
-    bold_text(
-            ui,
-            bold_font,
-            theme::accent::GOLD,
-            &catalog.tr("ui.imgui.inspector"),
-    );
-    ui.separator();
-    for (i, label) in ["ITEM", "SCENE", "TOOL"].iter().enumerate() {
-            let active = viewport_settings.props_tab == i as u8;
-            let col = if active {
-    [
-        0xd2 as f32 / 255.0,
-        0x8e as f32 / 255.0,
-        0x1b as f32 / 255.0,
-        1.0,
-    ]
-            } else {
-    [
-        0x2b as f32 / 255.0,
-        0x2d as f32 / 255.0,
-        0x31 as f32 / 255.0,
-        1.0,
-    ]
-            };
-            if accent_button(ui, &format!("{label}##ptab{i}"), col) {
-    viewport_settings.props_tab = i as u8;
-            }
-            if i < 2 {
-    ui.same_line();
-            }
-    }
-    ui.separator();
-    if let Some(idx) = *selected {
-            if let Some(r) = resources.get(idx) {
-    ui.text(&r.display_name);
-            }
-    } else {
-            ui.text("No selection");
-    }
-    ui.separator();
+                let content_w = *inspector_width;
+                ui.child_window("##inspector_body")
+                    .size([content_w, 0.0])
+                    .build(ui, || {
+                        bold_text(
+                            ui,
+                            bold_font,
+                            theme::accent::GOLD,
+                            &catalog.tr("ui.imgui.inspector"),
+                        );
+                        ui.separator();
+                        for (i, label) in ["ITEM", "SCENE", "TOOL"].iter().enumerate() {
+                            let active = viewport_settings.props_tab == i as u8;
+                            let col = if active {
+                                [
+                                    0xd2 as f32 / 255.0,
+                                    0x8e as f32 / 255.0,
+                                    0x1b as f32 / 255.0,
+                                    1.0,
+                                ]
+                            } else {
+                                [
+                                    0x2b as f32 / 255.0,
+                                    0x2d as f32 / 255.0,
+                                    0x31 as f32 / 255.0,
+                                    1.0,
+                                ]
+                            };
+                            if accent_button(ui, &format!("{label}##ptab{i}"), col) {
+                                viewport_settings.props_tab = i as u8;
+                            }
+                            if i < 2 {
+                                ui.same_line();
+                            }
+                        }
+                        ui.separator();
+                        if let Some(idx) = *selected {
+                            if let Some(r) = resources.get(idx) {
+                                ui.text(&r.display_name);
+                            }
+                        } else {
+                            ui.text("No selection");
+                        }
+                        ui.separator();
 
-    // Blender-style Outliner is always visible at the top.
-    ui.text_colored(
-            theme::accent::MINT,
-            catalog.tr("ui.imgui.outliner"),
-    );
-    ui.child_window("##outliner")
-            .size([0.0, 110.0])
-            .border(true)
-            .build(ui, || {
-    for (i, ent) in entities.iter().enumerate() {
-        ui.text(format!("[{}] {} ({})", i, ent.name, ent.kind));
-    }
-    if entities.is_empty() {
-        ui.text("Use Add > Mesh / Light / Camera");
-    }
-    if let Some(i) = active_entity {
-        ui.text(format!("Active: {i}"));
-    }
-            });
-    ui.separator();
-    match viewport_settings.props_tab {
-            // Item: outliner + transform (Blender's Item tab).
-            0 => {
-    if ui.collapsing_header(
-        catalog.tr("ui.imgui.transform"),
-        TreeNodeFlags::DEFAULT_OPEN,
-    ) {
-        draw_transform_editor(
-    ui,
-    selected.and_then(|i| resources.get(i)),
-    transform,
-    on_update_transform,
-        );
-    }
-            }
-            // Scene: asset/mesh/animation inspectors.
-            1 => {
-    if ui.collapsing_header(
-        catalog.tr("ui.imgui.properties"),
-        TreeNodeFlags::DEFAULT_OPEN,
-    ) {
-        draw_inspector(
-    ui,
-    resources,
-    *selected,
-    project,
-    on_load_mesh,
-    scene,
-    viewport_settings,
-    actions,
-    tex_preview,
-    mesh_stats,
-    rig_cache,
-    facefx_cache,
-    character_index,
-    selected_character,
-    entities,
-    active_entity,
-    catalog,
-        );
-    }
-    if ui.collapsing_header(
-        catalog.tr("ui.imgui.path"),
-        TreeNodeFlags::NONE,
-    ) && let Some(idx) = *selected
-        && let Some(r) = resources.get(idx)
-    {
-        ui.text_wrapped(&r.path);
-    }
-    if ui.collapsing_header(
-        catalog.tr("ui.imgui.links"),
-        TreeNodeFlags::NONE,
-    ) {
-        ui.text("No links");
-    }
-            }
-            // Tool: settings now live in the top panel.
-            _ => {
-    ui.text("Toolbox and settings are in the top panel.");
-            }
-    }
-            });
+                        // Blender-style Outliner is always visible at the top.
+                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.outliner"));
+                        ui.child_window("##outliner")
+                            .size([0.0, 110.0])
+                            .border(true)
+                            .build(ui, || {
+                                for (i, ent) in entities.iter().enumerate() {
+                                    ui.text(format!("[{}] {} ({})", i, ent.name, ent.kind));
+                                }
+                                if entities.is_empty() {
+                                    ui.text("Use Add > Mesh / Light / Camera");
+                                }
+                                if let Some(i) = active_entity {
+                                    ui.text(format!("Active: {i}"));
+                                }
+                            });
+                        ui.separator();
+                        match viewport_settings.props_tab {
+                            // Item: outliner + transform (Blender's Item tab).
+                            0 => {
+                                if ui.collapsing_header(
+                                    catalog.tr("ui.imgui.transform"),
+                                    TreeNodeFlags::DEFAULT_OPEN,
+                                ) {
+                                    draw_transform_editor(
+                                        ui,
+                                        selected.and_then(|i| resources.get(i)),
+                                        transform,
+                                        on_update_transform,
+                                    );
+                                }
+                            }
+                            // Scene: asset/mesh/animation inspectors.
+                            1 => {
+                                if ui.collapsing_header(
+                                    catalog.tr("ui.imgui.properties"),
+                                    TreeNodeFlags::DEFAULT_OPEN,
+                                ) {
+                                    draw_inspector(
+                                        ui,
+                                        resources,
+                                        *selected,
+                                        project,
+                                        on_load_mesh,
+                                        scene,
+                                        viewport_settings,
+                                        actions,
+                                        tex_preview,
+                                        mesh_stats,
+                                        rig_cache,
+                                        facefx_cache,
+                                        character_index,
+                                        selected_character,
+                                        entities,
+                                        active_entity,
+                                        catalog,
+                                    );
+                                }
+                                if ui.collapsing_header(
+                                    catalog.tr("ui.imgui.path"),
+                                    TreeNodeFlags::NONE,
+                                ) && let Some(idx) = *selected
+                                    && let Some(r) = resources.get(idx)
+                                {
+                                    ui.text_wrapped(&r.path);
+                                }
+                                if ui.collapsing_header(
+                                    catalog.tr("ui.imgui.links"),
+                                    TreeNodeFlags::NONE,
+                                ) {
+                                    ui.text("No links");
+                                }
+                            }
+                            // Tool: settings now live in the top panel.
+                            _ => {
+                                ui.text("Toolbox and settings are in the top panel.");
+                            }
+                        }
+                    });
             });
     } else {
         ui.same_line();

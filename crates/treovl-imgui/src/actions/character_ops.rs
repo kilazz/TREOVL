@@ -132,7 +132,8 @@ impl App {
 
 impl App {
     pub(crate) fn handle_character_action(&mut self, action: GuiAction) {
-        match action {            GuiAction::CharacterAddPart => {
+        match action {
+            GuiAction::CharacterAddPart => {
                 let Some(index) = self.selected else {
                     self.log("[!] Select a Mesh resource first");
                     return;

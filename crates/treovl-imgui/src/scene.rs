@@ -867,27 +867,7 @@ impl SceneRenderer {
         }
         self.dirty = false;
         let (w, h) = (self.width, self.height);
-        // Ensure the ImGui-facing texture matches the render target size.
-        if self.texture.width() != w || self.texture.height() != h {
-            self.texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("scene-framebuffer-render"),
-                size: wgpu::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            });
-            self.texture_view = self.texture.create_view(&Default::default());
-        }
-
+        self.ensure_texture();
         // Skin matrices are stored in one shared palette buffer. For composite
         // characters each part gets its own slot range, with its joints remapped
         // by name into that range (the renderer only has one BonesUniform).
@@ -896,31 +876,10 @@ impl SceneRenderer {
         } else {
             &self.rig_bones
         };
-        let make_remap =
-            |base: &[ObjectBone], bones: &[ObjectBone], offset: u16| -> Option<Vec<u16>> {
-                if base.is_empty() || bones.is_empty() {
-                    return None;
-                }
-                let mapping = map_rigs_by_name(base, bones);
-                Some(
-                    mapping
-                        .target_to_source
-                        .iter()
-                        .map(|&src| {
-                            if src == usize::MAX {
-                                u16::MAX
-                            } else {
-                                src as u16 + offset
-                            }
-                        })
-                        .collect(),
-                )
-            };
-
         let single_remap = self
             .mesh
             .as_ref()
-            .and_then(|m| make_remap(&self.mesh_palette, &m.bones, 0));
+            .and_then(|m| remap_bones(&self.mesh_palette, &m.bones, 0));
 
         let has_parts = self.parts.iter().any(|p| p.enabled);
         let mut part_mats: Option<Vec<glam::Mat4>> = None;
@@ -940,13 +899,13 @@ impl SceneRenderer {
                     self.root_motion,
                 );
                 mats.extend(pose.matrices);
-                part_remaps.push(make_remap(&part.mesh.bones, &part.mesh.bones, offset));
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
             }
             part_mats = Some(mats);
         } else if has_parts {
             for part in self.parts.iter().filter(|p| p.enabled) {
-                part_remaps.push(make_remap(&part.mesh.bones, &part.mesh.bones, 0));
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
             }
         }
@@ -1025,6 +984,86 @@ impl SceneRenderer {
             self.skeleton_target,
         );
         let mut lines = frame.lines;
+        lines.extend(self.collision_overlay_lines());
+        // With Skin OFF the mesh must stay in its authored bind pose. Passing
+        // the clip matrices anyway (even with a "no remap" composite) explodes
+        // the parts, because their joints address a different palette.
+        let skin_matrices = if self.skinning {
+            part_mats.unwrap_or(frame.matrices)
+        } else {
+            Vec::new()
+        };
+        self.bone_labels_world = frame.bone_world;
+        let opts = self.render_options(w, h);
+        // Direct GPU path: the renderer draws straight into the offscreen
+        // texture that ImGui displays. No staging buffer / CPU readback.
+        let view = self.texture_view.clone();
+        self.renderer
+            .render_to_view(&sub, &lines, &skin_matrices, opts, &self.camera, &view);
+    }
+
+    pub fn color_view(&self) -> wgpu::TextureView {
+        self.texture_view.clone()
+    }
+}
+
+/// FaceFX discovery yields a ready `AnimationClip` serialized as JSON. It is
+/// NOT a raw PRP chunk, so it must never go through `import_animation_from_json`.
+fn parse_face_clip(bytes: &[u8], json: bool) -> anyhow::Result<AnimationClip> {
+    if json {
+        Ok(serde_json::from_slice::<AnimationClip>(bytes)?)
+    } else {
+        Ok(treovl_core::engine::assets::animation::parse_animation_clip(bytes)?)
+    }
+}
+
+/// Map mesh bones into a shared palette slot range by name.
+fn remap_bones(base: &[ObjectBone], bones: &[ObjectBone], offset: u16) -> Option<Vec<u16>> {
+    if base.is_empty() || bones.is_empty() {
+        return None;
+    }
+    let mapping = map_rigs_by_name(base, bones);
+    Some(
+        mapping
+            .target_to_source
+            .iter()
+            .map(|&src| {
+                if src == usize::MAX {
+                    u16::MAX
+                } else {
+                    src as u16 + offset
+                }
+            })
+            .collect(),
+    )
+}
+
+impl SceneRenderer {
+    fn ensure_texture(&mut self) {
+        let (w, h) = (self.width, self.height);
+        if self.texture.width() != w || self.texture.height() != h {
+            self.texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("scene-framebuffer-render"),
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            self.texture_view = self.texture.create_view(&Default::default());
+        }
+    }
+
+    fn collision_overlay_lines(&self) -> Vec<GridVertex> {
+        let mut lines = Vec::new();
         if self.show_collision {
             // OBB edges in the same Y-up world space as the rendered mesh.
             const EDGES: [(usize, usize); 12] = [
@@ -1083,18 +1122,13 @@ impl SceneRenderer {
                 }
             }
         }
-        // With Skin OFF the mesh must stay in its authored bind pose. Passing
-        // the clip matrices anyway (even with a "no remap" composite) explodes
-        // the parts, because their joints address a different palette.
-        let skin_matrices = if self.skinning {
-            part_mats.unwrap_or(frame.matrices)
-        } else {
-            Vec::new()
-        };
-        self.bone_labels_world = frame.bone_world;
+        lines
+    }
+
+    fn render_options(&self, w: u32, h: u32) -> RenderOptions {
         let has_skinned_submesh = self.parts.iter().any(|p| p.enabled && p.mesh.has_skin_data)
             || self.mesh.as_ref().is_some_and(|m| m.is_skinned);
-        let opts = RenderOptions {
+        RenderOptions {
             is_skinning_enabled: self.skinning && has_skinned_submesh,
             show_grid: self.show_grid,
             show_axes: self.show_axes,
@@ -1112,29 +1146,9 @@ impl SceneRenderer {
             size: (w, h),
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,
-        };
-        // Direct GPU path: the renderer draws straight into the offscreen
-        // texture that ImGui displays. No staging buffer / CPU readback.
-        let view = self.texture_view.clone();
-        self.renderer
-            .render_to_view(&sub, &lines, &skin_matrices, opts, &self.camera, &view);
-    }
-
-    pub fn color_view(&self) -> wgpu::TextureView {
-        self.texture_view.clone()
+        }
     }
 }
-
-/// FaceFX discovery yields a ready `AnimationClip` serialized as JSON. It is
-/// NOT a raw PRP chunk, so it must never go through `import_animation_from_json`.
-fn parse_face_clip(bytes: &[u8], json: bool) -> anyhow::Result<AnimationClip> {
-    if json {
-        Ok(serde_json::from_slice::<AnimationClip>(bytes)?)
-    } else {
-        Ok(treovl_core::engine::assets::animation::parse_animation_clip(bytes)?)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::parse_face_clip;

@@ -11,6 +11,8 @@ use treovl_core::engine::assets::animation::AnimationClip;
 use winit::window::Window;
 
 use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
+mod viewport;
+pub(crate) use viewport::*;
 #[derive(Default)]
 pub(crate) struct LogBuffer {
     pub(crate) lines: Vec<String>,
@@ -398,115 +400,6 @@ pub(crate) struct TexturePreview {
     pub(crate) pending: Option<(Vec<u8>, u32, u32)>,
     pub(crate) texture: Option<wgpu::Texture>,
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
-}
-
-/// Viewport display settings (Blender-style shading / overlays / gizmos).
-#[derive(Clone)]
-#[allow(dead_code)]
-pub struct ViewportSettings {
-    pub show_floor: bool,
-    pub show_axes: bool,
-    pub show_grid: bool,
-    pub grid_subdiv: i32,
-    pub show_stats: bool,
-    pub show_bones: bool,
-    pub wireframe: bool,
-    pub shading: u8,    // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
-    pub color_mode: u8, // 0 Theme, 1 Object, 2 Random
-    pub xray: bool,
-    pub show_gizmos: bool,
-    pub gizmo_move: bool,
-    pub gizmo_rotate: bool,
-    pub gizmo_scale: bool,
-    pub orientation: u8, // 0 Global, 1 Local, 2 View, 3 Cursor
-    #[allow(dead_code)] // kept for parity with the original select-mode UI
-    pub select_mode: u8, // 0 Select Box, 1 Circle, 2 Lasso
-    pub active_tool: u8, // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
-    pub selected_object: bool, // true when the cube is selected via viewport click
-    pub view_size: [f32; 2], // last measured 3D viewport size (set by draw_ui)
-    // 3D Object Entity Editor toggles (mirrors the original Slint toolbar).
-    pub skinning: bool,
-    pub root_motion: bool,
-    pub show_mesh: bool,
-    pub show_skeleton: bool,
-    pub names: bool,
-    pub vertex_labels: bool,
-    pub smooth_weights: bool,
-    pub skin_debug: bool,
-    pub surface_wire: bool,
-    pub together: bool,
-    pub shadows: bool,
-    pub ao: bool,
-    /// Show the full NLA track editor instead of the compact timeline.
-    pub nla: bool,
-    /// Which skeleton the overlay draws: 0 Mesh, 1 Rig, 2 Both.
-    pub skeleton_target: usize,
-    pub character_preset_name: String,
-    pub character_part: Option<usize>,
-    /// Opt-in Outliner filter by the selected character.
-    pub character_filter: bool,
-    pub props_tab: u8,
-    pub view_screen_pos: [f32; 2],
-    pub fov: f32,
-    /// Global text scale (applied via ImGui style font_scale_main).
-    pub font_scale: f32,
-    pub brightness: f32,
-    pub light_set: usize,
-    pub body_anim: usize,
-    pub facefx_anim: usize,
-    pub skin_debug_bone: i32, // -1 = all bones
-}
-
-impl Default for ViewportSettings {
-    fn default() -> Self {
-        Self {
-            show_floor: true,
-            show_axes: true,
-            show_grid: true,
-            grid_subdiv: 10,
-            show_stats: true,
-            show_bones: true,
-            wireframe: false,
-            shading: 0,
-            color_mode: 0,
-            xray: false,
-            show_gizmos: true,
-            gizmo_move: true,
-            gizmo_rotate: true,
-            gizmo_scale: true,
-            orientation: 0,
-            select_mode: 0,
-            active_tool: 2,
-            selected_object: false,
-            view_size: [640.0, 480.0],
-            skinning: true,
-            root_motion: false,
-            show_mesh: true,
-            show_skeleton: true,
-            names: false,
-            vertex_labels: false,
-            smooth_weights: true,
-            skin_debug: false,
-            surface_wire: false,
-            together: false,
-            shadows: true,
-            ao: true,
-            nla: true,
-            skeleton_target: 2,
-            character_preset_name: "NewCharacter".into(),
-            character_part: None,
-            character_filter: false,
-            props_tab: 0,
-            view_screen_pos: [0.0; 2],
-            fov: 45.0,
-            font_scale: 1.0,
-            brightness: 0.7,
-            light_set: 0,
-            body_anim: 0,
-            facefx_anim: 0,
-            skin_debug_bone: -1,
-        }
-    }
 }
 
 pub(crate) struct App {

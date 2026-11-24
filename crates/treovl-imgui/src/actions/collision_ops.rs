@@ -3,7 +3,8 @@ use crate::state::*;
 
 impl App {
     pub(crate) fn handle_collision_action(&mut self, action: GuiAction) {
-        match action {            GuiAction::LoadCollision { path } => match std::fs::read(&path) {
+        match action {
+            GuiAction::LoadCollision { path } => match std::fs::read(&path) {
                 Ok(bytes) => {
                     if let Some(s) = self.scene.as_mut() {
                         let count = s.load_collision(&bytes);
