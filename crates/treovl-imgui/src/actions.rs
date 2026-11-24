@@ -728,21 +728,19 @@ impl App {
                     self.log("[*] Transform stored as default scene transform");
                 }
             }
-            GuiAction::LoadCollision { path } => {
-                match std::fs::read(&path) {
-                    Ok(bytes) => {
-                        if let Some(s) = self.scene.as_mut() {
-                            let count = s.load_collision(&bytes);
-                            if count == 0 {
-                                self.log("[!] No collision boxes found in chunk");
-                            } else {
-                                self.log(format!("[+] Loaded {count} collision/proxy boxes"));
-                            }
+            GuiAction::LoadCollision { path } => match std::fs::read(&path) {
+                Ok(bytes) => {
+                    if let Some(s) = self.scene.as_mut() {
+                        let count = s.load_collision(&bytes);
+                        if count == 0 {
+                            self.log("[!] No collision boxes found in chunk");
+                        } else {
+                            self.log(format!("[+] Loaded {count} collision/proxy boxes"));
                         }
                     }
-                    Err(e) => self.log(format!("[!] Cannot read collision chunk: {e}")),
                 }
-            }
+                Err(e) => self.log(format!("[!] Cannot read collision chunk: {e}")),
+            },
             GuiAction::ToggleCollision => {
                 if let Some(s) = self.scene.as_mut() {
                     if s.collision_count() == 0 {

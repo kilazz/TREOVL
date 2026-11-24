@@ -5,9 +5,13 @@
 //! their matrices in track order (Replace = weighted lerp, Add = weighted
 //! delta on top), and returns one pose. Both the mesh and the skeleton use
 //! that same pose, so they can never disagree.
+use std::collections::HashSet;
+
 use crate::state::{InfluenceKey, NlaBlend, NlaTrack};
 use glam::{Mat4, Vec3};
-use treovl_core::engine::assets::animation::{ObjectBone, kinematics::compute_skinning_matrices};
+use treovl_core::engine::assets::animation::{
+    ObjectBone, kinematics::compute_skinning_matrices, rig::normalize_bone_name,
+};
 use treovl_core::engine::math::GridVertex;
 
 pub(crate) struct SkinFrame {
@@ -120,6 +124,12 @@ pub(crate) fn sample_tracks(
         }
 
         let out = compute_skinning_matrices(mesh_bones, anim_bones, clip, sample, root_motion);
+        let selective = !matrices.is_empty();
+        let animated: HashSet<String> = clip
+            .bone_tracks
+            .iter()
+            .map(|t| normalize_bone_name(&t.bone_name))
+            .collect();
         if matrices.len() != out.matrices.len() {
             matrices = vec![Mat4::IDENTITY; out.matrices.len()];
             // Use the exact bind globals produced by the core rig builder.
@@ -132,7 +142,17 @@ pub(crate) fn sample_tracks(
             positions = bind_positions.clone();
         }
 
-        for (dst, src) in matrices.iter_mut().zip(out.matrices.iter()) {
+        for (index, (dst, src)) in matrices.iter_mut().zip(out.matrices.iter()).enumerate() {
+            // A FaceFX clip only owns a handful of face bones. Blending the
+            // WHOLE pose toward it would drag every body bone halfway back to
+            // bind pose and break the skeleton/mesh.
+            let affects = !selective
+                || mesh_bones
+                    .get(index)
+                    .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
+            if !affects {
+                continue;
+            }
             match track.blend {
                 NlaBlend::Replace => *dst = *dst * (1.0 - weight) + *src * weight,
                 NlaBlend::Add => *dst += (*src - Mat4::IDENTITY) * weight,
@@ -143,6 +163,13 @@ pub(crate) fn sample_tracks(
             .zip(out.bone_positions.iter())
             .enumerate()
         {
+            let affects = !selective
+                || anim_bones
+                    .get(index)
+                    .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
+            if !affects {
+                continue;
+            }
             match track.blend {
                 NlaBlend::Replace => *dst = *dst * (1.0 - weight) + *src * weight,
                 NlaBlend::Add => *dst += (*src - rig_bind[index]) * weight,

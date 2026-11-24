@@ -7,11 +7,9 @@ use crate::state::NlaTrack;
 use anyhow::Result;
 
 use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone, map_rigs_by_name};
-use treovl_core::engine::assets::collision::{
-    OrientedBoundingBox, parse_collision_boxes,
-};
-use treovl_core::engine::math::GridVertex;
+use treovl_core::engine::assets::collision::{OrientedBoundingBox, parse_collision_boxes};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
+use treovl_core::engine::math::GridVertex;
 use treovl_core::engine::math::Vector3;
 use treovl_core::engine::project::resolve_smart_textures_for_mesh;
 use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
@@ -1030,18 +1028,39 @@ impl SceneRenderer {
         if self.show_collision {
             // OBB edges in the same Y-up world space as the rendered mesh.
             const EDGES: [(usize, usize); 12] = [
-                (0, 1), (1, 3), (3, 2), (2, 0),
-                (4, 5), (5, 7), (7, 6), (6, 4),
-                (0, 4), (1, 5), (2, 6), (3, 7),
+                (0, 1),
+                (1, 3),
+                (3, 2),
+                (2, 0),
+                (4, 5),
+                (5, 7),
+                (7, 6),
+                (6, 4),
+                (0, 4),
+                (1, 5),
+                (2, 6),
+                (3, 7),
             ];
             let color = [0.30, 1.0, 0.55, 0.95];
             for b in &self.collision_boxes {
                 let mut corners = [[0.0f32; 3]; 8];
                 for (idx, corner) in corners.iter_mut().enumerate() {
                     let local = [
-                        if idx & 1 == 0 { -b.half_extents[0] } else { b.half_extents[0] },
-                        if idx & 2 == 0 { -b.half_extents[1] } else { b.half_extents[1] },
-                        if idx & 4 == 0 { -b.half_extents[2] } else { b.half_extents[2] },
+                        if idx & 1 == 0 {
+                            -b.half_extents[0]
+                        } else {
+                            b.half_extents[0]
+                        },
+                        if idx & 2 == 0 {
+                            -b.half_extents[1]
+                        } else {
+                            b.half_extents[1]
+                        },
+                        if idx & 4 == 0 {
+                            -b.half_extents[2]
+                        } else {
+                            b.half_extents[2]
+                        },
                     ];
                     let mut world = [0.0f32; 3];
                     for axis in 0..3 {

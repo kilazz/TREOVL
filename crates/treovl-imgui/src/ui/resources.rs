@@ -9,7 +9,20 @@ pub(crate) fn draw_resources(
     filter: &mut String,
     list_height: f32,
     character: Option<&treovl_core::engine::project::CharacterInfo>,
+    character_filter: &mut bool,
 ) {
+    // Character filter is opt-in: by default the whole package is listed.
+    if let Some(info) = character {
+        let label = if *character_filter {
+            format!("[x] Only: {}", info.name)
+        } else {
+            "[] All characters".to_owned()
+        };
+        if ui.small_button(label) {
+            *character_filter = !*character_filter;
+        }
+        ui.same_line();
+    }
     // Filter stays fixed above the scrollable list.
     ui.input_text("##filter", filter)
         .hint("(?) Filter resources by name, ID or type...")
@@ -19,7 +32,13 @@ pub(crate) fn draw_resources(
     ui.child_window("##resource_list")
         .size([0.0, list_h])
         .build(ui, || {
-            draw_resource_list(ui, resources, selected, filter, character)
+            draw_resource_list(
+                ui,
+                resources,
+                selected,
+                filter,
+                if *character_filter { character } else { None },
+            )
         });
 }
 

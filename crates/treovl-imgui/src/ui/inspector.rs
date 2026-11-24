@@ -634,8 +634,12 @@ pub(crate) fn draw_object_editor(
         actions.borrow_mut().push(GuiAction::LoadCollision { path });
     }
 
-    // Body animations: prefer clips whose name matches this mesh's stem,
-    // otherwise show all project clips so the panel is never empty.
+    // Body/FaceFX animation discovery is scoped to the CHARACTER, not to the
+    // currently selected mesh: polySurface21 has no animations named after it.
+    let character_name = selected_character
+        .and_then(|i| character_index.characters.get(i))
+        .map(|c| c.name.clone());
+    let discovery_name = character_name.as_deref().unwrap_or(&r.display_name);
     let stem = r
         .display_name
         .split('.')
@@ -660,7 +664,11 @@ pub(crate) fn draw_object_editor(
     let matched: Vec<&ResourceEntry> = all_anims
         .iter()
         .copied()
-        .filter(|e| e.display_name.to_lowercase().contains(&stem) && in_character(&e.display_name))
+        .filter(|e| {
+            let name = e.display_name.to_lowercase();
+            (name.contains(&stem) || name.contains(&discovery_name.to_lowercase()))
+                && in_character(&e.display_name)
+        })
         .collect();
     let anims = if matched.is_empty() {
         all_anims
@@ -693,13 +701,14 @@ pub(crate) fn draw_object_editor(
             }
         });
 
-    // FaceFX discovery scans the project tree — cache it per selection.
+    // FaceFX discovery scans the project tree — cache it per character/mesh.
     let stamp = file_stamp(Path::new(&r.path));
-    if facefx_cache.path != r.path || facefx_cache.stamp != stamp {
-        facefx_cache.path = r.path.clone();
+    let cache_key = format!("{}#{}", r.path, discovery_name);
+    if facefx_cache.path != cache_key || facefx_cache.stamp != stamp {
+        facefx_cache.path = cache_key.clone();
         facefx_cache.stamp = stamp;
         facefx_cache.clips = project
-            .map(|p| discover_facefx_animations(&r.display_name, &stem, Some(p)))
+            .map(|p| discover_facefx_animations(discovery_name, &stem, Some(p)))
             .unwrap_or_default();
     }
     let facefx: Vec<_> = facefx_cache

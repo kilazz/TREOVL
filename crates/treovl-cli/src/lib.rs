@@ -4,7 +4,6 @@ use std::fs;
 use std::path::PathBuf;
 
 use treovl_core::engine::assets::animation::{parse_animation_clip, parse_facefx_master_bones};
-use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
@@ -16,6 +15,7 @@ use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
+use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::container::identity::IdentityMap;
 use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
 use treovl_core::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
@@ -684,14 +684,8 @@ pub fn handle_cli() -> Result<()> {
                     .to_string_lossy()
                     .into_owned();
                 let hint = identity.hint_for(&chunk);
-                let identity_kind = hint
-                    .as_ref()
-                    .map(|h| h.kind.as_str())
-                    .unwrap_or_default();
-                let identity_key = hint
-                    .as_ref()
-                    .map(|h| h.key.as_str())
-                    .unwrap_or_default();
+                let identity_kind = hint.as_ref().map(|h| h.kind.as_str()).unwrap_or_default();
+                let identity_key = hint.as_ref().map(|h| h.key.as_str()).unwrap_or_default();
                 let identity_collision = identity_kind.to_lowercase().contains("collision")
                     || identity_kind.to_lowercase().contains("proxy");
                 let status = if identity_collision && asset.kind != AssetKind::Collision {
@@ -718,7 +712,10 @@ pub fn handle_cli() -> Result<()> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&rows)?);
             } else {
-                println!("{:<6} {:<28} {:<32} {:<28} NAME", "STATUS", "CHUNK", "SNIFFED", "IDENTITY");
+                println!(
+                    "{:<6} {:<28} {:<32} {:<28} NAME",
+                    "STATUS", "CHUNK", "SNIFFED", "IDENTITY"
+                );
                 for row in &rows {
                     println!(
                         "{:<6} {:<28} {:<32} {:<28} {}",

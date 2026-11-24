@@ -443,6 +443,8 @@ pub struct ViewportSettings {
     pub skeleton_target: usize,
     pub character_preset_name: String,
     pub character_part: Option<usize>,
+    /// Opt-in Outliner filter by the selected character.
+    pub character_filter: bool,
     pub props_tab: u8,
     pub view_screen_pos: [f32; 2],
     pub fov: f32,
@@ -493,6 +495,7 @@ impl Default for ViewportSettings {
             skeleton_target: 2,
             character_preset_name: "NewCharacter".into(),
             character_part: None,
+            character_filter: false,
             props_tab: 0,
             view_screen_pos: [0.0; 2],
             fov: 45.0,
