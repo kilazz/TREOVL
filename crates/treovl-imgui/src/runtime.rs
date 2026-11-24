@@ -217,6 +217,16 @@ impl AppHandler {
             return;
         };
 
+        // Real wall-clock delta: a fixed 1/60 made animations run faster on
+        // high-refresh monitors and slower when a frame was dropped.
+        let now = std::time::Instant::now();
+        let frame_delta = app
+            .last_frame_time
+            .replace(now)
+            .map(|prev| (now - prev).as_secs_f32().clamp(0.0, 0.1))
+            .unwrap_or(1.0 / 60.0);
+        app.imgui.io_mut().set_delta_time(frame_delta);
+
         if app.pending_texture.take().unwrap_or(false)
             && let Some(path) = rfd::FileDialog::new().pick_file()
         {
@@ -308,7 +318,7 @@ impl AppHandler {
                     vp.view_size[0].max(64.0) as u32,
                     vp.view_size[1].max(64.0) as u32,
                 );
-                s.render(device, queue, 1.0 / 60.0);
+                s.render(device, queue, frame_delta);
                 s.color_view()
             });
             match (app.renderer.as_mut(), rendered_view) {

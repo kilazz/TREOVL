@@ -74,6 +74,11 @@ pub struct SceneRenderer {
     playing: bool,
     duration: f32,
     frame_rate: f32,
+    // Independent FaceFX player (second timeline strip).
+    face_time: f32,
+    face_playing: bool,
+    face_duration: f32,
+    face_rate: f32,
 }
 
 impl SceneRenderer {
@@ -153,6 +158,10 @@ impl SceneRenderer {
             playing: false,
             duration: 1.0,
             frame_rate: 15.0,
+            face_time: 0.0,
+            face_playing: false,
+            face_duration: 1.0,
+            face_rate: 30.0,
         }
     }
 
@@ -627,16 +636,37 @@ impl SceneRenderer {
         }
     }
 
-    /// Load a FaceFX clip: replaces the body clip when Together is off,
-    /// otherwise it becomes the second mixer channel.
+    /// Load a FaceFX clip as an independent second player. The discovered
+    /// clips are already fully parsed `AnimationClip`s serialized to JSON —
+    /// running them through the chunk importer was the cause of the
+    /// "Container header truncated" errors.
     pub fn load_face_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
-        let name = self.load_animation(bytes, json)?;
-        if self.together {
-            self.face_clip = self.clip.take();
-        } else {
-            self.face_clip = None;
-        }
+        let clip = parse_face_clip(bytes, json)?;
+        let name = clip.name.clone();
+        self.face_rate = clip.frame_rate.max(1.0);
+        self.face_duration = clip.duration_seconds.max(0.1);
+        self.face_time = 0.0;
+        self.face_playing = true;
+        self.face_clip = Some(clip);
+        self.dirty = true;
         Ok(name)
+    }
+
+    /// (playing, time, duration, fps) of the independent FaceFX strip.
+    pub fn face_timeline(&self) -> Option<(bool, f32, f32, f32)> {
+        self.face_clip
+            .as_ref()
+            .map(|_| (self.face_playing, self.face_time, self.face_duration, self.face_rate))
+    }
+
+    pub fn toggle_face_play(&mut self) {
+        self.face_playing = !self.face_playing;
+        self.dirty = true;
+    }
+
+    pub fn set_face_time(&mut self, t: f32) {
+        self.face_time = t.clamp(0.0, self.face_duration);
+        self.dirty = true;
     }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
         use treovl_core::engine::assets::animation::{
@@ -676,6 +706,10 @@ impl SceneRenderer {
         if self.playing {
             self.time = (self.time + delta) % self.duration;
             // Animations now drive real skin matrices, so playing frames are dirty.
+            self.dirty = true;
+        }
+        if self.face_playing && self.face_clip.is_some() {
+            self.face_time = (self.face_time + delta) % self.face_duration;
             self.dirty = true;
         }
         // The original renderer reads every frame back to CPU (RgbaBuffer).
@@ -750,13 +784,33 @@ impl SceneRenderer {
             let mut remaps = Vec::new();
             for part in parts {
                 let offset = mats.len() as u16;
-                let out = compute_skinning_matrices(
+                let mut out = compute_skinning_matrices(
                     &part.bones,
                     anim_bones,
                     clip,
                     self.time,
                     self.root_motion,
                 );
+                // Blend the independent FaceFX channel into the same part
+                // palette, so face bones that exist in the part actually move.
+                if self.together
+                    && let Some(face) = self.face_clip.as_ref()
+                {
+                    let face_out = compute_skinning_matrices(
+                        &part.bones,
+                        anim_bones,
+                        face,
+                        self.face_time,
+                        self.root_motion,
+                    );
+                    for (dst, src) in out.matrices.iter_mut().zip(face_out.matrices.iter()) {
+                        let a = dst.to_cols_array();
+                        let b = src.to_cols_array();
+                        let blended: [f32; 16] =
+                            std::array::from_fn(|i| a[i] * 0.5 + b[i] * 0.5);
+                        *dst = glam::Mat4::from_cols_array(&blended);
+                    }
+                }
                 mats.extend(out.matrices);
                 remaps.push(make_remap(&part.bones, &part.bones, offset));
             }
@@ -847,15 +901,27 @@ impl SceneRenderer {
             },
             self.face_clip.as_ref(),
             self.time,
+            self.face_time,
             self.root_motion,
             self.show_bones && self.show_skeleton,
         );
         let lines = frame.lines;
-        let skin_matrices = composite_mats.unwrap_or(frame.matrices);
+        // With Skin OFF the mesh must stay in its authored bind pose. Passing
+        // the clip matrices anyway (even with a "no remap" composite) explodes
+        // the parts, because their joints address a different palette.
+        let skin_matrices = if self.skinning {
+            composite_mats.unwrap_or(frame.matrices)
+        } else {
+            Vec::new()
+        };
         self.bone_labels_world = frame.bone_world;
+        let has_skinned_submesh = self
+            .composite
+            .as_ref()
+            .is_some_and(|parts| parts.iter().any(|m| m.has_skin_data))
+            || self.mesh.as_ref().is_some_and(|m| m.is_skinned);
         let opts = RenderOptions {
-            is_skinning_enabled: !skin_matrices.is_empty()
-                || (self.skinning && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false)),
+            is_skinning_enabled: self.skinning && has_skinned_submesh,
             show_grid: self.show_grid,
             show_axes: self.show_axes,
             show_wire: self.wireframe,
@@ -882,5 +948,38 @@ impl SceneRenderer {
 
     pub fn color_view(&self) -> wgpu::TextureView {
         self.texture_view.clone()
+    }
+}
+
+/// FaceFX discovery yields a ready `AnimationClip` serialized as JSON. It is
+/// NOT a raw PRP chunk, so it must never go through `import_animation_from_json`.
+fn parse_face_clip(bytes: &[u8], json: bool) -> anyhow::Result<AnimationClip> {
+    if json {
+        Ok(serde_json::from_slice::<AnimationClip>(bytes)?)
+    } else {
+        Ok(treovl_core::engine::assets::animation::parse_animation_clip(bytes)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_face_clip;
+    use treovl_core::engine::assets::animation::AnimationClip;
+
+    #[test]
+    fn facefx_json_is_deserialized_directly() {
+        let clip = AnimationClip {
+            name: "d1_main@20".into(),
+            target_rig: "Minion".into(),
+            frame_rate: 30.0,
+            duration_seconds: 1.5,
+            bone_tracks: Vec::new(),
+            offsets_to_rest_pose: true,
+        };
+        let json = serde_json::to_vec(&clip).unwrap();
+        let parsed = parse_face_clip(&json, true).unwrap();
+        assert_eq!(parsed.name, clip.name);
+        assert!((parsed.duration_seconds - 1.5).abs() < 1e-6);
+        assert!(parsed.offsets_to_rest_pose);
     }
 }

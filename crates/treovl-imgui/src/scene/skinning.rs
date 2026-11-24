@@ -25,6 +25,7 @@ pub(crate) fn evaluate(
     extra_clip: Option<(&AnimationClip, f32)>,
     face_clip: Option<&AnimationClip>,
     time: f32,
+    face_time: f32,
     root_motion: bool,
     show_skeleton: bool,
 ) -> SkinFrame {
@@ -88,7 +89,7 @@ pub(crate) fn evaluate(
     // the face animation is at least visible as a separate overlay.
     let face_output = face_clip
         .filter(|_| !anim_bones.is_empty())
-        .map(|clip| compute_skinning_matrices(anim_bones, anim_bones, clip, time, root_motion));
+        .map(|clip| compute_skinning_matrices(anim_bones, anim_bones, clip, face_time, root_motion));
 
     let mut lines = Vec::new();
     if show_skeleton && !anim_bones.is_empty() {

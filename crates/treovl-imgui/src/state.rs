@@ -191,6 +191,8 @@ pub(crate) enum GuiAction {
     LoadDemoHdri,
     ClearHdri,
     SetFontScale(f32),
+    ToggleFacePlay,
+    SetFaceTime(f32),
     ToggleComposite {
         enabled: bool,
     },
@@ -387,6 +389,8 @@ pub(crate) struct App {
     pub(crate) selected_native: Option<usize>,
     pub(crate) element_hex: String,
     pub(crate) element_msg: String,
+    /// Wall-clock timestamp of the previous rendered frame (real delta time).
+    pub(crate) last_frame_time: Option<std::time::Instant>,
 }
 impl App {
     pub(crate) fn new() -> Self {
@@ -458,6 +462,7 @@ impl App {
             selected_native: None,
             element_hex: String::new(),
             element_msg: String::new(),
+            last_frame_time: None,
         }
     }
     pub(crate) fn log(&self, s: impl Into<String>) {
