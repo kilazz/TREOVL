@@ -415,7 +415,7 @@ pub(crate) fn draw_studio_workspace(
                     .size([*inspector_width, 0.0])
                     .border(true)
                     .build(ui, || {
-                        let content_w = (*inspector_width - 30.0).max(120.0);
+                        let content_w = *inspector_width;
                         ui.child_window("##inspector_body")
                             .size([content_w, 0.0])
                             .build(ui, || {
@@ -425,6 +425,19 @@ pub(crate) fn draw_studio_workspace(
                                     theme::accent::GOLD,
                                     &catalog.tr("ui.imgui.inspector"),
                                 );
+                                ui.separator();
+                                for (i, label) in ["ITEM", "SCENE", "TOOL"].iter().enumerate() {
+                                    let active = viewport_settings.props_tab == i as u8;
+                                    let col = if active {
+                                        [0xd2 as f32 / 255.0, 0x8e as f32 / 255.0, 0x1b as f32 / 255.0, 1.0]
+                                    } else {
+                                        [0x2b as f32 / 255.0, 0x2d as f32 / 255.0, 0x31 as f32 / 255.0, 1.0]
+                                    };
+                                    if accent_button(ui, &format!("{label}##ptab{i}"), col) {
+                                        viewport_settings.props_tab = i as u8;
+                                    }
+                                    if i < 2 { ui.same_line(); }
+                                }
                                 ui.separator();
                                 if let Some(idx) = *selected {
                                     if let Some(r) = resources.get(idx) {
@@ -516,32 +529,6 @@ pub(crate) fn draw_studio_workspace(
                                 }
                             });
 
-                        ui.same_line();
-                        ui.child_window("##props_tabs")
-                            .size([28.0, 0.0])
-                            .build(ui, || {
-                                for (i, label) in ["O", "S", "T"].iter().enumerate() {
-                                    let active = viewport_settings.props_tab == i as u8;
-                                    let col = if active {
-                                        [
-                                            0xd2 as f32 / 255.0,
-                                            0x8e as f32 / 255.0,
-                                            0x1b as f32 / 255.0,
-                                            1.0,
-                                        ]
-                                    } else {
-                                        [
-                                            0x2b as f32 / 255.0,
-                                            0x2d as f32 / 255.0,
-                                            0x31 as f32 / 255.0,
-                                            1.0,
-                                        ]
-                                    };
-                                    if accent_button(ui, &format!("{label}##ptab{i}"), col) {
-                                        viewport_settings.props_tab = i as u8;
-                                    }
-                                }
-                            });
                     });
             } else {
                 ui.same_line();
