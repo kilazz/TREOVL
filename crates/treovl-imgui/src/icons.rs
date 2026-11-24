@@ -17,7 +17,7 @@ pub const KIND_TEXTURE: &str = "@";
 pub const KIND_SHADER: &str = "#";
 pub const KIND_DEFAULT: &str = "+";
 
-// Viewport tool shelf (Blender-style, ASCII-safe glyphs).
+// Viewport tool shelf — short readable labels instead of cryptic glyphs.
 pub const TOOL_GLYPHS: [&str; 10] = [
-    "[]", "(*)", "<+>", "(R)", "[S]", "<T>", "/", "~", "#8", "*L",
+    "SEL", "CUR", "MOV", "ROT", "SCL", "TRF", "ANT", "MEA", "CUB", "LGT",
 ];

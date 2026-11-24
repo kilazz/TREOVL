@@ -438,9 +438,6 @@ fn draw_ui(
 
                     );
                 }
-                if let Some(_tab) = ui.tab_item("Terminal Log") {
-                    draw_log(ui, log, mono_font);
-                }
                 if let Some(_tab) = ui.tab_item("Native Editor") {
                     draw_native_editor(
                         ui,
@@ -537,7 +534,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
         ],
     );
     for (i, glyph) in glyphs.iter().enumerate() {
-        ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 8.0 + i as f32 * 28.0]);
+        ui.set_cursor_pos([local_top[0] + 6.0, local_top[1] + 36.0 + i as f32 * 34.0]);
         // Highlight the active tool (Blender blue).
         let _sel = ui.push_style_color(
             dear_imgui_rs::StyleColor::Button,
@@ -557,17 +554,17 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
                 ]
             },
         );
-        if ui.button_with_size(*glyph, [26.0, 24.0]) {
+        if ui.button_with_size(*glyph, [38.0, 30.0]) {
             *active_tool = i as u8;
         }
         drop(_sel);
         if ui.is_item_hovered() {
             // Tooltip via simple text next to the shelf (avoids nested popup).
-            ui.set_cursor_pos([local_top[0] + 36.0, local_top[1] + 10.0 + i as f32 * 28.0]);
+            ui.set_cursor_pos([local_top[0] + 46.0, local_top[1] + 40.0 + i as f32 * 34.0]);
             ui.text_colored(theme::accent::GOLD, TIPS[i]);
             ui.set_cursor_pos([
                 local_top[0] + 6.0,
-                local_top[1] + 8.0 + (i + 1) as f32 * 28.0,
+                local_top[1] + 36.0 + (i + 1) as f32 * 34.0,
             ]);
         }
     }
@@ -878,31 +875,35 @@ fn draw_object_menu(
     });
 }
 
+/// ASCII toggle button — avoids the missing-glyph check mark of the Inter font.
+fn ascii_toggle(ui: &Ui, label: &str, value: &mut bool) {
+    let text = if *value { format!("[x] {label}") } else { format!("[ ] {label}") };
+    if ui.button(text) { *value = !*value; }
+}
+
 /// Blender-style Viewport Overlays popup (full settings).
 fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");
     ui.separator();
     ui.text("Guides");
     ui.separator();
-    ui.checkbox("Floor", &mut v.show_floor);
+    ascii_toggle(ui, "Floor", &mut v.show_floor);
     ui.same_line();
-    ui.checkbox("Axes", &mut v.show_axes);
-    if ui.checkbox("Grid", &mut v.show_grid) {
-        // Grid visibility toggled; scene renderer reads this next frame.
-    }
+    ascii_toggle(ui, "Axes", &mut v.show_axes);
+    ascii_toggle(ui, "Grid", &mut v.show_grid);
     ui.text("Grid scale");
     ui.same_line();
     ui.input_int("##gridsub", &mut v.grid_subdiv);
     ui.separator();
     ui.text("Text");
     ui.separator();
-    ui.checkbox("Stats", &mut v.show_stats);
+    ascii_toggle(ui, "Stats", &mut v.show_stats);
     ui.same_line();
-    ui.checkbox("Bones", &mut v.show_bones);
+    ascii_toggle(ui, "Bones", &mut v.show_bones);
     ui.separator();
     ui.text("Geometry");
     ui.separator();
-    if ui.checkbox("Wireframe", &mut v.wireframe) { /* applied to scene next frame */ }
+    ascii_toggle(ui, "Wireframe", &mut v.wireframe);
 }
 
 /// Blender-style Viewport Shading popup (studio lights, color, x-ray).
@@ -933,22 +934,22 @@ fn draw_shading_popup(ui: &Ui, v: &mut ViewportSettings) {
         }
     }
     ui.separator();
-    ui.checkbox("X-Ray", &mut v.xray);
+    ascii_toggle(ui, "X-Ray", &mut v.xray);
 }
 
 /// Blender-style Viewport Gizmos popup.
 fn draw_gizmos_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Gizmos");
     ui.separator();
-    ui.checkbox("Show gizmos", &mut v.show_gizmos);
+    ascii_toggle(ui, "Show gizmos", &mut v.show_gizmos);
     ui.separator();
     ui.text("Object Gizmos");
     ui.separator();
-    ui.checkbox("Move", &mut v.gizmo_move);
+    ascii_toggle(ui, "Move", &mut v.gizmo_move);
     ui.same_line();
-    ui.checkbox("Rotate", &mut v.gizmo_rotate);
+    ascii_toggle(ui, "Rotate", &mut v.gizmo_rotate);
     ui.same_line();
-    ui.checkbox("Scale", &mut v.gizmo_scale);
+    ascii_toggle(ui, "Scale", &mut v.gizmo_scale);
     ui.separator();
     let orientations = ["Global", "Local", "View", "Cursor"];
     ui.text("Orientation");
