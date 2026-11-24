@@ -485,7 +485,7 @@ pub(crate) fn splitter_bar(
     let p = ui.cursor_screen_pos();
 
     // Hit area first (so `is_item_hovered` refers to the splitter).
-    ui.invisible_button(id, [8.0, h]);
+    ui.invisible_button(id, [14.0, h]);
     let hovered = ui.is_item_hovered();
     let active = ui.is_item_active();
 
@@ -506,18 +506,17 @@ pub(crate) fn splitter_bar(
             1.0,
         ]
     };
-    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], bg)
+    dl.add_rect([p[0] + 2.0, p[1]], [p[0] + 12.0, p[1] + h], bg)
         .filled(true)
         .build();
-    let gx = p[0] + 3.0;
-    let gy = p[1] + (h - 24.0) * 0.5;
-    let grip = [
-        0x80 as f32 / 255.0,
-        0x80 as f32 / 255.0,
-        0x80 as f32 / 255.0,
-        1.0,
-    ];
-    dl.add_rect([gx, gy], [gx + 2.0, gy + 24.0], grip)
+    let gx = p[0] + 5.0;
+    let gy = p[1] + (h - 30.0) * 0.5;
+    let grip = if hovered || active {
+        [0.90, 0.72, 0.25, 1.0]
+    } else {
+        [0.62, 0.62, 0.66, 1.0]
+    };
+    dl.add_rect([gx, gy], [gx + 3.0, gy + 30.0], grip)
         .filled(true)
         .build();
 

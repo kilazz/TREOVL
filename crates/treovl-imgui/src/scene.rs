@@ -29,7 +29,6 @@ pub struct SceneRenderer {
     /// Bones in the mesh's own palette order (the space of vertex joint indices).
     mesh_palette: Vec<ObjectBone>,
     bone_labels_world: Vec<(String, [f32; 3])>,
-    last_view_proj: glam::Mat4,
     root_motion: bool,
     // GPU texture that receives the CPU framebuffer for ImGui display.
     device: wgpu::Device,
@@ -112,7 +111,6 @@ impl SceneRenderer {
             rig_name: String::new(),
             mesh_palette: Vec::new(),
             bone_labels_world: Vec::new(),
-            last_view_proj: glam::Mat4::IDENTITY,
             root_motion: false,
             device: device.clone(),
             texture,
@@ -339,9 +337,30 @@ impl SceneRenderer {
         self.obj_scale = 1.0;
     }
     pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
-        // Use the EXACT matrix the renderer used for this frame instead of a
-        // hand-rolled camera basis (which was mirrored and offset).
-        let clip = self.last_view_proj * glam::Vec4::new(p[0], p[1], p[2], 1.0);
+        // Reconstruct the EXACT same view-proj as `treovl-render::frame.rs`.
+        let (yaw, pitch, dist) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
+        let min = glam::Vec3::from_array(self.bounds_min);
+        let max = glam::Vec3::from_array(self.bounds_max);
+        let center = if min.x.is_finite() {
+            (min + max) * 0.5
+        } else {
+            glam::Vec3::ZERO
+        };
+        let eye = center
+            + glam::Vec3::new(
+                yaw.sin() * pitch.cos() * dist,
+                pitch.sin() * dist,
+                yaw.cos() * pitch.cos() * dist,
+            );
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let proj = treovl_render::perspective_rh_zo(
+            self.camera.fov_degrees.to_radians().clamp(0.4, 2.0),
+            aspect,
+            0.1,
+            2000.0,
+        );
+        let view = treovl_render::look_at_rh(eye, center, glam::Vec3::Y);
+        let clip = (proj * view) * glam::Vec4::new(p[0], p[1], p[2], 1.0);
         if clip.w.abs() < 1e-6 {
             return [f32::MAX, f32::MAX];
         }
