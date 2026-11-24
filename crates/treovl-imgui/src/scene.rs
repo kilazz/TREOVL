@@ -74,9 +74,8 @@ pub struct SceneRenderer {
     playing: bool,
     duration: f32,
     frame_rate: f32,
-    // Independent FaceFX player (second timeline strip).
+    // FaceFX channel, phase-locked to the single master timeline.
     face_time: f32,
-    face_playing: bool,
     face_duration: f32,
     face_rate: f32,
 }
@@ -159,7 +158,6 @@ impl SceneRenderer {
             duration: 1.0,
             frame_rate: 15.0,
             face_time: 0.0,
-            face_playing: false,
             face_duration: 1.0,
             face_rate: 30.0,
         }
@@ -636,38 +634,30 @@ impl SceneRenderer {
         }
     }
 
-    /// Load a FaceFX clip as an independent second player. The discovered
-    /// clips are already fully parsed `AnimationClip`s serialized to JSON —
-    /// running them through the chunk importer was the cause of the
-    /// "Container header truncated" errors.
+    /// Load a FaceFX clip into the second channel of the shared timeline.
+    /// Discovered clips are fully parsed `AnimationClip`s serialized to JSON —
+    /// the chunk importer caused the "Container header truncated" errors.
     pub fn load_face_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
         let clip = parse_face_clip(bytes, json)?;
         let name = clip.name.clone();
         self.face_rate = clip.frame_rate.max(1.0);
         self.face_duration = clip.duration_seconds.max(0.1);
         self.face_time = 0.0;
-        self.face_playing = true;
         self.face_clip = Some(clip);
+        if self.clip.is_none() {
+            self.playing = true;
+        }
         self.dirty = true;
         Ok(name)
     }
 
-    /// (playing, time, duration, fps) of the independent FaceFX strip.
-    pub fn face_timeline(&self) -> Option<(bool, f32, f32, f32)> {
+    /// Read-only info for the inline FaceFX counter on the master strip.
+    pub fn face_timeline(&self) -> Option<(f32, f32, f32)> {
         self.face_clip
             .as_ref()
-            .map(|_| (self.face_playing, self.face_time, self.face_duration, self.face_rate))
+            .map(|_| (self.face_time, self.face_duration, self.face_rate))
     }
 
-    pub fn toggle_face_play(&mut self) {
-        self.face_playing = !self.face_playing;
-        self.dirty = true;
-    }
-
-    pub fn set_face_time(&mut self, t: f32) {
-        self.face_time = t.clamp(0.0, self.face_duration);
-        self.dirty = true;
-    }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
         use treovl_core::engine::assets::animation::{
             import_animation_from_json, parse_animation_clip,
@@ -683,6 +673,7 @@ impl SceneRenderer {
         self.frame_rate = clip.frame_rate.max(1.0);
         self.duration = clip.duration_seconds.max(0.1);
         self.time = 0.0;
+        self.face_time = 0.0;
         self.playing = true;
         self.dirty = true;
         Ok(name)
@@ -694,22 +685,41 @@ impl SceneRenderer {
     pub fn is_playing(&self) -> bool {
         self.playing
     }
+    /// Master timeline: the body clip when present, otherwise the FaceFX clip.
     pub fn timeline(&self) -> (f32, f32, f32) {
-        (self.time, self.duration, self.frame_rate)
+        if self.clip.is_some() {
+            (self.time, self.duration, self.frame_rate)
+        } else if self.face_clip.is_some() {
+            (self.face_time, self.face_duration, self.face_rate)
+        } else {
+            (self.time, self.duration, self.frame_rate)
+        }
     }
+    /// One scrubber drives both channels by normalized phase, so clips with
+    /// different durations stay in sync instead of drifting apart.
     pub fn set_time(&mut self, t: f32) {
-        self.time = t.clamp(0.0, self.duration);
+        if self.clip.is_some() {
+            self.time = t.clamp(0.0, self.duration);
+            if self.face_clip.is_some() {
+                self.face_time = (self.time / self.duration) * self.face_duration;
+            }
+        } else if self.face_clip.is_some() {
+            self.face_time = t.clamp(0.0, self.face_duration);
+        }
         self.dirty = true;
     }
 
     pub fn render(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, delta: f32) {
         if self.playing {
-            self.time = (self.time + delta) % self.duration;
+            if self.clip.is_some() {
+                self.time = (self.time + delta) % self.duration;
+                if self.face_clip.is_some() {
+                    self.face_time = (self.time / self.duration) * self.face_duration;
+                }
+            } else if self.face_clip.is_some() {
+                self.face_time = (self.face_time + delta) % self.face_duration;
+            }
             // Animations now drive real skin matrices, so playing frames are dirty.
-            self.dirty = true;
-        }
-        if self.face_playing && self.face_clip.is_some() {
-            self.face_time = (self.face_time + delta) % self.face_duration;
             self.dirty = true;
         }
         // The original renderer reads every frame back to CPU (RgbaBuffer).
@@ -806,8 +816,7 @@ impl SceneRenderer {
                     for (dst, src) in out.matrices.iter_mut().zip(face_out.matrices.iter()) {
                         let a = dst.to_cols_array();
                         let b = src.to_cols_array();
-                        let blended: [f32; 16] =
-                            std::array::from_fn(|i| a[i] * 0.5 + b[i] * 0.5);
+                        let blended: [f32; 16] = std::array::from_fn(|i| a[i] * 0.5 + b[i] * 0.5);
                         *dst = glam::Mat4::from_cols_array(&blended);
                     }
                 }
@@ -895,13 +904,13 @@ impl SceneRenderer {
             &self.rig_bones,
             self.clip.as_ref(),
             if self.together {
-                self.face_clip.as_ref().map(|c| (c, 0.5))
+                self.face_clip
+                    .as_ref()
+                    .map(|c| (c, 0.5, self.face_time))
             } else {
                 None
             },
-            self.face_clip.as_ref(),
             self.time,
-            self.face_time,
             self.root_motion,
             self.show_bones && self.show_skeleton,
         );

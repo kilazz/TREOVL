@@ -191,8 +191,6 @@ pub(crate) enum GuiAction {
     LoadDemoHdri,
     ClearHdri,
     SetFontScale(f32),
-    ToggleFacePlay,
-    SetFaceTime(f32),
     ToggleComposite {
         enabled: bool,
     },

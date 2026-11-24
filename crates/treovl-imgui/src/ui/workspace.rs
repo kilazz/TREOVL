@@ -172,11 +172,7 @@ pub(crate) fn draw_studio_workspace(
                     }
                     // The 3D view, with an animation bar and terminal log docked below.
                     let face_info = scene.and_then(|s| s.face_timeline());
-                    let anim_h = if scene_info.is_some() {
-                        if face_info.is_some() { 88.0 } else { 52.0 }
-                    } else {
-                        0.0
-                    };
+                    let anim_h = if scene_info.is_some() { 52.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
                     let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
@@ -301,50 +297,22 @@ pub(crate) fn draw_studio_workspace(
                                 ui.same_line();
                                 let frame = (t * fps).round() as i32;
                                 let total = (dur * fps).round() as i32;
-                                ui.text(format!("Frame {frame} / {total}"));
+                                // One master phase drives body and FaceFX.
+                                let counter = if let Some((ft, fdur, ffps)) = face_info {
+                                    format!(
+                                        "Frame {frame} / {total}  |  Face {}/{}",
+                                        (ft * ffps).round() as i32,
+                                        (fdur * ffps).round() as i32
+                                    )
+                                } else {
+                                    format!("Frame {frame} / {total}")
+                                };
+                                ui.text(counter);
                                 ui.separator();
                                 ui.set_next_item_width(ui.content_region_avail_width());
                                 let mut scrub = t;
                                 if ui.slider("##timeline", 0.0, dur, &mut scrub) {
                                     on_set_time(scrub);
-                                }
-
-                                // --- Independent FaceFX timeline ---
-                                if let Some((fplaying, ft, fdur, ffps)) = face_info {
-                                    ui.text_colored(theme::accent::GOLD, "FaceFX");
-                                    ui.same_line();
-                                    if ui.button_with_size("|<<##fx_start", [34.0, 24.0]) {
-                                        actions.borrow_mut().push(GuiAction::SetFaceTime(0.0));
-                                    }
-                                    ui.same_line();
-                                    if ui.button_with_size("<##fx_prev", [34.0, 24.0]) {
-                                        actions.borrow_mut().push(GuiAction::SetFaceTime(ft - 1.0 / ffps));
-                                    }
-                                    ui.same_line();
-                                    if ui.button_with_size(
-                                        if fplaying { "||##fx_play" } else { ">##fx_play" },
-                                        [34.0, 24.0],
-                                    ) {
-                                        actions.borrow_mut().push(GuiAction::ToggleFacePlay);
-                                    }
-                                    ui.same_line();
-                                    if ui.button_with_size(">##fx_next", [34.0, 24.0]) {
-                                        actions.borrow_mut().push(GuiAction::SetFaceTime(ft + 1.0 / ffps));
-                                    }
-                                    ui.same_line();
-                                    if ui.button_with_size(">|##fx_end", [34.0, 24.0]) {
-                                        actions.borrow_mut().push(GuiAction::SetFaceTime(fdur));
-                                    }
-                                    ui.same_line();
-                                    let frame = (ft * ffps).round() as i32;
-                                    let total = (fdur * ffps).round() as i32;
-                                    ui.text(format!("Frame {frame} / {total}"));
-                                    ui.separator();
-                                    ui.set_next_item_width(ui.content_region_avail_width());
-                                    let mut scrub = ft;
-                                    if ui.slider("##face_timeline", 0.0, fdur, &mut scrub) {
-                                        actions.borrow_mut().push(GuiAction::SetFaceTime(scrub));
-                                    }
                                 }
                             });
                     }

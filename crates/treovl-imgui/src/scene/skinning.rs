@@ -22,10 +22,9 @@ pub(crate) fn evaluate(
     mesh_palette: &[ObjectBone],
     rig_bones: &[ObjectBone],
     clip: Option<&AnimationClip>,
-    extra_clip: Option<(&AnimationClip, f32)>,
-    face_clip: Option<&AnimationClip>,
+    // (clip, blend weight, sample time) of the second channel.
+    extra_clip: Option<(&AnimationClip, f32, f32)>,
     time: f32,
-    face_time: f32,
     root_motion: bool,
     show_skeleton: bool,
 ) -> SkinFrame {
@@ -63,12 +62,13 @@ pub(crate) fn evaluate(
     };
 
     // Together: blend the second clip's skin matrices into the first one.
-    if let Some((extra, weight)) = extra_clip
+    if let Some((extra, weight, extra_time)) = extra_clip
         && !mesh_bones.is_empty()
         && !anim_bones.is_empty()
     {
         let w = weight.clamp(0.0, 1.0);
-        let other = compute_skinning_matrices(mesh_bones, anim_bones, extra, time, root_motion);
+        let other =
+            compute_skinning_matrices(mesh_bones, anim_bones, extra, extra_time, root_motion);
         for (dst, src) in output.matrices.iter_mut().zip(other.matrices.iter()) {
             let a = dst.to_cols_array();
             let b = src.to_cols_array();
@@ -84,18 +84,20 @@ pub(crate) fn evaluate(
         }
     }
 
-    // FaceFX clips target runtime face bones, which are usually absent from
-    // the mesh palette. Evaluate them on the rig and expose their joints so
-    // the face animation is at least visible as a separate overlay.
-    let face_output = face_clip
-        .filter(|_| !anim_bones.is_empty())
-        .map(|clip| compute_skinning_matrices(anim_bones, anim_bones, clip, face_time, root_motion));
+    // One skeleton only. Bones animated by the face channel are highlighted in
+    // the same line set instead of drawing a second, offset skeleton on top.
+    let face_bones: Vec<&str> = extra_clip
+        .map(|(clip, _, _)| clip.bone_tracks.iter().map(|t| t.bone_name.as_str()).collect())
+        .unwrap_or_default();
 
     let mut lines = Vec::new();
-    if show_skeleton && !anim_bones.is_empty() {
+    // Draw the MESH palette, not the (larger) animation rig: bone_positions
+    // are returned in mesh space, and drawing extra rig bones produced ghost
+    // limbs that looked like a second skeleton.
+    if show_skeleton && !mesh_bones.is_empty() {
         const D: f32 = 0.025;
-        for (i, bone) in anim_bones.iter().enumerate() {
-            if i >= anim_bones.len() {
+        for (i, bone) in mesh_bones.iter().enumerate() {
+            if i >= mesh_bones.len() {
                 break;
             }
             let child = output
@@ -104,23 +106,32 @@ pub(crate) fn evaluate(
                 .map(|v| [v.x, v.y, v.z])
                 .unwrap_or([bone.matrix[12], bone.matrix[13], bone.matrix[14]]);
             let parent_idx = bone.parent_index;
-            if parent_idx >= 0 && (parent_idx as usize) < anim_bones.len() {
+            if parent_idx >= 0 && (parent_idx as usize) < mesh_bones.len() {
                 let parent = output
                     .bone_positions
                     .get(parent_idx as usize)
                     .map(|v| [v.x, v.y, v.z])
                     .unwrap_or([
-                        anim_bones[parent_idx as usize].matrix[12],
-                        anim_bones[parent_idx as usize].matrix[13],
-                        anim_bones[parent_idx as usize].matrix[14],
+                        mesh_bones[parent_idx as usize].matrix[12],
+                        mesh_bones[parent_idx as usize].matrix[13],
+                        mesh_bones[parent_idx as usize].matrix[14],
                     ]);
+                let face_bone = face_bones.contains(&bone.name.as_str());
                 lines.push(GridVertex {
                     position: parent,
-                    color: [1.0, 0.0, 1.0, 0.9],
+                    color: if face_bone {
+                        [1.0, 0.85, 0.3, 0.95]
+                    } else {
+                        [1.0, 0.0, 1.0, 0.9]
+                    },
                 });
                 lines.push(GridVertex {
                     position: child,
-                    color: [0.0, 1.0, 1.0, 0.9],
+                    color: if face_bone {
+                        [0.3, 1.0, 0.8, 0.95]
+                    } else {
+                        [0.0, 1.0, 1.0, 0.9]
+                    },
                 });
             }
             for axis in 0..3 {
@@ -140,7 +151,7 @@ pub(crate) fn evaluate(
         }
     }
 
-    let bone_world = anim_bones
+    let bone_world = mesh_bones
         .iter()
         .enumerate()
         .map(|(i, b)| {
@@ -152,47 +163,6 @@ pub(crate) fn evaluate(
             (b.name.clone(), p)
         })
         .collect();
-
-    let mut bone_world: Vec<(String, [f32; 3])> = bone_world;
-    if let Some(face) = &face_output {
-        const D: f32 = 0.02;
-        for (i, bone) in anim_bones.iter().enumerate() {
-            let Some(child) = face.bone_positions.get(i).map(|v| [v.x, v.y, v.z]) else {
-                continue;
-            };
-            let parent_idx = bone.parent_index;
-            if parent_idx >= 0
-                && let Some(parent) = face
-                    .bone_positions
-                    .get(parent_idx as usize)
-                    .map(|v| [v.x, v.y, v.z])
-            {
-                lines.push(GridVertex {
-                    position: parent,
-                    color: [1.0, 0.45, 0.85, 0.95],
-                });
-                lines.push(GridVertex {
-                    position: child,
-                    color: [1.0, 0.85, 0.30, 0.95],
-                });
-            }
-            for axis in 0..3 {
-                let mut a = child;
-                let mut c = child;
-                a[axis] -= D;
-                c[axis] += D;
-                lines.push(GridVertex {
-                    position: a,
-                    color: [1.0, 0.75, 0.25, 1.0],
-                });
-                lines.push(GridVertex {
-                    position: c,
-                    color: [1.0, 0.75, 0.25, 1.0],
-                });
-            }
-            bone_world.push((format!("FX {}", bone.name), child));
-        }
-    }
 
     SkinFrame {
         // Without an animation clip the mesh stays in its authored bind pose.

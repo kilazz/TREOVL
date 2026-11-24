@@ -246,16 +246,6 @@ impl App {
             GuiAction::SetFontScale(scale) => {
                 self.imgui.style_mut().set_font_scale_main(scale);
             }
-            GuiAction::ToggleFacePlay => {
-                if let Some(s) = self.scene.as_mut() {
-                    s.toggle_face_play();
-                }
-            }
-            GuiAction::SetFaceTime(t) => {
-                if let Some(s) = self.scene.as_mut() {
-                    s.set_face_time(t);
-                }
-            }
             GuiAction::UpdateTransform => {
                 if let Some(i) = self.active_entity {
                     let name = self
