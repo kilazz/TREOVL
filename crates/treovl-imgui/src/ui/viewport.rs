@@ -103,85 +103,79 @@ pub(crate) fn draw_object_toolbar(
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
 ) {
-    let toggles: [(&str, &mut bool); 9] = [
+    // ---- VIEW: overlays and camera -------------------------------------
+    ui.text_colored(theme::accent::GOLD, "VIEW");
+    ui.same_line();
+    let view_toggles: [(&str, &mut bool); 8] = [
+        ("Grid", &mut vp.show_grid),
+        ("Axes", &mut vp.show_axes),
+        ("Gizmo", &mut vp.show_gizmos),
+        ("Stats", &mut vp.show_stats),
+        ("XRay", &mut vp.xray),
+        ("Wire", &mut vp.wireframe),
+        ("SurfW", &mut vp.surface_wire),
+        ("Names", &mut vp.names),
+    ];
+    for (label, value) in view_toggles {
+        let tag = if *value { "ON" } else { "OFF" };
+        if ui.small_button(format!("{label}:{tag}")) {
+            *value = !*value;
+        }
+        ui.same_line();
+    }
+    ui.text("FOV");
+    ui.same_line();
+    ui.set_next_item_width(70.0);
+    ui.slider("##fov", 20.0, 120.0, &mut vp.fov);
+    ui.separator();
+
+    // ---- SKIN: skeleton, weights and animation mixing -------------------
+    ui.text_colored(theme::accent::GOLD, "SKIN");
+    ui.same_line();
+    let skin_toggles: [(&str, &mut bool); 8] = [
         ("Skin", &mut vp.skinning),
         ("Root", &mut vp.root_motion),
         ("Mesh", &mut vp.show_mesh),
         ("Skel", &mut vp.show_skeleton),
-        ("X-Ray", &mut vp.xray),
-        ("Names", &mut vp.names),
-        ("Wire", &mut vp.wireframe),
         ("VL", &mut vp.vertex_labels),
-        ("SurfW", &mut vp.surface_wire),
+        ("SkinDbg", &mut vp.skin_debug),
+        ("SmoothW", &mut vp.smooth_weights),
+        ("Together", &mut vp.together),
     ];
-    for (i, (label, value)) in toggles.into_iter().enumerate() {
-        if i > 0 {
-            ui.same_line();
-        }
-        let suffix = if *value { ":ON" } else { ":OFF" };
-        if ui.small_button(format!("{label}{suffix}")) {
+    for (label, value) in skin_toggles {
+        let tag = if *value { "ON" } else { "OFF" };
+        if ui.small_button(format!("{label}:{tag}")) {
             *value = !*value;
         }
+        ui.same_line();
     }
-    ui.separator();
-    if ui.small_button(if vp.skin_debug {
-        "SkinDbg:ON"
-    } else {
-        "SkinDbg:OFF"
-    }) {
-        vp.skin_debug = !vp.skin_debug;
-    }
+    ui.text("bone");
     ui.same_line();
-    ui.set_next_item_width(50.0);
-    ui.input_int("##bone", &mut vp.skin_debug_bone);
+    ui.set_next_item_width(46.0);
+    ui.input_int("##skindbg_bone", &mut vp.skin_debug_bone);
     ui.same_line();
-    if ui.small_button(if vp.smooth_weights {
-        "SmoothW:ON"
-    } else {
-        "SmoothW:OFF"
-    }) {
-        vp.smooth_weights = !vp.smooth_weights;
-    }
-    ui.same_line();
-    if ui.small_button(if vp.together {
-        "Together:ON"
-    } else {
-        "Together:OFF"
-    }) {
-        vp.together = !vp.together;
-    }
-    ui.same_line();
-    if ui.small_button(if vp.composite {
-        "Composite:ON"
-    } else {
-        "Composite:OFF"
-    }) {
+    if ui.small_button(if vp.composite { "Composite:ON" } else { "Composite:OFF" }) {
         vp.composite = !vp.composite;
         actions.borrow_mut().push(GuiAction::ToggleComposite {
             enabled: vp.composite,
         });
     }
+    ui.separator();
+
+    // ---- LIGHT: shadows, AO and exposure --------------------------------
+    ui.text_colored(theme::accent::GOLD, "LIGHT");
     ui.same_line();
-    if ui.small_button(if vp.shadows {
-        "Shadows:ON"
-    } else {
-        "Shadows:OFF"
-    }) {
+    if ui.small_button(if vp.shadows { "Shadows:ON" } else { "Shadows:OFF" }) {
         vp.shadows = !vp.shadows;
     }
     ui.same_line();
     if ui.small_button(if vp.ao { "AO:ON" } else { "AO:OFF" }) {
         vp.ao = !vp.ao;
     }
-    ui.separator();
-    ui.text("FOV");
-    ui.same_line();
-    ui.set_next_item_width(80.0);
-    ui.slider("##fov", 20.0, 120.0, &mut vp.fov);
     ui.same_line();
     ui.text("Bright");
     ui.same_line();
-    ui.set_next_item_width(80.0);
+    ui.set_next_item_width(70.0);
     ui.slider("##bright", 0.0, 1.5, &mut vp.brightness);
     ui.same_line();
     ui.set_next_item_width(120.0);
@@ -190,7 +184,6 @@ pub(crate) fn draw_object_toolbar(
         std::borrow::Cow::Borrowed(*s)
     });
 }
-
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");
     ui.separator();

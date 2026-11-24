@@ -91,81 +91,81 @@ pub(crate) fn draw_studio_workspace(
     draw_object_toolbar(ui, viewport_settings, actions);
     ui.separator();
     // View controls moved here from the viewport header.
-                    if ui.button_with_size("V", [34.0, 24.0]) {
-                        ui.open_popup("##view_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##view_menu") {
-                        let mut view = None;
-                        let mut frame = false;
-                        draw_view_menu(ui, &mut view, &mut frame);
-                        if let Some(v) = view {
-                            on_view(v);
-                        }
-                        if frame {
-                            on_frame();
-                        }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("S", [34.0, 24.0]) {
-                        ui.open_popup("##select_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##select_menu") {
-                        draw_select_menu(ui, selected, resources.len());
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("A", [34.0, 24.0]) {
-                        ui.open_popup("##add_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##add_menu") {
-                        let mut add = None;
-                        draw_add_menu(ui, &mut add);
-                        if let Some(a) = add {
-                            on_add(a);
-                        }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("O", [34.0, 24.0]) {
-                        ui.open_popup("##object_menu");
-                    }
-                    if let Some(_p) = ui.begin_popup("##object_menu") {
-                        let mut reset = false;
-                        let mut dup = false;
-                        let mut del = false;
-                        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
-                        if reset {
-                            on_reset_transform();
-                        }
-                        if dup {
-                            on_dup();
-                        }
-                        if del {
-                            on_del();
-                        }
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Ov", [38.0, 24.0]) {
-                        ui.open_popup("##overlays_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##overlays_popup") {
-                        draw_overlays_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Sh", [38.0, 24.0]) {
-                        ui.open_popup("##shading_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##shading_popup") {
-                        draw_shading_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button_with_size("Gz", [38.0, 24.0]) {
-                        ui.open_popup("##gizmos_popup");
-                    }
-                    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
-                        draw_gizmos_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    
-                    
+    ui.text_colored(theme::accent::GOLD, "VIEW CTRL");
+    ui.same_line();
+    if ui.button_with_size("V", [34.0, 24.0]) {
+        ui.open_popup("##view_menu");
+    }
+    if let Some(_p) = ui.begin_popup("##view_menu") {
+        let mut view = None;
+        let mut frame = false;
+        draw_view_menu(ui, &mut view, &mut frame);
+        if let Some(v) = view {
+            on_view(v);
+        }
+        if frame {
+            on_frame();
+        }
+    }
+    ui.same_line();
+    if ui.button_with_size("S", [34.0, 24.0]) {
+        ui.open_popup("##select_menu");
+    }
+    if let Some(_p) = ui.begin_popup("##select_menu") {
+        draw_select_menu(ui, selected, resources.len());
+    }
+    ui.same_line();
+    if ui.button_with_size("A", [34.0, 24.0]) {
+        ui.open_popup("##add_menu");
+    }
+    if let Some(_p) = ui.begin_popup("##add_menu") {
+        let mut add = None;
+        draw_add_menu(ui, &mut add);
+        if let Some(a) = add {
+            on_add(a);
+        }
+    }
+    ui.same_line();
+    if ui.button_with_size("O", [34.0, 24.0]) {
+        ui.open_popup("##object_menu");
+    }
+    if let Some(_p) = ui.begin_popup("##object_menu") {
+        let mut reset = false;
+        let mut dup = false;
+        let mut del = false;
+        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
+        if reset {
+            on_reset_transform();
+        }
+        if dup {
+            on_dup();
+        }
+        if del {
+            on_del();
+        }
+    }
+    ui.same_line();
+    if ui.button_with_size("Ov", [38.0, 24.0]) {
+        ui.open_popup("##overlays_popup");
+    }
+    if let Some(_p) = ui.begin_popup("##overlays_popup") {
+        draw_overlays_popup(ui, viewport_settings);
+    }
+    ui.same_line();
+    if ui.button_with_size("Sh", [38.0, 24.0]) {
+        ui.open_popup("##shading_popup");
+    }
+    if let Some(_p) = ui.begin_popup("##shading_popup") {
+        draw_shading_popup(ui, viewport_settings);
+    }
+    ui.same_line();
+    if ui.button_with_size("Gz", [38.0, 24.0]) {
+        ui.open_popup("##gizmos_popup");
+    }
+    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
+        draw_gizmos_popup(ui, viewport_settings);
+    }
+    ui.same_line();
 
     ui.separator();
     // ---- Three-column editor area (fills remaining height) ---------------
