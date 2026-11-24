@@ -7,7 +7,7 @@ pub struct PersistentRenderTarget {
     pub _height: u32,
     pub render_texture: wgpu::Texture,
     pub render_view: wgpu::TextureView,
-    pub _depth_texture: wgpu::Texture,
+    pub depth_texture: wgpu::Texture,
     pub depth_view: wgpu::TextureView,
     pub staging_buffers: [wgpu::Buffer; STAGING_BUFFER_COUNT],
     pub current_staging_idx: usize,
@@ -44,7 +44,7 @@ impl PersistentRenderTarget {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -74,7 +74,7 @@ impl PersistentRenderTarget {
             _height: height,
             render_texture,
             render_view,
-            _depth_texture: depth_texture,
+            depth_texture,
             depth_view,
             staging_buffers,
             current_staging_idx: 0,

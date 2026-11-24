@@ -46,6 +46,9 @@ pub struct Pipelines {
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
+    pub prev_depth_texture: wgpu::Texture,
+    pub prev_depth_view: wgpu::TextureView,
+    pub shadow_sampler: wgpu::Sampler,
     pub shadow_buffer: wgpu::Buffer,
     pub shadow_scene_bind_group: wgpu::BindGroup,
     pub shadow_bind_group: wgpu::BindGroup,
@@ -255,6 +258,19 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         ],
     });
 
+    // Previous-frame depth for the screen-space AO lookup (resized each frame).
+    let prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Previous Frame Depth (SSAO)"),
+        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Depth32Float,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let prev_depth_view = prev_depth_texture.create_view(&Default::default());
+
     // ---- Shadow map resources ------------------------------------------
     let shadow_extent = wgpu::Extent3d {
         width: 1024,
@@ -299,6 +315,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Depth,
+                    },
+                    count: None,
+                },
             ],
         });
     let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -312,6 +338,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(&shadow_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(&prev_depth_view),
             },
         ],
     });
@@ -671,6 +701,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
+        prev_depth_texture,
+        prev_depth_view,
+        shadow_sampler,
         shadow_texture,
         shadow_view,
         shadow_bind_group_layout,
@@ -679,4 +712,43 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         shadow_bind_group,
         shadow_pipeline,
     })
+}
+
+impl Pipelines {
+    /// Resize the previous-frame depth texture used by the AO lookup and
+    /// refresh the bind group that samples it.
+    pub fn resize_prev_depth(&mut self, device: &wgpu::Device, width: u32, height: u32) {
+        if self.prev_depth_texture.width() == width && self.prev_depth_texture.height() == height {
+            return;
+        }
+        self.prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Previous Frame Depth (SSAO)"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        self.prev_depth_view = self.prev_depth_texture.create_view(&Default::default());
+        self.shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Shadow + AO Bind Group"),
+            layout: &self.shadow_bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&self.shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&self.prev_depth_view),
+                },
+            ],
+        });
+    }
 }

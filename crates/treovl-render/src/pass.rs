@@ -80,7 +80,7 @@ impl WgpuRenderer {
                 view: depth_view,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Discard,
+                    store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,
             }),
@@ -154,7 +154,8 @@ impl WgpuRenderer {
         width: u32,
         height: u32,
     ) -> Result<RgbaBuffer> {
-        let (render_texture, render_view, depth_view, staging_buffer, padded_stride, unpadded_stride) = {
+        self.pipelines.resize_prev_depth(&self.device, width, height);
+        let (render_texture, render_view, depth_view, depth_texture, staging_buffer, padded_stride, unpadded_stride) = {
             let targets = self
                 .targets_manager
                 .get_or_create(&self.device, width, height);
@@ -164,6 +165,7 @@ impl WgpuRenderer {
                 targets.render_texture.clone(),
                 targets.render_view.clone(),
                 targets.depth_view.clone(),
+                targets.depth_texture.clone(),
                 targets.staging_buffers[idx].clone(),
                 targets.padded_bytes_per_row,
                 targets.unpadded_bytes_per_row,
@@ -176,7 +178,26 @@ impl WgpuRenderer {
                 label: Some("Main Render Encoder"),
             });
         self.record_pass(&mut encoder, &render_view, &depth_view, setup, draw_calls);
-
+        // Keep the just-rendered depth for the next frame's screen-space AO.
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &depth_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.pipelines.prev_depth_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width: depth_texture.width(),
+                height: depth_texture.height(),
+                depth_or_array_layers: 1,
+            },
+        );
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_texture,
@@ -244,6 +265,7 @@ impl WgpuRenderer {
         height: u32,
         target_view: &wgpu::TextureView,
     ) {
+        self.pipelines.resize_prev_depth(&self.device, width, height);
         let needs_depth = self
             .direct_depth
             .as_ref()
@@ -260,7 +282,7 @@ impl WgpuRenderer {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             }));
         }
@@ -275,6 +297,26 @@ impl WgpuRenderer {
                 label: Some("Direct Render Encoder"),
             });
         self.record_pass(&mut encoder, target_view, &depth_view, setup, draw_calls);
+        // Keep the just-rendered depth for the next frame's screen-space AO.
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: self.direct_depth.as_ref().expect("direct depth texture"),
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.pipelines.prev_depth_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width: self.direct_depth.as_ref().expect("direct depth texture").width(),
+                height: self.direct_depth.as_ref().expect("direct depth texture").height(),
+                depth_or_array_layers: 1,
+            },
+        );
         self.queue.submit(iter::once(encoder.finish()));
     }
 }

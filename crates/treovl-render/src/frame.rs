@@ -235,7 +235,7 @@ impl WgpuRenderer {
                     0.0
                 },
             ],
-            extras: [options.brightness, options.light_set as f32, 0.0, 0.0],
+            extras: [options.brightness, options.light_set as f32, width as f32, height as f32],
             light_view_proj: light_view_proj.to_cols_array(),
         };
         let shadow_uniform = SceneUniform {

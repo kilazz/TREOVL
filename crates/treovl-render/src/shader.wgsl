@@ -126,6 +126,8 @@ var s_normal: sampler;
 var shadow_map: texture_depth_2d;
 @group(2) @binding(1)
 var shadow_sampler: sampler_comparison;
+@group(2) @binding(2)
+var depth_map: texture_depth_2d;
 
 @vertex
 fn vs_shadow(model: VertexInput) -> @builtin(position) vec4<f32> {
@@ -157,6 +159,9 @@ fn bone_color(bone: u32) -> vec3<f32> {
     );
 }
 
+fn linearize_depth(d: f32) -> f32 {
+    return 0.1 * 2000.0 / max(2000.0 - d * (2000.0 - 0.1), 0.001);
+}
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // Skin-binding debug. `params.w`: 0 = off, 1 = smooth blend of all four
@@ -225,9 +230,55 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let half_vec = normalize(key_dir + view_dir);
     let spec = pow(max(dot(norm, half_vec), 0.0), 24.0) * 0.25;
 
-    var ambient = 0.35;
+    // Screen-space ambient occlusion from the previous frame's depth buffer.
+    // CORTAO-style circular occluder proxy; reconstructed view-space positions
+    // are tested against the local hemisphere normal.
+    let ao_px = vec2<i32>(clamp(
+        in.clip_position.xy,
+        vec2<f32>(0.0),
+        vec2<f32>(scene.extras.z - 1.0, scene.extras.w - 1.0)
+    ));
+    let size = vec2<f32>(scene.extras.z, scene.extras.w);
+    let aspect = size.x / max(size.y, 1.0);
+    let focal = scene.view_proj[0][0] * aspect;
+    let tan_half = 1.0 / max(focal, 0.001);
+    let center_d = textureLoad(depth_map, ao_px, 0);
+    var ao = 1.0;
+    if (center_d < 0.9999) {
+        let uv = (vec2<f32>(ao_px) + 0.5) / size;
+        let z = linearize_depth(center_d);
+        let pos = vec3<f32>((uv.x * 2.0 - 1.0) * aspect * tan_half * z,
+                            (1.0 - uv.y * 2.0) * tan_half * z, z);
+        let dx = textureLoad(depth_map, ao_px + vec2<i32>(1, 0), 0);
+        let dy = textureLoad(depth_map, ao_px + vec2<i32>(0, 1), 0);
+        let px = vec3<f32>(pos.x + 2.0 * aspect * tan_half * z, pos.y, z);
+        let py = vec3<f32>(pos.x, pos.y - 2.0 * tan_half * z, z);
+        var normal = normalize(cross(px - pos, py - pos));
+        if (normal.z < 0.0) { normal = -normal; }
+        var occ = 0.0;
+        let radius_px = 12.0;
+        for (var i = 0; i < 8; i++) {
+            let a = f32(i) * 0.78539816339;
+            let q = ao_px + vec2<i32>(vec2<f32>(cos(a), sin(a)) * radius_px);
+            if (q.x < 0 || q.y < 0 || f32(q.x) >= size.x || f32(q.y) >= size.y) { continue; }
+            let qd = textureLoad(depth_map, q, 0);
+            if (qd >= 0.9999) { continue; }
+            let quv = (vec2<f32>(q) + 0.5) / size;
+            let qz = linearize_depth(qd);
+            let qp = vec3<f32>((quv.x * 2.0 - 1.0) * aspect * tan_half * qz,
+                               (1.0 - quv.y * 2.0) * tan_half * qz, qz);
+            let v = qp - pos;
+            let dist = length(v);
+            if (dist > 0.001) {
+                let nd = dot(normal, v / dist);
+                if (nd > 0.0) { occ += nd / (1.0 + dist); }
+            }
+        }
+        ao = clamp(1.0 - occ * 0.22, 0.35, 1.0);
+    }
+    var ambient = 0.35 * ao;
     if (mode == 1u) {
-        ambient = 0.65;
+        ambient = 0.65 * ao;
     }
 
     // Lighting set tints the key light (Ground / Underground / Town / Sky).
