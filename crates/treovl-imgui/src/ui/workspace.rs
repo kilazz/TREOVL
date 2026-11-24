@@ -209,7 +209,12 @@ pub(crate) fn draw_studio_workspace(
                 ui.child_window("##resources_col")
                     .size([*sidebar_width, 0.0])
                     .border(true)
-                    .build(ui, || draw_resources(ui, resources, selected, filter));
+                    .build(ui, || {
+                        draw_resources(ui, resources, selected, filter);
+                        // Object Editor settings live in the left panel.
+                        ui.separator();
+                        draw_object_toolbar(ui, viewport_settings, actions);
+                    });
                 ui.same_line();
                 splitter_bar(
                     ui,
@@ -351,10 +356,7 @@ pub(crate) fn draw_studio_workspace(
                     ui.same_line();
                     ui.text_disabled("User Perspective");
                     ui.separator();
-                    // Object Entity Editor toggles live in the viewport header,
-                    // next to the view controls (Blender-style toolbar row).
-                    draw_object_toolbar(ui, viewport_settings, actions);
-                    ui.separator();
+
 
                     // The 3D view, with an animation bar and terminal log docked below.
                     let anim_h = if scene_info.is_some() { 48.0 } else { 0.0 };

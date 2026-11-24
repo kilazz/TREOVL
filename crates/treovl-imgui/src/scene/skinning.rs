@@ -21,6 +21,7 @@ pub(crate) fn evaluate(
     mesh_palette: &[ObjectBone],
     rig_bones: &[ObjectBone],
     clip: Option<&AnimationClip>,
+    extra_clip: Option<(&AnimationClip, f32)>,
     time: f32,
     root_motion: bool,
     show_skeleton: bool,
@@ -46,7 +47,7 @@ pub(crate) fn evaluate(
         bone_tracks: Vec::new(),
         offsets_to_rest_pose: false,
     };
-    let output = if !mesh_bones.is_empty() && !anim_bones.is_empty() {
+    let mut output = if !mesh_bones.is_empty() && !anim_bones.is_empty() {
         compute_skinning_matrices(
             mesh_bones,
             anim_bones,
@@ -57,6 +58,24 @@ pub(crate) fn evaluate(
     } else {
         treovl_core::engine::assets::animation::SkinningOutput::default()
     };
+
+    // Together: blend the second clip's skin matrices into the first one.
+    if let Some((extra, weight)) = extra_clip
+        && !mesh_bones.is_empty()
+        && !anim_bones.is_empty()
+    {
+        let w = weight.clamp(0.0, 1.0);
+        let other = compute_skinning_matrices(mesh_bones, anim_bones, extra, time, root_motion);
+        for (dst, src) in output.matrices.iter_mut().zip(other.matrices.iter()) {
+            let a = dst.to_cols_array();
+            let b = src.to_cols_array();
+            let blended: [f32; 16] = std::array::from_fn(|i| a[i] * (1.0 - w) + b[i] * w);
+            *dst = glam::Mat4::from_cols_array(&blended);
+        }
+        for (dst, src) in output.bone_positions.iter_mut().zip(other.bone_positions.iter()) {
+            *dst = *dst * (1.0 - w) + *src * w;
+        }
+    }
 
     let mut lines = Vec::new();
     if show_skeleton && !anim_bones.is_empty() {

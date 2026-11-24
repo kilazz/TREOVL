@@ -20,11 +20,14 @@ pub struct SceneRenderer {
     composite: Option<Vec<RenderSubmesh>>,
     /// Currently loaded animation and the bones used to evaluate it.
     clip: Option<AnimationClip>,
+    face_clip: Option<AnimationClip>,
+    together: bool,
     rig_bones: Vec<ObjectBone>,
     rig_name: String,
     /// Bones in the mesh's own palette order (the space of vertex joint indices).
     mesh_palette: Vec<ObjectBone>,
     bone_labels_world: Vec<(String, [f32; 3])>,
+    last_view_proj: glam::Mat4,
     root_motion: bool,
     // GPU texture that receives the CPU framebuffer for ImGui display.
     device: wgpu::Device,
@@ -99,10 +102,13 @@ impl SceneRenderer {
             mesh: None,
             composite: None,
             clip: None,
+            face_clip: None,
+            together: false,
             rig_bones: Vec::new(),
             rig_name: String::new(),
             mesh_palette: Vec::new(),
             bone_labels_world: Vec::new(),
+            last_view_proj: glam::Mat4::IDENTITY,
             root_motion: false,
             device: device.clone(),
             texture,
@@ -321,41 +327,14 @@ impl SceneRenderer {
         self.obj_scale = 1.0;
     }
     pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
-        // Approximate projection using the same camera math as the original.
-        let (yaw, pitch, dist) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
-        // The renderer's eye is `target + orbit offset`; ignoring `target` here
-        // displaced every projected overlay (bone names, picking) from the mesh.
-        let eye = [
-            self.camera.target.x + yaw.sin() * pitch.cos() * dist,
-            self.camera.target.y + pitch.sin() * dist,
-            self.camera.target.z + yaw.cos() * pitch.cos() * dist,
-        ];
-        let el = (eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2])
-            .sqrt()
-            .max(1e-6);
-        let f = [-eye[0] / el, -eye[1] / el, -eye[2] / el];
-        let len = (f[0] * f[0] + f[1] * f[1] + f[2] * f[2]).sqrt().max(1e-6);
-        let f = [f[0] / len, f[1] / len, f[2] / len];
-        // Match `look_at_rh`: s = normalize(f × up), u = s × f.
-        // The previous basis was negated, which mirrored labels vertically.
-        let sx = -f[2];
-        let sz = f[0];
-        let sl = (sx * sx + sz * sz).sqrt().max(1e-6);
-        let s = [sx / sl, 0.0, sz / sl];
-        let u = [
-            s[1] * f[2] - s[2] * f[1],
-            s[2] * f[0] - s[0] * f[2],
-            s[0] * f[1] - s[1] * f[0],
-        ];
-        let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-        let cx = d[0] * s[0] + d[1] * s[1] + d[2] * s[2];
-        let cy = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
-        let cz = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        let tf = 1.0 / (self.camera.fov_degrees.to_radians() / 2.0).tan();
-        [cx * tf / aspect / cz.max(0.001), cy * tf / cz.max(0.001)]
+        // Use the EXACT matrix the renderer used for this frame instead of a
+        // hand-rolled camera basis (which was mirrored and offset).
+        let clip = self.last_view_proj * glam::Vec4::new(p[0], p[1], p[2], 1.0);
+        if clip.w.abs() < 1e-6 {
+            return [f32::MAX, f32::MAX];
+        }
+        [clip.x / clip.w, clip.y / clip.w]
     }
-
     /// Exact ray/triangle pick against the loaded mesh in screen NDC space.
     /// Vertices use the same Z-up -> Y-up mapping as `shader.wgsl`.
     pub fn pick_mesh(&self, ndc: [f32; 2]) -> bool {
@@ -576,6 +555,25 @@ impl SceneRenderer {
         Ok(info)
     }
 
+
+    pub fn set_together(&mut self, enabled: bool) {
+        if self.together != enabled {
+            self.together = enabled;
+            self.dirty = true;
+        }
+    }
+
+    /// Load a FaceFX clip: replaces the body clip when Together is off,
+    /// otherwise it becomes the second mixer channel.
+    pub fn load_face_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
+        let name = self.load_animation(bytes, json)?;
+        if self.together {
+            self.face_clip = self.clip.take();
+        } else {
+            self.face_clip = None;
+        }
+        Ok(name)
+    }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
         use treovl_core::engine::assets::animation::{
             import_animation_from_json, parse_animation_clip,
@@ -734,6 +732,7 @@ impl SceneRenderer {
             &self.mesh_palette,
             &self.rig_bones,
             self.clip.as_ref(),
+            if self.together { self.face_clip.as_ref().map(|c| (c, 0.5)) } else { None },
             self.time,
             self.root_motion,
             self.show_bones && self.show_skeleton,

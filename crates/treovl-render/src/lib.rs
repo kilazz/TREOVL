@@ -140,6 +140,7 @@ pub struct WgpuRenderer {
     texture_cache: HashMap<(usize, u32, u32, usize, u32, u32), CachedTextureResource>,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
+    view_proj: glam::Mat4,
     direct_depth: Option<wgpu::Texture>,
     direct_normal: Option<wgpu::Texture>,
 }
@@ -173,6 +174,7 @@ impl WgpuRenderer {
             texture_cache: HashMap::new(),
             last_render_key: None,
             last_direct_key: None,
+            view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,
         })
@@ -278,6 +280,7 @@ impl WgpuRenderer {
             texture_cache: HashMap::new(),
             last_render_key: None,
             last_direct_key: None,
+            view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,
         })

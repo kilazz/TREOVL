@@ -210,7 +210,7 @@ impl App {
             GuiAction::LoadFaceFx { index, name, json } => {
                 self.viewport.facefx_anim = index;
                 match self.scene.as_mut() {
-                    Some(s) => match s.load_animation(json.as_bytes(), true) {
+                    Some(s) => match s.load_face_animation(json.as_bytes(), true) {
                         Ok(_) => self.log(format!("[+] Playing FaceFX clip {index}: {name}")),
                         Err(e) => self.log(format!("[!] FaceFX clip load failed: {e}")),
                     },

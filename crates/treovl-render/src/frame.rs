@@ -201,6 +201,7 @@ impl WgpuRenderer {
             );
         let view = look_at_rh(eye, center, Vec3::Y);
         let view_proj = proj * view;
+        self.view_proj = view_proj;
 
         self.cortao_frame = Some(cortao::FrameParams {
             width,
