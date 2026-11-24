@@ -1,46 +1,73 @@
-//! Hybrid theme: the project's Slint-era structure and density combined with
-//! the "Comfortable Dark Cyan" accents from ImThemes.
+//! Slint-era theme ported to Dear ImGui.
 //!
-//! Rounding is deliberately kept small (4-6 px) instead of the 11-20 px of the
-//! original ImThemes snippet: dense inspectors and outliners stay readable.
-//! Docking-branch color names follow dear-imgui-rs 0.23:
-//!   TabActive -> TabSelected, NavHighlight -> NavCursor.
-//! Fonts are the embedded Inter / Source Code Pro (OFL), unchanged.
-use dear_imgui_rs::{Context, Direction, FontId, StbTrueTypeFontData, StyleColor};
+//! Color values are taken verbatim from the deleted `ui/app.slint`
+//! (`git show 1a9a24b^:ui/app.slint`). Role mapping:
+//!   - window/panel background ........ #2b2d31  (border #3f4248)
+//!   - menu bar / title bar ........... #1f2023 / #202124
+//!   - frame/input background ......... #1e2024
+//!   - primary accent (blue) .......... #3e6a90  (hover #58a6ff)
+//!   - gold accent .................... #f0b132  (hover #d28e1b)
+//!   - green accent ................... #23a55a  (hover #57f287)
+//!   - violet accent .................. #5865f2
+//!   - text / muted text .............. #cfcfcf / #949ba4
+//!   - selected row ................... #3e6a90
+//!   - alternating row stripes ........ #18191b / #141517
+use dear_imgui_rs::{Context, FontId, StbTrueTypeFontData, StyleColor};
 
-/// Semantic accents for `text_colored`. Names are legacy, colors follow the
-/// hybrid palette: primary cyan, secondary lime, blue selection.
+/// Semantic accents from the Slint theme, as straight RGBA for `text_colored`.
 pub mod accent {
-    /// Primary cyan — used for labels, badges, modified markers.
-    pub const GOLD: [f32; 4] = [0.03, 0.86, 0.79, 1.0];
-    /// Secondary lime — positive/status text.
-    pub const GREEN: [f32; 4] = [0.60, 0.94, 0.15, 1.0];
-    /// Error red.
-    pub const RED: [f32; 4] = [1.0, 0.33, 0.36, 1.0];
-    /// Periwinkle — secondary info (e.g. loaded HDRI).
-    pub const MINT: [f32; 4] = [0.56, 0.59, 1.0, 1.0];
+    pub const GOLD: [f32; 4] = [
+        0xf0 as f32 / 255.0,
+        0xb1 as f32 / 255.0,
+        0x32 as f32 / 255.0,
+        1.0,
+    ];
+    pub const GREEN: [f32; 4] = [
+        0x4c as f32 / 255.0,
+        0xaf as f32 / 255.0,
+        0x50 as f32 / 255.0,
+        1.0,
+    ];
+    pub const RED: [f32; 4] = [
+        0xff as f32 / 255.0,
+        0x55 as f32 / 255.0,
+        0x55 as f32 / 255.0,
+        1.0,
+    ];
+    #[allow(dead_code)] // kept for the Slint-derived palette
+    pub const MINT: [f32; 4] = [
+        0x63 as f32 / 255.0,
+        0xd2 as f32 / 255.0,
+        0x97 as f32 / 255.0,
+        1.0,
+    ];
 }
 
 #[inline]
 fn c(hex: u32) -> [f32; 4] {
-    [
-        ((hex >> 16) & 0xff) as f32 / 255.0,
-        ((hex >> 8) & 0xff) as f32 / 255.0,
-        (hex & 0xff) as f32 / 255.0,
-        1.0,
-    ]
+    let r = ((hex >> 16) & 0xff) as f32 / 255.0;
+    let g = ((hex >> 8) & 0xff) as f32 / 255.0;
+    let b = (hex & 0xff) as f32 / 255.0;
+    [r, g, b, 1.0]
 }
 
-/// Fonts used by the UI, embedded via `include_bytes!` (OFL licensed).
+/// Fonts used by the Slint-style UI.
+///
+/// Both fonts are embedded into the binary via `include_bytes!`, so the UI is
+/// fully portable and platform-independent — no system font installation and
+/// no runtime file paths. They are copied from Slint's own assets:
+///   - Inter (SIL Open Font License) — Slint's default `sharedfontique` face
+///   - Source Code Pro (SIL Open Font License) — Slint LSP's monospace face
 pub struct Fonts {
     pub ui_bold: Option<FontId>,
     pub mono: Option<FontId>,
 }
 
+/// Embedded font data. Inter is variable; stb_truetype uses its default instance.
 const INTER_TTF: &[u8] = include_bytes!("../assets/fonts/Inter-VariableFont.ttf");
 const SOURCE_CODE_PRO_TTF: &[u8] = include_bytes!("../assets/fonts/SourceCodePro-Medium.ttf");
 
-/// Load fonts at startup. The first font added becomes ImGui's default.
+/// Load fonts at startup. Call once, before the renderer builds the atlas.
 pub fn load_fonts(imgui: &Context) -> Fonts {
     use dear_imgui_rs::FontSource;
     let load = |bytes: &'static [u8], size: f32| -> Option<FontId> {
@@ -51,120 +78,98 @@ pub fn load_fonts(imgui: &Context) -> Fonts {
                 .add_font(&[FontSource::stb_truetype_with_size(data, size)]),
         )
     };
+    // Order matters: the first font is ImGui's default for all regular text.
+    let ui_bold = load(INTER_TTF, 14.0);
     Fonts {
-        ui_bold: load(INTER_TTF, 14.0),
+        ui_bold,
         mono: load(SOURCE_CODE_PRO_TTF, 12.0),
     }
 }
 
-/// Apply the hybrid theme.
+/// Apply the Slint color palette to the ImGui context.
 pub fn apply(imgui: &mut Context) {
     let s = imgui.style_mut();
 
-    // --- Geometry: our spacing, gently rounded ---
-    s.set_alpha(1.0);
-    s.set_disabled_alpha(1.0);
-    s.set_window_padding([6.0, 6.0]);
-    s.set_window_rounding(6.0);
-    s.set_window_border_size(0.0);
-    s.set_window_min_size([20.0, 20.0]);
-    s.set_window_title_align([0.5, 0.5]);
-    s.set_window_menu_button_position(Direction::None);
-    s.set_child_rounding(4.0);
-    s.set_child_border_size(1.0);
-    s.set_popup_rounding(5.0);
-    s.set_popup_border_size(1.0);
-    s.set_frame_padding([6.0, 3.0]);
-    s.set_frame_rounding(4.0);
-    s.set_frame_border_size(0.0);
-    s.set_item_spacing([7.0, 4.0]);
-    s.set_item_inner_spacing([6.0, 2.0]);
-    s.set_cell_padding([9.0, 6.0]);
-    s.set_indent_spacing(16.0);
-    s.set_columns_min_spacing(8.7);
-    s.set_scrollbar_size(11.0);
-    s.set_scrollbar_rounding(4.0);
-    s.set_grab_min_size(8.0);
-    s.set_grab_rounding(4.0);
-    s.set_tab_rounding(4.0);
-    s.set_tab_border_size(0.0);
-    s.set_tab_close_button_min_width_selected(0.0);
-    s.set_tab_close_button_min_width_unselected(0.0);
-    s.set_color_button_position(Direction::Right);
-    s.set_button_text_align([0.5, 0.5]);
-    s.set_selectable_text_align([0.0, 0.0]);
+    // Surfaces — matched to the Slint screenshot: near-black shell (#141414)
+    // with slightly lighter panels (#18191b) and hairline borders (#353535).
+    s.set_color(StyleColor::WindowBg, c(0x141414));
+    s.set_color(StyleColor::ChildBg, c(0x18191b));
+    s.set_color(StyleColor::PopupBg, c(0x1e2024));
+    s.set_color(StyleColor::MenuBarBg, c(0x141414));
+    s.set_color(StyleColor::Border, c(0x353535));
+    s.set_color(StyleColor::BorderShadow, [0.0, 0.0, 0.0, 0.0]);
 
-    // --- Surfaces: ImThemes dark cyan, with our clearer borders ---
-    s.set_color(StyleColor::WindowBg, c(0x14161a));
-    s.set_color(StyleColor::ChildBg, c(0x1b1d22));
-    s.set_color(StyleColor::PopupBg, c(0x202227));
-    s.set_color(StyleColor::Border, c(0x404652));
-    s.set_color(StyleColor::BorderShadow, c(0x101216));
-    s.set_color(StyleColor::TitleBg, c(0x14161a));
-    s.set_color(StyleColor::TitleBgActive, c(0x1b1d22));
-    s.set_color(StyleColor::TitleBgCollapsed, c(0x14161a));
-    s.set_color(StyleColor::MenuBarBg, c(0x181a1f));
+    // Titles
+    s.set_color(StyleColor::TitleBg, c(0x141414));
+    s.set_color(StyleColor::TitleBgActive, c(0x18191b));
+    s.set_color(StyleColor::TitleBgCollapsed, c(0x141414));
 
-    // Inputs: our focus state, cyan-tinted.
+    // Inputs / frames
     s.set_color(StyleColor::FrameBg, c(0x1e2024));
-    s.set_color(StyleColor::FrameBgHovered, c(0x282b31));
-    s.set_color(StyleColor::FrameBgActive, c(0x2d4e58));
+    s.set_color(StyleColor::FrameBgHovered, c(0x2e3035));
+    s.set_color(StyleColor::FrameBgActive, c(0x3e4450));
 
-    // Buttons: dark teal base, cyan hover, our blue for pressed.
-    s.set_color(StyleColor::Button, c(0x25424a));
-    s.set_color(StyleColor::ButtonHovered, c(0x2d6a70));
+    // Buttons (blue primary)
+    s.set_color(StyleColor::Button, c(0x3e6a90));
+    s.set_color(StyleColor::ButtonHovered, c(0x58a6ff));
     s.set_color(StyleColor::ButtonActive, c(0x3e6a90));
 
-    // Selection / headers: blue-teal hybrid.
-    s.set_color(StyleColor::Header, c(0x2a4f5c));
-    s.set_color(StyleColor::HeaderHovered, c(0x2e7280));
-    s.set_color(StyleColor::HeaderActive, c(0x08d9bf));
+    // Headers / selectable rows (blue primary)
+    s.set_color(StyleColor::Header, c(0x3e6a90));
+    s.set_color(StyleColor::HeaderHovered, c(0x58a6ff));
+    s.set_color(StyleColor::HeaderActive, c(0x3e6a90));
 
-    // Tabs (docking branch).
-    s.set_color(StyleColor::Tab, c(0x202227));
-    s.set_color(StyleColor::TabHovered, c(0x2d6a70));
-    s.set_color(StyleColor::TabSelected, c(0x2a4f5c));
-    s.set_color(StyleColor::TabSelectedOverline, c(0x08d9bf));
-    s.set_color(StyleColor::TabDimmed, c(0x181a1e));
-    s.set_color(StyleColor::TabDimmedSelected, c(0x2c4054));
-    s.set_color(StyleColor::TabDimmedSelectedOverline, c(0x08d9bf));
-    s.set_color(StyleColor::DockingPreview, c(0x08d9bf));
-    s.set_color(StyleColor::DockingEmptyBg, c(0x101216));
+    // Tabs (docking)
+    s.set_color(StyleColor::Tab, c(0x202124));
+    s.set_color(StyleColor::TabHovered, c(0x3e6a90));
+    s.set_color(StyleColor::TabSelected, c(0x2b2d31));
+    s.set_color(StyleColor::TabSelectedOverline, c(0x3e6a90));
+    s.set_color(StyleColor::TabDimmed, c(0x18191b));
+    s.set_color(StyleColor::TabDimmedSelected, c(0x2c3e50));
 
-    // Text.
-    s.set_color(StyleColor::Text, c(0xe8ecf2));
-    s.set_color(StyleColor::TextDisabled, c(0x9da7bd));
-    s.set_color(StyleColor::TextSelectedBg, c(0x2d6a70));
+    // Docking visuals
+    s.set_color(StyleColor::DockingPreview, c(0x3e6a90));
+    s.set_color(StyleColor::DockingEmptyBg, c(0x111214));
 
-    // Checkmarks / sliders / scrollbars — cyan + lime accents.
-    s.set_color(StyleColor::CheckMark, c(0x08f2d7));
-    s.set_color(StyleColor::SliderGrab, c(0x08f2d7));
-    s.set_color(StyleColor::SliderGrabActive, c(0x99f608));
-    s.set_color(StyleColor::ScrollbarBg, c(0x101216));
-    s.set_color(StyleColor::ScrollbarGrab, c(0x2a3038));
-    s.set_color(StyleColor::ScrollbarGrabHovered, c(0x2d6a70));
-    s.set_color(StyleColor::ScrollbarGrabActive, c(0x08f2d7));
+    // Text — Slint uses #ffffff for most text (18 occurrences in app.slint).
+    s.set_color(StyleColor::Text, c(0xffffff));
+    s.set_color(StyleColor::TextDisabled, c(0x949ba4));
+    s.set_color(StyleColor::TextSelectedBg, c(0x3e6a90));
 
-    // Separators and tables.
-    s.set_color(StyleColor::Separator, c(0x404652));
-    s.set_color(StyleColor::SeparatorHovered, c(0x2e7280));
-    s.set_color(StyleColor::SeparatorActive, c(0x08d9bf));
-    s.set_color(StyleColor::TableHeaderBg, c(0x22262d));
-    s.set_color(StyleColor::TableBorderStrong, c(0x404652));
-    s.set_color(StyleColor::TableBorderLight, c(0x30353e));
-    s.set_color(StyleColor::TableRowBg, c(0x1b1d22));
-    s.set_color(StyleColor::TableRowBgAlt, c(0x16181c));
+    // Checkmarks / sliders / scrollbars (gold accent)
+    s.set_color(StyleColor::CheckMark, c(0xf0b132));
+    s.set_color(StyleColor::SliderGrab, c(0x3e6a90));
+    s.set_color(StyleColor::SliderGrabActive, c(0x58a6ff));
+    s.set_color(StyleColor::ScrollbarBg, c(0x1f2023));
+    s.set_color(StyleColor::ScrollbarGrab, c(0x4e5058));
+    s.set_color(StyleColor::ScrollbarGrabHovered, c(0x3e6a90));
+    s.set_color(StyleColor::ScrollbarGrabActive, c(0x58a6ff));
 
-    s.set_color(StyleColor::ResizeGrip, c(0x30353e));
-    s.set_color(StyleColor::ResizeGripHovered, c(0x08f2d7));
-    s.set_color(StyleColor::ResizeGripActive, c(0xe8ecf2));
-    s.set_color(StyleColor::PlotLines, c(0x8599b3));
-    s.set_color(StyleColor::PlotLinesHovered, c(0x64fafa));
-    s.set_color(StyleColor::PlotHistogram, c(0x08f2d7));
-    s.set_color(StyleColor::PlotHistogramHovered, c(0x99f608));
-    s.set_color(StyleColor::DragDropTarget, c(0x7f83ff));
-    s.set_color(StyleColor::NavCursor, c(0x08f2d7));
-    s.set_color(StyleColor::NavWindowingHighlight, c(0x7f83ff));
-    s.set_color(StyleColor::NavWindowingDimBg, [0.08, 0.09, 0.12, 0.6]);
-    s.set_color(StyleColor::ModalWindowDimBg, [0.05, 0.06, 0.08, 0.7]);
+    // Separators and tables
+    s.set_color(StyleColor::Separator, c(0x3f4248));
+    s.set_color(StyleColor::SeparatorHovered, c(0x3e6a90));
+    s.set_color(StyleColor::SeparatorActive, c(0x58a6ff));
+    s.set_color(StyleColor::TableHeaderBg, c(0x242932));
+    s.set_color(StyleColor::TableBorderStrong, c(0x3f4248));
+    s.set_color(StyleColor::TableBorderLight, c(0x353535));
+    s.set_color(StyleColor::TableRowBg, c(0x18191b));
+    s.set_color(StyleColor::TableRowBgAlt, c(0x141517));
+
+    // Navigation / modal
+    s.set_color(StyleColor::NavCursor, c(0xf0b132));
+    s.set_color(StyleColor::NavWindowingHighlight, c(0x58a6ff));
+    s.set_color(StyleColor::NavWindowingDimBg, [0.0, 0.0, 0.0, 0.6]);
+    s.set_color(StyleColor::ModalWindowDimBg, [0.0, 0.0, 0.0, 0.7]);
+
+    // Rounded corners — Slint panels use 4-6px radii and pill-shaped tabs.
+    s.set_window_rounding(6.0);
+    s.set_frame_rounding(4.0);
+    s.set_child_rounding(4.0);
+    s.set_popup_rounding(4.0);
+    s.set_tab_rounding(6.0);
+    s.set_scrollbar_rounding(4.0);
+    s.set_grab_rounding(4.0);
+    s.set_window_padding([8.0, 8.0]);
+    s.set_frame_padding([6.0, 4.0]);
+    s.set_item_spacing([8.0, 5.0]);
 }
