@@ -128,6 +128,10 @@ var shadow_map: texture_depth_2d;
 var shadow_sampler: sampler_comparison;
 @group(2) @binding(2)
 var ao_map: texture_2d<f32>;
+@group(2) @binding(3)
+var env_map: texture_2d<f32>;
+@group(2) @binding(4)
+var env_sampler: sampler;
 
 @vertex
 fn vs_shadow(model: VertexInput) -> @builtin(position) vec4<f32> {
@@ -248,7 +252,9 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         vec2<f32>(0.0),
         vec2<f32>(scene.extras.z - 1.0, scene.extras.w - 1.0)
     ));
-    let ao = textureLoad(ao_map, ao_px, 0).r;
+    // Clamp and soften CORTAO occlusion so ambient never drops to black.
+    let ao_raw = clamp(textureLoad(ao_map, ao_px, 0).r, 0.0, 1.0);
+    let ao = mix(1.0, ao_raw, 0.65) * 0.5 + 0.5;
     var ambient = 0.35 * ao;
     if (mode == 1u) {
         ambient = 0.65 * ao;
@@ -273,7 +279,15 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     }
     let shadowed_key = key_diff * mix(0.25, 1.0, key_shadow);
 
-    let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff;
+    // Optional HDRI environment lighting (black placeholder when none is loaded).
+    let refl = reflect(normalize(in.world_pos), norm);
+    let env_uv = vec2<f32>(
+        atan2(refl.z, refl.x) / 6.28318530718 + 0.5,
+        acos(clamp(refl.y, -1.0, 1.0)) / 3.14159265359
+    );
+    let env_light = textureSample(env_map, env_sampler, env_uv).rgb * 0.75;
+
+    let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_light;
     let brightness = scene.extras.x;
     return mesh_out(vec4<f32>(tex_color.rgb * lighting * brightness + vec3<f32>(spec) * brightness, 1.0), norm);
 }

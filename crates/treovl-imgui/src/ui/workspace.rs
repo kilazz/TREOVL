@@ -143,7 +143,7 @@ pub(crate) fn draw_studio_workspace(
             ("JSON -> DTA", 0x23a55a),
             ("ENV -> JSON", 0x3e6a90),
             ("JSON -> ENV", 0x1c8849),
-            ("", 0),
+            ("Load HDRI...", 0x9b59b6),
             ("", 0),
             ("", 0),
         ],

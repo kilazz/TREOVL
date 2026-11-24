@@ -6,6 +6,10 @@ pub(crate) fn pick_folder() -> Option<PathBuf> {
     rfd::FileDialog::new().pick_folder()
 }
 
+pub(crate) fn pick_file(name: &str, exts: &[&str]) -> Option<PathBuf> {
+    rfd::FileDialog::new().add_filter(name, exts).pick_file()
+}
+
 pub(crate) fn pick_file_in(
     dir: Option<&std::path::Path>,
     name: &str,

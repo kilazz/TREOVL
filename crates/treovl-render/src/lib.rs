@@ -2,6 +2,7 @@ pub mod camera;
 pub mod cortao;
 mod frame;
 pub mod gizmo;
+pub mod hdri;
 pub mod grid;
 mod pass;
 pub mod pipelines;
@@ -127,6 +128,8 @@ pub struct WgpuRenderer {
     targets_manager: RenderTargetManager,
     cortao: cortao::Cortao,
     cortao_frame: Option<cortao::FrameParams>,
+    hdri_texture: Option<wgpu::Texture>,
+    hdri_view: Option<wgpu::TextureView>,
     last_frame_time: Instant,
     last_pixel_buffer: Option<RgbaBuffer>,
 
@@ -158,6 +161,8 @@ impl WgpuRenderer {
             pipelines,
             cortao,
             cortao_frame: None,
+            hdri_texture: None,
+            hdri_view: None,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,
@@ -172,7 +177,47 @@ impl WgpuRenderer {
         })
     }
 
-    async fn init_async() -> Result<Self> {
+
+    /// Load an equirectangular Radiance HDR image as environment lighting.
+    pub fn load_hdri(&mut self, bytes: &[u8]) -> Result<String> {
+        let (w, h, pixels) = hdri::decode_hdr(bytes)?;
+        let mut rgba16 = Vec::with_capacity(pixels.len() * 8);
+        for p in &pixels {
+            for v in p {
+                rgba16.extend_from_slice(&half::f16::from_f32(*v).to_bits().to_le_bytes());
+            }
+        }
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("HDRI Environment"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &rgba16,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 8),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        let view = texture.create_view(&Default::default());
+        self.pipelines.set_env_view(&self.device, view.clone());
+        self.hdri_texture = Some(texture);
+        self.hdri_view = Some(view);
+        Ok(format!("HDRI {w}x{h}"))
+    }    async fn init_async() -> Result<Self> {
         let instance = wgpu::Instance::default();
 
         let adapter = match instance
@@ -213,6 +258,8 @@ impl WgpuRenderer {
             pipelines,
             cortao,
             cortao_frame: None,
+            hdri_texture: None,
+            hdri_view: None,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,

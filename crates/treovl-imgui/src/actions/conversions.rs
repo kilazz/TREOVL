@@ -17,6 +17,7 @@ impl App {
             (1, 1) => "dta_import",
             (1, 2) => "env_export",
             (1, 3) => "env_import",
+            (1, 4) => "load_hdri",
             (2, 0) => "unpack",
             (2, 1) => "pack",
             (2, 2) => "pack_map",
@@ -102,7 +103,20 @@ impl App {
                     });
                 }
             }
-            "l8ld_export" => {
+            "load_hdri" => {
+                if let Some(path) = crate::dialogs::pick_file("Radiance HDR", &["hdr"]) {
+                    match std::fs::read(&path) {
+                        Ok(bytes) => match self.scene.as_mut() {
+                            Some(s) => match s.load_hdri(&bytes) {
+                                Ok(info) => self.log(format!("[+] {info} from {}", path.display())),
+                                Err(e) => self.log(format!("[!] HDRI load failed: {e}")),
+                            },
+                            None => self.log("[!] No scene"),
+                        },
+                        Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
+                    }
+                }
+            }            "l8ld_export" => {
                 let Some(src) = pick_source(self, "8ld", &["8ld", "bin"]) else {
                     return;
                 };

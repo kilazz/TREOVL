@@ -46,6 +46,10 @@ pub struct Pipelines {
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
+    pub env_placeholder: wgpu::Texture,
+    pub env_placeholder_view: wgpu::TextureView,
+    pub env_view: Option<wgpu::TextureView>,
+    pub env_sampler: wgpu::Sampler,
     pub ao_placeholder: wgpu::Texture,
     pub ao_placeholder_view: wgpu::TextureView,
     pub ao_view: Option<wgpu::TextureView>,
@@ -261,6 +265,25 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         ],
     });
 
+    let env_placeholder = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("HDRI Placeholder"),
+        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let env_placeholder_view = env_placeholder.create_view(&Default::default());
+    let env_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("HDRI Sampler"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
     let ao_placeholder = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("AO Placeholder"),
         size: wgpu::Extent3d {
@@ -347,6 +370,22 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
     let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -365,7 +404,14 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(&ao_placeholder_view),
             },
-        ],
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(&env_placeholder_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(&env_sampler),
+            },        ],
     });
     let shadow_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Shadow Light Uniform Buffer"),
@@ -765,6 +811,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
+        env_placeholder,
+        env_placeholder_view,
+        env_view: None,
+        env_sampler,
         ao_placeholder,
         ao_placeholder_view,
         ao_view: None,
@@ -800,6 +850,64 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(self.ao_view.as_ref().unwrap()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.env_view.as_ref().unwrap_or(&self.env_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&self.env_sampler),
+                },            ],
+        });
+    }
+
+    /// Replace the environment map sampled for ambient lighting.
+    pub fn set_env_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
+        self.env_view = Some(view);
+        // Reuse the AO refresh path to rebuild the combined bind group.
+        let (w, h) = (
+            self.prev_depth_texture.width(),
+            self.prev_depth_texture.height(),
+        );
+        self.prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Prev Depth (rebind)"),
+            size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        self.prev_depth_view = self.prev_depth_texture.create_view(&Default::default());
+        self.shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Shadow + AO + HDRI Bind Group"),
+            layout: &self.shadow_bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&self.shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.ao_view.as_ref().unwrap_or(&self.ao_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(self.env_view.as_ref().unwrap()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&self.env_sampler),
                 },
             ],
         });
@@ -841,12 +949,19 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(
-                        self.ao_view
-                            .as_ref()
-                            .unwrap_or(&self.ao_placeholder.create_view(&Default::default())),
+                        self.ao_view.as_ref().unwrap_or(&self.ao_placeholder_view),
                     ),
                 },
-            ],
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.env_view.as_ref().unwrap_or(&self.env_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&self.env_sampler),
+                },            ],
         });
     }
 }

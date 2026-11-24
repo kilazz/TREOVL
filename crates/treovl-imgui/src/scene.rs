@@ -537,6 +537,13 @@ impl SceneRenderer {
     ) -> Result<String> {
         Ok("texture handled by original renderer".to_string())
     }
+    /// Load an equirectangular Radiance HDR environment map.
+    pub fn load_hdri(&mut self, bytes: &[u8]) -> Result<String> {
+        let info = self.renderer.load_hdri(bytes)?;
+        self.dirty = true;
+        Ok(info)
+    }
+
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
         use treovl_core::engine::assets::animation::{
             import_animation_from_json, parse_animation_clip,
