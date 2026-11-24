@@ -52,13 +52,17 @@ const SOURCE_CODE_PRO_TTF: &[u8] = include_bytes!("../assets/fonts/SourceCodePro
 
 /// Load fonts at startup. The first font added becomes ImGui's default.
 pub fn load_fonts(imgui: &Context) -> Fonts {
-    use dear_imgui_rs::FontSource;
+    use dear_imgui_rs::{FontConfig, FontSource};
     let load = |bytes: &'static [u8], size: f32| -> Option<FontId> {
         let data = StbTrueTypeFontData::from_slice(bytes).ok()?;
+        // Slightly denser coverage makes the thin Inter strokes antialias more
+        // cleanly at 12-14 px without changing glyph advance or layout.
+        // OversampleH/V stay automatic (ImGui picks 2x for small glyphs).
+        let config = FontConfig::new().rasterizer_multiply(1.08);
         Some(
             imgui
                 .font_atlas()
-                .add_font(&[FontSource::stb_truetype_with_size(data, size)]),
+                .add_font(&[FontSource::stb_truetype_with_size(data, size).with_config(config)]),
         )
     };
     let ui_bold = load(INTER_TTF, 14.0);

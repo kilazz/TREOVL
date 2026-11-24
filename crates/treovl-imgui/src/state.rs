@@ -190,6 +190,7 @@ pub(crate) enum GuiAction {
     LoadHdri(PathBuf),
     LoadDemoHdri,
     ClearHdri,
+    SetFontScale(f32),
     ToggleComposite {
         enabled: bool,
     },
@@ -258,6 +259,8 @@ pub struct ViewportSettings {
     pub props_tab: u8,
     pub view_screen_pos: [f32; 2],
     pub fov: f32,
+    /// Global text scale (applied via ImGui style font_scale_main).
+    pub font_scale: f32,
     pub brightness: f32,
     pub light_set: usize,
     pub body_anim: usize,
@@ -303,6 +306,7 @@ impl Default for ViewportSettings {
             props_tab: 0,
             view_screen_pos: [0.0; 2],
             fov: 45.0,
+            font_scale: 1.0,
             brightness: 0.7,
             light_set: 0,
             body_anim: 0,
@@ -389,6 +393,8 @@ impl App {
         let mut imgui = Context::create();
         let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
         imgui.io_mut().set_config_flags(flags);
+        // Keep glyphs baked at the monitor's real pixel density (ImGui 1.92+).
+        imgui.io_mut().set_config_dpi_scale_fonts(true);
         theme::apply(&mut imgui);
         let fonts = theme::load_fonts(&imgui);
         let platform = WinitPlatform::new(&mut imgui).expect("winit platform");

@@ -243,6 +243,9 @@ impl App {
                     self.log("[*] HDRI cleared");
                 }
             }
+            GuiAction::SetFontScale(scale) => {
+                self.imgui.style_mut().set_font_scale_main(scale);
+            }
             GuiAction::UpdateTransform => {
                 if let Some(i) = self.active_entity {
                     let name = self

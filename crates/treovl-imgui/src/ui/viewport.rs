@@ -155,6 +155,16 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     ui.set_next_item_width(70.0);
     ui.slider("##fov", 20.0, 120.0, &mut vp.fov);
+    ui.same_line();
+    ui.text("Text");
+    ui.same_line();
+    ui.set_next_item_width(60.0);
+    let font_scale = vp.font_scale;
+    if ui.slider("##text_scale", 0.9, 1.5, &mut vp.font_scale)
+        && (vp.font_scale - font_scale).abs() > 1e-3
+    {
+        actions.borrow_mut().push(GuiAction::SetFontScale(vp.font_scale));
+    }
     ui.separator();
 
     // ---- SKIN: skeleton, weights and animation mixing -------------------

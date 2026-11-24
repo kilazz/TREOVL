@@ -281,11 +281,7 @@ pub(crate) fn draw_studio_workspace(
                                 }
                                 ui.same_line();
                                 if ui.button_with_size(
-                                    if playing {
-                                        "||##tl_play"
-                                    } else {
-                                        ">##tl_play"
-                                    },
+                                    if playing { "||##tl_play" } else { ">##tl_play" },
                                     [34.0, 24.0],
                                 ) {
                                     on_toggle_play();
