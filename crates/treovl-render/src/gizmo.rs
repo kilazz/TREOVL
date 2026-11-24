@@ -4,8 +4,11 @@ use glam::Vec3;
 
 /// Builds GPU line and triangle vertices for the 3D coordinate axis gizmo (X=Red, Y=Green, Z=Blue)
 /// and its circular background disc directly in NDC screen space for WGPU hardware rendering.
-pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera) -> Vec<GridVertex> {
+pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVertex> {
     let mut vertices = Vec::with_capacity(160);
+    // NDC aspect correction: X is stretched by `aspect` relative to Y, so to
+    // keep the gizmo circular on screen we divide all X offsets by aspect.
+    let aspect = aspect.max(0.001);
 
     // Center anchor in NDC (top-right corner of the viewport)
     let cx = 0.82f32;
@@ -154,6 +157,11 @@ pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera) -> Vec<GridVertex> {
                 color,
             });
         }
+    }
+
+    // Compensate NDC X for the viewport aspect ratio so the disc stays round.
+    for v in &mut vertices {
+        v.position[0] = cx + (v.position[0] - cx) / aspect;
     }
 
     vertices

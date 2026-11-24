@@ -255,7 +255,7 @@ impl WgpuRenderer {
             }
         }
 
-        let gizmo_vertices = build_gpu_gizmo_vertices(cam);
+        let gizmo_vertices = build_gpu_gizmo_vertices(cam, aspect);
         if !gizmo_vertices.is_empty() {
             let need_new = match &self.gizmo_buffer {
                 Some((_, cap)) => *cap < gizmo_vertices.len(),
