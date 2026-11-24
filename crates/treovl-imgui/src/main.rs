@@ -386,7 +386,9 @@ fn draw_ui(
     let root_flags = dear_imgui_rs::WindowFlags::NO_TITLE_BAR
         | dear_imgui_rs::WindowFlags::NO_RESIZE
         | dear_imgui_rs::WindowFlags::NO_MOVE
-        | dear_imgui_rs::WindowFlags::NO_COLLAPSE;
+        | dear_imgui_rs::WindowFlags::NO_COLLAPSE
+        | dear_imgui_rs::WindowFlags::NO_SCROLLBAR
+        | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE;
     ui.window("##workspace_root")
         .position([0.0, menu_h], Condition::Always)
         .size([avail[0], avail[1] - menu_h], Condition::Always)
@@ -1370,6 +1372,7 @@ fn draw_studio_workspace(
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
+        .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
         .build(ui, || {
             // Left: resource explorer ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
@@ -1411,6 +1414,7 @@ fn draw_studio_workspace(
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
+                .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
                 .build(ui, || {
                     // Blender-style viewport header: compact icon menus + dropdowns.
                     ui.text_disabled("User Perspective");
@@ -1745,10 +1749,23 @@ fn draw_resources(
     selected: &mut Option<usize>,
     filter: &mut String,
 ) {
+    // Filter stays fixed above the scrollable list.
     ui.input_text("##filter", filter)
         .hint("(?) Filter resources by name, ID or type...")
         .build();
     ui.separator();
+    let list_h = ui.content_region_avail()[1].max(60.0);
+    ui.child_window("##resource_list")
+        .size([0.0, list_h])
+        .build(ui, || draw_resource_list(ui, resources, selected, filter));
+}
+
+fn draw_resource_list(
+    ui: &Ui,
+    resources: &[ResourceEntry],
+    selected: &mut Option<usize>,
+    filter: &str,
+) {
     let f = filter.to_lowercase();
     for (idx, r) in resources.iter().enumerate() {
         if !f.is_empty()
