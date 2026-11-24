@@ -302,7 +302,6 @@ impl AppHandler {
                     vp.ao,
                 );
                 s.set_fov(vp.fov);
-                s.set_together(vp.together);
                 s.set_display_options(vp.brightness, vp.light_set as u8);
                 if let Some(rig) = app.rig_cache.rigs.get(app.rig_cache.selected) {
                     s.set_active_rig(&rig.bones, &rig.name);

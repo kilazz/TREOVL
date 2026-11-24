@@ -7,6 +7,7 @@ use std::sync::mpsc;
 
 use dear_imgui_rs::Context;
 use dear_imgui_winit::WinitPlatform;
+use treovl_core::engine::assets::animation::AnimationClip;
 use winit::window::Window;
 
 use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
@@ -21,6 +22,63 @@ impl LogBuffer {
         if self.lines.len() > 500 {
             self.lines.remove(0);
         }
+    }
+}
+
+/// How an NLA strip combines with the tracks below it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NlaBlend {
+    /// Replace the accumulated pose with the strip pose (weighted).
+    Replace,
+    /// Add the strip's delta on top of the accumulated pose.
+    Add,
+}
+
+/// One NLA track. A track holds at most one clip strip, positioned on the
+/// master timeline by `offset` and played back at `time_scale` speed.
+#[derive(Clone)]
+pub(crate) struct NlaTrack {
+    pub(crate) id: u64,
+    pub(crate) name: String,
+    pub(crate) clip: Option<AnimationClip>,
+    /// Influence 0..1.
+    pub(crate) weight: f32,
+    pub(crate) blend: NlaBlend,
+    pub(crate) muted: bool,
+    pub(crate) solo: bool,
+    /// Strip start on the master timeline, in seconds.
+    pub(crate) offset: f32,
+    /// Playback speed multiplier.
+    pub(crate) time_scale: f32,
+    pub(crate) fade_in: f32,
+    pub(crate) fade_out: f32,
+    pub(crate) color: [f32; 4],
+}
+
+impl NlaTrack {
+    pub(crate) fn new(id: u64, name: &str, color: [f32; 4]) -> Self {
+        Self {
+            id,
+            name: name.to_owned(),
+            clip: None,
+            weight: 1.0,
+            blend: NlaBlend::Replace,
+            muted: false,
+            solo: false,
+            offset: 0.0,
+            time_scale: 1.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            color,
+        }
+    }
+
+    /// Length of this strip on the master timeline.
+    pub(crate) fn strip_length(&self) -> f32 {
+        self.clip
+            .as_ref()
+            .map(|c| c.duration_seconds / self.time_scale.max(0.01))
+            .unwrap_or(0.0)
     }
 }
 
@@ -191,6 +249,36 @@ pub(crate) enum GuiAction {
     LoadDemoHdri,
     ClearHdri,
     SetFontScale(f32),
+    NlaLoadClip {
+        track: usize,
+    },
+    NlaSetWeight {
+        track: usize,
+        weight: f32,
+    },
+    NlaSetBlend {
+        track: usize,
+        blend: NlaBlend,
+    },
+    NlaToggleMute(usize),
+    NlaToggleSolo(usize),
+    NlaSetOffset {
+        track: usize,
+        offset: f32,
+    },
+    NlaSetScale {
+        track: usize,
+        scale: f32,
+    },
+    NlaSetFade {
+        track: usize,
+        fade_in: f32,
+        fade_out: f32,
+    },
+    NlaAddTrack,
+    NlaRemoveTrack(usize),
+    TogglePlay,
+    SetTime(f32),
     ToggleComposite {
         enabled: bool,
     },
@@ -256,6 +344,8 @@ pub struct ViewportSettings {
     pub composite: bool,
     pub shadows: bool,
     pub ao: bool,
+    /// Show the full NLA track editor instead of the compact timeline.
+    pub nla: bool,
     pub props_tab: u8,
     pub view_screen_pos: [f32; 2],
     pub fov: f32,
@@ -303,6 +393,7 @@ impl Default for ViewportSettings {
             composite: false,
             shadows: true,
             ao: true,
+            nla: true,
             props_tab: 0,
             view_screen_pos: [0.0; 2],
             fov: 45.0,

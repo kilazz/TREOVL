@@ -172,7 +172,11 @@ pub(crate) fn draw_studio_workspace(
                     }
                     // The 3D view, with an animation bar and terminal log docked below.
                     let face_info = scene.and_then(|s| s.face_timeline());
-                    let anim_h = if scene_info.is_some() { 52.0 } else { 0.0 };
+                    let anim_h = if scene_info.is_some() {
+                        if viewport_settings.nla { 232.0 } else { 52.0 }
+                    } else {
+                        0.0
+                    };
                     let avail = ui.content_region_avail();
                     let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
@@ -266,11 +270,18 @@ pub(crate) fn draw_studio_workspace(
                     // Axis gizmo and grid are drawn by the original treovl-render.
 
                     // Animation controls between the 3D view and the terminal log (Blender-style).
-                    if let Some((playing, t, dur, fps)) = scene_info {
+                    if scene_info.is_some() {
                         ui.child_window("##animation_bar")
                             .size([0.0, anim_h])
                             .border(false)
                             .build(ui, || {
+                                if viewport_settings.nla {
+                                    draw_nla_editor(ui, scene, actions);
+                                    return;
+                                }
+                                let Some((playing, t, dur, fps)) = scene_info else {
+                                    return;
+                                };
                                 // --- Body timeline: only working controls ---
                                 if ui.button_with_size("|<<##tl_start", [34.0, 24.0]) {
                                     on_set_time(0.0);

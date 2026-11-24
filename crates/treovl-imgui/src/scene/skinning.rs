@@ -1,29 +1,138 @@
 //! Pure skinning evaluation and skeleton line building for the viewport.
 //! Kept separate from GPU/resource management in `scene.rs`.
-use treovl_core::engine::assets::animation::{
-    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices,
-};
+//!
+//! The NLA evaluator samples every enabled track at the master time, blends
+//! their matrices in track order (Replace = weighted lerp, Add = weighted
+//! delta on top), and returns one pose. Both the mesh and the skeleton use
+//! that same pose, so they can never disagree.
+use crate::state::{NlaBlend, NlaTrack};
+use glam::{Mat4, Vec3};
+use treovl_core::engine::assets::animation::{ObjectBone, kinematics::compute_skinning_matrices};
 use treovl_core::engine::math::GridVertex;
 
 pub(crate) struct SkinFrame {
-    pub(crate) matrices: Vec<glam::Mat4>,
+    pub(crate) matrices: Vec<Mat4>,
     pub(crate) lines: Vec<GridVertex>,
     /// Bone names with animated world positions (for the Names overlay).
     pub(crate) bone_world: Vec<(String, [f32; 3])>,
 }
 
-/// Evaluate one animation frame and build the optional bone overlay.
-///
-/// Skin matrices are always indexed in the **mesh palette** space, while the
-/// animated rig may be a different master skeleton. Bone positions are already
-/// Y-up (skeleton chunks are not converted like Z-up mesh vertices).
-#[allow(clippy::too_many_arguments)]
+/// A blended pose in the MESH bone palette space.
+pub(crate) struct SampledPose {
+    /// Empty when no track is active — the mesh then stays in bind pose.
+    pub(crate) matrices: Vec<Mat4>,
+    pub(crate) positions: Vec<Vec3>,
+}
+
+#[inline]
+fn smoothstep(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Approximate bind-pose world positions by accumulating local translations
+/// along the parent chain. ImGui-facing code only needs this for overlays.
+fn bind_world_positions(bones: &[ObjectBone]) -> Vec<Vec3> {
+    bones
+        .iter()
+        .map(|bone| {
+            let mut pos = Vec3::new(bone.matrix[12], bone.matrix[13], bone.matrix[14]);
+            let mut parent = bone.parent_index;
+            let mut guard = 0;
+            while parent >= 0 && (parent as usize) < bones.len() && guard < bones.len() {
+                let p = &bones[parent as usize];
+                pos += Vec3::new(p.matrix[12], p.matrix[13], p.matrix[14]);
+                parent = p.parent_index;
+                guard += 1;
+            }
+            pos
+        })
+        .collect()
+}
+
+/// Sample and blend all active NLA tracks at `time` (master seconds).
+pub(crate) fn sample_tracks(
+    mesh_bones: &[ObjectBone],
+    anim_bones: &[ObjectBone],
+    tracks: &[NlaTrack],
+    time: f32,
+    root_motion: bool,
+) -> SampledPose {
+    let mut matrices: Vec<Mat4> = Vec::new();
+    let mut bind_positions = bind_world_positions(mesh_bones);
+    let mut positions = bind_positions.clone();
+    let any_solo = tracks.iter().any(|t| t.solo);
+
+    for track in tracks
+        .iter()
+        .filter(|t| !t.muted && (!any_solo || t.solo))
+    {
+        let Some(clip) = track.clip.as_ref() else {
+            continue;
+        };
+        let local = time - track.offset;
+        if local < 0.0 {
+            continue;
+        }
+        let scale = track.time_scale.max(0.01);
+        let sample = local * scale;
+        let clip_duration = clip.duration_seconds.max(1e-4);
+        if sample > clip_duration {
+            continue;
+        }
+        let strip_length = clip_duration / scale;
+
+        // Influence = track weight × fade envelope.
+        let mut weight = track.weight.clamp(0.0, 1.0);
+        if track.fade_in > 0.0 && local < track.fade_in {
+            weight *= smoothstep(local / track.fade_in);
+        }
+        if track.fade_out > 0.0 && local > strip_length - track.fade_out {
+            weight *= smoothstep((strip_length - local) / track.fade_out);
+        }
+        if weight < 1e-4 {
+            continue;
+        }
+
+        let out = compute_skinning_matrices(mesh_bones, anim_bones, clip, sample, root_motion);
+        if matrices.len() != out.matrices.len() {
+            matrices = vec![Mat4::IDENTITY; out.matrices.len()];
+            // Use the exact bind globals produced by the core rig builder.
+            bind_positions = out
+                .bind_pose
+                .global
+                .iter()
+                .map(|m| m.transform_point3(Vec3::ZERO))
+                .collect();
+            positions = bind_positions.clone();
+        }
+
+        for (dst, src) in matrices.iter_mut().zip(out.matrices.iter()) {
+            match track.blend {
+                NlaBlend::Replace => *dst = *dst * (1.0 - weight) + *src * weight,
+                NlaBlend::Add => *dst += (*src - Mat4::IDENTITY) * weight,
+            }
+        }
+    }
+
+    // Joint positions come from the SAME blended matrices that deform the
+    // mesh. Deriving them from the animated-rig position list used to leave
+    // unmapped bones at their local translations, which looked like a second,
+    // stretched skeleton.
+    if !matrices.is_empty() {
+        for (i, matrix) in matrices.iter().enumerate() {
+            positions[i] = matrix.transform_point3(bind_positions[i]);
+        }
+    }
+
+    SampledPose { matrices, positions }
+}
+
+/// Build the NLA-blended pose, skeleton lines and name labels.
 pub(crate) fn evaluate(
     mesh_palette: &[ObjectBone],
     rig_bones: &[ObjectBone],
-    clip: Option<&AnimationClip>,
-    // (clip, blend weight, sample time) of the second channel.
-    extra_clip: Option<(&AnimationClip, f32, f32)>,
+    tracks: &[NlaTrack],
     time: f32,
     root_motion: bool,
     show_skeleton: bool,
@@ -38,87 +147,41 @@ pub(crate) fn evaluate(
     } else {
         rig_bones
     };
-    // Always evaluate the hierarchy, even with no clip: `bone_positions` are
-    // accumulated world positions, while `bone.matrix[12..15]` are LOCAL and
-    // would draw the whole skeleton as a pile at the origin.
-    let empty_clip = AnimationClip {
-        name: "bind".into(),
-        target_rig: String::new(),
-        frame_rate: 30.0,
-        duration_seconds: 0.0,
-        bone_tracks: Vec::new(),
-        offsets_to_rest_pose: false,
-    };
-    let mut output = if !mesh_bones.is_empty() && !anim_bones.is_empty() {
-        compute_skinning_matrices(
-            mesh_bones,
-            anim_bones,
-            clip.unwrap_or(&empty_clip),
-            time,
-            root_motion,
-        )
-    } else {
-        treovl_core::engine::assets::animation::SkinningOutput::default()
-    };
+    let pose = sample_tracks(mesh_bones, anim_bones, tracks, time, root_motion);
 
-    // Together: blend the second clip's skin matrices into the first one.
-    if let Some((extra, weight, extra_time)) = extra_clip
-        && !mesh_bones.is_empty()
-        && !anim_bones.is_empty()
-    {
-        let w = weight.clamp(0.0, 1.0);
-        let other =
-            compute_skinning_matrices(mesh_bones, anim_bones, extra, extra_time, root_motion);
-        for (dst, src) in output.matrices.iter_mut().zip(other.matrices.iter()) {
-            let a = dst.to_cols_array();
-            let b = src.to_cols_array();
-            let blended: [f32; 16] = std::array::from_fn(|i| a[i] * (1.0 - w) + b[i] * w);
-            *dst = glam::Mat4::from_cols_array(&blended);
-        }
-        for (dst, src) in output
-            .bone_positions
-            .iter_mut()
-            .zip(other.bone_positions.iter())
-        {
-            *dst = *dst * (1.0 - w) + *src * w;
-        }
-    }
-
-    // One skeleton only. Bones animated by the face channel are highlighted in
-    // the same line set instead of drawing a second, offset skeleton on top.
-    let face_bones: Vec<&str> = extra_clip
-        .map(|(clip, _, _)| clip.bone_tracks.iter().map(|t| t.bone_name.as_str()).collect())
-        .unwrap_or_default();
+    // Highlight bones driven by a face track inside the SAME skeleton.
+    let face_bones: Vec<&str> = tracks
+        .iter()
+        .filter(|t| t.name.to_ascii_lowercase().contains("face"))
+        .filter(|t| !t.muted)
+        .flat_map(|t| t.clip.iter())
+        .flat_map(|c| c.bone_tracks.iter().map(|b| b.bone_name.as_str()))
+        .collect();
 
     let mut lines = Vec::new();
-    // Draw the MESH palette, not the (larger) animation rig: bone_positions
-    // are returned in mesh space, and drawing extra rig bones produced ghost
-    // limbs that looked like a second skeleton.
     if show_skeleton && !mesh_bones.is_empty() {
         const D: f32 = 0.025;
         for (i, bone) in mesh_bones.iter().enumerate() {
-            if i >= mesh_bones.len() {
-                break;
-            }
-            let child = output
-                .bone_positions
+            let child = pose
+                .positions
                 .get(i)
-                .map(|v| [v.x, v.y, v.z])
-                .unwrap_or([bone.matrix[12], bone.matrix[13], bone.matrix[14]]);
+                .copied()
+                .unwrap_or(Vec3::new(bone.matrix[12], bone.matrix[13], bone.matrix[14]));
             let parent_idx = bone.parent_index;
             if parent_idx >= 0 && (parent_idx as usize) < mesh_bones.len() {
-                let parent = output
-                    .bone_positions
+                let parent_bone = &mesh_bones[parent_idx as usize];
+                let parent = pose
+                    .positions
                     .get(parent_idx as usize)
-                    .map(|v| [v.x, v.y, v.z])
-                    .unwrap_or([
-                        mesh_bones[parent_idx as usize].matrix[12],
-                        mesh_bones[parent_idx as usize].matrix[13],
-                        mesh_bones[parent_idx as usize].matrix[14],
-                    ]);
+                    .copied()
+                    .unwrap_or(Vec3::new(
+                        parent_bone.matrix[12],
+                        parent_bone.matrix[13],
+                        parent_bone.matrix[14],
+                    ));
                 let face_bone = face_bones.contains(&bone.name.as_str());
                 lines.push(GridVertex {
-                    position: parent,
+                    position: [parent.x, parent.y, parent.z],
                     color: if face_bone {
                         [1.0, 0.85, 0.3, 0.95]
                     } else {
@@ -126,7 +189,7 @@ pub(crate) fn evaluate(
                     },
                 });
                 lines.push(GridVertex {
-                    position: child,
+                    position: [child.x, child.y, child.z],
                     color: if face_bone {
                         [0.3, 1.0, 0.8, 0.95]
                     } else {
@@ -135,17 +198,18 @@ pub(crate) fn evaluate(
                 });
             }
             for axis in 0..3 {
-                let mut a = child;
-                let mut c = child;
+                let mut a = [child.x, child.y, child.z];
+                let mut c = a;
                 a[axis] -= D;
                 c[axis] += D;
+                let color = [1.0, 0.8, 0.2, 1.0];
                 lines.push(GridVertex {
                     position: a,
-                    color: [1.0, 0.8, 0.2, 1.0],
+                    color,
                 });
                 lines.push(GridVertex {
                     position: c,
-                    color: [1.0, 0.8, 0.2, 1.0],
+                    color,
                 });
             }
         }
@@ -155,22 +219,17 @@ pub(crate) fn evaluate(
         .iter()
         .enumerate()
         .map(|(i, b)| {
-            let p = output
-                .bone_positions
+            let p = pose
+                .positions
                 .get(i)
-                .map(|v| [v.x, v.y, v.z])
-                .unwrap_or([b.matrix[12], b.matrix[13], b.matrix[14]]);
-            (b.name.clone(), p)
+                .copied()
+                .unwrap_or(Vec3::new(b.matrix[12], b.matrix[13], b.matrix[14]));
+            (b.name.clone(), [p.x, p.y, p.z])
         })
         .collect();
 
     SkinFrame {
-        // Without an animation clip the mesh stays in its authored bind pose.
-        matrices: if clip.is_some() {
-            output.matrices
-        } else {
-            Vec::new()
-        },
+        matrices: pose.matrices,
         lines,
         bone_world,
     }

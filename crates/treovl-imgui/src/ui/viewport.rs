@@ -137,7 +137,7 @@ pub(crate) fn draw_object_toolbar(
     // ---- VIEW: overlays and camera -------------------------------------
     ui.text_colored(theme::accent::GOLD, "VIEW");
     ui.same_line();
-    let view_toggles: [(&str, &mut bool); 8] = [
+    let view_toggles: [(&str, &mut bool); 9] = [
         ("Grid", &mut vp.show_grid),
         ("Axes", &mut vp.show_axes),
         ("Gizmo", &mut vp.show_gizmos),
@@ -146,6 +146,7 @@ pub(crate) fn draw_object_toolbar(
         ("Wire", &mut vp.wireframe),
         ("SurfW", &mut vp.surface_wire),
         ("Names", &mut vp.names),
+        ("NLA", &mut vp.nla),
     ];
     for (label, value) in view_toggles {
         styled_toggle(ui, label, value);
@@ -172,7 +173,7 @@ pub(crate) fn draw_object_toolbar(
     // ---- SKIN: skeleton, weights and animation mixing -------------------
     ui.text_colored(theme::accent::GOLD, "SKIN");
     ui.same_line();
-    let skin_toggles: [(&str, &mut bool); 8] = [
+    let skin_toggles: [(&str, &mut bool); 7] = [
         ("Skin", &mut vp.skinning),
         ("Root", &mut vp.root_motion),
         ("Mesh", &mut vp.show_mesh),
@@ -180,7 +181,6 @@ pub(crate) fn draw_object_toolbar(
         ("VL", &mut vp.vertex_labels),
         ("SkinDbg", &mut vp.skin_debug),
         ("SmoothW", &mut vp.smooth_weights),
-        ("Together", &mut vp.together),
     ];
     for (label, value) in skin_toggles {
         styled_toggle(ui, label, value);

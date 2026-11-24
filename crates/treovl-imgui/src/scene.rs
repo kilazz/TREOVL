@@ -3,11 +3,10 @@
 //! while delegating real GPU rendering to the original renderer pipeline.
 mod skinning;
 
+use crate::state::NlaTrack;
 use anyhow::Result;
 
-use treovl_core::engine::assets::animation::{
-    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices, map_rigs_by_name,
-};
+use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone, map_rigs_by_name};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
 use treovl_core::engine::project::resolve_smart_textures_for_mesh;
@@ -21,10 +20,8 @@ pub struct SceneRenderer {
     mesh: Option<ParsedMeshData>,
     /// Character assembled from multiple chunks ("Composite Full").
     composite: Option<Vec<RenderSubmesh>>,
-    /// Currently loaded animation and the bones used to evaluate it.
-    clip: Option<AnimationClip>,
-    face_clip: Option<AnimationClip>,
-    together: bool,
+    /// NLA track stack. Index 0 is Body, index 1 is FaceFX by default.
+    tracks: Vec<NlaTrack>,
     rig_bones: Vec<ObjectBone>,
     rig_name: String,
     hdri_name: Option<String>,
@@ -74,10 +71,6 @@ pub struct SceneRenderer {
     playing: bool,
     duration: f32,
     frame_rate: f32,
-    // FaceFX channel, phase-locked to the single master timeline.
-    face_time: f32,
-    face_duration: f32,
-    face_rate: f32,
 }
 
 impl SceneRenderer {
@@ -112,9 +105,10 @@ impl SceneRenderer {
             camera: ViewportCamera::default(),
             mesh: None,
             composite: None,
-            clip: None,
-            face_clip: None,
-            together: false,
+            tracks: vec![
+                NlaTrack::new(0, "Body", [0.30, 0.65, 1.0, 1.0]),
+                NlaTrack::new(1, "FaceFX", [1.0, 0.70, 0.25, 1.0]),
+            ],
             rig_bones: Vec::new(),
             rig_name: String::new(),
             hdri_name: None,
@@ -157,9 +151,6 @@ impl SceneRenderer {
             playing: false,
             duration: 1.0,
             frame_rate: 15.0,
-            face_time: 0.0,
-            face_duration: 1.0,
-            face_rate: 30.0,
         }
     }
 
@@ -627,35 +618,86 @@ impl SceneRenderer {
         self.hdri_name = None;
         self.dirty = true;
     }
-    pub fn set_together(&mut self, enabled: bool) {
-        if self.together != enabled {
-            self.together = enabled;
-            self.dirty = true;
-        }
+    /// Read-only view of the NLA stack.
+    pub fn nla_tracks(&self) -> &[NlaTrack] {
+        &self.tracks
     }
 
-    /// Load a FaceFX clip into the second channel of the shared timeline.
-    /// Discovered clips are fully parsed `AnimationClip`s serialized to JSON —
-    /// the chunk importer caused the "Container header truncated" errors.
+    /// Mutable view of the NLA stack. Callers should refresh the master
+    /// duration afterwards via `refresh_master`.
+    pub fn nla_tracks_mut(&mut self) -> &mut Vec<NlaTrack> {
+        self.refresh_master();
+        &mut self.tracks
+    }
+
+    /// Call after any NLA mutation from the UI.
+    pub fn nla_touch(&mut self) {
+        self.refresh_master();
+        self.dirty = true;
+    }
+
+    /// Recompute master duration/FPS from the strip extents.
+    pub fn refresh_master(&mut self) {
+        let mut duration = 0.1f32;
+        let mut fps = 30.0f32;
+        let mut got_fps = false;
+        for track in &self.tracks {
+            let Some(clip) = track.clip.as_ref() else {
+                continue;
+            };
+            duration = duration.max(
+                track.offset + clip.duration_seconds / track.time_scale.max(0.01),
+            );
+            if !got_fps {
+                fps = clip.frame_rate.max(1.0);
+                got_fps = true;
+            }
+        }
+        self.duration = duration;
+        self.frame_rate = fps;
+    }
+
+    /// Load a FaceFX clip into the FaceFX NLA track. Discovered clips are
+    /// already parsed `AnimationClip`s — the chunk importer caused the old
+    /// "Container header truncated" errors.
     pub fn load_face_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
         let clip = parse_face_clip(bytes, json)?;
         let name = clip.name.clone();
-        self.face_rate = clip.frame_rate.max(1.0);
-        self.face_duration = clip.duration_seconds.max(0.1);
-        self.face_time = 0.0;
-        self.face_clip = Some(clip);
-        if self.clip.is_none() {
-            self.playing = true;
+        if let Some(track) = self
+            .tracks
+            .iter_mut()
+            .find(|t| t.name.eq_ignore_ascii_case("FaceFX"))
+        {
+            track.clip = Some(clip.clone());
+            track.offset = 0.0;
+            track.time_scale = 1.0;
+            track.muted = false;
+        } else {
+            let mut track = NlaTrack::new(
+                self.tracks.len() as u64,
+                "FaceFX",
+                [1.0, 0.70, 0.25, 1.0],
+            );
+            track.clip = Some(clip.clone());
+            self.tracks.push(track);
         }
+        self.time = 0.0;
+        self.playing = true;
+        self.refresh_master();
         self.dirty = true;
         Ok(name)
     }
 
     /// Read-only info for the inline FaceFX counter on the master strip.
     pub fn face_timeline(&self) -> Option<(f32, f32, f32)> {
-        self.face_clip
-            .as_ref()
-            .map(|_| (self.face_time, self.face_duration, self.face_rate))
+        let track = self
+            .tracks
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case("FaceFX"))?;
+        let clip = track.clip.as_ref()?;
+        let scale = track.time_scale.max(0.01);
+        let local = (self.time - track.offset).clamp(0.0, clip.duration_seconds / scale);
+        Some((local * scale, clip.duration_seconds, clip.frame_rate))
     }
 
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
@@ -669,12 +711,19 @@ impl SceneRenderer {
             parse_animation_clip(bytes)?
         };
         let name = clip.name.clone();
-        self.clip = Some(clip.clone());
-        self.frame_rate = clip.frame_rate.max(1.0);
-        self.duration = clip.duration_seconds.max(0.1);
+        if let Some(track) = self.tracks.first_mut() {
+            track.clip = Some(clip.clone());
+            track.offset = 0.0;
+            track.time_scale = 1.0;
+            track.muted = false;
+        } else {
+            let mut track = NlaTrack::new(0, "Body", [0.30, 0.65, 1.0, 1.0]);
+            track.clip = Some(clip.clone());
+            self.tracks.push(track);
+        }
         self.time = 0.0;
-        self.face_time = 0.0;
         self.playing = true;
+        self.refresh_master();
         self.dirty = true;
         Ok(name)
     }
@@ -685,41 +734,18 @@ impl SceneRenderer {
     pub fn is_playing(&self) -> bool {
         self.playing
     }
-    /// Master timeline: the body clip when present, otherwise the FaceFX clip.
     pub fn timeline(&self) -> (f32, f32, f32) {
-        if self.clip.is_some() {
-            (self.time, self.duration, self.frame_rate)
-        } else if self.face_clip.is_some() {
-            (self.face_time, self.face_duration, self.face_rate)
-        } else {
-            (self.time, self.duration, self.frame_rate)
-        }
+        (self.time, self.duration, self.frame_rate)
     }
-    /// One scrubber drives both channels by normalized phase, so clips with
-    /// different durations stay in sync instead of drifting apart.
+    /// One master playhead; every NLA strip samples its own local time.
     pub fn set_time(&mut self, t: f32) {
-        if self.clip.is_some() {
-            self.time = t.clamp(0.0, self.duration);
-            if self.face_clip.is_some() {
-                self.face_time = (self.time / self.duration) * self.face_duration;
-            }
-        } else if self.face_clip.is_some() {
-            self.face_time = t.clamp(0.0, self.face_duration);
-        }
+        self.time = t.clamp(0.0, self.duration);
         self.dirty = true;
     }
 
     pub fn render(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, delta: f32) {
         if self.playing {
-            if self.clip.is_some() {
-                self.time = (self.time + delta) % self.duration;
-                if self.face_clip.is_some() {
-                    self.face_time = (self.time / self.duration) * self.face_duration;
-                }
-            } else if self.face_clip.is_some() {
-                self.face_time = (self.face_time + delta) % self.face_duration;
-            }
-            // Animations now drive real skin matrices, so playing frames are dirty.
+            self.time = (self.time + delta) % self.duration;
             self.dirty = true;
         }
         // The original renderer reads every frame back to CPU (RgbaBuffer).
@@ -785,8 +811,7 @@ impl SceneRenderer {
             .and_then(|m| make_remap(&self.mesh_palette, &m.bones, 0));
 
         let mut composite_mats: Option<Vec<glam::Mat4>> = None;
-        let composite_remaps: Vec<Option<Vec<u16>>> = if let (Some(parts), Some(clip)) =
-            (self.composite.as_ref(), self.clip.as_ref())
+        let composite_remaps: Vec<Option<Vec<u16>>> = if let Some(parts) = self.composite.as_ref()
             && self.skinning
             && !anim_bones.is_empty()
         {
@@ -794,33 +819,16 @@ impl SceneRenderer {
             let mut remaps = Vec::new();
             for part in parts {
                 let offset = mats.len() as u16;
-                let mut out = compute_skinning_matrices(
+                // The SAME NLA stack drives every part, so composite and
+                // single-mesh rendering cannot diverge.
+                let pose = skinning::sample_tracks(
                     &part.bones,
                     anim_bones,
-                    clip,
+                    &self.tracks,
                     self.time,
                     self.root_motion,
                 );
-                // Blend the independent FaceFX channel into the same part
-                // palette, so face bones that exist in the part actually move.
-                if self.together
-                    && let Some(face) = self.face_clip.as_ref()
-                {
-                    let face_out = compute_skinning_matrices(
-                        &part.bones,
-                        anim_bones,
-                        face,
-                        self.face_time,
-                        self.root_motion,
-                    );
-                    for (dst, src) in out.matrices.iter_mut().zip(face_out.matrices.iter()) {
-                        let a = dst.to_cols_array();
-                        let b = src.to_cols_array();
-                        let blended: [f32; 16] = std::array::from_fn(|i| a[i] * 0.5 + b[i] * 0.5);
-                        *dst = glam::Mat4::from_cols_array(&blended);
-                    }
-                }
-                mats.extend(out.matrices);
+                mats.extend(pose.matrices);
                 remaps.push(make_remap(&part.bones, &part.bones, offset));
             }
             composite_mats = Some(mats);
@@ -902,14 +910,7 @@ impl SceneRenderer {
         let frame = skinning::evaluate(
             &self.mesh_palette,
             &self.rig_bones,
-            self.clip.as_ref(),
-            if self.together {
-                self.face_clip
-                    .as_ref()
-                    .map(|c| (c, 0.5, self.face_time))
-            } else {
-                None
-            },
+            &self.tracks,
             self.time,
             self.root_motion,
             self.show_bones && self.show_skeleton,
