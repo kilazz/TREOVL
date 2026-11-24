@@ -8,6 +8,8 @@ use treovl_core::engine::math::GridVertex;
 pub(crate) struct SkinFrame {
     pub(crate) matrices: Vec<glam::Mat4>,
     pub(crate) lines: Vec<GridVertex>,
+    /// Bone names with animated world positions (for the Names overlay).
+    pub(crate) bone_world: Vec<(String, [f32; 3])>,
 }
 
 /// Evaluate one animation frame and build the optional bone overlay.
@@ -91,8 +93,22 @@ pub(crate) fn evaluate(
         }
     }
 
+    let bone_world = anim_bones
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let p = output
+                .bone_positions
+                .get(i)
+                .map(|v| [v.x, v.y, v.z])
+                .unwrap_or([b.matrix[12], b.matrix[13], b.matrix[14]]);
+            (b.name.clone(), p)
+        })
+        .collect();
+
     SkinFrame {
         matrices: output.matrices,
         lines,
+        bone_world,
     }
 }

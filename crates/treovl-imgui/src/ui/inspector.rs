@@ -280,7 +280,7 @@ pub(crate) fn draw_object_editor(
     use treovl_core::engine::assets::animation::normalize_bone_name;
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
-    use treovl_core::engine::project::{RigFit, discover_all_project_rigs, rig_fit};
+    use treovl_core::engine::project::{RigFit, discover_all_project_rigs, rig_deviation, rig_fit};
 
     // Parse geometry ONLY when the selection changes (the old code re-read and
     // re-parsed a 400 KB chunk on every single frame).
@@ -297,6 +297,9 @@ pub(crate) fn draw_object_editor(
         mesh_stats.palette.clear();
         mesh_stats.bone_weights.clear();
         mesh_stats.bone_list.clear();
+        mesh_stats.positions.clear();
+        mesh_stats.joints.clear();
+        mesh_stats.weights.clear();
         if let Ok(bytes) = std::fs::read(&r.path)
             && let Ok(mesh) = extract_mesh_geometry(&bytes)
         {
@@ -308,6 +311,9 @@ pub(crate) fn draw_object_editor(
                 .map(|(min, max)| ([min.x, min.y, min.z], [max.x, max.y, max.z]));
             mesh_stats.bones = mesh.bones.len();
             mesh_stats.bone_list = mesh.bones.clone();
+            mesh_stats.positions = mesh.positions.clone();
+            mesh_stats.joints = mesh.joints.clone();
+            mesh_stats.weights = mesh.weights.clone();
             mesh_stats.palette = mesh.palette_names.clone();
             if !mesh.weights.is_empty() {
                 let mut sums: std::collections::HashMap<usize, f32> =
@@ -398,9 +404,14 @@ pub(crate) fn draw_object_editor(
                 })
                 .count()
         };
+        let deviation = |bones: &[treovl_core::engine::assets::animation::ObjectBone]| -> f32 {
+            rig_deviation(bones, &mesh_stats.positions, &mesh_stats.joints, &mesh_stats.weights)
+                .unwrap_or(f32::MAX)
+        };
         rig_cache.rigs.sort_by(|a, b| {
             fit_score(&a.bones)
                 .cmp(&fit_score(&b.bones))
+                .then_with(|| deviation(&a.bones).total_cmp(&deviation(&b.bones)))
                 .then_with(|| coverage(&b.bones).cmp(&coverage(&a.bones)))
         });
         rig_cache.selected = 0;

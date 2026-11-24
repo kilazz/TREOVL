@@ -423,6 +423,17 @@ pub(crate) fn draw_studio_workspace(
                         resources,
                         scene_tex.is_some(),
                     );
+                    // Bone-name overlay for the Names toggle.
+                    if viewport_settings.names
+                        && let Some(s) = scene
+                    {
+                        let dl = ui.get_foreground_draw_list();
+                        for (name, ndc) in s.bone_labels() {
+                            let x = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
+                            let y = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];
+                            dl.add_text([x + 2.0, y + 2.0], theme::accent::GOLD, &name);
+                        }
+                    }
                     // Vertical tool shelf and axis gizmo (Blender-style).
                     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
                     // Axis gizmo and grid are drawn by the original treovl-render.

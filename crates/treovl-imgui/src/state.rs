@@ -103,6 +103,9 @@ pub(crate) struct MeshStatsCache {
     pub(crate) palette: Vec<String>,
     pub(crate) bone_weights: Vec<(String, f32)>,
     pub(crate) bone_list: Vec<treovl_core::engine::assets::animation::ObjectBone>,
+    pub(crate) positions: Vec<treovl_core::engine::math::Vector3>,
+    pub(crate) joints: Vec<[u16; 4]>,
+    pub(crate) weights: Vec<treovl_core::engine::math::Vector4>,
 }
 
 /// Cached skeleton/rig list for the selected mesh.

@@ -24,6 +24,7 @@ pub struct SceneRenderer {
     rig_name: String,
     /// Bones in the mesh's own palette order (the space of vertex joint indices).
     mesh_palette: Vec<ObjectBone>,
+    bone_labels_world: Vec<(String, [f32; 3])>,
     root_motion: bool,
     // GPU texture that receives the CPU framebuffer for ImGui display.
     device: wgpu::Device,
@@ -100,6 +101,7 @@ impl SceneRenderer {
             rig_bones: Vec::new(),
             rig_name: String::new(),
             mesh_palette: Vec::new(),
+            bone_labels_world: Vec::new(),
             root_motion: false,
             device: device.clone(),
             texture,
@@ -434,6 +436,27 @@ impl SceneRenderer {
         false
     }
 
+    /// Projected bone-name labels for the Names overlay.
+    pub fn bone_labels(&self) -> Vec<(String, [f32; 2])> {
+        self.bone_labels_world
+            .iter()
+            .filter_map(|(name, pos)| {
+                let ndc = self.world_to_ndc(*pos);
+                if ndc[0].is_finite()
+                    && ndc[1].is_finite()
+                    && ndc[0] >= -1.0
+                    && ndc[0] <= 1.0
+                    && ndc[1] >= -1.0
+                    && ndc[1] <= 1.0
+                {
+                    Some((name.clone(), ndc))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     /// Screen-space AABB of the loaded mesh, used for viewport picking.
     /// Returns NDC min/max; `None` when only the default cube is shown.
     pub fn screen_bounds(&self) -> Option<([f32; 2], [f32; 2])> {
@@ -678,6 +701,7 @@ impl SceneRenderer {
         );
         let lines = frame.lines;
         let skin_matrices = frame.matrices;
+        self.bone_labels_world = frame.bone_world;
         let opts = RenderOptions {
             is_skinning_enabled: !skin_matrices.is_empty()
                 || (self.skinning && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false)),
