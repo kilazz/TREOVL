@@ -363,7 +363,8 @@ pub(crate) fn draw_object_editor(
     // Skeletons / Rigs discovered from the mesh and the whole project.
     if rig_cache.path != r.path {
         rig_cache.path = r.path.clone();
-        rig_cache.rigs = discover_all_project_rigs(&mesh_stats.bone_list, project.map(|p| p.as_path()));
+        rig_cache.rigs =
+            discover_all_project_rigs(&mesh_stats.bone_list, project.map(|p| p.as_path()));
         rig_cache.selected = 0;
     }
     ui.text_colored(
@@ -376,10 +377,7 @@ pub(crate) fn draw_object_editor(
         .build(ui, || {
             for (i, rig) in rig_cache.rigs.iter().enumerate().take(20) {
                 if ui
-                    .selectable_config(&format!(
-                        "{}: {} ({} bones)",
-                        i, rig.name, rig.bone_count
-                    ))
+                    .selectable_config(&format!("{}: {} ({} bones)", i, rig.name, rig.bone_count))
                     .selected(rig_cache.selected == i)
                     .build()
                 {

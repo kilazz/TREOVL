@@ -142,7 +142,9 @@ pub(crate) enum GuiAction {
         json: String,
     },
     UpdateTransform,
-    ToggleComposite { enabled: bool },
+    ToggleComposite {
+        enabled: bool,
+    },
     SelectRig(usize),
 }
 

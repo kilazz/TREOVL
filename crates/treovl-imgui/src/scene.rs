@@ -4,11 +4,11 @@
 use anyhow::Result;
 
 use treovl_core::engine::assets::animation::{
-    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices_for_rig,
+    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices, map_rigs_by_name,
 };
 use treovl_core::engine::assets::mesh::ParsedMeshData;
-use treovl_core::engine::project::types::RenderSubmesh;
 use treovl_core::engine::math::Vector3;
+use treovl_core::engine::project::types::RenderSubmesh;
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
@@ -22,6 +22,9 @@ pub struct SceneRenderer {
     clip: Option<AnimationClip>,
     rig_bones: Vec<ObjectBone>,
     rig_name: String,
+    /// Bones in the mesh's own palette order (the space of vertex joint indices).
+    mesh_palette: Vec<ObjectBone>,
+    root_motion: bool,
     // GPU texture that receives the CPU framebuffer for ImGui display.
     device: wgpu::Device,
     texture: wgpu::Texture,
@@ -92,6 +95,8 @@ impl SceneRenderer {
             clip: None,
             rig_bones: Vec::new(),
             rig_name: String::new(),
+            mesh_palette: Vec::new(),
+            root_motion: false,
             device: device.clone(),
             texture,
             texture_view,
@@ -197,12 +202,14 @@ impl SceneRenderer {
         skin_debug: bool,
         skin_debug_bone: Option<u32>,
         show_bones: bool,
+        root_motion: bool,
     ) {
         if self.skinning != skinning
             || self.surface_wire != surface_wire
             || self.skin_debug != skin_debug
             || self.skin_debug_bone != skin_debug_bone
             || self.show_bones != show_bones
+            || self.root_motion != root_motion
         {
             self.dirty = true;
         }
@@ -211,6 +218,7 @@ impl SceneRenderer {
         self.skin_debug = skin_debug;
         self.skin_debug_bone = skin_debug_bone;
         self.show_bones = show_bones;
+        self.root_motion = root_motion;
     }
 
     pub fn set_fov(&mut self, fov: f32) {
@@ -265,6 +273,10 @@ impl SceneRenderer {
     }
     /// Assemble several character chunks into a single preview.
     pub fn set_composite(&mut self, parts: Vec<RenderSubmesh>) {
+        self.mesh_palette = parts
+            .first()
+            .map(|p| p.bones.clone())
+            .unwrap_or_default();
         self.composite = Some(parts);
         self.dirty = true;
     }
@@ -476,6 +488,7 @@ impl SceneRenderer {
             z: (bmin[2] + bmax[2]) * 0.5,
         };
         let verts = mesh.positions.len();
+        self.mesh_palette = mesh.bones.clone();
         self.mesh = Some(mesh);
         self.dirty = true;
         Ok(verts)
@@ -555,11 +568,43 @@ impl SceneRenderer {
             self.texture_view = self.texture.create_view(&Default::default());
         }
 
+        // Bone index space used by the mesh palette (for joint remapping).
+        let bone_source = if self.mesh_palette.is_empty() {
+            &self.rig_bones
+        } else {
+            &self.mesh_palette
+        };
+        let make_remap = |bones: &[ObjectBone]| -> Option<Vec<u16>> {
+            if bone_source.is_empty() || bones.is_empty() {
+                return None;
+            }
+            let mapping = map_rigs_by_name(bone_source, bones);
+            Some(
+                mapping
+                    .target_to_source
+                    .iter()
+                    .map(|&src| {
+                        if src == usize::MAX { u16::MAX } else { src as u16 }
+                    })
+                    .collect(),
+            )
+        };
+
+        // Remap buffers must outlive the `SubmeshDrawData` slice that borrows them.
+        let composite_remaps: Vec<Option<Vec<u16>>> = self
+            .composite
+            .as_ref()
+            .map(|parts| parts.iter().map(|m| make_remap(&m.bones)).collect())
+            .unwrap_or_default();
+        let single_remap: Option<Vec<u16>> = self.mesh.as_ref().and_then(|m| make_remap(&m.bones));
+
         // Build SubmeshDrawData from the composite parts or the single mesh.
         let sub: Vec<SubmeshDrawData> = if let Some(parts) = &self.composite {
+            let remaps = &composite_remaps;
             parts
                 .iter()
-                .map(|m| SubmeshDrawData {
+                .enumerate()
+                .map(|(idx, m)| SubmeshDrawData {
                     positions: &m.rest_positions,
                     indices: &m.indices,
                     normals: &m.rest_normals,
@@ -568,21 +613,20 @@ impl SceneRenderer {
                     joints: &m.joints,
                     weights: &m.weights,
                     has_skin_data: m.has_skin_data,
-                    joint_remap: None,
-                    texture: m.texture.as_ref().map(|t| {
-                        treovl_render::TextureData {
+                    joint_remap: remaps[idx].as_deref(),
+                    texture: m.texture.as_ref().map(|t| treovl_render::TextureData {
+                        width: t.0,
+                        height: t.1,
+                        rgba: &t.2,
+                    }),
+                    normal_texture: m
+                        .normal_texture
+                        .as_ref()
+                        .map(|t| treovl_render::TextureData {
                             width: t.0,
                             height: t.1,
                             rgba: &t.2,
-                        }
-                    }),
-                    normal_texture: m.normal_texture.as_ref().map(|t| {
-                        treovl_render::TextureData {
-                            width: t.0,
-                            height: t.1,
-                            rgba: &t.2,
-                        }
-                    }),
+                        }),
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -595,7 +639,7 @@ impl SceneRenderer {
                 joints: &m.joints,
                 weights: &m.weights,
                 has_skin_data: m.is_skinned,
-                joint_remap: None,
+                joint_remap: single_remap.as_deref(),
                 texture: None,
                 normal_texture: None,
             }]
@@ -603,16 +647,31 @@ impl SceneRenderer {
             Vec::new()
         };
 
-        // Evaluate the loaded clip into skinning matrices with the active rig.
+        // Evaluate the loaded clip. Matrices are indexed in the MESH palette
+        // space; a separately selected master rig is the one that gets animated.
         let skin_output = if self.skinning {
             if let Some(clip) = &self.clip {
-                let empty: &[ObjectBone] = &[];
-                let bones = if !self.rig_bones.is_empty() {
+                let mesh_bones = if self.mesh_palette.is_empty() {
                     &self.rig_bones
                 } else {
-                    self.mesh.as_ref().map(|m| &m.bones[..]).unwrap_or(empty)
+                    &self.mesh_palette
                 };
-                Some(compute_skinning_matrices_for_rig(bones, clip, self.time))
+                let anim_bones = if self.rig_bones.is_empty() {
+                    mesh_bones
+                } else {
+                    &self.rig_bones
+                };
+                if mesh_bones.is_empty() || anim_bones.is_empty() {
+                    None
+                } else {
+                    Some(compute_skinning_matrices(
+                        mesh_bones,
+                        anim_bones,
+                        clip,
+                        self.time,
+                        self.root_motion,
+                    ))
+                }
             } else {
                 None
             }
@@ -626,41 +685,61 @@ impl SceneRenderer {
             let empty: &[ObjectBone] = &[];
             let bones = if !self.rig_bones.is_empty() {
                 &self.rig_bones
+            } else if !self.mesh_palette.is_empty() {
+                &self.mesh_palette
             } else {
-                self.mesh.as_ref().map(|m| &m.bones[..]).unwrap_or(empty)
+                empty
             };
-            let world = |p: [f32; 3]| -> [f32; 3] { [p[0], -p[2], p[1]] };
-            let mut out = Vec::with_capacity(bones.len() * 2);
+            // Skeleton chunks are ALREADY Y-up. Applying the mesh's Z-up->Y-up
+            // conversion here lays the character face-down and detaches it.
+            let to_array = |v: &glam::Vec3| -> [f32; 3] { [v.x, v.y, v.z] };
+            let mut out = Vec::with_capacity(bones.len() * 8);
             for (i, b) in bones.iter().enumerate() {
-                if b.parent_index < 0 {
-                    continue;
+                if i >= bones.len() {
+                    break;
                 }
-                let Some(parent) = bones.get(b.parent_index as usize) else {
-                    continue;
-                };
-                let (a, c) = if let Some(eval) = &skin_output
+                let child = if let Some(eval) = &skin_output
                     && eval.bone_positions.len() > i
-                    && eval.bone_positions.len() > b.parent_index as usize
                 {
-                    let to_array = |v: &glam::Vec3| [v.x, v.y, v.z];
-                    (
-                        world(to_array(&eval.bone_positions[b.parent_index as usize])),
-                        world(to_array(&eval.bone_positions[i])),
-                    )
+                    to_array(&eval.bone_positions[i])
                 } else {
-                    let translation = |bone: &ObjectBone| {
-                        [bone.matrix[12], bone.matrix[13], bone.matrix[14]]
-                    };
-                    (world(translation(parent)), world(translation(b)))
+                    [b.matrix[12], b.matrix[13], b.matrix[14]]
                 };
-                out.push(treovl_core::engine::math::GridVertex {
-                    position: a,
-                    color: [0.1, 0.85, 0.45, 1.0],
-                });
-                out.push(treovl_core::engine::math::GridVertex {
-                    position: c,
-                    color: [0.95, 0.9, 0.25, 1.0],
-                });
+                let parent_idx = b.parent_index;
+                if parent_idx >= 0 && (parent_idx as usize) < bones.len() {
+                    let parent = if let Some(eval) = &skin_output
+                        && eval.bone_positions.len() > parent_idx as usize
+                    {
+                        to_array(&eval.bone_positions[parent_idx as usize])
+                    } else {
+                        let pb = &bones[parent_idx as usize];
+                        [pb.matrix[12], pb.matrix[13], pb.matrix[14]]
+                    };
+                    out.push(treovl_core::engine::math::GridVertex {
+                        position: parent,
+                        color: [1.0, 0.0, 1.0, 0.9],
+                    });
+                    out.push(treovl_core::engine::math::GridVertex {
+                        position: child,
+                        color: [0.0, 1.0, 1.0, 0.9],
+                    });
+                }
+                // Small three-axis cross at each joint (as in the original).
+                const D: f32 = 0.025;
+                for axis in 0..3 {
+                    let mut a = child;
+                    let mut c = child;
+                    a[axis] -= D;
+                    c[axis] += D;
+                    out.push(treovl_core::engine::math::GridVertex {
+                        position: a,
+                        color: [1.0, 0.8, 0.2, 1.0],
+                    });
+                    out.push(treovl_core::engine::math::GridVertex {
+                        position: c,
+                        color: [1.0, 0.8, 0.2, 1.0],
+                    });
+                }
             }
             out
         } else {
@@ -668,8 +747,7 @@ impl SceneRenderer {
         };
         let opts = RenderOptions {
             is_skinning_enabled: skin_output.is_some()
-                || (self.skinning
-                    && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false)),
+                || (self.skinning && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false)),
             show_grid: self.show_grid,
             show_axes: self.show_axes,
             show_wire: self.wireframe,
