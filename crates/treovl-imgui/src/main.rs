@@ -1221,8 +1221,8 @@ fn draw_studio_workspace(
     scene_info: Option<(bool, f32, f32, f32)>,
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
-    on_load_anim: &dyn Fn(),
-    on_load_texture: &dyn Fn(),
+    _on_load_anim: &dyn Fn(),
+    _on_load_texture: &dyn Fn(),
     on_toggle_play: &dyn Fn(),
     on_set_time: &dyn Fn(f32),
     project: Option<&PathBuf>,
@@ -1416,7 +1416,17 @@ fn draw_studio_workspace(
                 .border(true)
                 .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
                 .build(ui, || {
-                    // Blender-style viewport header: compact icon menus + dropdowns.
+                    // Blender-style viewport header — right-aligned compact menus.
+                    // Compute the total width of the header widgets and push the
+                    // cursor to the right edge of the content region.
+                    let hdr_w = ui.calc_text_size("User Perspective")[0]
+                        + 8.0  // spacing before V
+                        + 70.0 // V S A O Ov Sh Gz buttons + gaps
+                        + 8.0;
+                    let avail_w = ui.content_region_avail()[0];
+                    if avail_w > hdr_w {
+                        ui.set_cursor_pos_x(ui.cursor_pos()[0] + avail_w - hdr_w);
+                    }
                     ui.text_disabled("User Perspective");
                     ui.same_line();
                     if ui.button("V") {
@@ -1490,18 +1500,6 @@ fn draw_studio_workspace(
                     }
                     if let Some(_p) = ui.begin_popup("##gizmos_popup") {
                         draw_gizmos_popup(ui, viewport_settings);
-                    }
-                    ui.same_line();
-                    if ui.button("Load Mesh") {
-                        on_load_mesh();
-                    }
-                    ui.same_line();
-                    if ui.button("Load Animation") {
-                        on_load_anim();
-                    }
-                    ui.same_line();
-                    if ui.button("Load Texture") {
-                        on_load_texture();
                     }
                     ui.separator();
 
