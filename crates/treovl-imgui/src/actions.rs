@@ -294,6 +294,7 @@ impl App {
             | GuiAction::ClearCollision => self.handle_collision_action(action),
             GuiAction::SelectRig(index) => {
                 self.rig_cache.selected = index;
+                self.rig_dirty = true;
                 if let Some(rig) = self.rig_cache.rigs.get(index) {
                     self.log(format!(
                         "[+] Selected rig '{}' ({} bones)",

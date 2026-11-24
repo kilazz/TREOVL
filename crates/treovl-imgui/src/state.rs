@@ -464,6 +464,8 @@ pub(crate) struct App {
     /// Actors discovered from object/character JSON in the current PRP.
     pub(crate) character_index: treovl_core::engine::project::CharacterIndex,
     pub(crate) selected_character: Option<usize>,
+    /// Apply the chosen rig to the scene once, not every frame.
+    pub(crate) rig_dirty: bool,
     /// Scene graph entities created through the viewport Add menu.
     pub(crate) entities: Vec<SceneEntity>,
     pub(crate) active_entity: Option<usize>,
@@ -543,6 +545,7 @@ impl App {
             facefx_cache: FaceFxCache::default(),
             character_index: treovl_core::engine::project::CharacterIndex::default(),
             selected_character: None,
+            rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
@@ -692,6 +695,7 @@ impl App {
             }
         }
         self.project_dir = Some(dir.clone());
+        self.rig_dirty = true;
         self.character_index = treovl_core::engine::project::build_character_index(&dir);
         self.selected_character = if self.character_index.characters.is_empty() {
             None

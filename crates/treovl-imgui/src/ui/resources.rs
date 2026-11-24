@@ -14,8 +14,8 @@ pub(crate) fn draw_resources(
     auto_filter: &mut usize,
 ) {
     const KIND_FILTERS: &[&str] = &[
-        "All", "Mesh", "Anim", "Audio", "Texture", "Shader", "FaceFX", "Event", "Param",
-        "Object", "Other",
+        "All", "Mesh", "Anim", "Audio", "Texture", "Shader", "FaceFX", "Event", "Param", "Object",
+        "Other",
     ];
     ui.set_next_item_width(110.0);
     ui.combo("##kind_filter", auto_filter, KIND_FILTERS, |s| {
@@ -84,12 +84,14 @@ pub(crate) fn draw_resource_list(
                     || kind.contains("item")
                     || kind.contains("projectile")
             }
-            10 => !(kind.contains("mesh")
-                || kind.contains("animation clip")
-                || kind.contains("sound")
-                || kind.contains("texture")
-                || kind.contains("shader")
-                || kind.contains("parameter")),
+            10 => {
+                !(kind.contains("mesh")
+                    || kind.contains("animation clip")
+                    || kind.contains("sound")
+                    || kind.contains("texture")
+                    || kind.contains("shader")
+                    || kind.contains("parameter"))
+            }
             _ => true,
         };
         if !wanted {

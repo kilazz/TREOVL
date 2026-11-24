@@ -259,6 +259,10 @@ impl AppHandler {
                 .scene
                 .as_mut()
                 .and_then(|s| s.load_mesh(device, queue, &bytes, Some(&path)).ok());
+            if loaded.is_some() {
+                app.viewport.skeleton_target = 0;
+                app.rig_dirty = false;
+            }
             load_msg = Some(match loaded {
                 Some(v) => format!("[+] Loaded mesh: {} vertices from {}", v, path.display()),
                 None => "[!] Mesh load failed".to_string(),
@@ -274,6 +278,20 @@ impl AppHandler {
             (s.is_playing(), t, d, f)
         });
         let vp = app.viewport.clone();
+        // Applying the rig every frame overwrote the embedded palette set by
+        // load_mesh(); only apply it when the user actually picks a rig.
+        let rig_choice = if app.rig_dirty {
+            app.rig_dirty = false;
+            Some(
+                app.rig_cache
+                    .rigs
+                    .get(app.rig_cache.selected)
+                    .map(|r| (r.bones.clone(), r.name.clone()))
+                    .unwrap_or_default(),
+            )
+        } else {
+            None
+        };
         let surface_format = app
             .config
             .as_ref()
@@ -304,10 +322,8 @@ impl AppHandler {
                 s.set_fov(vp.fov);
                 s.set_skeleton_target(vp.skeleton_target);
                 s.set_display_options(vp.brightness, vp.light_set as u8);
-                if let Some(rig) = app.rig_cache.rigs.get(app.rig_cache.selected) {
-                    s.set_active_rig(&rig.bones, &rig.name);
-                } else {
-                    s.set_active_rig(&[], "");
+                if let Some((bones, name)) = &rig_choice {
+                    s.set_active_rig(bones, name);
                 }
                 s.set_selected(vp.selected_object);
                 // Keep the offscreen texture (and thus camera aspect ratio) in

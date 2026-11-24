@@ -671,7 +671,13 @@ impl SceneRenderer {
             z: (bmin[2] + bmax[2]) * 0.5,
         };
         let verts = mesh.positions.len();
+        // Loading a single mesh drops any previous character assembly and
+        // binds the skeleton to that mesh's own palette. Otherwise the old
+        // master rig keeps drawing limbs far away from the model.
+        self.parts.clear();
         self.mesh_palette = mesh.bones.clone();
+        self.rig_bones = mesh.bones.clone();
+        self.rig_name = format!("Embedded Mesh Rig ({} bones)", mesh.bones.len());
         self.mesh = Some(mesh);
         self.dirty = true;
         Ok(verts)
