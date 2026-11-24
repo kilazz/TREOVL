@@ -9,9 +9,9 @@ use crate::{i18n, icons, scene, state::*, theme};
 
 pub mod inspector;
 pub mod menu;
-pub mod toolbox;
 pub mod native_editor;
 pub mod resources;
+pub mod toolbox;
 pub mod viewport;
 pub mod workspace;
 

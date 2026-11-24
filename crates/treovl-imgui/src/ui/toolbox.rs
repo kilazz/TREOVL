@@ -1,6 +1,6 @@
 //! Conversion toolbox (tabs + action buttons).
-use dear_imgui_rs::Ui;
 use super::*;
+use dear_imgui_rs::Ui;
 
 pub(crate) fn draw_toolbox(
     ui: &Ui,
@@ -118,4 +118,3 @@ pub(crate) fn draw_toolbox(
         }
     }
 }
-
