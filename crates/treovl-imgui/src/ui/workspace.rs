@@ -6,7 +6,7 @@ use std::rc::Rc;
 use dear_imgui_rs::{TreeNodeFlags, Ui};
 
 use super::*;
-use n_panel::draw_toolbox;
+use toolbox::draw_toolbox;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_studio_workspace(
     ui: &Ui,
@@ -166,19 +166,6 @@ pub(crate) fn draw_studio_workspace(
                     ) {
                         *right_panel_visible = !*right_panel_visible;
                     }
-                    ui.same_line();
-                    if ui.button_with_size(
-                        if viewport_settings.show_n_panel {
-                            "N<"
-                        } else {
-                            "N>"
-                        },
-                        [34.0, 24.0],
-                    ) {
-                        viewport_settings.show_n_panel = !viewport_settings.show_n_panel;
-                    }
-
-                    if !viewport_settings.show_n_panel {
                         // View controls are right-aligned relative to the full child width.
                         let text_w = ui.calc_text_size("User Perspective")[0];
                         let controls_w = 34.0 * 4.0 + 38.0 * 3.0 + 8.0 * 6.0;
@@ -263,8 +250,6 @@ pub(crate) fn draw_studio_workspace(
                         ui.same_line();
                         ui.text_disabled("User Perspective");
                         ui.separator();
-                    }
-
                     // The 3D view, with an animation bar and terminal log docked below.
                     let anim_h = if scene_info.is_some() { 48.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
@@ -451,7 +436,10 @@ pub(crate) fn draw_studio_workspace(
                                 ui.separator();
 
                                 // Blender-style Outliner is always visible at the top.
-                                ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.outliner"));
+                                ui.text_colored(
+                                    theme::accent::MINT,
+                                    catalog.tr("ui.imgui.outliner"),
+                                );
                                 ui.child_window("##outliner")
                                     .size([0.0, 110.0])
                                     .border(true)
@@ -506,13 +494,18 @@ pub(crate) fn draw_studio_workspace(
                                                 catalog,
                                             );
                                         }
-                                        if ui.collapsing_header(catalog.tr("ui.imgui.path"), TreeNodeFlags::NONE)
-                                            && let Some(idx) = *selected
+                                        if ui.collapsing_header(
+                                            catalog.tr("ui.imgui.path"),
+                                            TreeNodeFlags::NONE,
+                                        ) && let Some(idx) = *selected
                                             && let Some(r) = resources.get(idx)
                                         {
                                             ui.text_wrapped(&r.path);
                                         }
-                                        if ui.collapsing_header(catalog.tr("ui.imgui.links"), TreeNodeFlags::NONE) {
+                                        if ui.collapsing_header(
+                                            catalog.tr("ui.imgui.links"),
+                                            TreeNodeFlags::NONE,
+                                        ) {
                                             ui.text("No links");
                                         }
                                     }
@@ -564,10 +557,6 @@ pub(crate) fn draw_studio_workspace(
                 );
             }
         });
-    if viewport_settings.show_n_panel {
-        draw_n_panel(ui, viewport_settings, actions, catalog, active_toolbox_tab);
-    }
-
     // ---- Status bar -------------------------------------------------------
     ui.separator();
     let status_color = if status.contains('!') || status.to_lowercase().contains("error") {
