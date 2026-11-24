@@ -122,7 +122,11 @@ pub(crate) fn evaluate(
 
     SkinFrame {
         // Without an animation clip the mesh stays in its authored bind pose.
-        matrices: if clip.is_some() { output.matrices } else { Vec::new() },
+        matrices: if clip.is_some() {
+            output.matrices
+        } else {
+            Vec::new()
+        },
         lines,
         bone_world,
     }
