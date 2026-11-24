@@ -450,28 +450,26 @@ pub(crate) fn draw_studio_workspace(
                                 }
                                 ui.separator();
 
+                                // Blender-style Outliner is always visible at the top.
+                                ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.outliner"));
+                                ui.child_window("##outliner")
+                                    .size([0.0, 110.0])
+                                    .border(true)
+                                    .build(ui, || {
+                                        for (i, ent) in entities.iter().enumerate() {
+                                            ui.text(format!("[{}] {} ({})", i, ent.name, ent.kind));
+                                        }
+                                        if entities.is_empty() {
+                                            ui.text("Use Add > Mesh / Light / Camera");
+                                        }
+                                        if let Some(i) = active_entity {
+                                            ui.text(format!("Active: {i}"));
+                                        }
+                                    });
+                                ui.separator();
                                 match viewport_settings.props_tab {
                                     // Item: outliner + transform (Blender's Item tab).
                                     0 => {
-                                        if ui.collapsing_header(
-                                            catalog.tr("ui.imgui.outliner"),
-                                            TreeNodeFlags::DEFAULT_OPEN,
-                                        ) {
-                                            ui.child_window("##outliner")
-                                                .size([0.0, 90.0])
-                                                .border(true)
-                                                .build(ui, || {
-                                                    for (i, ent) in entities.iter().enumerate() {
-                                                        ui.text(format!("[{}] {} ({})", i, ent.name, ent.kind));
-                                                    }
-                                                    if entities.is_empty() {
-                                                        ui.text("Use Add > Mesh / Light / Camera");
-                                                    }
-                                                    if let Some(i) = active_entity {
-                                                        ui.text(format!("Active: {i}"));
-                                                    }
-                                                });
-                                        }
                                         if ui.collapsing_header(
                                             catalog.tr("ui.imgui.transform"),
                                             TreeNodeFlags::DEFAULT_OPEN,
@@ -531,14 +529,26 @@ pub(crate) fn draw_studio_workspace(
                         ui.child_window("##props_tabs")
                             .size([28.0, 0.0])
                             .build(ui, || {
-                                if ui.button_with_size("O", [24.0, 24.0]) {
-                                    viewport_settings.props_tab = 0;
-                                }
-                                if ui.button_with_size("S", [24.0, 24.0]) {
-                                    viewport_settings.props_tab = 1;
-                                }
-                                if ui.button_with_size("T", [24.0, 24.0]) {
-                                    viewport_settings.props_tab = 2;
+                                for (i, label) in ["O", "S", "T"].iter().enumerate() {
+                                    let active = viewport_settings.props_tab == i as u8;
+                                    let col = if active {
+                                        [
+                                            0xd2 as f32 / 255.0,
+                                            0x8e as f32 / 255.0,
+                                            0x1b as f32 / 255.0,
+                                            1.0,
+                                        ]
+                                    } else {
+                                        [
+                                            0x2b as f32 / 255.0,
+                                            0x2d as f32 / 255.0,
+                                            0x31 as f32 / 255.0,
+                                            1.0,
+                                        ]
+                                    };
+                                    if accent_button(ui, &format!("{label}##ptab{i}"), col) {
+                                        viewport_settings.props_tab = i as u8;
+                                    }
                                 }
                             });
                     });
