@@ -211,6 +211,10 @@ pub(crate) fn draw_object_toolbar(
     {
         actions.borrow_mut().push(GuiAction::LoadHdri(path));
     }
+    ui.same_line();
+    if ui.small_button("Demo##demo_hdri") {
+        actions.borrow_mut().push(GuiAction::LoadDemoHdri);
+    }
     if let Some(name) = hdri {
         ui.text_colored(theme::accent::MINT, format!("HDRI: {name}"));
         ui.same_line();

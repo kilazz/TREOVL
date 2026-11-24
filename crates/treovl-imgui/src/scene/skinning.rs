@@ -86,9 +86,9 @@ pub(crate) fn evaluate(
     // FaceFX clips target runtime face bones, which are usually absent from
     // the mesh palette. Evaluate them on the rig and expose their joints so
     // the face animation is at least visible as a separate overlay.
-    let face_output = face_clip.filter(|_| !anim_bones.is_empty()).map(|clip| {
-        compute_skinning_matrices(anim_bones, anim_bones, clip, time, root_motion)
-    });
+    let face_output = face_clip
+        .filter(|_| !anim_bones.is_empty())
+        .map(|clip| compute_skinning_matrices(anim_bones, anim_bones, clip, time, root_motion));
 
     let mut lines = Vec::new();
     if show_skeleton && !anim_bones.is_empty() {

@@ -280,8 +280,11 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     var key_shadow = 1.0;
     let lp = in.light_pos.xyz / in.light_pos.w;
     let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
-    if (scene.flags.x > 0.5 && suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && lp.z <= 1.0) {
-        key_shadow = textureSampleCompare(shadow_map, shadow_sampler, suv, lp.z - 0.002);
+    // Orthographic projection maps depth to [-1,1]; hardware shadow maps store [0,1].
+    let shadow_depth = lp.z * 0.5 + 0.5;
+    if (scene.flags.x > 0.5 && suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0
+        && shadow_depth > 0.0 && shadow_depth < 1.0) {
+        key_shadow = textureSampleCompare(shadow_map, shadow_sampler, suv, shadow_depth - 0.0015);
     }
     let shadowed_key = key_diff * mix(0.25, 1.0, key_shadow);
 

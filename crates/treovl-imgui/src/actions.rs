@@ -217,16 +217,25 @@ impl App {
                     None => self.log(format!("[+] Selected FaceFX clip {index}: {name}")),
                 }
             }
-            GuiAction::LoadHdri(path) => {
-                match std::fs::read(&path) {
-                    Ok(bytes) => match self.scene.as_mut() {
-                        Some(s) => match s.load_hdri(&bytes) {
-                            Ok(info) => self.log(format!("[+] {info}: {}", path.display())),
-                            Err(e) => self.log(format!("[!] HDRI failed: {e}")),
-                        },
-                        None => self.log("[!] No scene"),
+            GuiAction::LoadHdri(path) => match std::fs::read(&path) {
+                Ok(bytes) => match self.scene.as_mut() {
+                    Some(s) => match s.load_hdri(&bytes) {
+                        Ok(info) => self.log(format!("[+] {info}: {}", path.display())),
+                        Err(e) => self.log(format!("[!] HDRI failed: {e}")),
                     },
-                    Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
+                    None => self.log("[!] No scene"),
+                },
+                Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
+            },
+            GuiAction::LoadDemoHdri => {
+                const DEMO: &[u8] = include_bytes!(
+                    "../../../crates/treovl-render/shaders/hdri/studio_sky.hdr"
+                );
+                if let Some(s) = self.scene.as_mut() {
+                    match s.load_hdri(DEMO) {
+                        Ok(info) => self.log(format!("[+] {info} (demo studio sky)")),
+                        Err(e) => self.log(format!("[!] Demo HDRI failed: {e}")),
+                    }
                 }
             }
             GuiAction::ClearHdri => {

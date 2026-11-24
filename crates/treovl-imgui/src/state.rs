@@ -188,6 +188,7 @@ pub(crate) enum GuiAction {
     },
     UpdateTransform,
     LoadHdri(PathBuf),
+    LoadDemoHdri,
     ClearHdri,
     ToggleComposite {
         enabled: bool,

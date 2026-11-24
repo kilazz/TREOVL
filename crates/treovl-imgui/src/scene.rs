@@ -10,8 +10,8 @@ use treovl_core::engine::assets::animation::{
 };
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
-use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
 use treovl_core::engine::project::resolve_smart_textures_for_mesh;
+use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
@@ -551,13 +551,14 @@ impl SceneRenderer {
         self.diffuse_tex = None;
         self.normal_tex = None;
         if let Some(path) = chunk_path {
-            let project = path.ancestors().find(|d| d.join("edit").exists() && d.join("data").exists());
+            let project = path
+                .ancestors()
+                .find(|d| d.join("edit").exists() && d.join("data").exists());
             let stem = path
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let (diffuse, normal) =
-                resolve_smart_textures_for_mesh(project, &stem, Some(chunk));
+            let (diffuse, normal) = resolve_smart_textures_for_mesh(project, &stem, Some(chunk));
             self.diffuse_tex = diffuse;
             self.normal_tex = normal;
         }
@@ -608,7 +609,6 @@ impl SceneRenderer {
         self.dirty = true;
         Ok(info)
     }
-
 
     #[allow(dead_code)]
     pub fn hdri_name(&self) -> Option<&str> {
@@ -814,16 +814,22 @@ impl SceneRenderer {
                 weights: &m.weights,
                 has_skin_data: m.is_skinned,
                 joint_remap: single_remap.as_deref(),
-                texture: self.diffuse_tex.as_ref().map(|t| treovl_render::TextureData {
-                    width: t.width,
-                    height: t.height,
-                    rgba: &t.rgba,
-                }),
-                normal_texture: self.normal_tex.as_ref().map(|t| treovl_render::TextureData {
-                    width: t.width,
-                    height: t.height,
-                    rgba: &t.rgba,
-                }),
+                texture: self
+                    .diffuse_tex
+                    .as_ref()
+                    .map(|t| treovl_render::TextureData {
+                        width: t.width,
+                        height: t.height,
+                        rgba: &t.rgba,
+                    }),
+                normal_texture: self
+                    .normal_tex
+                    .as_ref()
+                    .map(|t| treovl_render::TextureData {
+                        width: t.width,
+                        height: t.height,
+                        rgba: &t.rgba,
+                    }),
             }]
         } else {
             Vec::new()
