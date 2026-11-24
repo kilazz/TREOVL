@@ -378,18 +378,66 @@ impl App {
                 }
             }
             GuiAction::ToggleComposite { enabled } => {
-                use treovl_core::engine::project::build_composite_mesh_assembly;
+                use treovl_core::engine::project::load_mesh_with_smart_texture;
                 if enabled {
-                    let (subs, has_composite) =
-                        build_composite_mesh_assembly("", self.project_dir.as_deref());
-                    if has_composite {
-                        let count = subs.len();
-                        if let Some(s) = self.scene.as_mut() {
-                            s.set_composite(subs);
+                    let Some(dir) = self.project_dir.clone() else {
+                        self.log("[!] No project loaded");
+                        return;
+                    };
+                    let meshes_dir = dir.join("edit/meshes");
+                    let mut glbs: Vec<PathBuf> = std::fs::read_dir(&meshes_dir)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("glb"))
+                        .collect();
+                    glbs.sort();
+                    let mut parts = Vec::new();
+                    let mut skipped = 0usize;
+                    for glb in &glbs {
+                        let stem = glb
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        if stem.ends_with("_MASTER_RIG") {
+                            continue;
                         }
-                        self.log(format!("[+] Composite mesh: {count} parts assembled"));
+                        // Exported names here have no `_chunk_` suffix, so map
+                        // each GLB back to its original chunk through the
+                        // scanned resource list (keeps the skin palette).
+                        let chunk = self.resources.iter().find(|r| {
+                            let name = r
+                                .display_name
+                                .split('.')
+                                .next()
+                                .unwrap_or("")
+                                .trim_end_matches(".glb");
+                            name == stem
+                        });
+                        let bytes = chunk
+                            .and_then(|r| std::fs::read(&r.path).ok())
+                            .or_else(|| std::fs::read(glb).ok());
+                        match bytes.and_then(|b| {
+                            load_mesh_with_smart_texture(&b, &stem, Some(&dir))
+                        }) {
+                            Some(part) => parts.push(part),
+                            None => skipped += 1,
+                        }
+                    }
+                    if parts.len() > 1 {
+                        let count = parts.len();
+                        if let Some(s) = self.scene.as_mut() {
+                            s.set_composite(parts);
+                        }
+                        self.log(format!(
+                            "[+] Composite mesh: {count} parts assembled ({skipped} skipped)"
+                        ));
                     } else {
-                        self.log("[!] No composite parts found in edit/meshes");
+                        self.log(format!(
+                            "[!] Composite needs >1 part (found {}, skipped {skipped})",
+                            parts.len()
+                        ));
                     }
                 } else if let Some(s) = self.scene.as_mut() {
                     s.clear_composite();
