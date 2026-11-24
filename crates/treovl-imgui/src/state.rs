@@ -210,6 +210,11 @@ pub struct CharacterPartRef {
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct CharacterPreset {
     pub name: String,
+    /// Normalized actor identity from the source PRP.
+    #[serde(default)]
+    pub character_id: String,
+    #[serde(default)]
+    pub source_prp: String,
     pub default_rig: String,
     pub parts: Vec<CharacterPartRef>,
 }
@@ -560,6 +565,9 @@ pub(crate) struct App {
     pub(crate) mesh_stats: MeshStatsCache,
     pub(crate) rig_cache: RigCache,
     pub(crate) facefx_cache: FaceFxCache,
+    /// Actors discovered from object/character JSON in the current PRP.
+    pub(crate) character_index: treovl_core::engine::project::CharacterIndex,
+    pub(crate) selected_character: Option<usize>,
     /// Scene graph entities created through the viewport Add menu.
     pub(crate) entities: Vec<SceneEntity>,
     pub(crate) active_entity: Option<usize>,
@@ -637,6 +645,8 @@ impl App {
             mesh_stats: MeshStatsCache::default(),
             rig_cache: RigCache::default(),
             facefx_cache: FaceFxCache::default(),
+            character_index: treovl_core::engine::project::CharacterIndex::default(),
+            selected_character: None,
             entities: Vec::new(),
             active_entity: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
@@ -786,6 +796,12 @@ impl App {
             }
         }
         self.project_dir = Some(dir.clone());
+        self.character_index = treovl_core::engine::project::build_character_index(&dir);
+        self.selected_character = if self.character_index.characters.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
         self.status = format!("{} items", self.resources.len());
         self.log(format!(
             "[+] Opened project {} ({} items, {} native leaves)",

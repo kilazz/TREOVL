@@ -546,6 +546,8 @@ impl AppHandler {
             mesh_stats: &mut app.mesh_stats,
             rig_cache: &mut app.rig_cache,
             facefx_cache: &mut app.facefx_cache,
+            character_index: &app.character_index,
+            selected_character: &mut app.selected_character,
             transform: &mut app.transform,
             on_update_transform: &on_update_transform,
             entities: &app.entities,

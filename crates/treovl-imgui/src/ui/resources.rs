@@ -8,6 +8,7 @@ pub(crate) fn draw_resources(
     selected: &mut Option<usize>,
     filter: &mut String,
     list_height: f32,
+    character: Option<&treovl_core::engine::project::CharacterInfo>,
 ) {
     // Filter stays fixed above the scrollable list.
     ui.input_text("##filter", filter)
@@ -17,7 +18,7 @@ pub(crate) fn draw_resources(
     let list_h = list_height.max(60.0);
     ui.child_window("##resource_list")
         .size([0.0, list_h])
-        .build(ui, || draw_resource_list(ui, resources, selected, filter));
+        .build(ui, || draw_resource_list(ui, resources, selected, filter, character));
 }
 
 pub(crate) fn draw_resource_list(
@@ -25,9 +26,13 @@ pub(crate) fn draw_resource_list(
     resources: &[ResourceEntry],
     selected: &mut Option<usize>,
     filter: &str,
+    character: Option<&treovl_core::engine::project::CharacterInfo>,
 ) {
     let f = filter.to_lowercase();
     for (idx, r) in resources.iter().enumerate() {
+        if character.is_some_and(|c| !c.matches(&r.display_name)) {
+            continue;
+        }
         if !f.is_empty()
             && !r.display_name.to_lowercase().contains(&f)
             && !r.kind_name.to_lowercase().contains(&f)

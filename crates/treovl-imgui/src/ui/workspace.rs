@@ -51,6 +51,8 @@ pub(crate) fn draw_studio_workspace(
     mesh_stats: &mut MeshStatsCache,
     rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
+    character_index: &treovl_core::engine::project::CharacterIndex,
+    selected_character: &mut Option<usize>,
     transform: &mut [[f32; 3]; 3],
     on_update_transform: &dyn Fn(),
     entities: &[SceneEntity],
@@ -112,7 +114,15 @@ pub(crate) fn draw_studio_workspace(
                     .border(true)
                     .build(ui, || {
                         let list_h = ui.content_region_avail()[1].max(80.0);
-                        draw_resources(ui, resources, selected, filter, list_h);
+                        draw_resources(
+                            ui,
+                            resources,
+                            selected,
+                            filter,
+                            list_h,
+                            selected_character
+                                .and_then(|i| character_index.characters.get(i)),
+                        );
                     });
                 ui.same_line();
                 splitter_bar(
@@ -452,6 +462,8 @@ pub(crate) fn draw_studio_workspace(
                                                 mesh_stats,
                                                 rig_cache,
                                                 facefx_cache,
+                                                character_index,
+                                                selected_character,
                                                 entities,
                                                 active_entity,
                                                 catalog,

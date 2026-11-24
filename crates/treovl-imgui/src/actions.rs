@@ -89,6 +89,50 @@ impl App {
         let Some(dir) = self.project_dir.as_deref() else {
             return Vec::new();
         };
+        let mut parts = Vec::new();
+        // Prefer the actor's explicit mesh_bindings from the PRP identity
+        // index. Only fall back to a global GLB scan when no actor is chosen.
+        if let Some(ch) = self.selected_character
+            && let Some(info) = self.character_index.characters.get(ch)
+        {
+            use treovl_core::engine::project::normalize_asset_tag;
+            let meshes_dir = dir.join("edit/meshes");
+            for binding in &info.mesh_parts {
+                let key = normalize_asset_tag(&binding.part_name);
+                let resource = self.resources.iter().find(|r| {
+                    let stem = r.display_name.split('.').next().unwrap_or(&r.display_name);
+                    normalize_asset_tag(stem) == key
+                });
+                let bytes = resource
+                    .and_then(|r| std::fs::read(&r.path).ok())
+                    .or_else(|| {
+                        std::fs::read(meshes_dir.join(format!("{}.glb", binding.part_name))).ok()
+                    });
+                let Some(mesh) = bytes.and_then(|b| {
+                    load_mesh_with_smart_texture(&b, &binding.part_name, Some(dir))
+                }) else {
+                    continue;
+                };
+                let mesh_path = resource
+                    .map(|r| {
+                        Path::new(&r.path)
+                            .strip_prefix(dir)
+                            .map(|p| p.to_string_lossy().replace('\\', "/"))
+                            .unwrap_or_else(|_| r.path.clone())
+                    })
+                    .unwrap_or_else(|| format!("edit/meshes/{}.glb", binding.part_name));
+                parts.push(CharacterPart {
+                    name: binding.part_name.clone(),
+                    mesh_path,
+                    mesh,
+                    rig: None,
+                    rig_name: String::new(),
+                    enabled: true,
+                });
+            }
+            return parts;
+        }
+
         let meshes_dir = dir.join("edit/meshes");
         let mut glbs: Vec<PathBuf> = std::fs::read_dir(&meshes_dir)
             .into_iter()
@@ -98,7 +142,6 @@ impl App {
             .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("glb"))
             .collect();
         glbs.sort();
-        let mut parts = Vec::new();
         for glb in &glbs {
             let stem = glb
                 .file_stem()
@@ -572,8 +615,18 @@ impl App {
                     .get(self.rig_cache.selected)
                     .map(|r| r.name.clone())
                     .unwrap_or_default();
+                let character = self
+                    .selected_character
+                    .and_then(|i| self.character_index.characters.get(i));
                 let preset = CharacterPreset {
                     name: name.clone(),
+                    character_id: character.map(|c| c.id.clone()).unwrap_or_default(),
+                    source_prp: self
+                        .project_dir
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
                     default_rig,
                     parts: s
                         .character_parts()
@@ -594,7 +647,9 @@ impl App {
                 let path = out_dir.join(format!("{name}.json"));
                 match serde_json::to_string_pretty(&preset) {
                     Ok(json) => match std::fs::write(&path, json) {
-                        Ok(()) => self.log(format!("[+] Character preset saved: {}", path.display())),
+                        Ok(()) => {
+                            self.log(format!("[+] Character preset saved: {}", path.display()))
+                        }
                         Err(e) => self.log(format!("[!] Preset write failed: {e}")),
                     },
                     Err(e) => self.log(format!("[!] Preset serialize failed: {e}")),

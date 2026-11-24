@@ -391,12 +391,7 @@ impl SceneRenderer {
         }
     }
 
-    pub fn set_part_rig(
-        &mut self,
-        index: usize,
-        rig: Option<Vec<ObjectBone>>,
-        rig_name: String,
-    ) {
+    pub fn set_part_rig(&mut self, index: usize, rig: Option<Vec<ObjectBone>>, rig_name: String) {
         if let Some(part) = self.parts.get_mut(index) {
             part.rig = rig;
             part.rig_name = rig_name;
@@ -939,13 +934,14 @@ impl SceneRenderer {
                         height: t.1,
                         rgba: &t.2,
                     }),
-                    normal_texture: m.normal_texture.as_ref().map(|t| {
-                        treovl_render::TextureData {
+                    normal_texture: m
+                        .normal_texture
+                        .as_ref()
+                        .map(|t| treovl_render::TextureData {
                             width: t.0,
                             height: t.1,
                             rgba: &t.2,
-                        }
-                    }),
+                        }),
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -1000,10 +996,7 @@ impl SceneRenderer {
             Vec::new()
         };
         self.bone_labels_world = frame.bone_world;
-        let has_skinned_submesh = self
-            .parts
-            .iter()
-            .any(|p| p.enabled && p.mesh.has_skin_data)
+        let has_skinned_submesh = self.parts.iter().any(|p| p.enabled && p.mesh.has_skin_data)
             || self.mesh.as_ref().is_some_and(|m| m.is_skinned);
         let opts = RenderOptions {
             is_skinning_enabled: self.skinning && has_skinned_submesh,

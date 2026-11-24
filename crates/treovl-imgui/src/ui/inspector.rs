@@ -20,6 +20,8 @@ pub(crate) fn draw_inspector(
     mesh_stats: &mut MeshStatsCache,
     rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
+    character_index: &treovl_core::engine::project::CharacterIndex,
+    selected_character: &mut Option<usize>,
     entities: &[SceneEntity],
     active_entity: Option<usize>,
     catalog: &i18n::Catalog,
@@ -67,6 +69,8 @@ pub(crate) fn draw_inspector(
             mesh_stats,
             rig_cache,
             facefx_cache,
+            character_index,
+            selected_character,
             scene,
         );
         return;
@@ -277,6 +281,8 @@ pub(crate) fn draw_object_editor(
     mesh_stats: &mut MeshStatsCache,
     rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
+    character_index: &treovl_core::engine::project::CharacterIndex,
+    selected_character: &mut Option<usize>,
     scene: Option<&scene::SceneRenderer>,
 ) {
     use treovl_core::engine::assets::animation::normalize_bone_name;
@@ -432,6 +438,12 @@ pub(crate) fn draw_object_editor(
         .border(true)
         .build(ui, || {
             for (i, rig) in rig_cache.rigs.iter().enumerate().take(20) {
+                if let Some(ch) = *selected_character
+                    && let Some(owner) = character_index.owner_of(&rig.name)
+                    && owner != ch
+                {
+                    continue;
+                }
                 if ui
                     .selectable_config(&format!("{}: {} ({} bones)", i, rig.name, rig.bone_count))
                     .selected(rig_cache.selected == i)
@@ -449,12 +461,34 @@ pub(crate) fn draw_object_editor(
     ui.same_line();
     let targets = ["Mesh", "Rig", "Both"];
     ui.set_next_item_width(90.0);
-    ui.combo("##skeleton_target", &mut vp.skeleton_target, &targets, |t| {
-        std::borrow::Cow::Borrowed(*t)
-    });
+    ui.combo(
+        "##skeleton_target",
+        &mut vp.skeleton_target,
+        &targets,
+        |t| std::borrow::Cow::Borrowed(*t),
+    );
 
     // Explicit character assembly: any mesh + any rig per part.
     ui.separator();
+    ui.text_colored(
+        theme::accent::GOLD,
+        format!("Characters ({})", character_index.characters.len()),
+    );
+    if !character_index.characters.is_empty() {
+        let labels: Vec<String> = character_index
+            .characters
+            .iter()
+            .map(|c| format!("{} ({} parts)", c.name, c.mesh_parts.len()))
+            .collect();
+        let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        let mut chosen = selected_character.unwrap_or(0);
+        ui.set_next_item_width(200.0);
+        if ui.combo("##character_select", &mut chosen, &refs, |s| {
+            std::borrow::Cow::Borrowed(*s)
+        }) {
+            *selected_character = Some(chosen);
+        }
+    }
     ui.text_colored(theme::accent::GOLD, "Character Assembly");
     let parts = scene.map(|s| s.character_parts()).unwrap_or_default();
     ui.child_window("##character_parts")
@@ -499,64 +533,59 @@ pub(crate) fn draw_object_editor(
     if let Some(i) = vp.character_part
         && i < parts.len()
     {
-            ui.text(format!("Part {i}: {}", parts[i].name));
-            if ui.small_button("Up") {
-                actions
-                    .borrow_mut()
-                    .push(GuiAction::CharacterMovePart { index: i, up: true });
-            }
-            ui.same_line();
-            if ui.small_button("Down") {
-                actions.borrow_mut().push(GuiAction::CharacterMovePart {
-                    index: i,
-                    up: false,
-                });
-            }
-            ui.same_line();
-            let on = parts[i].enabled;
-            if ui.small_button(if on { "Disable" } else { "Enable" }) {
-                actions.borrow_mut().push(GuiAction::CharacterSetPartEnabled {
+        ui.text(format!("Part {i}: {}", parts[i].name));
+        if ui.small_button("Up") {
+            actions
+                .borrow_mut()
+                .push(GuiAction::CharacterMovePart { index: i, up: true });
+        }
+        ui.same_line();
+        if ui.small_button("Down") {
+            actions.borrow_mut().push(GuiAction::CharacterMovePart {
+                index: i,
+                up: false,
+            });
+        }
+        ui.same_line();
+        let on = parts[i].enabled;
+        if ui.small_button(if on { "Disable" } else { "Enable" }) {
+            actions
+                .borrow_mut()
+                .push(GuiAction::CharacterSetPartEnabled {
                     index: i,
                     enabled: !on,
                 });
-            }
-            ui.same_line();
-            if ui.small_button("Remove") {
-                actions
-                    .borrow_mut()
-                    .push(GuiAction::CharacterRemovePart(i));
-                vp.character_part = None;
-            }
-            ui.text("Rig override");
-            ui.same_line();
-            let mut rig_index = if parts[i].rig_name.is_empty() {
-                0
-            } else {
-                rig_cache
-                    .rigs
-                    .iter()
-                    .position(|r| r.name == parts[i].rig_name)
-                    .unwrap_or(0)
-            };
-            let mut rig_labels: Vec<String> = vec!["default".to_owned()];
-            rig_labels.extend(rig_cache.rigs.iter().map(|r| r.name.clone()));
-            ui.set_next_item_width(180.0);
-            let rig_refs: Vec<&str> = rig_labels.iter().map(|s| s.as_str()).collect();
-            if ui.combo(
-                format!("##part_rig_{i}"),
-                &mut rig_index,
-                &rig_refs,
-                |s| std::borrow::Cow::Borrowed(*s),
-            ) {
-                let chosen = rig_index.checked_sub(1);
-                actions
-                    .borrow_mut()
-                    .push(GuiAction::CharacterSetPartRig {
-                        index: i,
-                        rig_index: chosen,
-                    });
-            }
         }
+        ui.same_line();
+        if ui.small_button("Remove") {
+            actions.borrow_mut().push(GuiAction::CharacterRemovePart(i));
+            vp.character_part = None;
+        }
+        ui.text("Rig override");
+        ui.same_line();
+        let mut rig_index = if parts[i].rig_name.is_empty() {
+            0
+        } else {
+            rig_cache
+                .rigs
+                .iter()
+                .position(|r| r.name == parts[i].rig_name)
+                .unwrap_or(0)
+        };
+        let mut rig_labels: Vec<String> = vec!["default".to_owned()];
+        rig_labels.extend(rig_cache.rigs.iter().map(|r| r.name.clone()));
+        ui.set_next_item_width(180.0);
+        let rig_refs: Vec<&str> = rig_labels.iter().map(|s| s.as_str()).collect();
+        if ui.combo(format!("##part_rig_{i}"), &mut rig_index, &rig_refs, |s| {
+            std::borrow::Cow::Borrowed(*s)
+        }) {
+            let chosen = rig_index.checked_sub(1);
+            actions.borrow_mut().push(GuiAction::CharacterSetPartRig {
+                index: i,
+                rig_index: chosen,
+            });
+        }
+    }
     ui.set_next_item_width(180.0);
     ui.input_text("##char_preset_name", &mut vp.character_preset_name)
         .build();
@@ -590,13 +619,25 @@ pub(crate) fn draw_object_editor(
             k.contains("animation") || k.contains("clip")
         })
         .collect();
+    let in_character = |name: &str| -> bool {
+        match *selected_character {
+            Some(ch) => character_index.owner_of(name).is_none_or(|owner| owner == ch),
+            None => true,
+        }
+    };
     let matched: Vec<&ResourceEntry> = all_anims
         .iter()
         .copied()
-        .filter(|e| e.display_name.to_lowercase().contains(&stem))
+        .filter(|e| {
+            e.display_name.to_lowercase().contains(&stem) && in_character(&e.display_name)
+        })
         .collect();
     let anims = if matched.is_empty() {
         all_anims
+            .iter()
+            .copied()
+            .filter(|e| in_character(&e.display_name))
+            .collect()
     } else {
         matched
     };
@@ -631,7 +672,11 @@ pub(crate) fn draw_object_editor(
             .map(|p| discover_facefx_animations(&r.display_name, &stem, Some(p)))
             .unwrap_or_default();
     }
-    let facefx = &facefx_cache.clips;
+    let facefx: Vec<_> = facefx_cache
+        .clips
+        .iter()
+        .filter(|c| in_character(&c.name))
+        .collect();
     ui.text_colored(
         theme::accent::GOLD,
         format!("{} ({})", catalog.tr("ui.imgui.facefx_anims"), facefx.len()),
