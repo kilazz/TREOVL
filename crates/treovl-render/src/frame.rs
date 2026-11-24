@@ -75,6 +75,36 @@ impl WgpuRenderer {
         Ok(pixels)
     }
 
+    /// Renders directly into a caller-owned texture view. This is the fast path
+    /// for ImGui: no staging buffer, no CPU readback, no device.poll stall.
+    pub fn render_to_view(
+        &mut self,
+        submeshes: &[SubmeshDrawData],
+        debug_lines: &[GridVertex],
+        skin_matrices: &[Mat4],
+        options: RenderOptions,
+        cam: &ViewportCamera,
+        target_view: &wgpu::TextureView,
+    ) {
+        let (width, height) = options.size;
+        let key = self.render_key(submeshes, debug_lines, skin_matrices, &options, cam);
+        if self.last_direct_key.as_ref() == Some(&key) {
+            return;
+        }
+        self.last_direct_key = Some(key);
+
+        let setup = self.prepare_frame(debug_lines, skin_matrices, &options, cam);
+        let draw_calls = self.upload_submeshes(
+            submeshes,
+            skin_matrices,
+            cam,
+            options.show_wire || options.surface_wire,
+            options.wire_opacity,
+            options.is_skinning_enabled,
+        );
+        self.record_to_view(&setup, &draw_calls, width, height, target_view);
+    }
+
     /// Builds the cache key that decides whether the frame can be skipped.
     fn render_key(
         &self,

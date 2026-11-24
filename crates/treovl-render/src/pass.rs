@@ -1,4 +1,6 @@
-//! Recording the render pass and reading the pixels back.
+//! Recording the render pass. Two paths share the same pass:
+//! - `record_and_readback` (reference path, returns CPU pixels);
+//! - `render_to_view` (direct GPU path, no readback).
 
 use std::iter;
 
@@ -10,7 +12,107 @@ use super::targets::STAGING_BUFFER_COUNT;
 use super::{PreparedDrawCall, WgpuRenderer};
 
 impl WgpuRenderer {
-    /// Records the render pass, submits it and maps the resulting pixels back.
+    /// Records the complete scene pass into arbitrary color/depth views.
+    fn record_pass(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        color_view: &wgpu::TextureView,
+        depth_view: &wgpu::TextureView,
+        setup: &FrameSetup,
+        draw_calls: &[PreparedDrawCall],
+    ) {
+        let show_wire = setup.show_wire;
+        let total_line_count = setup.total_line_count;
+        let grid_count = setup.grid_count;
+        let skeleton_count = setup.skeleton_count;
+        let gizmo_count = setup.gizmo_count;
+
+        let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Main Render Pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: color_view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.11,
+                        g: 0.11,
+                        b: 0.13,
+                        a: 1.0,
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+                depth_slice: None,
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+
+        let surface_wire = setup.surface_wire;
+        if !show_wire || surface_wire {
+            render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            for dc in draw_calls {
+                let buf = &self.submesh_buffers[dc.submesh_idx];
+                render_pass.set_bind_group(1, &dc.bind_group, &[]);
+                render_pass.set_vertex_buffer(0, buf.vertex_buffer.slice(..));
+                render_pass.set_index_buffer(buf.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                render_pass.draw_indexed(0..dc.index_count, 0, 0..1);
+            }
+        }
+        if show_wire || surface_wire {
+            if surface_wire {
+                render_pass.set_pipeline(&self.pipelines.surface_wire_pipeline);
+            } else {
+                render_pass.set_pipeline(&self.pipelines.grid_pipeline);
+            }
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            for dc in draw_calls {
+                let buf = &self.submesh_buffers[dc.submesh_idx];
+                if let Some(ref w_buf) = buf.wire_buffer {
+                    render_pass.set_vertex_buffer(0, w_buf.slice(..));
+                    render_pass.draw(0..dc.wire_count, 0..1);
+                }
+            }
+        }
+
+        if total_line_count > 0
+            && let Some((ref g_buf, _)) = self.grid_buffer
+        {
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            render_pass.set_vertex_buffer(0, g_buf.slice(..));
+            if grid_count > 0 {
+                render_pass.set_pipeline(&self.pipelines.grid_pipeline);
+                render_pass.draw(0..grid_count, 0..1);
+            }
+            if skeleton_count > 0 {
+                if setup.show_xray {
+                    render_pass.set_pipeline(&self.pipelines.skeleton_xray_pipeline);
+                } else {
+                    render_pass.set_pipeline(&self.pipelines.skeleton_depth_pipeline);
+                }
+                render_pass.draw(grid_count..(grid_count + skeleton_count), 0..1);
+            }
+        }
+
+        if gizmo_count > 0
+            && let Some((ref gz_buf, _)) = self.gizmo_buffer
+        {
+            render_pass.set_pipeline(&self.pipelines.gizmo_pipeline);
+            render_pass.set_vertex_buffer(0, gz_buf.slice(..));
+            render_pass.draw(0..gizmo_count, 0..1);
+        }
+    }
+
+    /// Records the pass, submits it and maps the resulting pixels back (reference path).
     pub(super) fn record_and_readback(
         &mut self,
         setup: &FrameSetup,
@@ -18,130 +120,41 @@ impl WgpuRenderer {
         width: u32,
         height: u32,
     ) -> Result<RgbaBuffer> {
-        let show_wire = setup.show_wire;
-        let total_line_count = setup.total_line_count;
-        let grid_count = setup.grid_count;
-        let skeleton_count = setup.skeleton_count;
-        let gizmo_count = setup.gizmo_count;
-
-        let targets = self
-            .targets_manager
-            .get_or_create(&self.device, width, height);
-        let staging_idx = targets.current_staging_idx;
-        targets.current_staging_idx = (staging_idx + 1) % STAGING_BUFFER_COUNT;
+        let (render_texture, render_view, depth_view, staging_buffer, padded_stride, unpadded_stride) = {
+            let targets = self
+                .targets_manager
+                .get_or_create(&self.device, width, height);
+            let idx = targets.current_staging_idx;
+            targets.current_staging_idx = (idx + 1) % STAGING_BUFFER_COUNT;
+            (
+                targets.render_texture.clone(),
+                targets.render_view.clone(),
+                targets.depth_view.clone(),
+                targets.staging_buffers[idx].clone(),
+                targets.padded_bytes_per_row,
+                targets.unpadded_bytes_per_row,
+            )
+        };
 
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Main Render Encoder"),
             });
-
-        {
-            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Main Render Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.render_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.11,
-                            g: 0.11,
-                            b: 0.13,
-                            a: 1.0,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                    depth_slice: None,
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &targets.depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-
-            // Draw the solid mesh unless the classic hollow wireframe mode is
-            // active. The new "Wire Grid" mode keeps the solid surface and
-            // overlays a translucent wire grid on top.
-            let surface_wire = setup.surface_wire;
-            if !show_wire || surface_wire {
-                render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
-                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-
-                for dc in draw_calls {
-                    let buf = &self.submesh_buffers[dc.submesh_idx];
-                    render_pass.set_bind_group(1, &dc.bind_group, &[]);
-                    render_pass.set_vertex_buffer(0, buf.vertex_buffer.slice(..));
-                    render_pass
-                        .set_index_buffer(buf.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                    render_pass.draw_indexed(0..dc.index_count, 0, 0..1);
-                }
-            }
-            if show_wire || surface_wire {
-                if surface_wire {
-                    render_pass.set_pipeline(&self.pipelines.surface_wire_pipeline);
-                } else {
-                    render_pass.set_pipeline(&self.pipelines.grid_pipeline);
-                }
-                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-
-                for dc in draw_calls {
-                    let buf = &self.submesh_buffers[dc.submesh_idx];
-                    if let Some(ref w_buf) = buf.wire_buffer {
-                        render_pass.set_vertex_buffer(0, w_buf.slice(..));
-                        render_pass.draw(0..dc.wire_count, 0..1);
-                    }
-                }
-            }
-
-            if total_line_count > 0
-                && let Some((ref g_buf, _)) = self.grid_buffer
-            {
-                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-                render_pass.set_vertex_buffer(0, g_buf.slice(..));
-
-                if grid_count > 0 {
-                    render_pass.set_pipeline(&self.pipelines.grid_pipeline);
-                    render_pass.draw(0..grid_count, 0..1);
-                }
-
-                if skeleton_count > 0 {
-                    if setup.show_xray {
-                        render_pass.set_pipeline(&self.pipelines.skeleton_xray_pipeline);
-                    } else {
-                        render_pass.set_pipeline(&self.pipelines.skeleton_depth_pipeline);
-                    }
-                    render_pass.draw(grid_count..(grid_count + skeleton_count), 0..1);
-                }
-            }
-
-            if gizmo_count > 0
-                && let Some((ref gz_buf, _)) = self.gizmo_buffer
-            {
-                render_pass.set_pipeline(&self.pipelines.gizmo_pipeline);
-                render_pass.set_vertex_buffer(0, gz_buf.slice(..));
-                render_pass.draw(0..gizmo_count, 0..1);
-            }
-        }
+        self.record_pass(&mut encoder, &render_view, &depth_view, setup, draw_calls);
 
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &targets.render_texture,
+                texture: &render_texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
-                buffer: &targets.staging_buffers[staging_idx],
+                buffer: &staging_buffer,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(targets.padded_bytes_per_row),
+                    bytes_per_row: Some(padded_stride),
                     rows_per_image: Some(height),
                 },
             },
@@ -153,21 +166,18 @@ impl WgpuRenderer {
         );
 
         let submission_index = self.queue.submit(iter::once(encoder.finish()));
-
-        let active_buffer = &targets.staging_buffers[staging_idx];
+        let active_buffer = &staging_buffer;
         let buffer_slice = active_buffer.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         buffer_slice.map_async(wgpu::MapMode::Read, move |res| {
             let _ = tx.send(res);
         });
-
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(submission_index),
                 timeout: None,
             })
             .context("WGPU device poll failed during frame rendering")?;
-
         rx.recv()
             .context("WGPU map channel closed unexpectedly")?
             .context("WGPU staging buffer mapping failed")?;
@@ -175,23 +185,62 @@ impl WgpuRenderer {
         let data = buffer_slice
             .get_mapped_range()
             .context("TREOVL: Failed to get mapped memory range from WGPU staging buffer")?;
-
         let mut pixel_buffer = RgbaBuffer::new(width, height);
         let dst = pixel_buffer.data.as_mut_slice();
-
-        let padded_stride = targets.padded_bytes_per_row as usize;
-        let unpadded_stride = targets.unpadded_bytes_per_row as usize;
-
+        let padded_stride = padded_stride as usize;
+        let unpadded_stride = unpadded_stride as usize;
         for y in 0..height as usize {
             let src_start = y * padded_stride;
             let dst_start = y * unpadded_stride;
             dst[dst_start..dst_start + unpadded_stride]
                 .copy_from_slice(&data[src_start..src_start + unpadded_stride]);
         }
-
         drop(data);
         active_buffer.unmap();
-
         Ok(pixel_buffer)
+    }
+
+    /// Renders straight into a caller-owned texture view. No staging buffer,
+    /// no `map_async`, no `device.poll` — this is the fast GUI viewport path.
+    pub(super) fn record_to_view(
+        &mut self,
+        setup: &FrameSetup,
+        draw_calls: &[PreparedDrawCall],
+        width: u32,
+        height: u32,
+        target_view: &wgpu::TextureView,
+    ) {
+        let needs_depth = self
+            .direct_depth
+            .as_ref()
+            .is_none_or(|t| t.width() != width || t.height() != height);
+        if needs_depth {
+            self.direct_depth = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Direct Path Depth"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Depth32Float,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            }));
+        }
+        let depth_view = self
+            .direct_depth
+            .as_ref()
+            .expect("direct depth texture")
+            .create_view(&Default::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Direct Render Encoder"),
+            });
+        self.record_pass(&mut encoder, target_view, &depth_view, setup, draw_calls);
+        self.queue.submit(iter::once(encoder.finish()));
     }
 }

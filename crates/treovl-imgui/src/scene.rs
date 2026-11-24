@@ -86,8 +86,8 @@ impl SceneRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
         let texture_view = texture.create_view(&Default::default());
@@ -151,8 +151,8 @@ impl SceneRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
         self.texture_view = self.texture.create_view(&Default::default());
@@ -546,7 +546,7 @@ use treovl_core::engine::assets::animation::{
         self.dirty = true;
     }
 
-    pub fn render(&mut self, _device: &wgpu::Device, queue: &wgpu::Queue, delta: f32) {
+    pub fn render(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, delta: f32) {
         if self.playing {
             self.time = (self.time + delta) % self.duration;
             // Animations now drive real skin matrices, so playing frames are dirty.
@@ -571,8 +571,8 @@ use treovl_core::engine::assets::animation::{
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             });
             self.texture_view = self.texture.create_view(&Default::default());
@@ -691,42 +691,11 @@ use treovl_core::engine::assets::animation::{
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,
         };
-        match self
-            .renderer
-            .render(&sub, &lines, &skin_matrices, opts, &self.camera)
-        {
-            Ok(pixels) => {
-                let needed = (w * h * 4) as usize;
-                if pixels.data.len() < needed {
-                    eprintln!(
-                        "[scene] framebuffer {} < expected {}",
-                        pixels.data.len(),
-                        needed
-                    );
-                    return;
-                }
-                queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &self.texture,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    &pixels.data,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(w * 4),
-                        rows_per_image: Some(h),
-                    },
-                    wgpu::Extent3d {
-                        width: w,
-                        height: h,
-                        depth_or_array_layers: 1,
-                    },
-                );
-            }
-            Err(e) => eprintln!("[scene] render error: {e}"),
-        }
+        // Direct GPU path: the renderer draws straight into the offscreen
+        // texture that ImGui displays. No staging buffer / CPU readback.
+        let view = self.texture_view.clone();
+        self.renderer
+            .render_to_view(&sub, &lines, &skin_matrices, opts, &self.camera, &view);
     }
 
     pub fn color_view(&self) -> wgpu::TextureView {

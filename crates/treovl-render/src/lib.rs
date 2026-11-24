@@ -132,6 +132,8 @@ pub struct WgpuRenderer {
     submesh_buffers: Vec<CachedSubmeshBuffers>,
     texture_cache: HashMap<(usize, u32, u32, usize, u32, u32), CachedTextureResource>,
     last_render_key: Option<RenderStateKey>,
+    last_direct_key: Option<RenderStateKey>,
+    direct_depth: Option<wgpu::Texture>,
 }
 
 impl WgpuRenderer {
@@ -154,6 +156,8 @@ impl WgpuRenderer {
             submesh_buffers: Vec::new(),
             texture_cache: HashMap::new(),
             last_render_key: None,
+            last_direct_key: None,
+            direct_depth: None,
         })
     }
 
@@ -200,6 +204,8 @@ impl WgpuRenderer {
             submesh_buffers: Vec::new(),
             texture_cache: HashMap::new(),
             last_render_key: None,
+            last_direct_key: None,
+            direct_depth: None,
         })
     }
 }
