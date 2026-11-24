@@ -46,6 +46,9 @@ pub struct Pipelines {
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
+    pub ao_placeholder: wgpu::Texture,
+    pub ao_placeholder_view: wgpu::TextureView,
+    pub ao_view: Option<wgpu::TextureView>,
     pub prev_depth_texture: wgpu::Texture,
     pub prev_depth_view: wgpu::TextureView,
     pub shadow_sampler: wgpu::Sampler,
@@ -258,6 +261,17 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         ],
     });
 
+    let ao_placeholder = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("AO Placeholder"),
+        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let ao_placeholder_view = ao_placeholder.create_view(&Default::default());
     // Previous-frame depth for the screen-space AO lookup (resized each frame).
     let prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Previous Frame Depth (SSAO)"),
@@ -321,7 +335,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     ty: wgpu::BindingType::Texture {
                         multisampled: false,
                         view_dimension: wgpu::TextureViewDimension::D2,
-                        sample_type: wgpu::TextureSampleType::Depth,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
                     },
                     count: None,
                 },
@@ -341,7 +355,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: wgpu::BindingResource::TextureView(&prev_depth_view),
+                resource: wgpu::BindingResource::TextureView(&ao_placeholder_view),
             },
         ],
     });
@@ -743,6 +757,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
+        ao_placeholder,
+        ao_placeholder_view,
+        ao_view: None,
         prev_depth_texture,
         prev_depth_view,
         shadow_sampler,
@@ -757,6 +774,29 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
 }
 
 impl Pipelines {
+    /// Point the mesh shader's AO binding at the filtered CORTAO output.
+    pub fn set_ao_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
+        self.ao_view = Some(view);
+        self.shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Shadow + CORTAO AO Bind Group"),
+            layout: &self.shadow_bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&self.shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(self.ao_view.as_ref().unwrap()),
+                },
+            ],
+        });
+    }
+
     /// Resize the previous-frame depth texture used by the AO lookup and
     /// refresh the bind group that samples it.
     pub fn resize_prev_depth(&mut self, device: &wgpu::Device, width: u32, height: u32) {
@@ -788,7 +828,11 @@ impl Pipelines {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&self.prev_depth_view),
+                    resource: wgpu::BindingResource::TextureView(
+                        self.ao_view
+                            .as_ref()
+                            .unwrap_or(&self.ao_placeholder.create_view(&Default::default())),
+                    ),
                 },
             ],
         });

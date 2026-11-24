@@ -238,6 +238,7 @@ impl WgpuRenderer {
             },
         );
 
+        self.dispatch_cortao(&depth_view, &normal_view);
         let submission_index = self.queue.submit(iter::once(encoder.finish()));
         let active_buffer = &staging_buffer;
         let buffer_slice = active_buffer.slice(..);
@@ -354,6 +355,17 @@ impl WgpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
+        self.dispatch_cortao(&depth_view, &normal_view);
         self.queue.submit(iter::once(encoder.finish()));
+    }
+
+    /// Run the three CORTAO compute passes using the frame we just rendered.
+    /// Its result is consumed by the mesh shader on the next frame.
+    fn dispatch_cortao(&mut self, depth_view: &wgpu::TextureView, normal_view: &wgpu::TextureView) {
+        let Some(frame) = self.cortao_frame.clone() else {
+            return;
+        };
+        self.cortao
+            .dispatch(&self.device, &self.queue, depth_view, normal_view, &frame);
     }
 }

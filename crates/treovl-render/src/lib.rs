@@ -1,4 +1,5 @@
 pub mod camera;
+pub mod cortao;
 mod frame;
 pub mod gizmo;
 pub mod grid;
@@ -124,6 +125,8 @@ pub struct WgpuRenderer {
     queue: wgpu::Queue,
     pipelines: Pipelines,
     targets_manager: RenderTargetManager,
+    cortao: cortao::Cortao,
+    cortao_frame: Option<cortao::FrameParams>,
     last_frame_time: Instant,
     last_pixel_buffer: Option<RgbaBuffer>,
 
@@ -144,11 +147,17 @@ impl WgpuRenderer {
 
     /// Construct using an existing WGPU device/queue (e.g. shared with ImGui).
     pub fn new_with_device(device: wgpu::Device, queue: wgpu::Queue) -> Result<Self> {
-        let pipelines = create_pipelines(&device, &queue)?;
+        let mut pipelines = create_pipelines(&device, &queue)?;
+        let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
+        if let Some(view) = cortao.ao_view() {
+            pipelines.set_ao_view(&device, view);
+        }
         Ok(Self {
             device,
             queue,
             pipelines,
+            cortao,
+            cortao_frame: None,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,
@@ -192,12 +201,18 @@ impl WgpuRenderer {
             .await
             .context("TREOVL: Failed to create WGPU logical device and queue.")?;
 
-        let pipelines = create_pipelines(&device, &queue)?;
+        let mut pipelines = create_pipelines(&device, &queue)?;
+        let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
+        if let Some(view) = cortao.ao_view() {
+            pipelines.set_ao_view(&device, view);
+        }
 
         Ok(Self {
             device,
             queue,
             pipelines,
+            cortao,
+            cortao_frame: None,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,

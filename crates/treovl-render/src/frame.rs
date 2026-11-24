@@ -7,6 +7,7 @@ use anyhow::Result;
 use glam::{Mat4, Vec3};
 
 use super::camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
+use super::cortao;
 use super::gizmo::build_gpu_gizmo_vertices;
 use super::grid::build_gpu_grid_vertices;
 use super::pipelines::{BonesUniform, SceneUniform};
@@ -200,6 +201,10 @@ impl WgpuRenderer {
             );
         let view = look_at_rh(eye, center, Vec3::Y);
         let view_proj = proj * view;
+
+        self.cortao_frame = Some(cortao::FrameParams {
+            width, height, proj, near: 0.1, far: 2000.0, max_radius: (max - min).length().max(1.0),
+        });
 
         // Orthographic light camera for the key-light shadow map.
         let radius = ((max - min).length() * 0.5).max(1.0);
