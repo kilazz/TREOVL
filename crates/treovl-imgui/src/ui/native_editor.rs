@@ -32,6 +32,8 @@ pub(crate) fn draw_native_editor(
                     continue;
                 }
                 let indent = "  ".repeat(leaf_entry.depth.min(10));
+                // Several sibling chunks share the same display label.
+                let _id_token = ui.push_id(idx as i32);
                 if ui
                     .selectable_config(&format!("{}{}", indent, leaf_entry.name))
                     .selected(*selected_native == Some(idx))

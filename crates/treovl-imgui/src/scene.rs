@@ -318,10 +318,12 @@ impl SceneRenderer {
     pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
         // Approximate projection using the same camera math as the original.
         let (yaw, pitch, dist) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
+        // The renderer's eye is `target + orbit offset`; ignoring `target` here
+        // displaced every projected overlay (bone names, picking) from the mesh.
         let eye = [
-            yaw.sin() * pitch.cos() * dist,
-            pitch.sin() * dist,
-            yaw.cos() * pitch.cos() * dist,
+            self.camera.target.x + yaw.sin() * pitch.cos() * dist,
+            self.camera.target.y + pitch.sin() * dist,
+            self.camera.target.z + yaw.cos() * pitch.cos() * dist,
         ];
         let el = (eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2])
             .sqrt()

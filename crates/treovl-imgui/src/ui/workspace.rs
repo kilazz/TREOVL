@@ -447,15 +447,15 @@ pub(crate) fn draw_studio_workspace(
                                 // Blender-like Timeline header: menus, transport, frame range.
                                 ui.text_disabled("View   Marker   Playback");
                                 ui.same_line();
-                                if ui.small_button("|<<") {
+                                if ui.small_button("|<<##tl_start") {
                                     on_set_time(0.0);
                                 }
                                 ui.same_line();
-                                if ui.small_button("<") {
+                                if ui.small_button("<##tl_prev") {
                                     on_set_time(t - 1.0 / fps);
                                 }
                                 ui.same_line();
-                                if ui.small_button(if playing { "||" } else { ">" }) {
+                                if ui.small_button(if playing { "||##tl_play" } else { ">##tl_play" }) {
                                     on_toggle_play();
                                 }
                                 ui.same_line();
@@ -463,7 +463,7 @@ pub(crate) fn draw_studio_workspace(
                                     on_set_time(t + 1.0 / fps);
                                 }
                                 ui.same_line();
-                                if ui.small_button(">|") {
+                                if ui.small_button(">|##tl_end") {
                                     on_set_time(dur);
                                 }
                                 ui.same_line();
