@@ -10,12 +10,12 @@ pub const MAPS_3D: &str = "[#]";
 pub const COLLISION: &str = "[X]";
 pub const TEXTURES: &str = "[@]";
 
-// Resource kind icons.
-pub const KIND_PARTICLE: &str = "*";
-pub const KIND_MESH: &str = "^";
-pub const KIND_TEXTURE: &str = "@";
-pub const KIND_SHADER: &str = "#";
-pub const KIND_DEFAULT: &str = "+";
+// Resource kind icons — short readable abbreviations.
+pub const KIND_PARTICLE: &str = "FX";
+pub const KIND_MESH: &str = "MSH";
+pub const KIND_TEXTURE: &str = "TEX";
+pub const KIND_SHADER: &str = "SHD";
+pub const KIND_DEFAULT: &str = "GEN";
 
 // Viewport tool shelf — short readable labels instead of cryptic glyphs.
 pub const TOOL_GLYPHS: [&str; 10] = [

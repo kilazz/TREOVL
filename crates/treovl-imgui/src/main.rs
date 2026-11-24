@@ -1567,7 +1567,7 @@ fn draw_resource_list(
             icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} | {}",
+            "[{}] {}\n       {} | {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -2342,6 +2342,8 @@ impl AppHandler {
                     }
                 }
             }
+            // Any selection marks the object as active → original renders gizmo.
+            app.viewport.selected_object = selected.is_some();
             app.last_loaded_selection = selected;
         }
         if *pending_anim_flag.borrow() {
