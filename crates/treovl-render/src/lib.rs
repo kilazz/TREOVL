@@ -2,8 +2,8 @@ pub mod camera;
 pub mod cortao;
 mod frame;
 pub mod gizmo;
-pub mod hdri;
 pub mod grid;
+pub mod hdri;
 mod pass;
 pub mod pipelines;
 pub mod targets;
@@ -177,7 +177,6 @@ impl WgpuRenderer {
         })
     }
 
-
     /// Load an equirectangular Radiance HDR image as environment lighting.
     pub fn load_hdri(&mut self, bytes: &[u8]) -> Result<String> {
         let (w, h, pixels) = hdri::decode_hdr(bytes)?;
@@ -189,7 +188,11 @@ impl WgpuRenderer {
         }
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("HDRI Environment"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -210,14 +213,19 @@ impl WgpuRenderer {
                 bytes_per_row: Some(w * 8),
                 rows_per_image: Some(h),
             },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         let view = texture.create_view(&Default::default());
         self.pipelines.set_env_view(&self.device, view.clone());
         self.hdri_texture = Some(texture);
         self.hdri_view = Some(view);
         Ok(format!("HDRI {w}x{h}"))
-    }    async fn init_async() -> Result<Self> {
+    }
+    async fn init_async() -> Result<Self> {
         let instance = wgpu::Instance::default();
 
         let adapter = match instance

@@ -267,7 +267,11 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
 
     let env_placeholder = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("HDRI Placeholder"),
-        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -411,7 +415,8 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             wgpu::BindGroupEntry {
                 binding: 4,
                 resource: wgpu::BindingResource::Sampler(&env_sampler),
-            },        ],
+            },
+        ],
     });
     let shadow_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Shadow Light Uniform Buffer"),
@@ -860,7 +865,8 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&self.env_sampler),
-                },            ],
+                },
+            ],
         });
     }
 
@@ -874,7 +880,11 @@ impl Pipelines {
         );
         self.prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Prev Depth (rebind)"),
-            size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: w.max(1),
+                height: h.max(1),
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -961,7 +971,8 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&self.env_sampler),
-                },            ],
+                },
+            ],
         });
     }
 }

@@ -405,8 +405,13 @@ pub(crate) fn draw_object_editor(
                 .count()
         };
         let deviation = |bones: &[treovl_core::engine::assets::animation::ObjectBone]| -> f32 {
-            rig_deviation(bones, &mesh_stats.positions, &mesh_stats.joints, &mesh_stats.weights)
-                .unwrap_or(f32::MAX)
+            rig_deviation(
+                bones,
+                &mesh_stats.positions,
+                &mesh_stats.joints,
+                &mesh_stats.weights,
+            )
+            .unwrap_or(f32::MAX)
         };
         rig_cache.rigs.sort_by(|a, b| {
             fit_score(&a.bones)

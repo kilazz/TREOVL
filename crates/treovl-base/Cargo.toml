@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2024"
 
 [dependencies]
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 byteorder = "1.5.0"
 crc32fast = "1.5.5"

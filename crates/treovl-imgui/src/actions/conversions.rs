@@ -116,7 +116,8 @@ impl App {
                         Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
                     }
                 }
-            }            "l8ld_export" => {
+            }
+            "l8ld_export" => {
                 let Some(src) = pick_source(self, "8ld", &["8ld", "bin"]) else {
                     return;
                 };

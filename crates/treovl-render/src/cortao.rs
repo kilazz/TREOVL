@@ -7,7 +7,8 @@ use bytemuck::{Pod, Zeroable};
 const PREPASS_SRC: &str = include_str!("../shaders/cortao/prepass.wgsl");
 const MAIN_SRC: &str = include_str!("../shaders/cortao/main.wgsl");
 const FILTER_SRC: &str = include_str!("../shaders/cortao/filter.wgsl");
-const OCCLUDER_LUT: &[u8] = include_bytes!("../shaders/cortao/occluder_16rays_24x24x16_r16uint.bin");
+const OCCLUDER_LUT: &[u8] =
+    include_bytes!("../shaders/cortao/occluder_16rays_24x24x16_r16uint.bin");
 const BENT_NORMAL_LUT: &[u8] = include_bytes!("../shaders/cortao/bent_normal_16rays_r8snorm.bin");
 
 const MIPS: u32 = 8;

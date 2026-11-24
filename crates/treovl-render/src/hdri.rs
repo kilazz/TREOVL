@@ -57,13 +57,21 @@ pub fn decode_hdr(data: &[u8]) -> Result<(u32, u32, Vec<[f32; 4]>)> {
             for c in 0..4 {
                 let mut x = 0usize;
                 while x < width as usize {
-                    let first = *data.get(p).ok_or_else(|| anyhow::anyhow!("truncated HDR"))?;
+                    let first = *data
+                        .get(p)
+                        .ok_or_else(|| anyhow::anyhow!("truncated HDR"))?;
                     p += 1;
                     if first > 128 {
                         let count = (first - 128) as usize;
-                        let value = *data.get(p).ok_or_else(|| anyhow::anyhow!("truncated HDR"))?;
+                        let value = *data
+                            .get(p)
+                            .ok_or_else(|| anyhow::anyhow!("truncated HDR"))?;
                         p += 1;
-                        for px in comps.iter_mut().take((x + count).min(width as usize)).skip(x) {
+                        for px in comps
+                            .iter_mut()
+                            .take((x + count).min(width as usize))
+                            .skip(x)
+                        {
                             px[c] = value;
                         }
                         x += count;

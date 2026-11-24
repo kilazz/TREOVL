@@ -35,11 +35,25 @@ pub(crate) fn evaluate(
     } else {
         rig_bones
     };
-    let output = if let Some(clip) = clip
-        && !mesh_bones.is_empty()
-        && !anim_bones.is_empty()
-    {
-        compute_skinning_matrices(mesh_bones, anim_bones, clip, time, root_motion)
+    // Always evaluate the hierarchy, even with no clip: `bone_positions` are
+    // accumulated world positions, while `bone.matrix[12..15]` are LOCAL and
+    // would draw the whole skeleton as a pile at the origin.
+    let empty_clip = AnimationClip {
+        name: "bind".into(),
+        target_rig: String::new(),
+        frame_rate: 30.0,
+        duration_seconds: 0.0,
+        bone_tracks: Vec::new(),
+        offsets_to_rest_pose: false,
+    };
+    let output = if !mesh_bones.is_empty() && !anim_bones.is_empty() {
+        compute_skinning_matrices(
+            mesh_bones,
+            anim_bones,
+            clip.unwrap_or(&empty_clip),
+            time,
+            root_motion,
+        )
     } else {
         treovl_core::engine::assets::animation::SkinningOutput::default()
     };
@@ -107,7 +121,8 @@ pub(crate) fn evaluate(
         .collect();
 
     SkinFrame {
-        matrices: output.matrices,
+        // Without an animation clip the mesh stays in its authored bind pose.
+        matrices: if clip.is_some() { output.matrices } else { Vec::new() },
         lines,
         bone_world,
     }
