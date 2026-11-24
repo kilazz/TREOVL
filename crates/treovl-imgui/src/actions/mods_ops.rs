@@ -31,8 +31,8 @@ impl App {
         };
         match treovl_core::utils::diff::apply_patch(&dir, &patch) {
             Ok(n) => {
-        self.log(format!("[+] Applied {n} patch changes"));
-        self.refresh_after_edit();
+                self.log(format!("[+] Applied {n} patch changes"));
+                self.refresh_after_edit();
             }
             Err(e) => self.log(format!("[!] Apply patch failed: {e}")),
         }
@@ -45,8 +45,8 @@ impl App {
         let mods_dir = dir.join("mods");
         match ModManager::new(mods_dir).apply_mod(&dir, &id) {
             Ok(_) => {
-        self.log(format!("[+] Applied mod '{id}'"));
-        self.refresh_after_edit();
+                self.log(format!("[+] Applied mod '{id}'"));
+                self.refresh_after_edit();
             }
             Err(e) => self.log(format!("[!] Apply mod failed: {e}")),
         }
@@ -60,11 +60,11 @@ impl App {
         let mods_dir = dir.join("mods");
         match ModManager::new(mods_dir).apply_profile(&dir, &profile) {
             Ok(_) => {
-        self.log(format!(
-            "[+] Applied mod profile ({} mods)",
-            profile.mods.len()
-        ));
-        self.refresh_after_edit();
+                self.log(format!(
+                    "[+] Applied mod profile ({} mods)",
+                    profile.mods.len()
+                ));
+                self.refresh_after_edit();
             }
             Err(e) => self.log(format!("[!] Apply profile failed: {e}")),
         }
@@ -77,8 +77,8 @@ impl App {
         let mods_dir = dir.join("mods");
         match ModManager::new(mods_dir).revert_mod(&dir, &id) {
             Ok(_) => {
-        self.log(format!("[+] Reverted mod '{id}'"));
-        self.refresh_after_edit();
+                self.log(format!("[+] Reverted mod '{id}'"));
+                self.refresh_after_edit();
             }
             Err(e) => self.log(format!("[!] Revert mod failed: {e}")),
         }
@@ -110,8 +110,8 @@ impl App {
         let mods_dir = dir.join("mods");
         match ModManager::new(mods_dir).install_mod_package(&dir, &pkg) {
             Ok(_) => {
-        self.log(format!("[+] Installed mod package {}", pkg.display()));
-        self.refresh_after_edit();
+                self.log(format!("[+] Installed mod package {}", pkg.display()));
+                self.refresh_after_edit();
             }
             Err(e) => self.log(format!("[!] Install mod failed: {e}")),
         }

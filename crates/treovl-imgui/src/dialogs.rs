@@ -6,7 +6,11 @@ pub(crate) fn pick_folder() -> Option<PathBuf> {
     rfd::FileDialog::new().pick_folder()
 }
 
-pub(crate) fn pick_file_in(dir: Option<&std::path::Path>, name: &str, exts: &[&str]) -> Option<PathBuf> {
+pub(crate) fn pick_file_in(
+    dir: Option<&std::path::Path>,
+    name: &str,
+    exts: &[&str],
+) -> Option<PathBuf> {
     let mut d = rfd::FileDialog::new();
     if let Some(dir) = dir {
         d = d.set_directory(dir);

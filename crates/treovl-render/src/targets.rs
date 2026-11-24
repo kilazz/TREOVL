@@ -46,13 +46,19 @@ impl PersistentRenderTarget {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let normal_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Persistent Normal Target"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -89,8 +95,8 @@ impl PersistentRenderTarget {
             render_view,
             depth_texture,
             depth_view,
-        normal_texture,
-        normal_view,
+            normal_texture,
+            normal_view,
             staging_buffers,
             current_staging_idx: 0,
             padded_bytes_per_row,

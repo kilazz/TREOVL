@@ -1,6 +1,6 @@
 //! GUI action handlers split by domain.
-use std::path::{Path, PathBuf};
 use crate::state::*;
+use std::path::{Path, PathBuf};
 
 /// Convert an absolute chunk path into the `data/...` relative form expected
 /// by `native_edit::write_leaf_bytes` (so pack will not revert the edit).
@@ -200,7 +200,8 @@ impl App {
             GuiAction::ApplyProfile => self.apply_profile(),
             GuiAction::RevertMod { id } => self.revert_mod(id),
             GuiAction::PackageMod => self.package_mod(),
-            GuiAction::InstallModPackage => self.install_mod_package(),            GuiAction::Convert { tab, idx } => self.perform_convert(tab, idx),
+            GuiAction::InstallModPackage => self.install_mod_package(),
+            GuiAction::Convert { tab, idx } => self.perform_convert(tab, idx),
             GuiAction::ExportImage => self.export_texture_image(),
             GuiAction::ReplaceImage => self.replace_texture_image(),
             GuiAction::ValidateChunk => self.validate_selected_chunk(),
@@ -272,9 +273,9 @@ impl App {
                         let bytes = chunk
                             .and_then(|r| std::fs::read(&r.path).ok())
                             .or_else(|| std::fs::read(glb).ok());
-                        match bytes.and_then(|b| {
-                            load_mesh_with_smart_texture(&b, &stem, Some(&dir))
-                        }) {
+                        match bytes
+                            .and_then(|b| load_mesh_with_smart_texture(&b, &stem, Some(&dir)))
+                        {
                             Some(part) => parts.push(part),
                             None => skipped += 1,
                         }
@@ -321,7 +322,6 @@ impl App {
             }
         }
     }
-
 }
 
 #[cfg(test)]

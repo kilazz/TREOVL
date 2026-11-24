@@ -96,4 +96,3 @@ pub(crate) fn evaluate(
         lines,
     }
 }
-

@@ -9,7 +9,11 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowId};
 
-use crate::{scene, state::*, ui::{draw_ui, UiContext}};
+use crate::{
+    scene,
+    state::*,
+    ui::{UiContext, draw_ui},
+};
 pub(crate) struct AppHandler {
     pub(crate) app: App,
 }
@@ -49,7 +53,7 @@ impl ApplicationHandler for AppHandler {
         .expect("adapter");
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("treovl-imgui"),
-            required_features: wgpu::Features::empty(),
+            required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
             required_limits: wgpu::Limits {
                 max_storage_textures_per_shader_stage: 8,
                 ..Default::default()

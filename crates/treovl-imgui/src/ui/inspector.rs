@@ -277,9 +277,9 @@ pub(crate) fn draw_object_editor(
     rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
 ) {
+    use treovl_core::engine::assets::animation::normalize_bone_name;
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
-    use treovl_core::engine::assets::animation::normalize_bone_name;
     use treovl_core::engine::project::{RigFit, discover_all_project_rigs, rig_fit};
 
     // Parse geometry ONLY when the selection changes (the old code re-read and

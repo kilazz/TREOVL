@@ -203,7 +203,12 @@ impl WgpuRenderer {
         let view_proj = proj * view;
 
         self.cortao_frame = Some(cortao::FrameParams {
-            width, height, proj, near: 0.1, far: 2000.0, max_radius: (max - min).length().max(1.0),
+            width,
+            height,
+            proj,
+            near: 0.1,
+            far: 2000.0,
+            max_radius: (max - min).length().max(1.0),
         });
 
         // Orthographic light camera for the key-light shadow map.
@@ -214,10 +219,22 @@ impl WgpuRenderer {
         // Right-handed orthographic projection (glam build here has no helper).
         let (near, far) = (0.1f32, radius * 8.0);
         let light_proj = Mat4::from_cols_array(&[
-            1.0 / radius, 0.0, 0.0, 0.0,
-            0.0, 1.0 / radius, 0.0, 0.0,
-            0.0, 0.0, -2.0 / (far - near), 0.0,
-            0.0, 0.0, -(far + near) / (far - near), 1.0,
+            1.0 / radius,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0 / radius,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            -2.0 / (far - near),
+            0.0,
+            0.0,
+            0.0,
+            -(far + near) / (far - near),
+            1.0,
         ]);
         let light_view_proj = light_proj * light_view;
 
@@ -240,7 +257,12 @@ impl WgpuRenderer {
                     0.0
                 },
             ],
-            extras: [options.brightness, options.light_set as f32, width as f32, height as f32],
+            extras: [
+                options.brightness,
+                options.light_set as f32,
+                width as f32,
+                height as f32,
+            ],
             light_view_proj: light_view_proj.to_cols_array(),
         };
         let shadow_uniform = SceneUniform {

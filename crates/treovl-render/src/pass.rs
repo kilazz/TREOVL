@@ -29,11 +29,11 @@ impl WgpuRenderer {
         let gizmo_count = setup.gizmo_count;
 
         // 1. Key-light depth pass -> shadow map.
-        let mut shadow_encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Shadow Map Encoder"),
-            });
+        let mut shadow_encoder =
+            self.device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("Shadow Map Encoder"),
+                });
         {
             let mut shadow_pass = shadow_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Shadow Map Pass"),
@@ -171,8 +171,18 @@ impl WgpuRenderer {
         width: u32,
         height: u32,
     ) -> Result<RgbaBuffer> {
-        self.pipelines.resize_prev_depth(&self.device, width, height);
-        let (render_texture, render_view, normal_view, depth_view, depth_texture, staging_buffer, padded_stride, unpadded_stride) = {
+        self.pipelines
+            .resize_prev_depth(&self.device, width, height);
+        let (
+            render_texture,
+            render_view,
+            normal_view,
+            depth_view,
+            depth_texture,
+            staging_buffer,
+            padded_stride,
+            unpadded_stride,
+        ) = {
             let targets = self
                 .targets_manager
                 .get_or_create(&self.device, width, height);
@@ -195,7 +205,14 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Main Render Encoder"),
             });
-        self.record_pass(&mut encoder, &render_view, &normal_view, &depth_view, setup, draw_calls);
+        self.record_pass(
+            &mut encoder,
+            &render_view,
+            &normal_view,
+            &depth_view,
+            setup,
+            draw_calls,
+        );
         // Keep the just-rendered depth for the next frame's screen-space AO.
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
@@ -284,7 +301,8 @@ impl WgpuRenderer {
         height: u32,
         target_view: &wgpu::TextureView,
     ) {
-        self.pipelines.resize_prev_depth(&self.device, width, height);
+        self.pipelines
+            .resize_prev_depth(&self.device, width, height);
         let needs_depth = self
             .direct_depth
             .as_ref()
@@ -301,7 +319,9 @@ impl WgpuRenderer {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             }));
             self.direct_normal = Some(self.device.create_texture(&wgpu::TextureDescriptor {
@@ -315,7 +335,8 @@ impl WgpuRenderer {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             }));
         }
@@ -334,7 +355,14 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Direct Render Encoder"),
             });
-        self.record_pass(&mut encoder, target_view, &normal_view, &depth_view, setup, draw_calls);
+        self.record_pass(
+            &mut encoder,
+            target_view,
+            &normal_view,
+            &depth_view,
+            setup,
+            draw_calls,
+        );
         // Keep the just-rendered depth for the next frame's screen-space AO.
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
@@ -350,8 +378,16 @@ impl WgpuRenderer {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::Extent3d {
-                width: self.direct_depth.as_ref().expect("direct depth texture").width(),
-                height: self.direct_depth.as_ref().expect("direct depth texture").height(),
+                width: self
+                    .direct_depth
+                    .as_ref()
+                    .expect("direct depth texture")
+                    .width(),
+                height: self
+                    .direct_depth
+                    .as_ref()
+                    .expect("direct depth texture")
+                    .height(),
                 depth_or_array_layers: 1,
             },
         );

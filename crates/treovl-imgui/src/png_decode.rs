@@ -108,8 +108,8 @@ pub fn decode_png(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flate2::write::ZlibEncoder;
     use flate2::Compression;
+    use flate2::write::ZlibEncoder;
     use std::io::Write;
 
     fn chunk(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -125,10 +125,7 @@ mod tests {
     fn decodes_rgb_png_with_filters() {
         let (w, h) = (2u32, 2u32);
         // Two rows: filter byte + 6 RGB bytes each (sub filter on row 1).
-        let raw = [
-            0u8, 255, 0, 0, 0, 255, 0,
-            1u8, 10, 20, 30, 5, 5, 5,
-        ];
+        let raw = [0u8, 255, 0, 0, 0, 255, 0, 1u8, 10, 20, 30, 5, 5, 5];
         let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
         enc.write_all(&raw).unwrap();
         let idat = enc.finish().unwrap();

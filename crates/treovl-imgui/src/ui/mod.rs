@@ -240,7 +240,8 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
     if let Some(_popup) = ui.begin_popup("Mods") {
         ui.text("Mod ID:");
         ui.input_text("##mod_id", ctx.mod_id).build();
-        let mods_dir = ctx.project
+        let mods_dir = ctx
+            .project
             .map(|p| p.join("mods"))
             .unwrap_or_else(|| PathBuf::from("mods"));
         let available: Vec<String> = std::fs::read_dir(&mods_dir)
@@ -261,15 +262,15 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
             ui.text(format!("Installed: {}", available.join(", ")));
         }
         if ui.button("Apply Mod") && !ctx.mod_id.is_empty() {
-            ctx.actions
-                .borrow_mut()
-                .push(GuiAction::ApplyMod { id: ctx.mod_id.clone() });
+            ctx.actions.borrow_mut().push(GuiAction::ApplyMod {
+                id: ctx.mod_id.clone(),
+            });
         }
         ui.same_line();
         if ui.button("Revert Mod") && !ctx.mod_id.is_empty() {
-            ctx.actions
-                .borrow_mut()
-                .push(GuiAction::RevertMod { id: ctx.mod_id.clone() });
+            ctx.actions.borrow_mut().push(GuiAction::RevertMod {
+                id: ctx.mod_id.clone(),
+            });
         }
         ui.separator();
         if ui.button("Close") {

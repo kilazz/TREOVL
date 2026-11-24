@@ -3,7 +3,7 @@
 // Source: src/shaders/CORTAOMainPass.h + reference/glsl/CORTAOMainPassPackedBentNormalReference.glsl
 // Reference configuration reproduced here (was #defines in the wrapper):
 //   CORTAO_GLSL=1, CORTAO_PERSPECTIVE_PROJECTION=1, CORTAO_16_BIT=0,
-//   CORTAO_SAMPLE_COUNT=16, CORTAO_RAY_COUNT=8,
+//   CORTAO_SAMPLE_COUNT=16, CORTAO_RAY_COUNT=16,
 //   CORTAO_OCCLUDER_LOOKUP_TABLE=1, CORTAO_BENT_NORMAL_LOOKUP_TABLE=1,
 //   CORTAO_DEBUG_HOOKS=0.
 //
@@ -17,16 +17,14 @@
 //  * LUT textures are declared as f32 (per integration request):
 //      - occluder LUT: texture_3d<f32>, 24x24x16, uploaded with R8Unorm format
 //        using the bytes of CORTAO's R8_UINT table. The 8-bit ray bit-mask is
-//        recovered exactly with round(v * 255.0).
-//      - bent normal LUT: texture_2d<f32>, 256x1, R8G8Snorm (GLSL samplerBuffer).
+//        recovered exactly with round(v * 65535.0).
+//      - bent normal LUT: texture_2d<f32>, 256x256, R8G8Snorm (GLSL samplerBuffer).
 //        WGSL has no buffer textures, hence the 2D texture.
 //  * `cortao_unroll` has no WGSL equivalent.
 //  * GLSL packSnorm4x8 is implemented explicitly (round(clamp(v,-1,1)*127)).
-//  * The reference wrapper uses 16 rays; this port uses 8 rays to match the
-//    8-ray LUT tables shipped with this renderer (occluder_8rays_*,
-//    bent_normal_8rays_*). All formulas/constants are otherwise unchanged.
-//    To use the 16-ray reference LUTs, set RAY_COUNT=16, use a 16-ray bent
-//    normal table and replace the 255.0 LUT scale with 65535.0.
+//  * 16-ray reference mode is active: occluder_16rays_24x24x16_r16uint.bin is
+//    bound as R16Unorm and the ray mask is recovered via round(v * 65535.0);
+//    bent_normal_16rays_r8snorm.bin is a 256x256 R8G8Snorm texture.
 //  * The reference wrapper deinterleaves threads in a 16x16 workgroup. The
 //    required 8x8 workgroup keeps the same deinterleave permutation for 64
 //    lanes; it only changes work assignment, never the result.
@@ -53,7 +51,7 @@
 //   binding 0  texture_2d<u32>       packed R32_UINT mip chain
 //   binding 1  texture_2d<f32>       normalBuffer
 //   binding 2  texture_3d<f32>       occluder LUT (R8Unorm view of the R8_UINT data)
-//   binding 3  texture_2d<f32>       bent normal LUT (R8G8Snorm, 256x1)
+//   binding 3  texture_2d<f32>       bent normal LUT (R8G8Snorm, 256x256)
 //   binding 4  uniform                CORTAOMainPassParameters
 //   binding 5  texture_storage_2d<r32uint, write>  output (packed snorm4x8)
 
@@ -62,10 +60,10 @@ const CORTAO_PI2: f32 = 6.283185307179586476925286766559;
 const CORTAO_GOLDEN_ANGLE: f32 = 2.3999632297286533222315555066336;
 
 const SAMPLE_COUNT: u32 = 16u;
-const RAY_COUNT: u32 = 8u;
+const RAY_COUNT: u32 = 16u;
 const CORTAO_PACKED_NORMAL_BITS: u32 = 10u;
 const MIP_LEVEL_COUNT: u32 = 8u;
-const OCCLUDER_LUT_SCALE: f32 = 255.0;
+const OCCLUDER_LUT_SCALE: f32 = 65535.0;
 
 struct CORTAOMainPassParameters {
     packedResolution: u32,
@@ -180,9 +178,10 @@ fn cortao_sampleOccluderLookupTable(texCoords: vec3<f32>) -> u32 {
 }
 
 fn cortao_loadBentNormalLookupTable(rayBits: u32) -> vec3<f32> {
-    let width = i32(textureDimensions(bentNormalLookupTable, 0).x);
-    let index = min(i32(rayBits), width - 1);
-    let bentNormal = textureLoad(bentNormalLookupTable, vec2<i32>(index, 0), 0).xy;
+    let dims = vec2<i32>(textureDimensions(bentNormalLookupTable, 0));
+    let index = min(i32(rayBits), dims.x * dims.y - 1);
+    let coord = vec2<i32>(index % dims.x, index / dims.x);
+    let bentNormal = textureLoad(bentNormalLookupTable, coord, 0).xy;
     return vec3<f32>(bentNormal, sqrt(1.0 - dot(bentNormal, bentNormal)));
 }
 

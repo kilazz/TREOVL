@@ -5,9 +5,7 @@ mod skinning;
 
 use anyhow::Result;
 
-use treovl_core::engine::assets::animation::{
-    AnimationClip, ObjectBone, map_rigs_by_name,
-};
+use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone, map_rigs_by_name};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
 use treovl_core::engine::project::types::RenderSubmesh;
@@ -87,7 +85,9 @@ impl SceneRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
         let texture_view = texture.create_view(&Default::default());
@@ -152,7 +152,9 @@ impl SceneRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
         self.texture_view = self.texture.create_view(&Default::default());
@@ -513,7 +515,7 @@ impl SceneRenderer {
         Ok("texture handled by original renderer".to_string())
     }
     pub fn load_animation(&mut self, bytes: &[u8], json: bool) -> Result<String> {
-use treovl_core::engine::assets::animation::{
+        use treovl_core::engine::assets::animation::{
             import_animation_from_json, parse_animation_clip,
         };
         let clip = if json {
@@ -572,7 +574,9 @@ use treovl_core::engine::assets::animation::{
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             });
             self.texture_view = self.texture.create_view(&Default::default());

@@ -7,8 +7,8 @@ use bytemuck::{Pod, Zeroable};
 const PREPASS_SRC: &str = include_str!("../shaders/cortao/prepass.wgsl");
 const MAIN_SRC: &str = include_str!("../shaders/cortao/main.wgsl");
 const FILTER_SRC: &str = include_str!("../shaders/cortao/filter.wgsl");
-const OCCLUDER_LUT: &[u8] = include_bytes!("../shaders/cortao/occluder_8rays_24x24x16_r8uint.bin");
-const BENT_NORMAL_LUT: &[u8] = include_bytes!("../shaders/cortao/bent_normal_8rays_r8snorm.bin");
+const OCCLUDER_LUT: &[u8] = include_bytes!("../shaders/cortao/occluder_16rays_24x24x16_r16uint.bin");
+const BENT_NORMAL_LUT: &[u8] = include_bytes!("../shaders/cortao/bent_normal_16rays_r8snorm.bin");
 
 const MIPS: u32 = 8;
 const WIDTH: u32 = 24;
@@ -261,11 +261,15 @@ impl Cortao {
 
         let occluder_lut = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("CORTAO Occluder LUT"),
-            size: wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: DEPTH },
+            size: wgpu::Extent3d {
+                width: WIDTH,
+                height: HEIGHT,
+                depth_or_array_layers: DEPTH,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
-            format: wgpu::TextureFormat::R8Unorm,
+            format: wgpu::TextureFormat::R16Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -279,14 +283,22 @@ impl Cortao {
             OCCLUDER_LUT,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(WIDTH),
+                bytes_per_row: Some(WIDTH * 2),
                 rows_per_image: Some(HEIGHT),
             },
-            wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: DEPTH },
+            wgpu::Extent3d {
+                width: WIDTH,
+                height: HEIGHT,
+                depth_or_array_layers: DEPTH,
+            },
         );
         let bent_normal_lut = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("CORTAO Bent Normal LUT"),
-            size: wgpu::Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: 256,
+                height: 256,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -305,9 +317,13 @@ impl Cortao {
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(512),
-                rows_per_image: Some(1),
+                rows_per_image: Some(256),
             },
-            wgpu::Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: 256,
+                height: 256,
+                depth_or_array_layers: 1,
+            },
         );
 
         Ok(Self {
@@ -345,7 +361,11 @@ impl Cortao {
         self.height = height;
         self.packed = Some(device.create_texture(&wgpu::TextureDescriptor {
             label: Some("CORTAO Packed Depth+Normal Mips"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: MIPS,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -367,7 +387,11 @@ impl Cortao {
             .collect();
         self.ssao = Some(device.create_texture(&wgpu::TextureDescriptor {
             label: Some("CORTAO SSAO Output"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -378,7 +402,11 @@ impl Cortao {
         self.ssao_view = Some(self.ssao.as_ref().unwrap().create_view(&Default::default()));
         self.output = Some(device.create_texture(&wgpu::TextureDescriptor {
             label: Some("CORTAO Filtered AO"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -386,7 +414,12 @@ impl Cortao {
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         }));
-        self.output_view = Some(self.output.as_ref().unwrap().create_view(&Default::default()));
+        self.output_view = Some(
+            self.output
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
     }
 
     pub(crate) fn ao_view(&self) -> Option<wgpu::TextureView> {
@@ -427,15 +460,19 @@ impl Cortao {
         let inv_y = inv.y_axis.y;
         let inv_ox = inv.w_axis.x;
         let inv_oy = inv.w_axis.y;
-        let max_circle =
-            inv_y * 0.2 * 2.0;
+        let max_circle = inv_y * 0.2 * 2.0;
         let main = MainParams {
             packed_resolution: packed_res,
             random_seed: self.seed,
             normal_bias: inv_x / width as f32 * 2.0_f32.sqrt(),
             radius: frame.max_radius,
             unproject: [2.0 * inv_x, 2.0 * inv_y, -inv_x + inv_ox, -inv_y + inv_oy],
-            projection: [0.5 * proj_x, 0.5 * proj_y, -0.5 + 0.5 * inv_ox, -0.5 - 0.5 * inv_oy],
+            projection: [
+                0.5 * proj_x,
+                0.5 * proj_y,
+                -0.5 + 0.5 * inv_ox,
+                -0.5 - 0.5 * inv_oy,
+            ],
             max_circle_coeff: max_circle / (max_circle * max_circle + 1.0).sqrt(),
             mip_bias: (proj_y * height as f32 * 0.5).log2() - 4.0,
             inv_slope_comp: 0.25,
@@ -480,66 +517,84 @@ impl Cortao {
             layout: &self.prepass_layout,
             entries: &pp,
         }));
-        self.main_bg = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("CORTAO Main BG"),
-            layout: &self.main_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(
-                        &self.packed.as_ref().unwrap().create_view(&Default::default()),
-                    ),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(normal_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(
-                        &self.occluder_lut.create_view(&Default::default()),
-                    ),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(
-                        &self.bent_normal_lut.create_view(&Default::default()),
-                    ),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: self.main_params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(self.ssao_view.as_ref().unwrap()),
-                },
-            ],
-        }));
-        self.filter_bg = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("CORTAO Filter BG"),
-            layout: &self.filter_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(
-                        &self.packed.as_ref().unwrap().create_view(&Default::default()),
-                    ),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(self.ssao_view.as_ref().unwrap()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: self.filter_params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(self.output_view.as_ref().unwrap()),
-                },
-            ],
-        }));
+        self.main_bg = Some(
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("CORTAO Main BG"),
+                layout: &self.main_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(
+                            &self
+                                .packed
+                                .as_ref()
+                                .unwrap()
+                                .create_view(&Default::default()),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(normal_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(
+                            &self.occluder_lut.create_view(&Default::default()),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(
+                            &self.bent_normal_lut.create_view(&Default::default()),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: self.main_params.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.ssao_view.as_ref().unwrap(),
+                        ),
+                    },
+                ],
+            }),
+        );
+        self.filter_bg = Some(
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("CORTAO Filter BG"),
+                layout: &self.filter_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(
+                            &self
+                                .packed
+                                .as_ref()
+                                .unwrap()
+                                .create_view(&Default::default()),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.ssao_view.as_ref().unwrap(),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.filter_params.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.output_view.as_ref().unwrap(),
+                        ),
+                    },
+                ],
+            }),
+        );
 
         let groups = width.div_ceil(8);
         let groups_y = height.div_ceil(8);
