@@ -41,7 +41,9 @@ pub struct SceneRenderer {
     surface_wire: bool,
     skin_debug: bool,
     skin_debug_bone: Option<u32>,
+    show_mesh: bool,
     show_bones: bool,
+    show_skeleton: bool,
     brightness: f32,
     light_set: u8,
     selected: bool,
@@ -111,7 +113,9 @@ impl SceneRenderer {
             surface_wire: false,
             skin_debug: false,
             skin_debug_bone: None,
+            show_mesh: true,
             show_bones: true,
+            show_skeleton: true,
             brightness: 0.7,
             light_set: 0,
             selected: false,
@@ -195,6 +199,7 @@ impl SceneRenderer {
     }
 
     /// Wire the Object Editor toggles that the original renderer supports.
+    #[allow(clippy::too_many_arguments)]
     pub fn set_object_toggles(
         &mut self,
         skinning: bool,
@@ -203,6 +208,8 @@ impl SceneRenderer {
         skin_debug_bone: Option<u32>,
         show_bones: bool,
         root_motion: bool,
+        show_skeleton: bool,
+        show_mesh: bool,
     ) {
         if self.skinning != skinning
             || self.surface_wire != surface_wire
@@ -210,6 +217,8 @@ impl SceneRenderer {
             || self.skin_debug_bone != skin_debug_bone
             || self.show_bones != show_bones
             || self.root_motion != root_motion
+            || self.show_skeleton != show_skeleton
+            || self.show_mesh != show_mesh
         {
             self.dirty = true;
         }
@@ -219,6 +228,8 @@ impl SceneRenderer {
         self.skin_debug_bone = skin_debug_bone;
         self.show_bones = show_bones;
         self.root_motion = root_motion;
+        self.show_skeleton = show_skeleton;
+        self.show_mesh = show_mesh;
     }
 
     pub fn set_fov(&mut self, fov: f32) {
@@ -273,10 +284,7 @@ impl SceneRenderer {
     }
     /// Assemble several character chunks into a single preview.
     pub fn set_composite(&mut self, parts: Vec<RenderSubmesh>) {
-        self.mesh_palette = parts
-            .first()
-            .map(|p| p.bones.clone())
-            .unwrap_or_default();
+        self.mesh_palette = parts.first().map(|p| p.bones.clone()).unwrap_or_default();
         self.composite = Some(parts);
         self.dirty = true;
     }
@@ -584,7 +592,11 @@ impl SceneRenderer {
                     .target_to_source
                     .iter()
                     .map(|&src| {
-                        if src == usize::MAX { u16::MAX } else { src as u16 }
+                        if src == usize::MAX {
+                            u16::MAX
+                        } else {
+                            src as u16
+                        }
                     })
                     .collect(),
             )
@@ -599,7 +611,9 @@ impl SceneRenderer {
         let single_remap: Option<Vec<u16>> = self.mesh.as_ref().and_then(|m| make_remap(&m.bones));
 
         // Build SubmeshDrawData from the composite parts or the single mesh.
-        let sub: Vec<SubmeshDrawData> = if let Some(parts) = &self.composite {
+        let sub: Vec<SubmeshDrawData> = if !self.show_mesh {
+            Vec::new()
+        } else if let Some(parts) = &self.composite {
             let remaps = &composite_remaps;
             parts
                 .iter()
@@ -681,7 +695,7 @@ impl SceneRenderer {
 
         // Grid and gizmo are built internally by the original renderer.
         // Additional lines draw the (optionally animated) bone hierarchy.
-        let lines: Vec<treovl_core::engine::math::GridVertex> = if self.show_bones {
+        let lines: Vec<treovl_core::engine::math::GridVertex> = if self.show_bones && self.show_skeleton {
             let empty: &[ObjectBone] = &[];
             let bones = if !self.rig_bones.is_empty() {
                 &self.rig_bones

@@ -277,7 +277,8 @@ pub(crate) fn draw_object_editor(
 ) {
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
-    use treovl_core::engine::project::discover_all_project_rigs;
+    use treovl_core::engine::assets::animation::normalize_bone_name;
+    use treovl_core::engine::project::{RigFit, discover_all_project_rigs, rig_fit};
 
     // Parse geometry ONLY when the selection changes (the old code re-read and
     // re-parsed a 400 KB chunk on every single frame).
@@ -365,6 +366,37 @@ pub(crate) fn draw_object_editor(
         rig_cache.path = r.path.clone();
         rig_cache.rigs =
             discover_all_project_rigs(&mesh_stats.bone_list, project.map(|p| p.as_path()));
+        // Auto-pick a rig that actually fits this mesh: bounds fit first, then
+        // the number of mesh bone names covered by the rig.
+        let fit_score = |bones: &[treovl_core::engine::assets::animation::ObjectBone]| -> u8 {
+            match mesh_stats.bounds {
+                Some((min, max)) => match rig_fit(
+                    bones,
+                    (glam::Vec3::from_array(min), glam::Vec3::from_array(max)),
+                ) {
+                    RigFit::Contains => 0,
+                    RigFit::Overlaps => 1,
+                    RigFit::Disjoint => 2,
+                },
+                None => 1,
+            }
+        };
+        let coverage = |bones: &[treovl_core::engine::assets::animation::ObjectBone]| -> usize {
+            mesh_stats
+                .bone_list
+                .iter()
+                .filter(|b| {
+                    bones
+                        .iter()
+                        .any(|rb| normalize_bone_name(&rb.name) == normalize_bone_name(&b.name))
+                })
+                .count()
+        };
+        rig_cache.rigs.sort_by(|a, b| {
+            fit_score(&a.bones)
+                .cmp(&fit_score(&b.bones))
+                .then_with(|| coverage(&b.bones).cmp(&coverage(&a.bones)))
+        });
         rig_cache.selected = 0;
     }
     ui.text_colored(

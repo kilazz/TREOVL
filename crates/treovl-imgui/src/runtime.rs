@@ -278,6 +278,8 @@ impl AppHandler {
                     (vp.skin_debug_bone >= 0).then_some(vp.skin_debug_bone as u32),
                     vp.show_bones,
                     vp.root_motion,
+                    vp.show_skeleton,
+                    vp.show_mesh,
                 );
                 s.set_fov(vp.fov);
                 s.set_display_options(vp.brightness, vp.light_set as u8);
