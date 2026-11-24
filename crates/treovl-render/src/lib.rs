@@ -1,0 +1,199 @@
+pub mod camera;
+mod frame;
+pub mod gizmo;
+pub mod grid;
+mod pass;
+pub mod pipelines;
+pub mod targets;
+pub mod texture;
+mod upload;
+
+pub use camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
+pub use gizmo::build_gpu_gizmo_vertices;
+pub use grid::build_gpu_grid_vertices;
+pub use texture::TextureData;
+pub use upload::map_palette_slot;
+
+use anyhow::{Context, Result};
+use texture::RgbaBuffer;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use pipelines::{Pipelines, create_pipelines};
+use targets::RenderTargetManager;
+use treovl_core::engine::math::{GridVertex, Vector2, Vector3, Vector4};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RenderOptions {
+    pub is_skinning_enabled: bool,
+    pub show_grid: bool,
+    pub show_wire: bool,
+    pub show_xray: bool,
+    /// Color the mesh by vertex joint weights (skin-binding debug view).
+    pub skin_debug: bool,
+    /// Palette slot to heatmap, or None for the smooth all-bone blend.
+    pub skin_debug_bone: Option<u32>,
+    /// Draw a translucent wire grid ON the solid surface (not a hollow shell).
+    pub surface_wire: bool,
+    /// Alpha of the surface wire overlay, 0..1.
+    pub wire_opacity: f32,
+    pub size: (u32, u32),
+    pub bounds_min: [f32; 3],
+    pub bounds_max: [f32; 3],
+}
+
+pub struct SubmeshDrawData<'a> {
+    pub positions: &'a [Vector3],
+    pub indices: &'a [u32],
+    pub normals: &'a [Vector3],
+    pub tangents: &'a [Vector4],
+    pub uvs: &'a [Vector2],
+    pub joints: &'a [[u16; 4]],
+    pub weights: &'a [Vector4],
+    /// Whether this submesh carries usable joint indices and skin weights.
+    ///
+    /// A submesh without skin data has to stay in its bind pose. Defaulting the
+    /// weight to 1.0 instead would bind the whole model to bone 0 and drag it along
+    /// with that bone while the skeleton is drawn somewhere else.
+    pub has_skin_data: bool,
+    /// Maps the submesh's local joint indices onto skinning palette slots.
+    /// `None` means the local indices already address the palette directly.
+    pub joint_remap: Option<&'a [u16]>,
+    pub texture: Option<TextureData<'a>>,
+    pub normal_texture: Option<TextureData<'a>>,
+}
+
+struct CachedSubmeshBuffers {
+    vertex_buffer: wgpu::Buffer,
+    vertex_capacity: usize,
+    index_buffer: wgpu::Buffer,
+    index_capacity: usize,
+    wire_buffer: Option<wgpu::Buffer>,
+    wire_capacity: usize,
+}
+
+struct CachedTextureResource {
+    _texture: wgpu::Texture,
+    _view: wgpu::TextureView,
+    _normal_texture: Option<wgpu::Texture>,
+    _normal_view: Option<wgpu::TextureView>,
+    bind_group: wgpu::BindGroup,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct RenderStateKey {
+    width: u32,
+    height: u32,
+    yaw_bits: u32,
+    pitch_bits: u32,
+    dist_bits: u32,
+    target_bits: [u32; 3],
+    fov_bits: u32,
+    lighting_mode: u32,
+    up_axis: u32,
+    show_grid: bool,
+    show_wire: bool,
+    show_xray: bool,
+    skin_debug: bool,
+    skin_debug_bone_bits: u32,
+    surface_wire: bool,
+    wire_opacity_bits: u32,
+    is_skinning_enabled: bool,
+    debug_lines_len: usize,
+    submesh_count: usize,
+    matrix_hash: u64,
+    bounds_min_bits: [u32; 3],
+    bounds_max_bits: [u32; 3],
+}
+
+struct PreparedDrawCall {
+    submesh_idx: usize,
+    index_count: u32,
+    wire_count: u32,
+    bind_group: wgpu::BindGroup,
+}
+
+pub struct WgpuRenderer {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipelines: Pipelines,
+    targets_manager: RenderTargetManager,
+    last_frame_time: Instant,
+    last_pixel_buffer: Option<RgbaBuffer>,
+
+    grid_buffer: Option<(wgpu::Buffer, usize)>,
+    gizmo_buffer: Option<(wgpu::Buffer, usize)>,
+    submesh_buffers: Vec<CachedSubmeshBuffers>,
+    texture_cache: HashMap<(usize, u32, u32, usize, u32, u32), CachedTextureResource>,
+    last_render_key: Option<RenderStateKey>,
+}
+
+impl WgpuRenderer {
+    pub fn new() -> Result<Self> {
+        pollster::block_on(Self::init_async())
+    }
+
+    /// Construct using an existing WGPU device/queue (e.g. shared with ImGui).
+    pub fn new_with_device(device: wgpu::Device, queue: wgpu::Queue) -> Result<Self> {
+        let pipelines = create_pipelines(&device, &queue)?;
+        Ok(Self {
+            device,
+            queue,
+            pipelines,
+            targets_manager: RenderTargetManager::new(),
+            last_frame_time: Instant::now(),
+            last_pixel_buffer: None,
+            grid_buffer: None,
+            gizmo_buffer: None,
+            submesh_buffers: Vec::new(),
+            texture_cache: HashMap::new(),
+            last_render_key: None,
+        })
+    }
+
+    async fn init_async() -> Result<Self> {
+        let instance = wgpu::Instance::default();
+
+        let adapter = match instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+                apply_limit_buckets: false,
+            })
+            .await
+        {
+            Ok(a) => a,
+            Err(_) => instance
+                .request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::LowPower,
+                    compatible_surface: None,
+                    force_fallback_adapter: true,
+                    apply_limit_buckets: false,
+                })
+                .await
+                .context("TREOVL: No hardware or software GPU adapter found on this system.")?,
+        };
+
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default())
+            .await
+            .context("TREOVL: Failed to create WGPU logical device and queue.")?;
+
+        let pipelines = create_pipelines(&device, &queue)?;
+
+        Ok(Self {
+            device,
+            queue,
+            pipelines,
+            targets_manager: RenderTargetManager::new(),
+            last_frame_time: Instant::now(),
+            last_pixel_buffer: None,
+            grid_buffer: None,
+            gizmo_buffer: None,
+            submesh_buffers: Vec::new(),
+            texture_cache: HashMap::new(),
+            last_render_key: None,
+        })
+    }
+}

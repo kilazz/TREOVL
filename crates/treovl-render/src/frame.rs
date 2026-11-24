@@ -1,0 +1,289 @@
+//! Frame orchestration: the cache check, the uniform setup and the frame assembly.
+
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use glam::{Mat4, Vec3};
+use super::texture::RgbaBuffer;
+
+use super::camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
+use super::gizmo::build_gpu_gizmo_vertices;
+use super::grid::build_gpu_grid_vertices;
+use super::pipelines::{BonesUniform, SceneUniform};
+use super::{GridVertex, RenderOptions, RenderStateKey, SubmeshDrawData, WgpuRenderer};
+use treovl_core::engine::math::MAX_SKIN_BONES;
+
+/// What the render pass needs to know about the frame that was prepared.
+pub(super) struct FrameSetup {
+    pub grid_count: u32,
+    pub skeleton_count: u32,
+    pub total_line_count: u32,
+    pub show_wire: bool,
+    pub show_xray: bool,
+    pub surface_wire: bool,
+    pub gizmo_count: u32,
+}
+
+impl WgpuRenderer {
+    /// Renders one frame and returns the resulting pixels.
+    pub fn render(
+        &mut self,
+        submeshes: &[SubmeshDrawData],
+        debug_lines: &[GridVertex],
+        skin_matrices: &[Mat4],
+        options: RenderOptions,
+        cam: &ViewportCamera,
+    ) -> Result<RgbaBuffer> {
+        let (width, height) = options.size;
+
+        // 1. Nothing changed since the last frame - reuse the pixels.
+        let current_key = self.render_key(submeshes, debug_lines, skin_matrices, &options, cam);
+        if self.last_render_key.as_ref() == Some(&current_key)
+            && let Some(ref prev) = self.last_pixel_buffer
+        {
+            return Ok(prev.clone());
+        }
+
+        let now = Instant::now();
+        if now.duration_since(self.last_frame_time) < Duration::from_millis(15)
+            && let Some(ref prev) = self.last_pixel_buffer
+            && prev.width == width && prev.height == height
+        {
+            return Ok(prev.clone());
+        }
+        self.last_frame_time = now;
+
+        // 2. Scene setup, uniforms, ground grid and gizmo.
+        let setup = self.prepare_frame(debug_lines, skin_matrices, &options, cam);
+
+        // 3. Upload the geometry and the textures.
+        let draw_calls = self.upload_submeshes(
+            submeshes,
+            skin_matrices,
+            cam,
+            options.show_wire || options.surface_wire,
+            options.wire_opacity,
+            options.is_skinning_enabled,
+        );
+
+        // 4. Record the render pass and read the pixels back.
+        let pixels = self.record_and_readback(&setup, &draw_calls, width, height)?;
+
+        self.last_render_key = Some(current_key);
+        self.last_pixel_buffer = Some(pixels.clone());
+        Ok(pixels)
+    }
+
+    /// Builds the cache key that decides whether the frame can be skipped.
+    fn render_key(
+        &self,
+        submeshes: &[SubmeshDrawData],
+        debug_lines: &[GridVertex],
+        skin_matrices: &[Mat4],
+        options: &RenderOptions,
+        cam: &ViewportCamera,
+    ) -> RenderStateKey {
+        let (width, height) = options.size;
+        let show_grid = options.show_grid;
+        let show_wire = options.show_wire;
+        let is_skinning_enabled = options.is_skinning_enabled;
+        let skin_debug = options.skin_debug;
+        let skin_debug_bone_bits = options.skin_debug_bone.unwrap_or(u32::MAX);
+        let surface_wire = options.surface_wire;
+        let wire_opacity_bits = options.wire_opacity.to_bits();
+
+        let mut matrix_hash: u64 = 0xcbf29ce484222325;
+        for m in skin_matrices {
+            for val in m.to_cols_array() {
+                matrix_hash = matrix_hash.wrapping_mul(0x100000001b3) ^ (val.to_bits() as u64);
+            }
+        }
+
+        RenderStateKey {
+            width,
+            height,
+            yaw_bits: cam.yaw.to_bits(),
+            pitch_bits: cam.pitch.to_bits(),
+            dist_bits: cam.distance.to_bits(),
+            target_bits: [
+                cam.target.x.to_bits(),
+                cam.target.y.to_bits(),
+                cam.target.z.to_bits(),
+            ],
+            fov_bits: cam.fov_degrees.to_bits(),
+            lighting_mode: cam.lighting_mode,
+            up_axis: cam.up_axis,
+            show_grid,
+            show_wire,
+            show_xray: options.show_xray,
+            skin_debug,
+            skin_debug_bone_bits,
+            surface_wire,
+            wire_opacity_bits,
+            is_skinning_enabled,
+            debug_lines_len: debug_lines.len(),
+            submesh_count: submeshes.len(),
+            matrix_hash,
+            bounds_min_bits: [
+                options.bounds_min[0].to_bits(),
+                options.bounds_min[1].to_bits(),
+                options.bounds_min[2].to_bits(),
+            ],
+            bounds_max_bits: [
+                options.bounds_max[0].to_bits(),
+                options.bounds_max[1].to_bits(),
+                options.bounds_max[2].to_bits(),
+            ],
+        }
+    }
+
+    /// Sets up the scene, the uniform buffers, the ground grid and the gizmo.
+    fn prepare_frame(
+        &mut self,
+        debug_lines: &[GridVertex],
+        skin_matrices: &[Mat4],
+        options: &RenderOptions,
+        cam: &ViewportCamera,
+    ) -> FrameSetup {
+        let (width, height) = options.size;
+        let is_skinning_enabled = options.is_skinning_enabled;
+        let show_grid = options.show_grid;
+
+        let min = Vec3::from_array(options.bounds_min);
+        let max = Vec3::from_array(options.bounds_max);
+        let center = if min.x.is_finite() {
+            (min + max) * 0.5
+        } else {
+            Vec3::ZERO
+        };
+
+        let aspect = width as f32 / height as f32;
+        let fov_rad = cam.fov_degrees.to_radians().clamp(0.4, 2.0);
+        let proj = perspective_rh_zo(fov_rad, aspect, 0.1, 2000.0);
+
+        let eye = center
+            + Vec3::new(
+                cam.yaw.sin() * cam.pitch.cos() * cam.distance,
+                cam.pitch.sin() * cam.distance,
+                cam.yaw.cos() * cam.pitch.cos() * cam.distance,
+            );
+        let view = look_at_rh(eye, center, Vec3::Y);
+        let view_proj = proj * view;
+
+        let scene_uniform = SceneUniform {
+            view_proj: view_proj.to_cols_array(),
+            params: [
+                cam.lighting_mode as f32,
+                if is_skinning_enabled && !skin_matrices.is_empty() {
+                    1.0
+                } else {
+                    0.0
+                },
+                cam.up_axis as f32,
+                if options.skin_debug {
+                    options
+                        .skin_debug_bone
+                        .map(|b| (b + 2) as f32)
+                        .unwrap_or(1.0)
+                } else {
+                    0.0
+                },
+            ],
+        };
+
+        self.queue.write_buffer(
+            &self.pipelines.scene_buffer,
+            0,
+            bytemuck::cast_slice(&[scene_uniform]),
+        );
+
+        if is_skinning_enabled && !skin_matrices.is_empty() {
+            let mut bones_data = BonesUniform {
+                matrices: [Mat4::IDENTITY.to_cols_array(); MAX_SKIN_BONES],
+            };
+            // The last slot is reserved as the identity matrix for submesh
+            // joints that have no name match in the animation rig.
+            for (idx, mat) in skin_matrices.iter().take(MAX_SKIN_BONES - 1).enumerate() {
+                bones_data.matrices[idx] = mat.to_cols_array();
+            }
+            self.queue.write_buffer(
+                &self.pipelines.bones_buffer,
+                0,
+                bytemuck::cast_slice(&[bones_data]),
+            );
+        }
+
+        let floor_y = if min.y.is_finite() { min.y } else { 0.0 };
+        let model_radius = if min.x.is_finite() {
+            (max - min).length() * 0.5
+        } else {
+            2.0
+        };
+
+        let mut grid_vertices = Vec::new();
+        if show_grid {
+            grid_vertices = build_gpu_grid_vertices(center, floor_y, model_radius);
+        }
+
+        let grid_count = grid_vertices.len() as u32;
+        let skeleton_count = debug_lines.len() as u32;
+        let total_line_count = grid_count + skeleton_count;
+
+        let mut all_lines = Vec::with_capacity(total_line_count as usize);
+        all_lines.extend_from_slice(&grid_vertices);
+        all_lines.extend_from_slice(debug_lines);
+
+        if total_line_count > 0 {
+            let need_new = match &self.grid_buffer {
+                Some((_, cap)) => *cap < all_lines.len(),
+                None => true,
+            };
+            if need_new {
+                let new_cap = all_lines.len().next_power_of_two().max(512);
+                let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Persistent Grid & Lines Buffer"),
+                    size: (new_cap * std::mem::size_of::<GridVertex>()) as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.grid_buffer = Some((buf, new_cap));
+            }
+            if let Some((ref buf, _)) = self.grid_buffer {
+                self.queue
+                    .write_buffer(buf, 0, bytemuck::cast_slice(&all_lines));
+            }
+        }
+
+        let gizmo_vertices = build_gpu_gizmo_vertices(cam);
+        if !gizmo_vertices.is_empty() {
+            let need_new = match &self.gizmo_buffer {
+                Some((_, cap)) => *cap < gizmo_vertices.len(),
+                None => true,
+            };
+            if need_new {
+                let new_cap = gizmo_vertices.len().next_power_of_two().max(160);
+                let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Persistent Gizmo Vertex Buffer"),
+                    size: (new_cap * std::mem::size_of::<GridVertex>()) as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.gizmo_buffer = Some((buf, new_cap));
+            }
+            if let Some((ref buf, _)) = self.gizmo_buffer {
+                self.queue
+                    .write_buffer(buf, 0, bytemuck::cast_slice(&gizmo_vertices));
+            }
+        }
+
+        FrameSetup {
+            grid_count,
+            skeleton_count,
+            total_line_count,
+            show_wire: options.show_wire,
+            show_xray: options.show_xray,
+            surface_wire: options.surface_wire,
+            gizmo_count: gizmo_vertices.len() as u32,
+        }
+    }
+}

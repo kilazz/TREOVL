@@ -2073,6 +2073,7 @@ impl ApplicationHandler for AppHandler {
 
         let mut scene = scene::SceneRenderer::new(
             &device,
+            queue.clone(),
             config.format,
             size.width.max(1),
             size.height.max(1),
