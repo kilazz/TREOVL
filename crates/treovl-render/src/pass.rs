@@ -27,6 +27,39 @@ impl WgpuRenderer {
         let skeleton_count = setup.skeleton_count;
         let gizmo_count = setup.gizmo_count;
 
+        // 1. Key-light depth pass -> shadow map.
+        let mut shadow_encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Shadow Map Encoder"),
+            });
+        {
+            let mut shadow_pass = shadow_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Shadow Map Pass"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.pipelines.shadow_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            shadow_pass.set_pipeline(&self.pipelines.shadow_pipeline);
+            shadow_pass.set_bind_group(0, &self.pipelines.shadow_scene_bind_group, &[]);
+            for dc in draw_calls {
+                let buf = &self.submesh_buffers[dc.submesh_idx];
+                shadow_pass.set_vertex_buffer(0, buf.vertex_buffer.slice(..));
+                shadow_pass.set_index_buffer(buf.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                shadow_pass.draw_indexed(0..dc.index_count, 0, 0..1);
+            }
+        }
+        self.queue.submit(iter::once(shadow_encoder.finish()));
+
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Main Render Pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -60,6 +93,7 @@ impl WgpuRenderer {
         if !show_wire || surface_wire {
             render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
             for dc in draw_calls {
                 let buf = &self.submesh_buffers[dc.submesh_idx];
                 render_pass.set_bind_group(1, &dc.bind_group, &[]);

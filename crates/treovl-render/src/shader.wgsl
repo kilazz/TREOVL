@@ -2,6 +2,7 @@ struct SceneUniform {
     view_proj: mat4x4<f32>,
     params: vec4<f32>, // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
     extras: vec4<f32>, // x: brightness, y: lighting set, zw: reserved
+    light_view_proj: mat4x4<f32>,
 };
 
 struct BonesUniform {
@@ -35,6 +36,7 @@ struct VertexOutput {
     @location(3) world_pos: vec3<f32>,
     @location(4) @interpolate(flat) joints: vec4<u32>,
     @location(5) weights: vec4<f32>,
+    @location(6) light_pos: vec4<f32>,
 };
 
 @vertex
@@ -107,6 +109,7 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     out.world_pos = world_pos;
     out.joints = model.joints;
     out.weights = model.weights;
+    out.light_pos = scene.light_view_proj * vec4<f32>(world_pos, 1.0);
     return out;
 }
 
@@ -118,6 +121,18 @@ var s_diffuse: sampler;
 var t_normal: texture_2d<f32>;
 @group(1) @binding(3)
 var s_normal: sampler;
+
+@group(2) @binding(0)
+var shadow_map: texture_depth_2d;
+@group(2) @binding(1)
+var shadow_sampler: sampler_comparison;
+
+@vertex
+fn vs_shadow(model: VertexInput) -> @builtin(position) vec4<f32> {
+    // Static shadow caster: same Z-up -> Y-up mapping as vs_main.
+    let world_pos = vec3<f32>(model.position.x, -model.position.z, model.position.y);
+    return scene.view_proj * vec4<f32>(world_pos, 1.0);
+}
 
 fn bone_color(bone: u32) -> vec3<f32> {
     let f = f32(bone);
@@ -212,7 +227,16 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         key_tint = vec3<f32>(0.72, 1.0, 0.78);
     }
 
-    let lighting = ambient + key_diff * key_tint + fill_diff + back_diff;
+    // Key-light shadow map lookup (PCF via comparison sampler).
+    var key_shadow = 1.0;
+    let lp = in.light_pos.xyz / in.light_pos.w;
+    let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+    if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && lp.z <= 1.0) {
+        key_shadow = textureSampleCompare(shadow_map, shadow_sampler, suv, lp.z - 0.002);
+    }
+    let shadowed_key = key_diff * mix(0.25, 1.0, key_shadow);
+
+    let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff;
     let brightness = scene.extras.x;
     return vec4<f32>(tex_color.rgb * lighting * brightness + vec3<f32>(spec) * brightness, 1.0);
 }

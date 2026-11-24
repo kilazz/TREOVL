@@ -22,6 +22,7 @@ pub struct SceneUniform {
     pub view_proj: [f32; 16],
     pub params: [f32; 4], // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
     pub extras: [f32; 4], // x: brightness, y: lighting set, zw: reserved
+    pub light_view_proj: [f32; 16],
 }
 
 #[repr(C)]
@@ -45,6 +46,13 @@ pub struct Pipelines {
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
+    pub shadow_buffer: wgpu::Buffer,
+    pub shadow_scene_bind_group: wgpu::BindGroup,
+    pub shadow_bind_group: wgpu::BindGroup,
+    pub shadow_texture: wgpu::Texture,
+    pub shadow_view: wgpu::TextureView,
+    pub shadow_bind_group_layout: wgpu::BindGroupLayout,
+    pub shadow_pipeline: wgpu::RenderPipeline,
 }
 
 pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pipelines> {
@@ -247,13 +255,142 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         ],
     });
 
+    // ---- Shadow map resources ------------------------------------------
+    let shadow_extent = wgpu::Extent3d {
+        width: 1024,
+        height: 1024,
+        depth_or_array_layers: 1,
+    };
+    let shadow_texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Key Light Shadow Map"),
+        size: shadow_extent,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Depth32Float,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let shadow_view = shadow_texture.create_view(&Default::default());
+    let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("Shadow Comparison Sampler"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        compare: Some(wgpu::CompareFunction::LessEqual),
+        ..Default::default()
+    });
+    let shadow_bind_group_layout =
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Shadow Map Bind Group Layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Depth,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
+            ],
+        });
+    let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Shadow Map Bind Group"),
+        layout: &shadow_bind_group_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&shadow_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&shadow_sampler),
+            },
+        ],
+    });
+    let shadow_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Shadow Light Uniform Buffer"),
+        size: std::mem::size_of::<SceneUniform>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let shadow_scene_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Shadow Scene Bind Group"),
+        layout: &scene_bind_group_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: shadow_buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: bones_buffer.as_entire_binding(),
+            },
+        ],
+    });
+
     let mesh_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Mesh Pipeline Layout"),
         bind_group_layouts: &[
             Some(&scene_bind_group_layout),
             Some(&texture_bind_group_layout),
+            Some(&shadow_bind_group_layout),
         ],
         immediate_size: 0,
+    });
+
+    let shadow_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Shadow Pipeline Layout"),
+        bind_group_layouts: &[Some(&scene_bind_group_layout)],
+        immediate_size: 0,
+    });
+    let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Shadow Depth Pipeline"),
+        layout: Some(&shadow_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_shadow"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x3,
+                    1 => Float32x3,
+                    2 => Float32x4,
+                    3 => Float32x2,
+                    4 => Uint32x4,
+                    5 => Float32x4,
+                ],
+            })],
+        },
+        fragment: None,
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState {
+                constant: 2,
+                slope_scale: 2.0,
+                ..Default::default()
+            },
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
     });
 
     let mesh_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -534,5 +671,12 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
+        shadow_texture,
+        shadow_view,
+        shadow_bind_group_layout,
+        shadow_buffer,
+        shadow_scene_bind_group,
+        shadow_bind_group,
+        shadow_pipeline,
     })
 }

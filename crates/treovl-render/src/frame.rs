@@ -201,6 +201,21 @@ impl WgpuRenderer {
         let view = look_at_rh(eye, center, Vec3::Y);
         let view_proj = proj * view;
 
+        // Orthographic light camera for the key-light shadow map.
+        let radius = ((max - min).length() * 0.5).max(1.0);
+        let light_dir = Vec3::new(0.5, 0.85, 0.65).normalize();
+        let light_eye = center + light_dir * radius * 3.0;
+        let light_view = look_at_rh(light_eye, center, Vec3::Y);
+        // Right-handed orthographic projection (glam build here has no helper).
+        let (near, far) = (0.1f32, radius * 8.0);
+        let light_proj = Mat4::from_cols_array(&[
+            1.0 / radius, 0.0, 0.0, 0.0,
+            0.0, 1.0 / radius, 0.0, 0.0,
+            0.0, 0.0, -2.0 / (far - near), 0.0,
+            0.0, 0.0, -(far + near) / (far - near), 1.0,
+        ]);
+        let light_view_proj = light_proj * light_view;
+
         let scene_uniform = SceneUniform {
             view_proj: view_proj.to_cols_array(),
             params: [
@@ -221,7 +236,18 @@ impl WgpuRenderer {
                 },
             ],
             extras: [options.brightness, options.light_set as f32, 0.0, 0.0],
+            light_view_proj: light_view_proj.to_cols_array(),
         };
+        let shadow_uniform = SceneUniform {
+            view_proj: light_view_proj.to_cols_array(),
+            ..scene_uniform
+        };
+
+        self.queue.write_buffer(
+            &self.pipelines.shadow_buffer,
+            0,
+            bytemuck::cast_slice(&[shadow_uniform]),
+        );
 
         self.queue.write_buffer(
             &self.pipelines.scene_buffer,
