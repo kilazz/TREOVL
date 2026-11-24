@@ -64,6 +64,10 @@ pub struct SceneRenderer {
     obj_rotation: f32,
     obj_scale: f32,
     selected: bool,
+    /// Local-space bounds of the currently loaded geometry (for selection outline).
+    bounds_min: [f32; 3],
+    bounds_max: [f32; 3],
+    has_custom_mesh: bool,
     mesh_bones: Vec<treovl_core::engine::assets::animation::ObjectBone>,
     rest_matrices: Vec<glam::Mat4>,
     clip: Option<treovl_core::engine::assets::animation::AnimationClip>,
@@ -455,6 +459,9 @@ impl SceneRenderer {
             obj_rotation: 0.0,
             obj_scale: 1.0,
             selected: false,
+            bounds_min: [-1.0, -1.0, -1.0],
+            bounds_max: [1.0, 1.0, 1.0],
+            has_custom_mesh: false,
             mesh_bones: Vec::new(),
             rest_matrices: Vec::new(),
             clip: None,
@@ -692,6 +699,9 @@ impl SceneRenderer {
         self.rest_matrices.clear();
         self.bone_count = 0;
         self.clip = None;
+        self.has_custom_mesh = false;
+        self.bounds_min = [-1.0, -1.0, -1.0];
+        self.bounds_max = [1.0, 1.0, 1.0];
         let _ = queue;
     }
 
@@ -727,6 +737,43 @@ impl SceneRenderer {
         if verts.is_empty() || mesh.indices.is_empty() {
             anyhow::bail!("empty mesh");
         }
+        // Normalize the geometry into a centered ~2-unit box. Raw mesh chunks
+        // carry world/artist coordinates that can be thousands of units wide,
+        // which otherwise renders as a giant triangle across the viewport.
+        let mut bmin = [f32::INFINITY; 3];
+        let mut bmax = [f32::NEG_INFINITY; 3];
+        for v in &verts {
+            for k in 0..3 {
+                bmin[k] = bmin[k].min(v.pos[k]);
+                bmax[k] = bmax[k].max(v.pos[k]);
+            }
+        }
+        let center = [
+            (bmin[0] + bmax[0]) * 0.5,
+            (bmin[1] + bmax[1]) * 0.5,
+            (bmin[2] + bmax[2]) * 0.5,
+        ];
+        let extent = [
+            (bmax[0] - bmin[0]).max(1e-6),
+            (bmax[1] - bmin[1]).max(1e-6),
+            (bmax[2] - bmin[2]).max(1e-6),
+        ];
+        let scale = 1.8 / extent.iter().cloned().fold(f32::MIN_POSITIVE, f32::max);
+        for v in &mut verts {
+            for k in 0..3 {
+                v.pos[k] = (v.pos[k] - center[k]) * scale;
+            }
+        }
+        // Geometry is now centered at origin, spanning roughly [-0.9, 0.9].
+        self.bounds_min = [-0.9, -0.9, -0.9];
+        self.bounds_max = [0.9, 0.9, 0.9];
+        self.has_custom_mesh = true;
+        // Reset the gizmo transform so the new asset starts centered.
+        self.obj_position = glam::Vec3::ZERO;
+        self.obj_rotation = 0.0;
+        self.obj_scale = 1.0;
+        self.selected = true;
+
         use wgpu::util::DeviceExt;
         self.vertex_buf = Some(
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

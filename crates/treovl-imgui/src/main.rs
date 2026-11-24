@@ -157,6 +157,8 @@ struct App {
     pending_mesh: Option<PathBuf>,
     pending_anim: Option<bool>,
     pending_texture: Option<bool>,
+    /// Last selection index for which a mesh was auto-loaded into the viewport.
+    last_loaded_selection: Option<usize>,
     /// Native leaf currently open for element-level editing.
     native_leaf: Option<treovl_core::engine::container::native_edit::NativeLeaf>,
     selected_native: Option<usize>,
@@ -213,6 +215,7 @@ impl App {
             pending_mesh: None,
             pending_anim: None,
             pending_texture: None,
+            last_loaded_selection: None,
             native_leaf: None,
             selected_native: None,
             element_hex: String::new(),
@@ -2565,6 +2568,17 @@ impl AppHandler {
             if mp.is_some() {
                 app.pending_mesh = mp.clone();
             }
+        }
+        // Auto-load a mesh when a new Mesh Resource is selected in the explorer.
+        if selected != app.last_loaded_selection {
+            if let Some(idx) = selected {
+                if let Some(r) = resources_snapshot.get(idx) {
+                    if r.kind_name.to_lowercase().contains("mesh") {
+                        app.pending_mesh = Some(PathBuf::from(&r.path));
+                    }
+                }
+            }
+            app.last_loaded_selection = selected;
         }
         if *pending_anim_flag.borrow() {
             app.pending_anim = Some(true);
