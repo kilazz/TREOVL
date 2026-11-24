@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use dear_imgui_rs::Ui;
+use dear_imgui_rs::{TreeNodeFlags, Ui};
 
 use super::*;
 #[allow(clippy::too_many_arguments)]
@@ -351,9 +351,13 @@ pub(crate) fn draw_studio_workspace(
                         draw_gizmos_popup(ui, viewport_settings);
                     }
                     ui.separator();
+                    // Object Entity Editor toggles live in the viewport header,
+                    // next to the view controls (Blender-style toolbar row).
+                    draw_object_toolbar(ui, viewport_settings);
+                    ui.separator();
 
                     // The 3D view, with an animation bar and terminal log docked below.
-                    let anim_h = if scene_info.is_some() { 30.0 } else { 0.0 };
+                    let anim_h = if scene_info.is_some() { 48.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
                     let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
@@ -426,15 +430,36 @@ pub(crate) fn draw_studio_workspace(
                     // Animation controls between the 3D view and the terminal log (Blender-style).
                     if let Some((playing, t, dur, fps)) = scene_info {
                         ui.child_window("##animation_bar")
-                            .size([0.0, 30.0])
+                            .size([0.0, 48.0])
                             .border(false)
                             .build(ui, || {
-                                if ui.button(if playing { "|| Pause" } else { "> Play" }) {
+                                // Blender-like Timeline header: menus, transport, frame range.
+                                ui.text_disabled("View   Marker   Playback");
+                                ui.same_line();
+                                if ui.small_button("|<<") {
+                                    on_set_time(0.0);
+                                }
+                                ui.same_line();
+                                if ui.small_button("<") {
+                                    on_set_time(t - 1.0 / fps);
+                                }
+                                ui.same_line();
+                                if ui.small_button(if playing { "||" } else { ">" }) {
                                     on_toggle_play();
                                 }
                                 ui.same_line();
-                                ui.text(format!("{t:.2}s / {dur:.2}s @ {fps:.0} fps"));
+                                if ui.small_button(">") {
+                                    on_set_time(t + 1.0 / fps);
+                                }
                                 ui.same_line();
+                                if ui.small_button(">|") {
+                                    on_set_time(dur);
+                                }
+                                ui.same_line();
+                                let frame = (t * fps).round() as i32;
+                                let total = (dur * fps).round() as i32;
+                                ui.text(format!("Frame {frame} / {total}  |  Start 0  End {total}"));
+                                ui.separator();
                                 let mut scrub = t;
                                 if ui.slider("##timeline", 0.0, dur, &mut scrub) {
                                     on_set_time(scrub);
@@ -482,53 +507,62 @@ pub(crate) fn draw_studio_workspace(
                             ui.text("No selection");
                         }
                         ui.separator();
-                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.transform"));
-                        ui.separator();
-                        draw_transform_editor(
-                            ui,
-                            selected.and_then(|i| resources.get(i)),
-                            transform,
-                            on_update_transform,
-                        );
-                        ui.separator();
-                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.properties"));
-                        ui.separator();
-                        draw_inspector(
-                            ui,
-                            resources,
-                            *selected,
-                            project,
-                            on_load_mesh,
-                            scene,
-                            viewport_settings,
-                            actions,
-                            tex_preview,
-                            mesh_stats,
-                            facefx_cache,
-                            entities,
-                            active_entity,
-                            catalog,
-                        );
-                        ui.separator();
-                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.path"));
-                        ui.separator();
-                        if let Some(idx) = *selected {
-                            if let Some(r) = resources.get(idx) {
-                                ui.text_wrapped(&r.path);
-                            }
-                        } else {
-                            ui.text("No resource selected");
+
+                        // Blender-style Outliner: scene entities at the top.
+                        if ui.collapsing_header(catalog.tr("ui.imgui.outliner"), TreeNodeFlags::DEFAULT_OPEN) {
+                            ui.child_window("##outliner")
+                                .size([0.0, 90.0])
+                                .border(true)
+                                .build(ui, || {
+                                    for (i, e) in entities.iter().enumerate() {
+                                        ui.text(format!("[{}] {} ({})", i, e.name, e.kind));
+                                    }
+                                    if entities.is_empty() {
+                                        ui.text("Use Add > Mesh / Light / Camera");
+                                    }
+                                    if let Some(i) = active_entity {
+                                        ui.text(format!("Active: {i}"));
+                                    }
+                                });
                         }
-                        ui.separator();
-                        ui.text_colored(theme::accent::MINT, catalog.tr("ui.imgui.links"));
-                        ui.separator();
-                        ui.child_window("##links")
-                            .size([0.0, 120.0])
-                            .border(true)
-                            .build(ui, || {
-                                ui.text("No links");
-                            });
-                        ui.text("FaceFX clips: 0");
+                        if ui.collapsing_header(catalog.tr("ui.imgui.transform"), TreeNodeFlags::DEFAULT_OPEN) {
+                            draw_transform_editor(
+                                ui,
+                                selected.and_then(|i| resources.get(i)),
+                                transform,
+                                on_update_transform,
+                            );
+                        }
+                        if ui.collapsing_header(catalog.tr("ui.imgui.properties"), TreeNodeFlags::DEFAULT_OPEN) {
+                            draw_inspector(
+                                ui,
+                                resources,
+                                *selected,
+                                project,
+                                on_load_mesh,
+                                scene,
+                                viewport_settings,
+                                actions,
+                                tex_preview,
+                                mesh_stats,
+                                facefx_cache,
+                                entities,
+                                active_entity,
+                                catalog,
+                            );
+                        }
+                        if ui.collapsing_header(catalog.tr("ui.imgui.path"), TreeNodeFlags::NONE) {
+                            if let Some(idx) = *selected {
+                                if let Some(r) = resources.get(idx) {
+                                    ui.text_wrapped(&r.path);
+                                }
+                            } else {
+                                ui.text("No resource selected");
+                            }
+                        }
+                        if ui.collapsing_header(catalog.tr("ui.imgui.links"), TreeNodeFlags::NONE) {
+                            ui.text("No links");
+                        }
                     });
             } else {
                 ui.same_line();

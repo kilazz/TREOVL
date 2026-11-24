@@ -97,6 +97,73 @@ pub(crate) fn ascii_toggle(ui: &Ui, label: &str, value: &mut bool) {
 }
 
 /// Blender-style Viewport Overlays popup (full settings).
+/// Blender-style object toolbar: small toggles in a row above the 3D view.
+pub(crate) fn draw_object_toolbar(ui: &Ui, vp: &mut ViewportSettings) {
+    let toggles: [(&str, &mut bool); 9] = [
+        ("Skin", &mut vp.skinning),
+        ("Root", &mut vp.root_motion),
+        ("Mesh", &mut vp.show_mesh),
+        ("Skel", &mut vp.show_skeleton),
+        ("X-Ray", &mut vp.xray),
+        ("Names", &mut vp.names),
+        ("Wire", &mut vp.wireframe),
+        ("VL", &mut vp.vertex_labels),
+        ("SurfW", &mut vp.surface_wire),
+    ];
+    for (i, (label, value)) in toggles.into_iter().enumerate() {
+        if i > 0 {
+            ui.same_line();
+        }
+        let suffix = if *value { ":ON" } else { ":OFF" };
+        if ui.small_button(format!("{label}{suffix}")) {
+            *value = !*value;
+        }
+    }
+    ui.separator();
+    if ui.small_button(if vp.skin_debug {
+        "SkinDbg:ON"
+    } else {
+        "SkinDbg:OFF"
+    }) {
+        vp.skin_debug = !vp.skin_debug;
+    }
+    ui.same_line();
+    ui.set_next_item_width(50.0);
+    ui.input_int("##bone", &mut vp.skin_debug_bone);
+    ui.same_line();
+    if ui.small_button(if vp.smooth_weights {
+        "SmoothW:ON"
+    } else {
+        "SmoothW:OFF"
+    }) {
+        vp.smooth_weights = !vp.smooth_weights;
+    }
+    ui.same_line();
+    if ui.small_button(if vp.together {
+        "Together:ON"
+    } else {
+        "Together:OFF"
+    }) {
+        vp.together = !vp.together;
+    }
+    ui.separator();
+    ui.text("FOV");
+    ui.same_line();
+    ui.set_next_item_width(80.0);
+    ui.slider("##fov", 20.0, 120.0, &mut vp.fov);
+    ui.same_line();
+    ui.text("Bright");
+    ui.same_line();
+    ui.set_next_item_width(80.0);
+    ui.slider("##bright", 0.0, 1.5, &mut vp.brightness);
+    ui.same_line();
+    ui.set_next_item_width(120.0);
+    let sets = ["Ground", "Underground", "Town", "Sky", "Custom"];
+    ui.combo("##lightset", &mut vp.light_set, &sets, |s| {
+        std::borrow::Cow::Borrowed(*s)
+    });
+}
+
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");
     ui.separator();

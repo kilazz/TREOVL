@@ -23,22 +23,7 @@ pub(crate) fn draw_inspector(
     active_entity: Option<usize>,
     catalog: &i18n::Catalog,
 ) {
-    ui.text_colored(theme::accent::GOLD, catalog.tr("ui.imgui.scene_entities"));
-    ui.child_window("##scene_entities")
-        .size([0.0, 70.0])
-        .border(true)
-        .build(ui, || {
-            for (i, e) in entities.iter().enumerate() {
-                ui.text(format!("[{}] {} ({})", i, e.name, e.kind));
-            }
-            if entities.is_empty() {
-                ui.text("Use Add > Mesh / Light / Camera");
-            }
-            if let Some(i) = active_entity {
-                ui.text(format!("Active: {i}"));
-            }
-        });
-    ui.separator();
+    let _ = (entities, active_entity); // Outliner is drawn in the Properties panel header.
 
     let Some(idx) = selected else {
         ui.text("No resource selected");
@@ -289,67 +274,6 @@ pub(crate) fn draw_object_editor(
 ) {
     use treovl_core::engine::assets::mesh::extract_mesh_geometry;
     use treovl_core::engine::project::clips::discover_facefx_animations;
-
-    // Object toolbar (mirrors the original Slint toggles).
-    let toggles: [(&str, &mut bool); 9] = [
-        ("Skin", &mut vp.skinning),
-        ("Root", &mut vp.root_motion),
-        ("Mesh", &mut vp.show_mesh),
-        ("Skel", &mut vp.show_skeleton),
-        ("X-Ray", &mut vp.xray),
-        ("Names", &mut vp.names),
-        ("Wire", &mut vp.wireframe),
-        ("VL", &mut vp.vertex_labels),
-        ("SurfW", &mut vp.surface_wire),
-    ];
-    for (i, (label, value)) in toggles.into_iter().enumerate() {
-        if i % 5 != 0 {
-            ui.same_line();
-        }
-        let suffix = if *value { ":ON" } else { ":OFF" };
-        if ui.small_button(format!("{label}{suffix}")) {
-            *value = !*value;
-        }
-    }
-    if ui.small_button(if vp.skin_debug {
-        "SkinDbg:ON"
-    } else {
-        "SkinDbg:OFF"
-    }) {
-        vp.skin_debug = !vp.skin_debug;
-    }
-    ui.same_line();
-    ui.text("bone");
-    ui.same_line();
-    ui.input_int("##skindbg_bone", &mut vp.skin_debug_bone);
-    ui.same_line();
-    if ui.small_button(if vp.smooth_weights {
-        "SmoothW:ON"
-    } else {
-        "SmoothW:OFF"
-    }) {
-        vp.smooth_weights = !vp.smooth_weights;
-    }
-    ui.same_line();
-    if ui.small_button(if vp.together {
-        "Together:ON"
-    } else {
-        "Together:OFF"
-    }) {
-        vp.together = !vp.together;
-    }
-    ui.separator();
-    ui.text("FOV");
-    ui.same_line();
-    ui.slider("##fov", 20.0, 120.0, &mut vp.fov);
-    ui.text("Bright");
-    ui.same_line();
-    ui.slider("##bright", 0.0, 1.5, &mut vp.brightness);
-    let sets = ["Ground (Default)", "Underground", "Town", "Sky", "Custom"];
-    ui.combo("Lighting set", &mut vp.light_set, &sets, |s| {
-        std::borrow::Cow::Borrowed(*s)
-    });
-    ui.separator();
 
     // Parse geometry ONLY when the selection changes (the old code re-read and
     // re-parsed a 400 KB chunk on every single frame).

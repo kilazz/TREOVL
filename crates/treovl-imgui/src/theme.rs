@@ -34,6 +34,7 @@ pub mod accent {
         0x55 as f32 / 255.0,
         1.0,
     ];
+    #[allow(dead_code)] // kept for the Slint-derived palette
     pub const MINT: [f32; 4] = [
         0x63 as f32 / 255.0,
         0xd2 as f32 / 255.0,
