@@ -575,7 +575,7 @@ fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mut u8) -> f3
 }
 
 /// Draw a Blender-style transform gizmo on the selected object (cube at origin).
-/// `scene` provides worldÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢NDC projection; `view_pos/size` map NDC to screen pixels.
+/// `scene` provides world-to-NDC projection; `view_pos/size` map NDC to screen pixels.
 #[allow(clippy::collapsible_if, clippy::too_many_arguments)]
 fn draw_transform_gizmo(
     ui: &Ui,
@@ -1374,7 +1374,7 @@ fn draw_studio_workspace(
         .size([0.0, avail_h.max(120.0)])
         .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
         .build(ui, || {
-            // Left: resource explorer ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â collapse/restore by dragging the splitter.
+            // Left: resource explorer — collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
             if *left_panel_visible {
                 ui.child_window("##resources_col")
@@ -1404,7 +1404,7 @@ fn draw_studio_workspace(
                 ui.same_line();
             }
 
-            // Center: 3D viewport (CE5 / Blender style ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â fills available space)
+            // Center: 3D viewport (CE5 / Blender style — fills available space)
             let center_w = ui.content_region_avail()[0]
                 - if *right_panel_visible {
                     *inspector_width
@@ -1421,15 +1421,16 @@ fn draw_studio_workspace(
                     // cursor to the right edge of the content region.
                     let hdr_w = ui.calc_text_size("User Perspective")[0]
                         + 8.0  // spacing before V
-                        + 70.0 // V S A O Ov Sh Gz buttons + gaps
+                        + 300.0 // V S A O (34px) + Ov Sh Gz (38px) + gaps
                         + 8.0;
-                    let avail_w = ui.content_region_avail()[0];
-                    if avail_w > hdr_w {
-                        ui.set_cursor_pos_x(ui.cursor_pos()[0] + avail_w - hdr_w);
+                    // Right-align relative to the full child-window content width.
+                    let win_w = ui.window_width();
+                    if win_w > hdr_w {
+                        ui.set_cursor_pos_x(win_w - hdr_w - 8.0);
                     }
                     ui.text_disabled("User Perspective");
                     ui.same_line();
-                    if ui.button("V") {
+                    if ui.button_with_size("V", [34.0, 24.0]) {
                         ui.open_popup("##view_menu");
                     }
                     if let Some(_p) = ui.begin_popup("##view_menu") {
@@ -1444,14 +1445,14 @@ fn draw_studio_workspace(
                         }
                     }
                     ui.same_line();
-                    if ui.button("S") {
+                    if ui.button_with_size("S", [34.0, 24.0]) {
                         ui.open_popup("##select_menu");
                     }
                     if let Some(_p) = ui.begin_popup("##select_menu") {
                         draw_select_menu(ui, selected, resources.len());
                     }
                     ui.same_line();
-                    if ui.button("A") {
+                    if ui.button_with_size("A", [34.0, 24.0]) {
                         ui.open_popup("##add_menu");
                     }
                     if let Some(_p) = ui.begin_popup("##add_menu") {
@@ -1462,7 +1463,7 @@ fn draw_studio_workspace(
                         }
                     }
                     ui.same_line();
-                    if ui.button("O") {
+                    if ui.button_with_size("O", [34.0, 24.0]) {
                         ui.open_popup("##object_menu");
                     }
                     if let Some(_p) = ui.begin_popup("##object_menu") {
@@ -1481,21 +1482,21 @@ fn draw_studio_workspace(
                         }
                     }
                     ui.same_line();
-                    if ui.button("Ov") {
+                    if ui.button_with_size("Ov", [38.0, 24.0]) {
                         ui.open_popup("##overlays_popup");
                     }
                     if let Some(_p) = ui.begin_popup("##overlays_popup") {
                         draw_overlays_popup(ui, viewport_settings);
                     }
                     ui.same_line();
-                    if ui.button("Sh") {
+                    if ui.button_with_size("Sh", [38.0, 24.0]) {
                         ui.open_popup("##shading_popup");
                     }
                     if let Some(_p) = ui.begin_popup("##shading_popup") {
                         draw_shading_popup(ui, viewport_settings);
                     }
                     ui.same_line();
-                    if ui.button("Gz") {
+                    if ui.button_with_size("Gz", [38.0, 24.0]) {
                         ui.open_popup("##gizmos_popup");
                     }
                     if let Some(_p) = ui.begin_popup("##gizmos_popup") {
@@ -1785,7 +1786,7 @@ fn draw_resource_list(
             icons::KIND_DEFAULT
         };
         let label = format!(
-            "{} {}\n      {} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ {}",
+            "{} {}\n      {} | {}",
             icon, r.display_name, r.kind_name, r.size
         );
         if ui
@@ -2529,7 +2530,7 @@ impl AppHandler {
                     app.log("[+] Added Cube to scene");
                 }
                 1 => {
-                    app.log("[+] Light added (visual only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no light entity yet)")
+                    app.log("[+] Light added (visual only - no light entity yet)")
                 }
                 2 => app.log("[+] Camera added (uses the default viewport camera)"),
                 _ => {}
