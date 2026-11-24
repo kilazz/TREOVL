@@ -197,6 +197,24 @@ pub(crate) fn draw_nla_editor(
                 .borrow_mut()
                 .push(GuiAction::NlaLoadClip { track: i });
         }
+        ui.same_line();
+        if ui.small_button(format!("Key##nla_{id}")) {
+            let local = (time - track.offset).max(0.0) * track.time_scale.max(0.01);
+            let duration = track
+                .clip
+                .as_ref()
+                .map(|c| c.duration_seconds)
+                .unwrap_or(0.0);
+            actions.borrow_mut().push(GuiAction::NlaAddInfluenceKey {
+                track: i,
+                time: local.min(duration),
+                value: track.weight,
+            });
+        }
+        ui.same_line();
+        if ui.small_button(format!("Clr##nla_{id}")) {
+            actions.borrow_mut().push(GuiAction::NlaClearInfluenceKeys(i));
+        }
         if i >= 2 {
             ui.same_line();
             if ui.small_button(format!("X##nla_del_{id}")) {
@@ -210,28 +228,34 @@ pub(crate) fn draw_nla_editor(
         ui.dummy([width, 18.0]);
         let strip_x = strip_screen[0] + track.offset * px_per_sec;
         let strip_w = (track.strip_length() * px_per_sec).max(4.0);
-        let dl = ui.get_foreground_draw_list();
-        let dim = if track.muted { 0.35 } else { 1.0 };
-        let col = [
-            track.color[0] * dim,
-            track.color[1] * dim,
-            track.color[2] * dim,
-            1.0,
-        ];
-        if track.clip.is_some() {
-            dl.add_rect(
-                [strip_x, strip_screen[1] + 2.0],
-                [strip_x + strip_w, strip_screen[1] + 16.0],
-                col,
-            )
-            .filled(true)
-            .build();
-            let label = track
-                .clip
-                .as_ref()
-                .map(|c| c.name.as_str())
-                .unwrap_or("empty");
-            dl.add_text([strip_x + 4.0, strip_screen[1] + 3.0], [0.05, 0.05, 0.07, 1.0], label);
+        {
+            let dl = ui.get_foreground_draw_list();
+            let dim = if track.muted { 0.35 } else { 1.0 };
+            let col = [
+                track.color[0] * dim,
+                track.color[1] * dim,
+                track.color[2] * dim,
+                1.0,
+            ];
+            if track.clip.is_some() {
+                dl.add_rect(
+                    [strip_x, strip_screen[1] + 2.0],
+                    [strip_x + strip_w, strip_screen[1] + 16.0],
+                    col,
+                )
+                .filled(true)
+                .build();
+                let label = track
+                    .clip
+                    .as_ref()
+                    .map(|c| c.name.as_str())
+                    .unwrap_or("empty");
+                dl.add_text(
+                    [strip_x + 4.0, strip_screen[1] + 3.0],
+                    [0.05, 0.05, 0.07, 1.0],
+                    label,
+                );
+            }
         }
         // Drag the strip to re-time it.
         ui.set_cursor_pos(before);
@@ -246,6 +270,94 @@ pub(crate) fn draw_nla_editor(
             }
         }
         ui.set_cursor_pos([before[0], before[1] + 18.0]);
+
+        // Influence curve: click empty space to add a key, drag a key to edit
+        // it, right-click a key to delete it.
+        let curve_rect = ui.cursor_screen_pos();
+        ui.dummy([width, 24.0]);
+        let clip_duration = track
+            .clip
+            .as_ref()
+            .map(|c| c.duration_seconds.max(0.1))
+            .unwrap_or(1.0);
+        let key_pos = |t: f32, v: f32| {
+            [
+                curve_rect[0] + (t / clip_duration).clamp(0.0, 1.0) * width,
+                curve_rect[1] + 20.0 - v.clamp(0.0, 1.0) * 16.0,
+            ]
+        };
+        {
+            let dl = ui.get_foreground_draw_list();
+            dl.add_line(
+                [curve_rect[0], curve_rect[1] + 20.0],
+                [curve_rect[0] + width, curve_rect[1] + 20.0],
+                [0.22, 0.24, 0.28, 1.0],
+            )
+            .thickness(1.0)
+            .build();
+            for pair in track.influence_keys.windows(2) {
+                dl.add_line(
+                    key_pos(pair[0].time, pair[0].value),
+                    key_pos(pair[1].time, pair[1].value),
+                    track.color,
+                )
+                .thickness(1.5)
+                .build();
+            }
+            for key in &track.influence_keys {
+                let p = key_pos(key.time, key.value);
+                dl.add_rect([p[0] - 3.0, p[1] - 3.0], [p[0] + 3.0, p[1] + 3.0], [1.0, 1.0, 1.0, 1.0])
+                    .filled(true)
+                    .build();
+            }
+        }
+        let curve_before = ui.cursor_pos();
+        ui.set_cursor_pos(curve_before);
+        ui.invisible_button(format!("##nla_curve_{id}"), [width, 24.0]);
+        let mouse = ui.mouse_pos();
+        let nearest = track
+            .influence_keys
+            .iter()
+            .enumerate()
+            .map(|(idx, key)| {
+                let p = key_pos(key.time, key.value);
+                (idx, ((mouse[0] - p[0]).powi(2) + (mouse[1] - p[1]).powi(2)).sqrt())
+            })
+            .filter(|(_, d)| *d < 9.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(idx, _)| idx);
+        let click_t = ((mouse[0] - curve_rect[0]) / width).clamp(0.0, 1.0) * clip_duration;
+        let click_v = ((curve_rect[1] + 20.0 - mouse[1]) / 16.0).clamp(0.0, 1.0);
+        if ui.is_item_clicked_with_button(dear_imgui_rs::MouseButton::Right)
+            && let Some(index) = nearest
+        {
+            actions.borrow_mut().push(GuiAction::NlaRemoveInfluenceKey {
+                track: i,
+                index,
+            });
+        } else if ui.is_item_clicked() {
+            if let Some(index) = nearest {
+                // Clicking an existing key keeps it; dragging edits it below.
+                let _ = index;
+            } else {
+                actions.borrow_mut().push(GuiAction::NlaAddInfluenceKey {
+                    track: i,
+                    time: click_t,
+                    value: click_v,
+                });
+            }
+        } else if ui.is_item_active()
+            && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left)
+            && let Some(index) = nearest
+        {
+            actions.borrow_mut().push(GuiAction::NlaSetInfluenceKey {
+                track: i,
+                index,
+                time: click_t,
+                value: click_v,
+            });
+        }
+        ui.set_cursor_pos([curve_before[0], curve_before[1] + 24.0]);
     }
 
     // Playhead across the whole stack + footer controls.

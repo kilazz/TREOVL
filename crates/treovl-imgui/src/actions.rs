@@ -367,6 +367,45 @@ impl App {
                     s.set_time(t);
                 }
             }
+            GuiAction::NlaSetInfluenceKey {
+                track,
+                index,
+                time,
+                value,
+            } => {
+                if let Some(s) = self.scene.as_mut() {
+                    if let Some(t) = s.nla_tracks_mut().get_mut(track) {
+                        t.set_influence_key(index, time, value);
+                    }
+                    s.nla_touch();
+                }
+            }
+            GuiAction::NlaAddInfluenceKey { track, time, value } => {
+                if let Some(s) = self.scene.as_mut() {
+                    if let Some(t) = s.nla_tracks_mut().get_mut(track) {
+                        t.add_influence_key(time, value);
+                    }
+                    s.nla_touch();
+                }
+            }
+            GuiAction::NlaRemoveInfluenceKey { track, index } => {
+                if let Some(s) = self.scene.as_mut() {
+                    if let Some(t) = s.nla_tracks_mut().get_mut(track)
+                        && index < t.influence_keys.len()
+                    {
+                        t.influence_keys.remove(index);
+                    }
+                    s.nla_touch();
+                }
+            }
+            GuiAction::NlaClearInfluenceKeys(track) => {
+                if let Some(s) = self.scene.as_mut() {
+                    if let Some(t) = s.nla_tracks_mut().get_mut(track) {
+                        t.influence_keys.clear();
+                    }
+                    s.nla_touch();
+                }
+            }
             GuiAction::UpdateTransform => {
                 if let Some(i) = self.active_entity {
                     let name = self

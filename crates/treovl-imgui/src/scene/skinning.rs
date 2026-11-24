@@ -5,7 +5,7 @@
 //! their matrices in track order (Replace = weighted lerp, Add = weighted
 //! delta on top), and returns one pose. Both the mesh and the skeleton use
 //! that same pose, so they can never disagree.
-use crate::state::{NlaBlend, NlaTrack};
+use crate::state::{InfluenceKey, NlaBlend, NlaTrack};
 use glam::{Mat4, Vec3};
 use treovl_core::engine::assets::animation::{ObjectBone, kinematics::compute_skinning_matrices};
 use treovl_core::engine::math::GridVertex;
@@ -28,6 +28,24 @@ pub(crate) struct SampledPose {
 fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// Linear interpolation of a track's influence curve in CLIP time.
+fn sample_influence(keys: &[InfluenceKey], t: f32) -> f32 {
+    if keys.is_empty() {
+        return 1.0;
+    }
+    if t <= keys[0].time {
+        return keys[0].value;
+    }
+    for pair in keys.windows(2) {
+        if t <= pair[1].time {
+            let span = (pair[1].time - pair[0].time).max(1e-4);
+            let k = ((t - pair[0].time) / span).clamp(0.0, 1.0);
+            return pair[0].value * (1.0 - k) + pair[1].value * k;
+        }
+    }
+    keys.last().map(|k| k.value).unwrap_or(1.0)
 }
 
 /// Approximate bind-pose world positions by accumulating local translations
@@ -82,8 +100,13 @@ pub(crate) fn sample_tracks(
         }
         let strip_length = clip_duration / scale;
 
-        // Influence = track weight × fade envelope.
-        let mut weight = track.weight.clamp(0.0, 1.0);
+        // Influence = keyframed curve (or constant weight) × fade envelope.
+        let base_influence = if track.influence_keys.is_empty() {
+            track.weight
+        } else {
+            sample_influence(&track.influence_keys, sample)
+        };
+        let mut weight = base_influence.clamp(0.0, 1.0);
         if track.fade_in > 0.0 && local < track.fade_in {
             weight *= smoothstep(local / track.fade_in);
         }
@@ -232,5 +255,24 @@ pub(crate) fn evaluate(
         matrices: pose.matrices,
         lines,
         bone_world,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sample_influence;
+    use crate::state::InfluenceKey;
+
+    #[test]
+    fn influence_curve_interpolates_and_clamps() {
+        let keys = [
+            InfluenceKey { time: 0.0, value: 0.0 },
+            InfluenceKey { time: 1.0, value: 1.0 },
+            InfluenceKey { time: 2.0, value: 0.25 },
+        ];
+        assert!((sample_influence(&keys, -1.0) - 0.0).abs() < 1e-6);
+        assert!((sample_influence(&keys, 0.5) - 0.5).abs() < 1e-6);
+        assert!((sample_influence(&keys, 1.5) - 0.625).abs() < 1e-6);
+        assert!((sample_influence(&keys, 9.0) - 0.25).abs() < 1e-6);
     }
 }

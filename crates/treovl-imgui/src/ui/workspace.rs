@@ -173,7 +173,7 @@ pub(crate) fn draw_studio_workspace(
                     // The 3D view, with an animation bar and terminal log docked below.
                     let face_info = scene.and_then(|s| s.face_timeline());
                     let anim_h = if scene_info.is_some() {
-                        if viewport_settings.nla { 232.0 } else { 52.0 }
+                        if viewport_settings.nla { 288.0 } else { 52.0 }
                     } else {
                         0.0
                     };

@@ -34,6 +34,13 @@ pub(crate) enum NlaBlend {
     Add,
 }
 
+/// One key of a track's influence curve. `time` is in the CLIP's time domain.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InfluenceKey {
+    pub(crate) time: f32,
+    pub(crate) value: f32,
+}
+
 /// One NLA track. A track holds at most one clip strip, positioned on the
 /// master timeline by `offset` and played back at `time_scale` speed.
 #[derive(Clone)]
@@ -52,6 +59,8 @@ pub(crate) struct NlaTrack {
     pub(crate) time_scale: f32,
     pub(crate) fade_in: f32,
     pub(crate) fade_out: f32,
+    /// Animated influence. Empty means the constant `weight` is used.
+    pub(crate) influence_keys: Vec<InfluenceKey>,
     pub(crate) color: [f32; 4],
 }
 
@@ -69,8 +78,25 @@ impl NlaTrack {
             time_scale: 1.0,
             fade_in: 0.0,
             fade_out: 0.0,
+            influence_keys: Vec::new(),
             color,
         }
+    }
+
+    pub(crate) fn set_influence_key(&mut self, index: usize, time: f32, value: f32) {
+        if let Some(key) = self.influence_keys.get_mut(index) {
+            key.time = time.max(0.0);
+            key.value = value.clamp(0.0, 1.0);
+            self.influence_keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+        }
+    }
+
+    pub(crate) fn add_influence_key(&mut self, time: f32, value: f32) {
+        self.influence_keys.push(InfluenceKey {
+            time: time.max(0.0),
+            value: value.clamp(0.0, 1.0),
+        });
+        self.influence_keys.sort_by(|a, b| a.time.total_cmp(&b.time));
     }
 
     /// Length of this strip on the master timeline.
@@ -279,6 +305,22 @@ pub(crate) enum GuiAction {
     NlaRemoveTrack(usize),
     TogglePlay,
     SetTime(f32),
+    NlaSetInfluenceKey {
+        track: usize,
+        index: usize,
+        time: f32,
+        value: f32,
+    },
+    NlaAddInfluenceKey {
+        track: usize,
+        time: f32,
+        value: f32,
+    },
+    NlaRemoveInfluenceKey {
+        track: usize,
+        index: usize,
+    },
+    NlaClearInfluenceKeys(usize),
     ToggleComposite {
         enabled: bool,
     },
