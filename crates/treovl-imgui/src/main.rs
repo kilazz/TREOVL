@@ -78,11 +78,11 @@ pub struct ViewportSettings {
     pub gizmo_move: bool,
     pub gizmo_rotate: bool,
     pub gizmo_scale: bool,
-    pub orientation: u8,                // 0 Global, 1 Local, 2 View, 3 Cursor
-    pub select_mode: u8,                // 0 Select Box, 1 Circle, 2 Lasso
-    pub active_tool: u8,                // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
-    pub selected_object: bool,          // true when the cube is selected via viewport click
-    pub view_size: [f32; 2],            // last measured 3D viewport size (set by draw_ui)
+    pub orientation: u8,       // 0 Global, 1 Local, 2 View, 3 Cursor
+    pub select_mode: u8,       // 0 Select Box, 1 Circle, 2 Lasso
+    pub active_tool: u8,       // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
+    pub selected_object: bool, // true when the cube is selected via viewport click
+    pub view_size: [f32; 2],   // last measured 3D viewport size (set by draw_ui)
 }
 
 impl Default for ViewportSettings {
@@ -435,7 +435,6 @@ fn draw_ui(
                         on_del,
                         on_select_object,
                         scene,
-
                     );
                 }
                 if let Some(_tab) = ui.tab_item("Native Editor") {
@@ -481,8 +480,14 @@ fn fix_mojibake(s: &str) -> String {
     if !s.chars().any(|c| ('\u{00C0}'..='\u{00FF}').contains(&c)) {
         return s.to_string();
     }
-    let raw: Vec<u8> = s.chars().take_while(|&c| (c as u32) <= 0xFF).map(|c| c as u8).collect();
-    if raw.is_empty() { return s.to_string(); }
+    let raw: Vec<u8> = s
+        .chars()
+        .take_while(|&c| (c as u32) <= 0xFF)
+        .map(|c| c as u8)
+        .collect();
+    if raw.is_empty() {
+        return s.to_string();
+    }
     match String::from_utf8(raw) {
         Ok(ok) if !ok.contains('\u{FFFD}') => ok,
         _ => s.to_string(),
@@ -877,8 +882,14 @@ fn draw_object_menu(
 
 /// ASCII toggle button — avoids the missing-glyph check mark of the Inter font.
 fn ascii_toggle(ui: &Ui, label: &str, value: &mut bool) {
-    let text = if *value { format!("[x] {label}") } else { format!("[ ] {label}") };
-    if ui.button(text) { *value = !*value; }
+    let text = if *value {
+        format!("[x] {label}")
+    } else {
+        format!("[ ] {label}")
+    };
+    if ui.button(text) {
+        *value = !*value;
+    }
 }
 
 /// Blender-style Viewport Overlays popup (full settings).
@@ -1028,7 +1039,6 @@ fn draw_studio_workspace(
     on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
-
 ) {
     // ---- Progress bar (shown only while busy) -----------------------------
     if is_busy {
@@ -1069,8 +1079,11 @@ fn draw_studio_workspace(
         ("Textures & Audio", 0xb57a16),
     ];
     const TAB_ICONS: [&str; 5] = [
-        icons::LOCALIZATION, icons::LIGHTING, icons::MAPS_3D,
-        icons::COLLISION, icons::TEXTURES,
+        icons::LOCALIZATION,
+        icons::LIGHTING,
+        icons::MAPS_3D,
+        icons::COLLISION,
+        icons::TEXTURES,
     ];
     for (i, (label, col)) in TABS.iter().enumerate() {
         if i > 0 {
@@ -1150,7 +1163,10 @@ fn draw_studio_workspace(
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
         .size([0.0, avail_h.max(120.0)])
-        .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
+        .flags(
+            dear_imgui_rs::WindowFlags::NO_SCROLLBAR
+                | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE,
+        )
         .build(ui, || {
             // Left: resource explorer â€” collapse/restore by dragging the splitter.
             // Note: draw_resources starts with a filter input. We keep margins aligned.
@@ -1192,7 +1208,10 @@ fn draw_studio_workspace(
             ui.child_window("##center_col")
                 .size([center_w.max(120.0), 0.0])
                 .border(true)
-                .flags(dear_imgui_rs::WindowFlags::NO_SCROLLBAR | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE)
+                .flags(
+                    dear_imgui_rs::WindowFlags::NO_SCROLLBAR
+                        | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE,
+                )
                 .build(ui, || {
                     // Blender-style viewport header â€” right-aligned compact menus.
                     // Compute the total width of the header widgets and push the
@@ -2238,7 +2257,6 @@ impl AppHandler {
             &on_del,
             &on_select_object,
             app.scene.as_ref(),
-
             &on_orbit,
             &on_zoom,
             &on_load_mesh,
@@ -2280,9 +2298,7 @@ impl AppHandler {
                     }
                     app.log("[+] Added Cube to scene");
                 }
-                1 => {
-                    app.log("[+] Light added (visual only - no light entity yet)")
-                }
+                1 => app.log("[+] Light added (visual only - no light entity yet)"),
                 2 => app.log("[+] Camera added (uses the default viewport camera)"),
                 _ => {}
             }
