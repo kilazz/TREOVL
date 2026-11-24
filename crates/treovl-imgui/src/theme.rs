@@ -140,6 +140,10 @@ pub fn apply(imgui: &mut Context) {
     s.set_color(StyleColor::NavWindowingDimBg, [0.0, 0.0, 0.0, 0.6]);
     s.set_color(StyleColor::ModalWindowDimBg, [0.0, 0.0, 0.0, 0.7]);
 
+    // Centered window titles — borrowed from the ImThemes snippet; a harmless
+    // cosmetic tweak that matches the original Slint screenshots.
+    s.set_window_title_align([0.5, 0.5]);
+
     // Same rounded language as the Slint panels, slightly crisper.
     s.set_window_rounding(5.0);
     s.set_frame_rounding(3.0);
