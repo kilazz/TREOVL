@@ -429,14 +429,26 @@ pub(crate) fn draw_studio_workspace(
                                 for (i, label) in ["ITEM", "SCENE", "TOOL"].iter().enumerate() {
                                     let active = viewport_settings.props_tab == i as u8;
                                     let col = if active {
-                                        [0xd2 as f32 / 255.0, 0x8e as f32 / 255.0, 0x1b as f32 / 255.0, 1.0]
+                                        [
+                                            0xd2 as f32 / 255.0,
+                                            0x8e as f32 / 255.0,
+                                            0x1b as f32 / 255.0,
+                                            1.0,
+                                        ]
                                     } else {
-                                        [0x2b as f32 / 255.0, 0x2d as f32 / 255.0, 0x31 as f32 / 255.0, 1.0]
+                                        [
+                                            0x2b as f32 / 255.0,
+                                            0x2d as f32 / 255.0,
+                                            0x31 as f32 / 255.0,
+                                            1.0,
+                                        ]
                                     };
                                     if accent_button(ui, &format!("{label}##ptab{i}"), col) {
                                         viewport_settings.props_tab = i as u8;
                                     }
-                                    if i < 2 { ui.same_line(); }
+                                    if i < 2 {
+                                        ui.same_line();
+                                    }
                                 }
                                 ui.separator();
                                 if let Some(idx) = *selected {
@@ -528,7 +540,6 @@ pub(crate) fn draw_studio_workspace(
                                     }
                                 }
                             });
-
                     });
             } else {
                 ui.same_line();

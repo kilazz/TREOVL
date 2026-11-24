@@ -96,6 +96,35 @@ pub(crate) fn ascii_toggle(ui: &Ui, label: &str, value: &mut bool) {
     }
 }
 
+/// Compact colored toggle: green when ON, dark when OFF.
+fn styled_toggle(ui: &Ui, label: &str, value: &mut bool) {
+    let bg = if *value {
+        [0.20, 0.62, 0.34, 1.0]
+    } else {
+        [0.17, 0.18, 0.21, 1.0]
+    };
+    let hover = if *value {
+        [0.27, 0.72, 0.42, 1.0]
+    } else {
+        [0.24, 0.26, 0.30, 1.0]
+    };
+    let text_col = if *value {
+        [0.04, 0.12, 0.05, 1.0]
+    } else {
+        [0.70, 0.72, 0.77, 1.0]
+    };
+    let _b = ui.push_style_color(dear_imgui_rs::StyleColor::Button, bg);
+    let _h = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonHovered, hover);
+    let _a = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonActive, bg);
+    let _t = ui.push_style_color(dear_imgui_rs::StyleColor::Text, text_col);
+    let mark = if *value { 'x' } else { ' ' };
+    let text = format!("[{mark}] {label}");
+    let w = (ui.calc_text_size(&text)[0] + 12.0).max(76.0);
+    if ui.button_with_size(text, [w, 22.0]) {
+        *value = !*value;
+    }
+}
+
 /// Blender-style Viewport Overlays popup (full settings).
 /// Blender-style object toolbar: small toggles in a row above the 3D view.
 pub(crate) fn draw_object_toolbar(
@@ -117,10 +146,7 @@ pub(crate) fn draw_object_toolbar(
         ("Names", &mut vp.names),
     ];
     for (label, value) in view_toggles {
-        let tag = if *value { "ON" } else { "OFF" };
-        if ui.small_button(format!("{label}:{tag}")) {
-            *value = !*value;
-        }
+        styled_toggle(ui, label, value);
         ui.same_line();
     }
     ui.text("FOV");
@@ -143,10 +169,7 @@ pub(crate) fn draw_object_toolbar(
         ("Together", &mut vp.together),
     ];
     for (label, value) in skin_toggles {
-        let tag = if *value { "ON" } else { "OFF" };
-        if ui.small_button(format!("{label}:{tag}")) {
-            *value = !*value;
-        }
+        styled_toggle(ui, label, value);
         ui.same_line();
     }
     ui.text("bone");
@@ -154,12 +177,9 @@ pub(crate) fn draw_object_toolbar(
     ui.set_next_item_width(46.0);
     ui.input_int("##skindbg_bone", &mut vp.skin_debug_bone);
     ui.same_line();
-    if ui.small_button(if vp.composite {
-        "Composite:ON"
-    } else {
-        "Composite:OFF"
-    }) {
-        vp.composite = !vp.composite;
+    let was_composite = vp.composite;
+    styled_toggle(ui, "Composite", &mut vp.composite);
+    if was_composite != vp.composite {
         actions.borrow_mut().push(GuiAction::ToggleComposite {
             enabled: vp.composite,
         });
@@ -169,17 +189,9 @@ pub(crate) fn draw_object_toolbar(
     // ---- LIGHT: shadows, AO and exposure --------------------------------
     ui.text_colored(theme::accent::GOLD, "LIGHT");
     ui.same_line();
-    if ui.small_button(if vp.shadows {
-        "Shadows:ON"
-    } else {
-        "Shadows:OFF"
-    }) {
-        vp.shadows = !vp.shadows;
-    }
+    styled_toggle(ui, "Shadows", &mut vp.shadows);
     ui.same_line();
-    if ui.small_button(if vp.ao { "AO:ON" } else { "AO:OFF" }) {
-        vp.ao = !vp.ao;
-    }
+    styled_toggle(ui, "AO", &mut vp.ao);
     ui.same_line();
     ui.text("Bright");
     ui.same_line();
