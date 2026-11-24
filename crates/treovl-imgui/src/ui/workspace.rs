@@ -236,7 +236,7 @@ pub(crate) fn draw_studio_workspace(
             let right_gutter = if *right_panel_visible {
                 *inspector_width + 8.0
             } else {
-                8.0
+                14.0
             };
             let center_w = ui.content_region_avail()[0] - right_gutter;
             ui.child_window("##center_col")
@@ -332,6 +332,14 @@ pub(crate) fn draw_studio_workspace(
                     }
                     if let Some(_p) = ui.begin_popup("##gizmos_popup") {
                         draw_gizmos_popup(ui, viewport_settings);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size(if *left_panel_visible { "L<<" } else { ">>L" }, [40.0, 24.0]) {
+                        *left_panel_visible = !*left_panel_visible;
+                    }
+                    ui.same_line();
+                    if ui.button_with_size(if *right_panel_visible { "R>>" } else { "<<R" }, [40.0, 24.0]) {
+                        *right_panel_visible = !*right_panel_visible;
                     }
                     ui.separator();
 

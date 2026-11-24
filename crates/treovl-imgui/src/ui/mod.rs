@@ -570,15 +570,17 @@ pub(crate) fn restore_splitter(
 ) {
     let h = ui.content_region_avail()[1].max(24.0);
     let p = ui.cursor_screen_pos();
-    ui.invisible_button(id, [8.0, h]);
+    const HANDLE_W: f32 = 14.0;
+    ui.invisible_button(id, [HANDLE_W, h]);
     let hovered = ui.is_item_hovered();
     let active = ui.is_item_active();
+    let clicked = ui.is_item_clicked();
     let dl = ui.get_foreground_draw_list();
     let col = if hovered || active {
         [
-            0x3e as f32 / 255.0,
-            0x3e as f32 / 255.0,
-            0x42 as f32 / 255.0,
+            0x4a as f32 / 255.0,
+            0x4a as f32 / 255.0,
+            0x52 as f32 / 255.0,
             1.0,
         ]
     } else {
@@ -589,25 +591,31 @@ pub(crate) fn restore_splitter(
             1.0,
         ]
     };
-    dl.add_rect([p[0], p[1]], [p[0] + 8.0, p[1] + h], col)
+    dl.add_rect([p[0], p[1]], [p[0] + HANDLE_W, p[1] + h], col)
         .filled(true)
         .build();
     let gy = p[1] + (h - 24.0) * 0.5;
     dl.add_rect(
-        [p[0] + 3.0, gy],
-        [p[0] + 5.0, gy + 24.0],
-        [0x80 as f32 / 255.0; 4],
+        [p[0] + 6.0, gy],
+        [p[0] + 8.0, gy + 24.0],
+        [0xa0 as f32 / 255.0; 4],
     )
     .filled(true)
     .build();
+
+    // A click always restores the panel; dragging inward works as before.
+    let mut restore = clicked;
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let inward = if from_left { d[0] > 4.0 } else { d[0] < -4.0 };
         if inward {
-            *width = default;
-            *visible = true;
+            restore = true;
         }
         ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+    }
+    if restore {
+        *width = default;
+        *visible = true;
     }
 }
 
