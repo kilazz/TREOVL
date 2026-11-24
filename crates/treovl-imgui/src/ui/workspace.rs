@@ -85,115 +85,6 @@ pub(crate) fn draw_studio_workspace(
     }
 
     // ---- Toolbox: 5 real category tabs + contextual action buttons ----------
-    ui.text(catalog.tr("ui.imgui.toolbox"));
-    ui.same_line();
-    const TABS: [(&str, u32); 5] = [
-        ("Localization", 0x3e6a90),
-        ("Lighting & Env", 0xd28e1b),
-        ("3D & Maps", 0x23a55a),
-        ("Collision & Fonts", 0x5865f2),
-        ("Textures & Audio", 0xb57a16),
-    ];
-    const TAB_ICONS: [&str; 5] = [
-        icons::LOCALIZATION,
-        icons::LIGHTING,
-        icons::MAPS_3D,
-        icons::COLLISION,
-        icons::TEXTURES,
-    ];
-    for (i, (label, col)) in TABS.iter().enumerate() {
-        if i > 0 {
-            ui.same_line();
-        }
-        let active = *active_toolbox_tab == i;
-        let color = if active {
-            [
-                ((col >> 16) & 0xff) as f32 / 255.0,
-                ((col >> 8) & 0xff) as f32 / 255.0,
-                (col & 0xff) as f32 / 255.0,
-                1.0,
-            ]
-        } else {
-            [
-                0x20 as f32 / 255.0,
-                0x21 as f32 / 255.0,
-                0x24 as f32 / 255.0,
-                1.0,
-            ]
-        };
-        let tab_text = format!("{} {}", TAB_ICONS[i], label);
-        if accent_button(ui, &tab_text, color) {
-            *active_toolbox_tab = i;
-        }
-    }
-    ui.separator();
-    // Exact action set from the original Slint toolbox.
-    const ACTIONS: [[(&str, u32); 7]; 5] = [
-        [
-            ("8LD -> XML", 0xd28e1b),
-            ("8LD -> XML (Batch)", 0xd28e1b),
-            ("XML -> 8LD", 0x23a55a),
-            ("XML -> 8LD (Batch)", 0x23a55a),
-            ("VPK -> JSON", 0x3e6a90),
-            ("JSON -> VPK", 0x1c8849),
-            ("", 0),
-        ],
-        [
-            ("DTA -> JSON", 0xd28e1b),
-            ("JSON -> DTA", 0x23a55a),
-            ("ENV -> JSON", 0x3e6a90),
-            ("JSON -> ENV", 0x1c8849),
-            ("Load HDRI...", 0x9b59b6),
-            ("", 0),
-            ("", 0),
-        ],
-        [
-            ("Unpack (PRP / OMP)...", 0x3e6a90),
-            ("Pack Project", 0x23a55a),
-            ("Pack Map (.omp)", 0xd28e1b),
-            ("Mesh -> GLB", 0x5865f2),
-            ("Mesh -> OBJ", 0x5865f2),
-            ("Inject 3D", 0x9b59b6),
-            ("Terrain 3D", 0x7f8c8d),
-        ],
-        [
-            ("Collision -> 3D GLB", 0xd28e1b),
-            ("Inject GLB into Collision", 0x23a55a),
-            ("Font CLB -> JSON", 0x3e6a90),
-            ("JSON -> Font CLB", 0x1c8849),
-            ("", 0),
-            ("", 0),
-            ("", 0),
-        ],
-        [
-            ("Texture -> DDS/TGA", 0xd28e1b),
-            ("Inject DDS into Texture", 0x23a55a),
-            ("Audio -> WAV", 0x3e6a90),
-            ("Inject WAV into Audio", 0x1c8849),
-            ("", 0),
-            ("", 0),
-            ("", 0),
-        ],
-    ];
-    for (i, (label, col)) in ACTIONS[*active_toolbox_tab].iter().enumerate() {
-        if label.is_empty() {
-            continue;
-        }
-        if i > 0 {
-            ui.same_line();
-        }
-        let r = ((col >> 16) & 0xff) as f32 / 255.0;
-        let g = ((col >> 8) & 0xff) as f32 / 255.0;
-        let b = (col & 0xff) as f32 / 255.0;
-        if accent_button(ui, label, [r, g, b, 1.0]) {
-            actions.borrow_mut().push(GuiAction::Convert {
-                tab: *active_toolbox_tab,
-                idx: i,
-            });
-        }
-    }
-    ui.separator();
-
     // ---- Three-column editor area (fills remaining height) ---------------
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
@@ -274,7 +165,12 @@ pub(crate) fn draw_studio_workspace(
                     ) {
                         *right_panel_visible = !*right_panel_visible;
                     }
+                    ui.same_line();
+                    if ui.button_with_size(if viewport_settings.show_n_panel { "N<" } else { "N>" }, [34.0, 24.0]) {
+                        viewport_settings.show_n_panel = !viewport_settings.show_n_panel;
+                    }
 
+                    if !viewport_settings.show_n_panel {
                     // View controls are right-aligned relative to the full child width.
                     let text_w = ui.calc_text_size("User Perspective")[0];
                     let controls_w = 34.0 * 4.0 + 38.0 * 3.0 + 8.0 * 6.0;
@@ -360,6 +256,8 @@ pub(crate) fn draw_studio_workspace(
                     ui.text_disabled("User Perspective");
                     ui.separator();
 
+                    }
+
                     // The 3D view, with an animation bar and terminal log docked below.
                     let anim_h = if scene_info.is_some() { 48.0 } else { 0.0 };
                     let avail = ui.content_region_avail();
@@ -367,6 +265,7 @@ pub(crate) fn draw_studio_workspace(
                     let view_size = [avail[0].max(64.0), view_h];
                     viewport_settings.view_size = view_size;
                     let view_pos = ui.cursor_screen_pos();
+                    viewport_settings.view_screen_pos = view_pos;
                     let view_local = ui.cursor_pos();
                     if let Some(tex) = scene_tex {
                         ui.image(tex.texture_id(), view_size);
@@ -618,6 +517,10 @@ pub(crate) fn draw_studio_workspace(
                 );
             }
         });
+    if viewport_settings.show_n_panel {
+        draw_n_panel(ui, viewport_settings, actions, catalog, active_toolbox_tab);
+    }
+
     // ---- Status bar -------------------------------------------------------
     ui.separator();
     let status_color = if status.contains('!') || status.to_lowercase().contains("error") {

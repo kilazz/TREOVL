@@ -9,6 +9,7 @@ use crate::{i18n, icons, scene, state::*, theme};
 
 pub mod inspector;
 pub mod menu;
+pub mod n_panel;
 pub mod native_editor;
 pub mod resources;
 pub mod viewport;
@@ -16,6 +17,7 @@ pub mod workspace;
 
 pub(crate) use inspector::*;
 pub(crate) use menu::draw_menu_bar;
+pub(crate) use n_panel::draw_n_panel;
 pub(crate) use native_editor::draw_native_editor;
 pub(crate) use resources::*;
 pub(crate) use viewport::*;

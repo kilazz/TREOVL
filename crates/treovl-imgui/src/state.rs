@@ -191,6 +191,8 @@ pub(crate) enum GuiAction {
         enabled: bool,
     },
     SelectRig(usize),
+    View(u8),
+    FrameSelected,
 }
 
 /// State for the texture preview shown in the inspector.
@@ -251,6 +253,8 @@ pub struct ViewportSettings {
     pub composite: bool,
     pub shadows: bool,
     pub ao: bool,
+    pub show_n_panel: bool,
+    pub view_screen_pos: [f32; 2],
     pub fov: f32,
     pub brightness: f32,
     pub light_set: usize,
@@ -294,6 +298,8 @@ impl Default for ViewportSettings {
             composite: false,
             shadows: true,
             ao: true,
+            show_n_panel: false,
+            view_screen_pos: [0.0; 2],
             fov: 45.0,
             brightness: 0.7,
             light_set: 0,
