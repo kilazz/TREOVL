@@ -267,42 +267,44 @@ pub(crate) fn draw_studio_workspace(
                     // Animation controls between the 3D view and the terminal log (Blender-style).
                     if let Some((playing, t, dur, fps)) = scene_info {
                         ui.child_window("##animation_bar")
-                            .size([0.0, 48.0])
+                            .size([0.0, 52.0])
                             .border(false)
                             .build(ui, || {
-                                // Blender-like Timeline header: menus, transport, frame range.
-                                ui.text_disabled("View   Marker   Playback");
-                                ui.same_line();
-                                if ui.small_button("|<<##tl_start") {
+                                // Timeline: only working transport controls. Dead
+                                // "View / Marker / Playback" labels were removed.
+                                if ui.button_with_size("|<<##tl_start", [34.0, 24.0]) {
                                     on_set_time(0.0);
                                 }
                                 ui.same_line();
-                                if ui.small_button("<##tl_prev") {
+                                if ui.button_with_size("<##tl_prev", [34.0, 24.0]) {
                                     on_set_time(t - 1.0 / fps);
                                 }
                                 ui.same_line();
-                                if ui.small_button(if playing {
-                                    "||##tl_play"
-                                } else {
-                                    ">##tl_play"
-                                }) {
+                                if ui.button_with_size(
+                                    if playing {
+                                        "||##tl_play"
+                                    } else {
+                                        ">##tl_play"
+                                    },
+                                    [34.0, 24.0],
+                                ) {
                                     on_toggle_play();
                                 }
                                 ui.same_line();
-                                if ui.small_button(">") {
+                                if ui.button_with_size(">##tl_next", [34.0, 24.0]) {
                                     on_set_time(t + 1.0 / fps);
                                 }
                                 ui.same_line();
-                                if ui.small_button(">|##tl_end") {
+                                if ui.button_with_size(">|##tl_end", [34.0, 24.0]) {
                                     on_set_time(dur);
                                 }
                                 ui.same_line();
                                 let frame = (t * fps).round() as i32;
                                 let total = (dur * fps).round() as i32;
-                                ui.text(format!(
-                                    "Frame {frame} / {total}  |  Start 0  End {total}"
-                                ));
+                                ui.text(format!("Frame {frame} / {total}"));
                                 ui.separator();
+                                // Scrub strip fills the entire panel width.
+                                ui.set_next_item_width(ui.content_region_avail_width());
                                 let mut scrub = t;
                                 if ui.slider("##timeline", 0.0, dur, &mut scrub) {
                                     on_set_time(scrub);
