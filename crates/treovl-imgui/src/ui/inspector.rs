@@ -608,6 +608,32 @@ pub(crate) fn draw_object_editor(
             .push(GuiAction::CharacterLoadPreset { path });
     }
 
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "Physics / Proxy");
+    let collision_count = scene.map(|s| s.collision_count()).unwrap_or(0);
+    let collision_visible = scene.map(|s| s.collision_visible()).unwrap_or(false);
+    if collision_count == 0 {
+        ui.text_disabled("No collision/proxy boxes in this PRP");
+    } else {
+        ui.text(format!("{collision_count} oriented boxes"));
+        if ui.small_button(if collision_visible {
+            "Hide Proxy"
+        } else {
+            "Show Proxy"
+        }) {
+            actions.borrow_mut().push(GuiAction::ToggleCollision);
+        }
+        ui.same_line();
+        if ui.small_button("Clear") {
+            actions.borrow_mut().push(GuiAction::ClearCollision);
+        }
+    }
+    if ui.small_button("Load chunk...")
+        && let Some(path) = crate::dialogs::pick_file("Collision / proxy chunk", &["clb", "bin"])
+    {
+        actions.borrow_mut().push(GuiAction::LoadCollision { path });
+    }
+
     // Body animations: prefer clips whose name matches this mesh's stem,
     // otherwise show all project clips so the panel is never empty.
     let stem = r

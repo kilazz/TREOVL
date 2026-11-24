@@ -372,6 +372,11 @@ pub(crate) enum GuiAction {
         path: PathBuf,
     },
     SelectRig(usize),
+    LoadCollision {
+        path: PathBuf,
+    },
+    ToggleCollision,
+    ClearCollision,
 }
 
 /// State for the texture preview shown in the inspector.

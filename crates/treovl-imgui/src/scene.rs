@@ -7,6 +7,10 @@ use crate::state::NlaTrack;
 use anyhow::Result;
 
 use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone, map_rigs_by_name};
+use treovl_core::engine::assets::collision::{
+    OrientedBoundingBox, parse_collision_boxes,
+};
+use treovl_core::engine::math::GridVertex;
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
 use treovl_core::engine::project::resolve_smart_textures_for_mesh;
@@ -68,6 +72,9 @@ pub struct SceneRenderer {
     light_set: u8,
     /// 0 = mesh palette, 1 = active rig, 2 = both.
     skeleton_target: usize,
+    /// Collision / proxy boxes parsed from a `.clb` chunk.
+    collision_boxes: Vec<OrientedBoundingBox>,
+    show_collision: bool,
     selected: bool,
     /// True when GPU framebuffer must be regenerated (the renderer does a
     /// costly CPU readback, so idle frames reuse the existing texture).
@@ -153,6 +160,8 @@ impl SceneRenderer {
             brightness: 0.7,
             light_set: 0,
             skeleton_target: 2,
+            collision_boxes: Vec::new(),
+            show_collision: false,
             selected: false,
             dirty: true,
             obj_position: [0.0; 3],
@@ -706,6 +715,32 @@ impl SceneRenderer {
         &self.rig_name
     }
 
+    pub fn load_collision(&mut self, bytes: &[u8]) -> usize {
+        self.collision_boxes = parse_collision_boxes(bytes);
+        self.show_collision = !self.collision_boxes.is_empty();
+        self.dirty = true;
+        self.collision_boxes.len()
+    }
+
+    pub fn clear_collision(&mut self) {
+        self.collision_boxes.clear();
+        self.show_collision = false;
+        self.dirty = true;
+    }
+
+    pub fn collision_count(&self) -> usize {
+        self.collision_boxes.len()
+    }
+
+    pub fn collision_visible(&self) -> bool {
+        self.show_collision
+    }
+
+    pub fn set_collision_visible(&mut self, visible: bool) {
+        self.show_collision = visible && !self.collision_boxes.is_empty();
+        self.dirty = true;
+    }
+
     /// Mutable view of the NLA stack. Callers should refresh the master
     /// duration afterwards via `refresh_master`.
     pub fn nla_tracks_mut(&mut self) -> &mut Vec<NlaTrack> {
@@ -991,7 +1026,44 @@ impl SceneRenderer {
             self.show_bones && self.show_skeleton,
             self.skeleton_target,
         );
-        let lines = frame.lines;
+        let mut lines = frame.lines;
+        if self.show_collision {
+            // OBB edges in the same Y-up world space as the rendered mesh.
+            const EDGES: [(usize, usize); 12] = [
+                (0, 1), (1, 3), (3, 2), (2, 0),
+                (4, 5), (5, 7), (7, 6), (6, 4),
+                (0, 4), (1, 5), (2, 6), (3, 7),
+            ];
+            let color = [0.30, 1.0, 0.55, 0.95];
+            for b in &self.collision_boxes {
+                let mut corners = [[0.0f32; 3]; 8];
+                for (idx, corner) in corners.iter_mut().enumerate() {
+                    let local = [
+                        if idx & 1 == 0 { -b.half_extents[0] } else { b.half_extents[0] },
+                        if idx & 2 == 0 { -b.half_extents[1] } else { b.half_extents[1] },
+                        if idx & 4 == 0 { -b.half_extents[2] } else { b.half_extents[2] },
+                    ];
+                    let mut world = [0.0f32; 3];
+                    for axis in 0..3 {
+                        world[axis] = b.center[axis]
+                            + b.rotation[axis][0] * local[0]
+                            + b.rotation[axis][1] * local[1]
+                            + b.rotation[axis][2] * local[2];
+                    }
+                    *corner = [world[0], -world[2], world[1]];
+                }
+                for (a, c) in EDGES {
+                    lines.push(GridVertex {
+                        position: corners[a],
+                        color,
+                    });
+                    lines.push(GridVertex {
+                        position: corners[c],
+                        color,
+                    });
+                }
+            }
+        }
         // With Skin OFF the mesh must stay in its authored bind pose. Passing
         // the clip matrices anyway (even with a "no remap" composite) explodes
         // the parts, because their joints address a different palette.
