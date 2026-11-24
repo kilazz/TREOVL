@@ -10,7 +10,8 @@ use treovl_core::engine::assets::animation::{
 };
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::Vector3;
-use treovl_core::engine::project::types::RenderSubmesh;
+use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
+use treovl_core::engine::project::resolve_smart_textures_for_mesh;
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
@@ -26,6 +27,9 @@ pub struct SceneRenderer {
     together: bool,
     rig_bones: Vec<ObjectBone>,
     rig_name: String,
+    hdri_name: Option<String>,
+    diffuse_tex: Option<ResolvedTexture>,
+    normal_tex: Option<ResolvedTexture>,
     /// Bones in the mesh's own palette order (the space of vertex joint indices).
     mesh_palette: Vec<ObjectBone>,
     bone_labels_world: Vec<(String, [f32; 3])>,
@@ -109,6 +113,9 @@ impl SceneRenderer {
             together: false,
             rig_bones: Vec::new(),
             rig_name: String::new(),
+            hdri_name: None,
+            diffuse_tex: None,
+            normal_tex: None,
             mesh_palette: Vec::new(),
             bone_labels_world: Vec::new(),
             root_motion: false,
@@ -538,7 +545,22 @@ impl SceneRenderer {
         _device: &wgpu::Device,
         _queue: &wgpu::Queue,
         chunk: &[u8],
+        chunk_path: Option<&std::path::Path>,
     ) -> Result<usize> {
+        // Resolve Overlord smart textures for this exact mesh.
+        self.diffuse_tex = None;
+        self.normal_tex = None;
+        if let Some(path) = chunk_path {
+            let project = path.ancestors().find(|d| d.join("edit").exists() && d.join("data").exists());
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let (diffuse, normal) =
+                resolve_smart_textures_for_mesh(project, &stem, Some(chunk));
+            self.diffuse_tex = diffuse;
+            self.normal_tex = normal;
+        }
         let mesh = treovl_core::engine::assets::mesh::extract_mesh_geometry(chunk)?;
         if mesh.positions.is_empty() || mesh.indices.is_empty() {
             anyhow::bail!("empty mesh");
@@ -582,10 +604,22 @@ impl SceneRenderer {
     /// Load an equirectangular Radiance HDR environment map.
     pub fn load_hdri(&mut self, bytes: &[u8]) -> Result<String> {
         let info = self.renderer.load_hdri(bytes)?;
+        self.hdri_name = Some(info.clone());
         self.dirty = true;
         Ok(info)
     }
 
+
+    #[allow(dead_code)]
+    pub fn hdri_name(&self) -> Option<&str> {
+        self.hdri_name.as_deref()
+    }
+
+    #[allow(dead_code)]
+    pub fn clear_hdri(&mut self) {
+        self.hdri_name = None;
+        self.dirty = true;
+    }
     pub fn set_together(&mut self, enabled: bool) {
         if self.together != enabled {
             self.together = enabled;
@@ -780,8 +814,16 @@ impl SceneRenderer {
                 weights: &m.weights,
                 has_skin_data: m.is_skinned,
                 joint_remap: single_remap.as_deref(),
-                texture: None,
-                normal_texture: None,
+                texture: self.diffuse_tex.as_ref().map(|t| treovl_render::TextureData {
+                    width: t.width,
+                    height: t.height,
+                    rgba: &t.rgba,
+                }),
+                normal_texture: self.normal_tex.as_ref().map(|t| treovl_render::TextureData {
+                    width: t.width,
+                    height: t.height,
+                    rgba: &t.rgba,
+                }),
             }]
         } else {
             Vec::new()
@@ -797,6 +839,7 @@ impl SceneRenderer {
             } else {
                 None
             },
+            self.face_clip.as_ref(),
             self.time,
             self.root_motion,
             self.show_bones && self.show_skeleton,

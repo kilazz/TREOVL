@@ -217,6 +217,24 @@ impl App {
                     None => self.log(format!("[+] Selected FaceFX clip {index}: {name}")),
                 }
             }
+            GuiAction::LoadHdri(path) => {
+                match std::fs::read(&path) {
+                    Ok(bytes) => match self.scene.as_mut() {
+                        Some(s) => match s.load_hdri(&bytes) {
+                            Ok(info) => self.log(format!("[+] {info}: {}", path.display())),
+                            Err(e) => self.log(format!("[!] HDRI failed: {e}")),
+                        },
+                        None => self.log("[!] No scene"),
+                    },
+                    Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
+                }
+            }
+            GuiAction::ClearHdri => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.clear_hdri();
+                    self.log("[*] HDRI cleared");
+                }
+            }
             GuiAction::UpdateTransform => {
                 if let Some(i) = self.active_entity {
                     let name = self

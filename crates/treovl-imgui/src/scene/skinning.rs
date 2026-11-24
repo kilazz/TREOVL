@@ -17,11 +17,13 @@ pub(crate) struct SkinFrame {
 /// Skin matrices are always indexed in the **mesh palette** space, while the
 /// animated rig may be a different master skeleton. Bone positions are already
 /// Y-up (skeleton chunks are not converted like Z-up mesh vertices).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn evaluate(
     mesh_palette: &[ObjectBone],
     rig_bones: &[ObjectBone],
     clip: Option<&AnimationClip>,
     extra_clip: Option<(&AnimationClip, f32)>,
+    face_clip: Option<&AnimationClip>,
     time: f32,
     root_motion: bool,
     show_skeleton: bool,
@@ -80,6 +82,13 @@ pub(crate) fn evaluate(
             *dst = *dst * (1.0 - w) + *src * w;
         }
     }
+
+    // FaceFX clips target runtime face bones, which are usually absent from
+    // the mesh palette. Evaluate them on the rig and expose their joints so
+    // the face animation is at least visible as a separate overlay.
+    let face_output = face_clip.filter(|_| !anim_bones.is_empty()).map(|clip| {
+        compute_skinning_matrices(anim_bones, anim_bones, clip, time, root_motion)
+    });
 
     let mut lines = Vec::new();
     if show_skeleton && !anim_bones.is_empty() {
@@ -142,6 +151,47 @@ pub(crate) fn evaluate(
             (b.name.clone(), p)
         })
         .collect();
+
+    let mut bone_world: Vec<(String, [f32; 3])> = bone_world;
+    if let Some(face) = &face_output {
+        const D: f32 = 0.02;
+        for (i, bone) in anim_bones.iter().enumerate() {
+            let Some(child) = face.bone_positions.get(i).map(|v| [v.x, v.y, v.z]) else {
+                continue;
+            };
+            let parent_idx = bone.parent_index;
+            if parent_idx >= 0
+                && let Some(parent) = face
+                    .bone_positions
+                    .get(parent_idx as usize)
+                    .map(|v| [v.x, v.y, v.z])
+            {
+                lines.push(GridVertex {
+                    position: parent,
+                    color: [1.0, 0.45, 0.85, 0.95],
+                });
+                lines.push(GridVertex {
+                    position: child,
+                    color: [1.0, 0.85, 0.30, 0.95],
+                });
+            }
+            for axis in 0..3 {
+                let mut a = child;
+                let mut c = child;
+                a[axis] -= D;
+                c[axis] += D;
+                lines.push(GridVertex {
+                    position: a,
+                    color: [1.0, 0.75, 0.25, 1.0],
+                });
+                lines.push(GridVertex {
+                    position: c,
+                    color: [1.0, 0.75, 0.25, 1.0],
+                });
+            }
+            bone_world.push((format!("FX {}", bone.name), child));
+        }
+    }
 
     SkinFrame {
         // Without an animation clip the mesh stays in its authored bind pose.

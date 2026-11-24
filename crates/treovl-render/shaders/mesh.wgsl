@@ -245,7 +245,12 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     // Specular Highlight (Blinn-Phong)
     let view_dir = normalize(-in.world_pos);
     let half_vec = normalize(key_dir + view_dir);
-    let spec = pow(max(dot(norm, half_vec), 0.0), 24.0) * 0.25;
+    // Student's t specular lobe (nu = 4), the model verified against the
+    // original Overlord shader during the earlier A/B work.
+    let ndh = max(dot(norm, half_vec), 1e-4);
+    let nu = 4.0;
+    let t = 1.0 + (1.0 - ndh * ndh) / (nu * ndh * ndh);
+    let spec = pow(t, -(nu + 2.0) * 0.5) * 0.35;
 
     // CORTAO filtered AO (computed in compute passes from the previous frame).
     let ao_px = vec2<i32>(clamp(

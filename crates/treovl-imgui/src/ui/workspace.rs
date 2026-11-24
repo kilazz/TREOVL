@@ -38,12 +38,12 @@ pub(crate) fn draw_studio_workspace(
     log: &Rc<RefCell<LogBuffer>>,
     mono_font: Option<dear_imgui_rs::FontId>,
     viewport_settings: &mut ViewportSettings,
-    on_view: &dyn Fn(u8),
-    on_frame: &dyn Fn(),
-    on_add: &dyn Fn(u8),
-    on_reset_transform: &dyn Fn(),
-    on_dup: &dyn Fn(),
-    on_del: &dyn Fn(),
+    _on_view: &dyn Fn(u8),
+    _on_frame: &dyn Fn(),
+    _on_add: &dyn Fn(u8),
+    _on_reset_transform: &dyn Fn(),
+    _on_dup: &dyn Fn(),
+    _on_del: &dyn Fn(),
     on_select_object: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
@@ -88,92 +88,12 @@ pub(crate) fn draw_studio_workspace(
     // ---- Top panel: toolbox + every Object Editor setting ---------------
     draw_toolbox(ui, active_toolbox_tab, actions, catalog);
     ui.separator();
-    draw_object_toolbar(ui, viewport_settings, actions);
-    ui.separator();
-    // View controls moved here from the viewport header.
-    ui.text_colored(theme::accent::GOLD, "VIEW CTRL");
-    ui.same_line();
-    if ui.button_with_size("V", [26.0, 22.0]) {
-        ui.open_popup("##view_menu");
-    }
-    ui.set_tooltip("View");
-    if let Some(_p) = ui.begin_popup("##view_menu") {
-        let mut view = None;
-        let mut frame = false;
-        draw_view_menu(ui, &mut view, &mut frame);
-        if let Some(v) = view {
-            on_view(v);
-        }
-        if frame {
-            on_frame();
-        }
-    }
-    ui.same_line();
-    if ui.button_with_size("*", [26.0, 22.0]) {
-        ui.open_popup("##select_menu");
-    }
-    ui.set_tooltip("Select");
-    if let Some(_p) = ui.begin_popup("##select_menu") {
-        draw_select_menu(ui, selected, resources.len());
-    }
-    ui.same_line();
-    if ui.button_with_size("+", [26.0, 22.0]) {
-        ui.open_popup("##add_menu");
-    }
-    ui.set_tooltip("Add");
-    if let Some(_p) = ui.begin_popup("##add_menu") {
-        let mut add = None;
-        draw_add_menu(ui, &mut add);
-        if let Some(a) = add {
-            on_add(a);
-        }
-    }
-    ui.same_line();
-    if ui.button_with_size("O", [26.0, 22.0]) {
-        ui.open_popup("##object_menu");
-    }
-    ui.set_tooltip("Object");
-    if let Some(_p) = ui.begin_popup("##object_menu") {
-        let mut reset = false;
-        let mut dup = false;
-        let mut del = false;
-        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
-        if reset {
-            on_reset_transform();
-        }
-        if dup {
-            on_dup();
-        }
-        if del {
-            on_del();
-        }
-    }
-    ui.same_line();
-    if ui.button_with_size("OV", [30.0, 22.0]) {
-        ui.open_popup("##overlays_popup");
-    }
-    ui.set_tooltip("Overlays");
-    if let Some(_p) = ui.begin_popup("##overlays_popup") {
-        draw_overlays_popup(ui, viewport_settings);
-    }
-    ui.same_line();
-    if ui.button_with_size("SH", [30.0, 22.0]) {
-        ui.open_popup("##shading_popup");
-    }
-    ui.set_tooltip("Shading");
-    if let Some(_p) = ui.begin_popup("##shading_popup") {
-        draw_shading_popup(ui, viewport_settings);
-    }
-    ui.same_line();
-    if ui.button_with_size("GZ", [30.0, 22.0]) {
-        ui.open_popup("##gizmos_popup");
-    }
-    ui.set_tooltip("Gizmos");
-    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
-        draw_gizmos_popup(ui, viewport_settings);
-    }
-    ui.same_line();
-
+    draw_object_toolbar(
+        ui,
+        viewport_settings,
+        actions,
+        scene.and_then(|s| s.hdri_name()),
+    );
     ui.separator();
     // ---- Three-column editor area (fills remaining height) ---------------
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar

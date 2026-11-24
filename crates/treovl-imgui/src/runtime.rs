@@ -248,7 +248,7 @@ impl AppHandler {
             let loaded = app
                 .scene
                 .as_mut()
-                .and_then(|s| s.load_mesh(device, queue, &bytes).ok());
+                .and_then(|s| s.load_mesh(device, queue, &bytes, Some(&path)).ok());
             load_msg = Some(match loaded {
                 Some(v) => format!("[+] Loaded mesh: {} vertices from {}", v, path.display()),
                 None => "[!] Mesh load failed".to_string(),

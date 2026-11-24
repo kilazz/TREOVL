@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Viewport menus, overlays, tool shelf and popup panels.
 use dear_imgui_rs::Ui;
 
@@ -131,6 +132,7 @@ pub(crate) fn draw_object_toolbar(
     ui: &Ui,
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
+    hdri: Option<&str>,
 ) {
     // ---- VIEW: overlays and camera -------------------------------------
     ui.text_colored(theme::accent::GOLD, "VIEW");
@@ -203,6 +205,21 @@ pub(crate) fn draw_object_toolbar(
     ui.combo("##lightset", &mut vp.light_set, &sets, |s| {
         std::borrow::Cow::Borrowed(*s)
     });
+    ui.same_line();
+    if ui.small_button("HDRI...")
+        && let Some(path) = crate::dialogs::pick_file("Radiance HDR", &["hdr"])
+    {
+        actions.borrow_mut().push(GuiAction::LoadHdri(path));
+    }
+    if let Some(name) = hdri {
+        ui.text_colored(theme::accent::MINT, format!("HDRI: {name}"));
+        ui.same_line();
+        if ui.small_button("X##clear_hdri") {
+            actions.borrow_mut().push(GuiAction::ClearHdri);
+        }
+    } else {
+        ui.text_disabled("HDRI: none");
+    }
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");

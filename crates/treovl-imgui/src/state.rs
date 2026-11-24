@@ -187,6 +187,8 @@ pub(crate) enum GuiAction {
         json: String,
     },
     UpdateTransform,
+    LoadHdri(PathBuf),
+    ClearHdri,
     ToggleComposite {
         enabled: bool,
     },
@@ -216,6 +218,7 @@ pub(crate) struct TexturePreview {
 
 /// Viewport display settings (Blender-style shading / overlays / gizmos).
 #[derive(Clone)]
+#[allow(dead_code)]
 pub struct ViewportSettings {
     pub show_floor: bool,
     pub show_axes: bool,

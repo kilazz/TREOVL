@@ -213,10 +213,15 @@ impl WgpuRenderer {
         });
 
         // Orthographic light camera for the key-light shadow map.
-        let radius = ((max - min).length() * 0.5).max(1.0);
+        // Mesh bounds are Z-up; world/light space is Y-up (same conversion as
+        // the vertex shader). Otherwise the shadow frustum misses the model.
+        let wmin = Vec3::new(min.x, -min.z, min.y);
+        let wmax = Vec3::new(max.x, -max.z, max.y);
+        let light_center = (wmin + wmax) * 0.5;
+        let radius = ((wmax - wmin).length() * 0.5).max(1.0);
         let light_dir = Vec3::new(0.5, 0.85, 0.65).normalize();
-        let light_eye = center + light_dir * radius * 3.0;
-        let light_view = look_at_rh(light_eye, center, Vec3::Y);
+        let light_eye = light_center + light_dir * radius * 3.0;
+        let light_view = look_at_rh(light_eye, light_center, Vec3::Y);
         // Right-handed orthographic projection (glam build here has no helper).
         let (near, far) = (0.1f32, radius * 8.0);
         let light_proj = Mat4::from_cols_array(&[
