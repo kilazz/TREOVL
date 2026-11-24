@@ -2,6 +2,7 @@
 use dear_imgui_rs::Ui;
 
 use super::*;
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_resources(
     ui: &Ui,
     resources: &[ResourceEntry],
@@ -10,7 +11,17 @@ pub(crate) fn draw_resources(
     list_height: f32,
     character: Option<&treovl_core::engine::project::CharacterInfo>,
     character_filter: &mut bool,
+    auto_filter: &mut usize,
 ) {
+    const KIND_FILTERS: &[&str] = &[
+        "All", "Mesh", "Anim", "Audio", "Texture", "Shader", "FaceFX", "Event", "Param",
+        "Object", "Other",
+    ];
+    ui.set_next_item_width(110.0);
+    ui.combo("##kind_filter", auto_filter, KIND_FILTERS, |s| {
+        std::borrow::Cow::Borrowed(*s)
+    });
+    ui.same_line();
     // Character filter is opt-in: by default the whole package is listed.
     if let Some(info) = character {
         let label = if *character_filter {
@@ -38,6 +49,7 @@ pub(crate) fn draw_resources(
                 selected,
                 filter,
                 if *character_filter { character } else { None },
+                *auto_filter,
             )
         });
 }
@@ -48,10 +60,39 @@ pub(crate) fn draw_resource_list(
     selected: &mut Option<usize>,
     filter: &str,
     character: Option<&treovl_core::engine::project::CharacterInfo>,
+    auto_filter: usize,
 ) {
     let f = filter.to_lowercase();
     for (idx, r) in resources.iter().enumerate() {
         if character.is_some_and(|c| !c.matches(&r.display_name)) {
+            continue;
+        }
+        let kind = r.kind_name.to_lowercase();
+        let wanted = match auto_filter {
+            1 => kind.contains("mesh"),
+            2 => kind.contains("animation clip"),
+            3 => kind.contains("sound") || kind.contains("voice") || kind.contains("audio"),
+            4 => kind.contains("texture") || kind.contains("cubemap"),
+            5 => kind.contains("shader") || kind.contains("material"),
+            6 => kind.contains("facefx"),
+            7 => kind.contains("event marker"),
+            8 => kind.contains("parameter"),
+            9 => {
+                kind.contains("model resource")
+                    || kind.contains("mechanism")
+                    || kind.contains("character")
+                    || kind.contains("item")
+                    || kind.contains("projectile")
+            }
+            10 => !(kind.contains("mesh")
+                || kind.contains("animation clip")
+                || kind.contains("sound")
+                || kind.contains("texture")
+                || kind.contains("shader")
+                || kind.contains("parameter")),
+            _ => true,
+        };
+        if !wanted {
             continue;
         }
         if !f.is_empty()
@@ -60,18 +101,7 @@ pub(crate) fn draw_resource_list(
         {
             continue;
         }
-        let kind = r.kind_name.to_lowercase();
-        let icon = if kind.contains("particle") || kind.contains("fire") {
-            icons::KIND_PARTICLE
-        } else if kind.contains("mesh") {
-            icons::KIND_MESH
-        } else if kind.contains("texture") {
-            icons::KIND_TEXTURE
-        } else if kind.contains("shader") {
-            icons::KIND_SHADER
-        } else {
-            icons::KIND_DEFAULT
-        };
+        let icon = icons::resource_icon(&r.kind_name);
         let label = format!(
             "[{}] {}\n       {} | {}",
             icon, r.display_name, r.kind_name, r.size

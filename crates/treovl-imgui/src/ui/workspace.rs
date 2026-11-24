@@ -95,7 +95,8 @@ pub(crate) fn draw_studio_workspace(
                             filter,
                             list_h,
                             selected_character.and_then(|i| character_index.characters.get(i)),
-                            &mut viewport_settings.character_filter,
+                            &mut viewport_settings.flags.character_filter,
+                            &mut viewport_settings.auto_filter,
                         );
                     });
                 ui.same_line();

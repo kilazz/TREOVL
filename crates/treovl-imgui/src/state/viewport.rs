@@ -85,6 +85,8 @@ pub struct ViewportSettings {
     pub view_screen_pos: [f32; 2],
     pub skeleton_target: usize, // 0 Mesh, 1 Rig, 2 Both
     pub props_tab: u8,
+    /// Resource explorer kind filter: 0 All, 1 Mesh, 2 Anim, 3 Audio, ...
+    pub auto_filter: usize,
     pub fov: f32,
     pub font_scale: f32,
     pub brightness: f32,
@@ -111,6 +113,7 @@ impl Default for ViewportSettings {
             view_screen_pos: [0.0; 2],
             skeleton_target: 2,
             props_tab: 0,
+            auto_filter: 0,
             fov: 45.0,
             font_scale: 1.0,
             brightness: 0.7,
