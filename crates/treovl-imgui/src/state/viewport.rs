@@ -35,6 +35,12 @@ pub struct ViewportFlags {
     pub nla: bool,
     /// Opt-in Outliner filter by the selected character.
     pub character_filter: bool,
+    /// Animation/NLA panel visibility (its splitter can collapse it).
+    pub anim_visible: bool,
+    /// Terminal log visibility (its splitter can collapse it).
+    pub log_visible: bool,
+    /// Modular dockable panel layout (Blender-like drag/merge).
+    pub docks: bool,
 }
 
 impl Default for ViewportFlags {
@@ -64,6 +70,9 @@ impl Default for ViewportFlags {
             ao: true,
             nla: true,
             character_filter: false,
+            anim_visible: true,
+            log_visible: true,
+            docks: false,
         }
     }
 }
@@ -87,6 +96,8 @@ pub struct ViewportSettings {
     pub props_tab: u8,
     /// Resource explorer kind filter: 0 All, 1 Mesh, 2 Anim, 3 Audio, ...
     pub auto_filter: usize,
+    /// Height of the animation/NLA panel, controlled by its top splitter.
+    pub animation_height: f32,
     pub fov: f32,
     pub font_scale: f32,
     pub brightness: f32,
@@ -114,6 +125,7 @@ impl Default for ViewportSettings {
             skeleton_target: 2,
             props_tab: 0,
             auto_filter: 0,
+            animation_height: 288.0,
             fov: 45.0,
             font_scale: 1.0,
             brightness: 0.7,

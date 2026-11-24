@@ -71,6 +71,43 @@ pub(crate) fn draw_studio_workspace(
         scene.and_then(|s| s.hdri_name()),
     );
     ui.separator();
+    if viewport_settings.docks {
+        docks::draw_docked_workspace(
+            ui,
+            resources,
+            selected,
+            filter,
+            character_index,
+            selected_character,
+            viewport_settings,
+            actions,
+            project,
+            on_load_mesh,
+            scene,
+            scene_tex,
+            scene_info,
+            scene.and_then(|s| s.face_timeline()),
+            bold_font,
+            mono_font,
+            log,
+            tex_preview,
+            mesh_stats,
+            rig_cache,
+            facefx_cache,
+            transform,
+            on_update_transform,
+            entities,
+            active_entity,
+            catalog,
+            on_orbit,
+            on_zoom,
+            on_select_object,
+            on_toggle_play,
+            on_set_time,
+        );
+        draw_status_bar(ui, status);
+        return;
+    }
     // ---- Three-column editor area (fills remaining height) ---------------
     let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
     ui.child_window("##editor_area")
@@ -157,82 +194,52 @@ pub(crate) fn draw_studio_workspace(
                     }
                     // The 3D view, with an animation bar and terminal log docked below.
                     let face_info = scene.and_then(|s| s.face_timeline());
-                    let anim_h = if scene_info.is_some() {
-                        if viewport_settings.nla { 288.0 } else { 52.0 }
+                    let anim_h = if scene_info.is_some() && viewport_settings.anim_visible {
+                        if viewport_settings.nla {
+                            viewport_settings.animation_height
+                        } else {
+                            52.0
+                        }
+                    } else {
+                        0.0
+                    };
+                    let log_h = if viewport_settings.log_visible {
+                        *log_height
                     } else {
                         0.0
                     };
                     let avail = ui.content_region_avail();
-                    let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
+                    // Two splitters: animation panel and terminal log.
+                    let view_h = (avail[1] - log_h - anim_h - 12.0).max(64.0);
                     let view_size = [avail[0].max(64.0), view_h];
                     viewport_settings.view_size = view_size;
                     let view_pos = ui.cursor_screen_pos();
                     viewport_settings.view_screen_pos = view_pos;
                     let view_local = ui.cursor_pos();
-                    if let Some(tex) = scene_tex {
-                        ui.image(tex.texture_id(), view_size);
-                    } else {
-                        ui.dummy(view_size);
-                    }
-                    // Orbit / zoom anywhere in the viewport.
-                    let gizmo_active = false;
-                    if ui.is_mouse_hovering_rect(
-                        view_pos,
-                        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
-                    ) {
-                        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
-                            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-                            on_orbit(d[0], d[1]);
-                            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-                        }
-                        if ui.get_mouse_wheel() != 0.0 {
-                            on_zoom(ui.get_mouse_wheel());
-                        }
-                        // Exact triangle pick for loaded meshes; AABB fallback only
-                        // for the default cube (which has no parsed geometry).
-                        if ui.is_mouse_clicked(dear_imgui_rs::MouseButton::Left) {
-                            let mp = ui.mouse_pos();
-                            if let Some(s) = scene {
-                                let inside = mp[0] >= view_pos[0]
-                                    && mp[0] <= view_pos[0] + view_size[0]
-                                    && mp[1] >= view_pos[1]
-                                    && mp[1] <= view_pos[1] + view_size[1];
-                                let ndc = [
-                                    (mp[0] - view_pos[0]) / view_size[0].max(1.0) * 2.0 - 1.0,
-                                    1.0 - (mp[1] - view_pos[1]) / view_size[1].max(1.0) * 2.0,
-                                ];
-                                let hit = if s.screen_bounds().is_some() {
-                                    s.pick_mesh(ndc)
-                                } else if inside {
-                                    let ndc0 = s.world_to_ndc([0.0, 0.0, 0.0]);
-                                    let cx = view_pos[0] + (ndc0[0] * 0.5 + 0.5) * view_size[0];
-                                    let cy = view_pos[1] + (0.5 - ndc0[1] * 0.5) * view_size[1];
-                                    ((mp[0] - cx).powi(2) + (mp[1] - cy).powi(2)).sqrt() < 70.0
-                                } else {
-                                    false
-                                };
-                                viewport_settings.selected_object = hit;
-                                if hit {
-                                    on_select_object();
-                                }
-                            }
-                        }
-                    }
-
-                    draw_viewport_overlays(
+                    draw_viewport_content(
                         ui,
+                        scene_tex,
                         view_pos,
                         view_size,
+                        view_local,
                         selected,
                         resources,
-                        scene_tex.is_some(),
                         scene,
                         viewport_settings,
-                    );
-                    // Vertical tool shelf and axis gizmo (Blender-style).
-                    viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
-                    // Axis gizmo and grid are drawn by the original treovl-render.
-
+                        on_orbit,
+                        on_zoom,
+                        on_select_object,
+                    );                    if scene_info.is_some() {
+                        hsplitter_bar(
+                            ui,
+                            "##anim_splitter",
+                            &mut viewport_settings.animation_height,
+                            80.0,
+                            420.0,
+                            &mut viewport_settings.flags.anim_visible,
+                            288.0,
+                        );
+                    }
                     draw_animation_bar(
                         ui,
                         scene_info,
@@ -245,11 +252,21 @@ pub(crate) fn draw_studio_workspace(
                         anim_h,
                     );
                     // Terminal log docked under the viewport via horizontal splitter.
-                    hsplitter_bar(ui, "##log_splitter", log_height, 60.0, 300.0);
-                    ui.child_window("##docked_log")
-                        .size([0.0, *log_height])
-                        .border(true)
-                        .build(ui, || draw_log(ui, log, mono_font));
+                    hsplitter_bar(
+                        ui,
+                        "##log_splitter",
+                        log_height,
+                        40.0,
+                        300.0,
+                        &mut viewport_settings.flags.log_visible,
+                        120.0,
+                    );
+                    if viewport_settings.log_visible {
+                        ui.child_window("##docked_log")
+                            .size([0.0, *log_height])
+                            .border(true)
+                            .build(ui, || draw_log(ui, log, mono_font));
+                    }
                 });
             draw_right_panel(
                 ui,
@@ -276,17 +293,15 @@ pub(crate) fn draw_studio_workspace(
                 selected_character,
             );
         });
-    // ---- Status bar -------------------------------------------------------
+    draw_status_bar(ui, status);
+}
+
+fn draw_status_bar(ui: &Ui, status: &str) {
     ui.separator();
     let status_color = if status.contains('!') || status.to_lowercase().contains("error") {
         theme::accent::RED
     } else {
-        [
-            0x4c as f32 / 255.0,
-            0xaf as f32 / 255.0,
-            0x50 as f32 / 255.0,
-            1.0,
-        ]
+        [0x4c as f32 / 255.0, 0xaf as f32 / 255.0, 0x50 as f32 / 255.0, 1.0]
     };
     ui.text_colored(theme::accent::GOLD, "Project:");
     ui.same_line();
@@ -373,7 +388,7 @@ fn draw_viewport_overlays(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_animation_bar(
+pub(crate) fn draw_animation_bar(
     ui: &Ui,
     scene_info: Option<(bool, f32, f32, f32)>,
     face_info: Option<(f32, f32, f32)>,
@@ -623,4 +638,84 @@ fn draw_right_panel(
             right_panel_visible,
         );
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_viewport_content(
+    ui: &Ui,
+    scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+    view_pos: [f32; 2],
+    view_size: [f32; 2],
+    view_local: [f32; 2],
+    selected: &mut Option<usize>,
+    resources: &[ResourceEntry],
+    scene: Option<&scene::SceneRenderer>,
+    viewport_settings: &mut ViewportSettings,
+    on_orbit: &dyn Fn(f32, f32),
+    on_zoom: &dyn Fn(f32),
+    on_select_object: &dyn Fn(),
+) {    if let Some(tex) = scene_tex {
+        ui.image(tex.texture_id(), view_size);
+    } else {
+        ui.dummy(view_size);
+    }
+    // Orbit / zoom anywhere in the viewport.
+    let gizmo_active = false;
+    if ui.is_mouse_hovering_rect(
+        view_pos,
+        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
+    ) {
+        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
+            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            on_orbit(d[0], d[1]);
+            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+        }
+        if ui.get_mouse_wheel() != 0.0 {
+            on_zoom(ui.get_mouse_wheel());
+        }
+        // Exact triangle pick for loaded meshes; AABB fallback only
+        // for the default cube (which has no parsed geometry).
+        if ui.is_mouse_clicked(dear_imgui_rs::MouseButton::Left) {
+            let mp = ui.mouse_pos();
+            if let Some(s) = scene {
+                let inside = mp[0] >= view_pos[0]
+                    && mp[0] <= view_pos[0] + view_size[0]
+                    && mp[1] >= view_pos[1]
+                    && mp[1] <= view_pos[1] + view_size[1];
+                let ndc = [
+                    (mp[0] - view_pos[0]) / view_size[0].max(1.0) * 2.0 - 1.0,
+                    1.0 - (mp[1] - view_pos[1]) / view_size[1].max(1.0) * 2.0,
+                ];
+                let hit = if s.screen_bounds().is_some() {
+                    s.pick_mesh(ndc)
+                } else if inside {
+                    let ndc0 = s.world_to_ndc([0.0, 0.0, 0.0]);
+                    let cx = view_pos[0] + (ndc0[0] * 0.5 + 0.5) * view_size[0];
+                    let cy = view_pos[1] + (0.5 - ndc0[1] * 0.5) * view_size[1];
+                    ((mp[0] - cx).powi(2) + (mp[1] - cy).powi(2)).sqrt() < 70.0
+                } else {
+                    false
+                };
+                viewport_settings.selected_object = hit;
+                if hit {
+                    on_select_object();
+                }
+            }
+        }
+    }
+
+    draw_viewport_overlays(
+        ui,
+        view_pos,
+        view_size,
+        selected,
+        resources,
+        scene_tex.is_some(),
+        scene,
+        viewport_settings,
+    );
+    // Vertical tool shelf and axis gizmo (Blender-style).
+    viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
+    // Axis gizmo and grid are drawn by the original treovl-render.
+
 }

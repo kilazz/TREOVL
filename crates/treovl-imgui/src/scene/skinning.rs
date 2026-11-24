@@ -84,7 +84,8 @@ pub(crate) fn sample_tracks(
         .collect();
     let mut positions = bind_positions.clone();
     let rig_bind: Vec<Vec3> = {
-        let rig_out = compute_skinning_matrices(anim_bones, anim_bones, &empty_clip, 0.0, root_motion);
+        let rig_out =
+            compute_skinning_matrices(anim_bones, anim_bones, &empty_clip, 0.0, root_motion);
         rig_out
             .bind_pose
             .global

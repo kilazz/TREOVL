@@ -138,7 +138,7 @@ pub(crate) fn draw_object_toolbar(
     ui.text_colored(theme::accent::GOLD, "VIEW");
     ui.same_line();
     let flags = &mut vp.flags;
-    let view_toggles: [(&str, &mut bool); 9] = [
+    let view_toggles: [(&str, &mut bool); 10] = [
         ("Grid", &mut flags.show_grid),
         ("Axes", &mut flags.show_axes),
         ("Gizmo", &mut flags.show_gizmos),
@@ -148,6 +148,7 @@ pub(crate) fn draw_object_toolbar(
         ("SurfW", &mut flags.surface_wire),
         ("Names", &mut flags.names),
         ("NLA", &mut flags.nla),
+        ("Docks", &mut flags.docks),
     ];
     for (label, value) in view_toggles {
         styled_toggle(ui, label, value);

@@ -7,6 +7,7 @@ use dear_imgui_rs::{Condition, Ui};
 
 use crate::{i18n, icons, scene, state::*, theme};
 
+pub mod docks;
 pub mod inspector;
 pub mod menu;
 pub mod native_editor;
@@ -526,6 +527,10 @@ pub(crate) fn splitter_bar(
         .filled(true)
         .build();
 
+    if hovered && ui.is_mouse_double_clicked(dear_imgui_rs::MouseButton::Left) {
+        *visible = !*visible;
+        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+    }
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
         let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
         let delta = if invert { -d[0] } else { d[0] };
@@ -541,35 +546,65 @@ pub(crate) fn splitter_bar(
     }
 }
 
-/// Horizontal splitter for stacking the terminal log under the viewport.
-pub(crate) fn hsplitter_bar(ui: &Ui, id: &str, height: &mut f32, min: f32, max: f32) {
+/// Horizontal splitter for stacking panels vertically. Double-click toggles
+/// the panel; dragging below `min * 0.6` collapses it, dragging up restores.
+pub(crate) fn hsplitter_bar(
+    ui: &Ui,
+    id: &str,
+    height: &mut f32,
+    min: f32,
+    max: f32,
+    visible: &mut bool,
+    default_height: f32,
+) {
     let w = ui.content_region_avail()[0].max(24.0);
     let p = ui.cursor_screen_pos();
-    ui.invisible_button(id, [w, 6.0]);
+    ui.invisible_button(id, [w, 8.0]);
     let hovered = ui.is_item_hovered();
     let active = ui.is_item_active();
     let dl = ui.get_foreground_draw_list();
     let col = if hovered || active {
-        [
-            0x3e as f32 / 255.0,
-            0x3e as f32 / 255.0,
-            0x42 as f32 / 255.0,
-            1.0,
-        ]
+        [0x4a as f32 / 255.0, 0x4a as f32 / 255.0, 0x52 as f32 / 255.0, 1.0]
+    } else if *visible {
+        [0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 0x14 as f32 / 255.0, 1.0]
     } else {
-        [
-            0x14 as f32 / 255.0,
-            0x14 as f32 / 255.0,
-            0x14 as f32 / 255.0,
-            1.0,
-        ]
+        [0x2b as f32 / 255.0, 0x2d as f32 / 255.0, 0x31 as f32 / 255.0, 1.0]
     };
-    dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 6.0], col)
+    dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 8.0], col)
         .filled(true)
         .build();
+    // Grip: brighter when collapsed so it can be found and clicked.
+    let gx = p[0] + (w - 32.0) * 0.5;
+    let grip = if hovered || active || !*visible {
+        [0.90, 0.72, 0.25, 1.0]
+    } else {
+        [0.55, 0.55, 0.60, 1.0]
+    };
+    dl.add_rect([gx, p[1] + 2.0], [gx + 32.0, p[1] + 6.0], grip)
+        .filled(true)
+        .build();
+
+    if hovered && ui.is_mouse_double_clicked(dear_imgui_rs::MouseButton::Left) {
+        *visible = !*visible;
+        *height = if *visible { default_height } else { 0.0 };
+        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+    }
     if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
-        let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-        *height = (*height - d[1]).clamp(min, max);
+        let dy = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left)[1];
+        if !*visible {
+            if dy < -4.0 {
+                *visible = true;
+                *height = min;
+            }
+        } else {
+            let next = *height - dy;
+            if next < min * 0.6 {
+                *visible = false;
+                *height = 0.0;
+            } else {
+                *height = next.clamp(min, max);
+            }
+        }
         ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
     }
 }
