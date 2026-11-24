@@ -108,9 +108,9 @@ impl App {
                     .or_else(|| {
                         std::fs::read(meshes_dir.join(format!("{}.glb", binding.part_name))).ok()
                     });
-                let Some(mesh) = bytes.and_then(|b| {
-                    load_mesh_with_smart_texture(&b, &binding.part_name, Some(dir))
-                }) else {
+                let Some(mesh) = bytes
+                    .and_then(|b| load_mesh_with_smart_texture(&b, &binding.part_name, Some(dir)))
+                else {
                     continue;
                 };
                 let mesh_path = resource
@@ -726,27 +726,6 @@ impl App {
                     self.log(format!("[+] Transform applied to {name}"));
                 } else {
                     self.log("[*] Transform stored as default scene transform");
-                }
-            }
-            GuiAction::ToggleComposite { enabled } => {
-                if enabled {
-                    if self.project_dir.is_none() {
-                        self.log("[!] No project loaded");
-                        return;
-                    }
-                    let parts = self.auto_character_parts();
-                    if parts.len() > 1 {
-                        let count = parts.len();
-                        if let Some(s) = self.scene.as_mut() {
-                            s.set_parts(parts);
-                        }
-                        self.log(format!("[+] Character: {count} parts assembled"));
-                    } else {
-                        self.log("[!] Auto-assemble needs >1 mesh part");
-                    }
-                } else if let Some(s) = self.scene.as_mut() {
-                    s.clear_parts();
-                    self.log("[*] Character stack cleared");
                 }
             }
             GuiAction::SelectRig(index) => {

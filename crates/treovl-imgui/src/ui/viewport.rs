@@ -190,14 +190,6 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     ui.set_next_item_width(46.0);
     ui.input_int("##skindbg_bone", &mut vp.skin_debug_bone);
-    ui.same_line();
-    let was_composite = vp.composite;
-    styled_toggle(ui, "Composite", &mut vp.composite);
-    if was_composite != vp.composite {
-        actions.borrow_mut().push(GuiAction::ToggleComposite {
-            enabled: vp.composite,
-        });
-    }
     ui.separator();
 
     // ---- LIGHT: shadows, AO and exposure --------------------------------

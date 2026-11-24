@@ -13,9 +13,7 @@ pub mod scan;
 pub mod textures;
 pub mod types;
 
-pub use characters::{
-    CharacterIndex, CharacterInfo, CharacterMeshRef, build_character_index,
-};
+pub use characters::{CharacterIndex, CharacterInfo, CharacterMeshRef, build_character_index};
 pub use clips::{
     build_static_facefx_animation_set, discover_body_animations, discover_companion_animations,
     discover_facefx_animations, facefx_curve_name_for_type,

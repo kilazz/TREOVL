@@ -11,8 +11,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::engine::assets::character::actor::CharacterActorJson;
 use super::normalize_asset_tag;
+use crate::engine::assets::character::actor::CharacterActorJson;
 
 /// One mesh part bound to a character by the object JSON.
 #[derive(Clone, Debug)]
@@ -200,18 +200,12 @@ pub fn build_character_index(project_dir: &Path) -> CharacterIndex {
     let facefx_dir = project_dir.join("edit/facefx");
     if let Ok(entries) = fs::read_dir(&facefx_dir) {
         for entry in entries.flatten() {
-            let name = entry
-                .file_name()
-                .to_string_lossy()
-                .into_owned();
+            let name = entry.file_name().to_string_lossy().into_owned();
             let Some((actor, clip)) = name.split_once("__") else {
                 continue;
             };
             let actor_key = normalize_asset_tag(actor);
-            let clip = clip
-                .strip_suffix(".facefx.json")
-                .unwrap_or(clip)
-                .to_owned();
+            let clip = clip.strip_suffix(".facefx.json").unwrap_or(clip).to_owned();
             if let Some(info) = index
                 .characters
                 .iter_mut()

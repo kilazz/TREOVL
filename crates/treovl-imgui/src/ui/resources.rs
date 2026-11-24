@@ -18,7 +18,9 @@ pub(crate) fn draw_resources(
     let list_h = list_height.max(60.0);
     ui.child_window("##resource_list")
         .size([0.0, list_h])
-        .build(ui, || draw_resource_list(ui, resources, selected, filter, character));
+        .build(ui, || {
+            draw_resource_list(ui, resources, selected, filter, character)
+        });
 }
 
 pub(crate) fn draw_resource_list(

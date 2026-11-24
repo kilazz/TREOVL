@@ -701,6 +701,11 @@ impl SceneRenderer {
         &self.tracks
     }
 
+    /// Name of the rig currently driving animations (for viewport HUD).
+    pub fn active_rig_name(&self) -> &str {
+        &self.rig_name
+    }
+
     /// Mutable view of the NLA stack. Callers should refresh the master
     /// duration afterwards via `refresh_master`.
     pub fn nla_tracks_mut(&mut self) -> &mut Vec<NlaTrack> {

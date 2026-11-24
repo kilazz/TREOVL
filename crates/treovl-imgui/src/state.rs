@@ -371,9 +371,6 @@ pub(crate) enum GuiAction {
     CharacterLoadPreset {
         path: PathBuf,
     },
-    ToggleComposite {
-        enabled: bool,
-    },
     SelectRig(usize),
 }
 
@@ -433,7 +430,6 @@ pub struct ViewportSettings {
     pub skin_debug: bool,
     pub surface_wire: bool,
     pub together: bool,
-    pub composite: bool,
     pub shadows: bool,
     pub ao: bool,
     /// Show the full NLA track editor instead of the compact timeline.
@@ -486,7 +482,6 @@ impl Default for ViewportSettings {
             skin_debug: false,
             surface_wire: false,
             together: false,
-            composite: false,
             shadows: true,
             ao: true,
             nla: true,

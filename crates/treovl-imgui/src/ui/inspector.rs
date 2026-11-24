@@ -450,6 +450,9 @@ pub(crate) fn draw_object_editor(
                     .build()
                 {
                     rig_cache.selected = i;
+                    // Make the change visible: a rig-only change otherwise
+                    // affects animation binding but not the mesh palette.
+                    vp.skeleton_target = 2;
                     actions.borrow_mut().push(GuiAction::SelectRig(i));
                 }
             }
@@ -457,7 +460,7 @@ pub(crate) fn draw_object_editor(
                 ui.text("No rigs found");
             }
         });
-    ui.text("Show");
+    ui.text("Skel view");
     ui.same_line();
     let targets = ["Mesh", "Rig", "Both"];
     ui.set_next_item_width(90.0);
@@ -467,6 +470,7 @@ pub(crate) fn draw_object_editor(
         &targets,
         |t| std::borrow::Cow::Borrowed(*t),
     );
+    ui.text_disabled("Mesh = mesh palette, Rig = selected animation rig");
 
     // Explicit character assembly: any mesh + any rig per part.
     ui.separator();
@@ -621,16 +625,16 @@ pub(crate) fn draw_object_editor(
         .collect();
     let in_character = |name: &str| -> bool {
         match *selected_character {
-            Some(ch) => character_index.owner_of(name).is_none_or(|owner| owner == ch),
+            Some(ch) => character_index
+                .owner_of(name)
+                .is_none_or(|owner| owner == ch),
             None => true,
         }
     };
     let matched: Vec<&ResourceEntry> = all_anims
         .iter()
         .copied()
-        .filter(|e| {
-            e.display_name.to_lowercase().contains(&stem) && in_character(&e.display_name)
-        })
+        .filter(|e| e.display_name.to_lowercase().contains(&stem) && in_character(&e.display_name))
         .collect();
     let anims = if matched.is_empty() {
         all_anims

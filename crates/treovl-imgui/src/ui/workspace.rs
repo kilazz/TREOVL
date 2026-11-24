@@ -120,8 +120,7 @@ pub(crate) fn draw_studio_workspace(
                             selected,
                             filter,
                             list_h,
-                            selected_character
-                                .and_then(|i| character_index.characters.get(i)),
+                            selected_character.and_then(|i| character_index.characters.get(i)),
                         );
                     });
                 ui.same_line();
@@ -253,6 +252,19 @@ pub(crate) fn draw_studio_workspace(
                         resources,
                         scene_tex.is_some(),
                     );
+                    // Always show which rig is actually driving the animation.
+                    if let Some(name) = scene
+                        .and_then(|s| {
+                            let name = s.active_rig_name();
+                            (!name.is_empty()).then_some(name)
+                        })
+                    {
+                        ui.get_foreground_draw_list().add_text(
+                            [view_pos[0] + 10.0, view_pos[1] + 22.0],
+                            [0.55, 0.85, 1.0, 1.0],
+                            format!("Rig: {name}"),
+                        );
+                    }
                     // Bone-name overlay for the Names toggle.
                     if viewport_settings.names
                         && let Some(s) = scene
