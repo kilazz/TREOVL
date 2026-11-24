@@ -1,0 +1,468 @@
+//! Application state, shared types and project loading.
+use std::cell::RefCell;
+use std::sync::mpsc;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use dear_imgui_rs::Context;
+use dear_imgui_winit::WinitPlatform;
+use winit::window::Window;
+
+use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
+#[derive(Default)]
+pub(crate) struct LogBuffer {
+    pub(crate) lines: Vec<String>,
+}
+
+impl LogBuffer {
+    pub(crate) fn push(&mut self, s: impl Into<String>) {
+        self.lines.push(s.into());
+        if self.lines.len() > 500 {
+            self.lines.remove(0);
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct ResourceEntry {
+    pub(crate) display_name: String,
+    pub(crate) kind_name: String,
+    pub(crate) path: String,
+    pub(crate) size: String,
+    /// Editable asset file in `edit/` (JSON/HLSL/LUA), if any.
+    pub(crate) edit_path: String,
+    pub(crate) is_modified: bool,
+}
+
+/// One property row from the selected asset JSON.
+#[derive(Clone)]
+pub(crate) struct PropertyRow {
+    pub(crate) key: String,
+    pub(crate) value: String,
+}
+
+#[derive(Clone)]
+pub(crate) struct NativeLeaf {
+    pub(crate) name: String,
+    pub(crate) path: String,
+    pub(crate) depth: usize,
+}
+
+/// Messages sent by background workers to the UI thread.
+#[derive(Clone, Debug)]
+pub(crate) enum WorkerMsg {
+    Progress(f32, String),
+    Done(String),
+    OpenProject(PathBuf),
+    Error(String),
+}
+
+/// Real commands queued from menus/toolbox and executed at frame start.
+/// Every variant performs actual work (or opens a native file dialog), unlike
+/// the old log-only placeholders.
+#[derive(Clone, Debug)]
+pub(crate) enum GuiAction {
+    OpenAssetsFolder,
+    CleanRebuild,
+    MassUnpack,
+    AddLeaf { parent: String, id: Option<u32> },
+    AddContainer { parent: String, id: Option<u32> },
+    GenerateFaceFxDumps,
+    CreatePatch,
+    ApplyPatch,
+    ApplyMod { id: String },
+    ApplyProfile,
+    RevertMod { id: String },
+    PackageMod,
+    InstallModPackage,
+    /// Toolbox button: (tab index, button index).
+    Convert { tab: usize, idx: usize },
+    ExportImage,
+    ReplaceImage,
+    ValidateChunk,
+    DumpTagTree,
+    ResetVanilla,
+    LoadAnim(PathBuf),
+    LoadFaceFx { index: usize, name: String },
+}
+
+/// State for the texture preview shown in the inspector.
+#[derive(Default)]
+pub(crate) struct TexturePreview {
+    pub(crate) path: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) format: String,
+    pub(crate) mip_count: u32,
+    pub(crate) is_cubemap: bool,
+    pub(crate) face: usize,
+    pub(crate) mip: usize,
+    pub(crate) fmt: Option<treovl_core::utils::dds_decoder::TextureFormat>,
+    pub(crate) pixels: Vec<u8>,
+    pub(crate) dirty: bool,
+    /// RGBA8 bytes waiting to be uploaded to a GPU texture.
+    pub(crate) pending: Option<(Vec<u8>, u32, u32)>,
+    pub(crate) texture: Option<wgpu::Texture>,
+    pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
+}
+
+/// Viewport display settings (Blender-style shading / overlays / gizmos).
+#[derive(Clone)]
+pub struct ViewportSettings {
+    pub show_floor: bool,
+    pub show_axes: bool,
+    pub show_grid: bool,
+    pub grid_subdiv: i32,
+    pub show_stats: bool,
+    pub show_bones: bool,
+    pub wireframe: bool,
+    pub shading: u8,    // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
+    pub color_mode: u8, // 0 Theme, 1 Object, 2 Random
+    pub xray: bool,
+    pub show_gizmos: bool,
+    pub gizmo_move: bool,
+    pub gizmo_rotate: bool,
+    pub gizmo_scale: bool,
+    pub orientation: u8,       // 0 Global, 1 Local, 2 View, 3 Cursor
+    #[allow(dead_code)] // kept for parity with the original select-mode UI
+    pub select_mode: u8,       // 0 Select Box, 1 Circle, 2 Lasso
+    pub active_tool: u8,       // 0 Select, 1 Cursor, 2 Move, 3 Rotate, 4 Scale
+    pub selected_object: bool, // true when the cube is selected via viewport click
+    pub view_size: [f32; 2],   // last measured 3D viewport size (set by draw_ui)
+    // 3D Object Entity Editor toggles (mirrors the original Slint toolbar).
+    pub skinning: bool,
+    pub root_motion: bool,
+    pub show_mesh: bool,
+    pub show_skeleton: bool,
+    pub names: bool,
+    pub vertex_labels: bool,
+    pub smooth_weights: bool,
+    pub skin_debug: bool,
+    pub surface_wire: bool,
+    pub together: bool,
+    pub fov: f32,
+    pub brightness: f32,
+    pub light_set: usize,
+    pub body_anim: usize,
+    pub facefx_anim: usize,
+    pub skin_debug_bone: i32, // -1 = all bones
+}
+
+impl Default for ViewportSettings {
+    fn default() -> Self {
+        Self {
+            show_floor: true,
+            show_axes: true,
+            show_grid: true,
+            grid_subdiv: 10,
+            show_stats: true,
+            show_bones: true,
+            wireframe: false,
+            shading: 0,
+            color_mode: 0,
+            xray: false,
+            show_gizmos: true,
+            gizmo_move: true,
+            gizmo_rotate: true,
+            gizmo_scale: true,
+            orientation: 0,
+            select_mode: 0,
+            active_tool: 2,
+            selected_object: false,
+            view_size: [640.0, 480.0],
+            skinning: true,
+            root_motion: false,
+            show_mesh: true,
+            show_skeleton: true,
+            names: false,
+            vertex_labels: false,
+            smooth_weights: true,
+            skin_debug: false,
+            surface_wire: false,
+            together: false,
+            fov: 45.0,
+            brightness: 0.7,
+            light_set: 0,
+            body_anim: 0,
+            facefx_anim: 0,
+            skin_debug_bone: -1,
+        }
+    }
+}
+
+pub(crate) struct App {
+    pub(crate) catalog: i18n::Catalog,
+    pub(crate) fonts: theme::Fonts,
+    pub(crate) imgui: Context,
+    pub(crate) platform: WinitPlatform,
+    pub(crate) window: Option<Arc<Window>>,
+    pub(crate) renderer: Option<dear_imgui_wgpu::WgpuRenderer>,
+    pub(crate) device: Option<wgpu::Device>,
+    pub(crate) queue: Option<wgpu::Queue>,
+    pub(crate) surface: Option<wgpu::Surface<'static>>,
+    pub(crate) config: Option<wgpu::SurfaceConfiguration>,
+    pub(crate) scene: Option<scene::SceneRenderer>,
+    pub(crate) viewport: ViewportSettings,
+    pub(crate) scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+
+    pub(crate) log: Rc<RefCell<LogBuffer>>,
+    pub(crate) resources: Vec<ResourceEntry>,
+    pub(crate) native_leaves: Vec<NativeLeaf>,
+    pub(crate) project_dir: Option<PathBuf>,
+    pub(crate) selected: Option<usize>,
+    pub(crate) filter: String,
+    pub(crate) native_filter: String,
+    pub(crate) status: String,
+
+    pub(crate) new_project_dir: String,
+    pub(crate) new_project_name: String,
+    pub(crate) show_new_project: bool,
+    // Slint workspace panel state
+    pub(crate) left_panel_visible: bool,
+    pub(crate) right_panel_visible: bool,
+    pub(crate) active_toolbox_tab: usize,
+    // Slint layout: draggable panel widths
+    pub(crate) sidebar_width: f32,
+    pub(crate) inspector_width: f32,
+    pub(crate) log_height: f32,
+    // Slint async progress state
+    pub(crate) is_busy: bool,
+    pub(crate) progress_value: f32,
+    pub(crate) progress_label: String,
+    pub(crate) worker_rx: Option<mpsc::Receiver<WorkerMsg>>,
+    pub(crate) pending_open: Option<bool>,
+    pub(crate) pending_unpack: Option<bool>,
+    pub(crate) pending_mesh: Option<PathBuf>,
+    pub(crate) pending_anim: Option<bool>,
+    pub(crate) pending_texture: Option<bool>,
+    /// Commands collected from the UI, drained at the start of the next frame.
+    pub(crate) queued_actions: Vec<GuiAction>,
+    /// Authoring popup state (Add Leaf / Add Container).
+    pub(crate) author_parent: String,
+    pub(crate) author_id: i32,
+    pub(crate) show_authoring: bool,
+    /// Mod manager popup state.
+    pub(crate) mod_id: String,
+    pub(crate) show_mods: bool,
+    /// Texture inspector state.
+    pub(crate) tex_preview: TexturePreview,
+    /// Last selection index for which a mesh was auto-loaded into the viewport.
+    pub(crate) last_loaded_selection: Option<usize>,
+    /// Native leaf currently open for element-level editing.
+    pub(crate) native_leaf: Option<treovl_core::engine::container::native_edit::NativeLeaf>,
+    pub(crate) selected_native: Option<usize>,
+    pub(crate) element_hex: String,
+    pub(crate) element_msg: String,
+}
+impl App {
+    pub(crate) fn new() -> Self {
+        let mut imgui = Context::create();
+        let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
+        imgui.io_mut().set_config_flags(flags);
+        theme::apply(&mut imgui);
+        let fonts = theme::load_fonts(&imgui);
+        let platform = WinitPlatform::new(&mut imgui).expect("winit platform");
+        let mut log = LogBuffer::default();
+        log.push("[*] TREOVL ImGui frontend initialized.");
+        Self {
+            catalog: i18n::Catalog::embedded(),
+            fonts,
+            imgui,
+            platform,
+            window: None,
+            renderer: None,
+            device: None,
+            queue: None,
+            surface: None,
+            config: None,
+            scene: None,
+            viewport: ViewportSettings::default(),
+            scene_tex: None,
+            log: Rc::new(RefCell::new(log)),
+            resources: Vec::new(),
+            native_leaves: Vec::new(),
+            project_dir: None,
+            selected: None,
+            filter: String::new(),
+            native_filter: String::new(),
+            status: "No project loaded".into(),
+            new_project_dir: String::new(),
+            new_project_name: "NewPackage".into(),
+            show_new_project: false,
+            left_panel_visible: true,
+            right_panel_visible: true,
+            active_toolbox_tab: 0,
+            sidebar_width: 300.0,
+            inspector_width: 260.0,
+            log_height: 120.0,
+            is_busy: false,
+            progress_value: 0.0,
+            progress_label: String::new(),
+            worker_rx: None,
+            pending_open: None,
+            pending_unpack: None,
+            pending_mesh: None,
+            pending_anim: None,
+            pending_texture: None,
+            queued_actions: Vec::new(),
+            author_parent: "0/23".into(),
+            author_id: -1,
+            show_authoring: false,
+            mod_id: String::new(),
+            show_mods: false,
+            tex_preview: TexturePreview::default(),
+            last_loaded_selection: None,
+            native_leaf: None,
+            selected_native: None,
+            element_hex: String::new(),
+            element_msg: String::new(),
+        }
+    }
+    pub(crate) fn log(&self, s: impl Into<String>) {
+        self.log.borrow_mut().push(s);
+    }
+
+    /// Persist modified chunk bytes through the native-edit write path so that
+    /// `pack` keeps the edit instead of restoring the baseline chunk.
+    pub(crate) fn write_chunk(&self, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+        let rel = self
+            .project_dir
+            .as_deref()
+            .and_then(|d| chunk_rel_path(path, d));
+        if let (Some(dir), Some(rel)) = (self.project_dir.as_ref(), rel) {
+            treovl_core::engine::container::native_edit::write_leaf_bytes(dir, &rel, bytes)
+        } else {
+            std::fs::write(path, bytes)?;
+            Ok(())
+        }
+    }
+
+    pub(crate) fn selected_chunk(&self) -> Option<PathBuf> {
+        self.selected
+            .and_then(|i| self.resources.get(i))
+            .map(|r| PathBuf::from(&r.path))
+    }
+
+    pub(crate) fn refresh_after_edit(&mut self) {
+        if let Some(dir) = self.project_dir.clone() {
+            self.open_project(dir);
+        }
+    }
+
+    /// Collect progress/results from background workers without blocking.
+    pub(crate) fn poll_worker(&mut self) {
+        let messages: Vec<WorkerMsg> = self
+            .worker_rx
+            .as_ref()
+            .map(|rx| std::iter::from_fn(|| rx.try_recv().ok()).collect())
+            .unwrap_or_default();
+        for msg in messages {
+            match msg {
+                WorkerMsg::Progress(p, label) => {
+                    self.progress_value = p.clamp(0.0, 1.0);
+                    self.progress_label = label;
+                }
+                WorkerMsg::Done(msg) => {
+                    self.log(msg);
+                    self.is_busy = false;
+                    self.progress_label.clear();
+                    self.worker_rx = None;
+                    self.refresh_after_edit();
+                }
+                WorkerMsg::OpenProject(path) => {
+                    self.is_busy = false;
+                    self.progress_label.clear();
+                    self.worker_rx = None;
+                    self.open_project(path);
+                }
+                WorkerMsg::Error(msg) => {
+                    self.log(format!("[!] {msg}"));
+                    self.is_busy = false;
+                    self.progress_label.clear();
+                    self.worker_rx = None;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn open_project(&mut self, dir: PathBuf) {
+        // Map chunk file name -> editable asset path from state.json.
+        let mut edit_by_chunk: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(dir.join("state.json"))
+            && let Ok(state) = serde_json::from_str::<serde_json::Value>(&text)
+            && let Some(entries) = state["entries"].as_object()
+        {
+            for (asset, entry) in entries {
+                let chunk = entry["chunk_rel_path"].as_str().unwrap_or_default();
+                let file = chunk.rsplit('/').next().unwrap_or(chunk).to_string();
+                edit_by_chunk.insert(file, asset.clone());
+            }
+        }
+        let items = treovl_core::engine::project::scan::scan_project_assets(&dir);
+        self.resources = items
+            .iter()
+            .map(|i| {
+                let chunk = i
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                let edit_path = edit_by_chunk.get(&chunk).cloned().unwrap_or_default();
+                ResourceEntry {
+                    display_name: fix_mojibake(&i.display_name),
+                    kind_name: i.kind_name.to_string(),
+                    path: i.path.to_string_lossy().to_string(),
+                    size: format!("{}B", i.size_bytes),
+                    is_modified: i.is_modified,
+                    edit_path,
+                }
+            })
+            .collect();
+        // Build native tree from project.json
+        self.native_leaves.clear();
+        if let Ok(text) = std::fs::read_to_string(dir.join("project.json"))
+            && let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            fn walk(node: &serde_json::Value, depth: usize, out: &mut Vec<NativeLeaf>) {
+                let id = node["id"].as_u64().unwrap_or(0);
+                let is_container = node["is_container"].as_bool().unwrap_or(false);
+                if is_container {
+                    out.push(NativeLeaf {
+                        name: format!(
+                            "container ({} children)",
+                            node["children"].as_array().map(|a| a.len()).unwrap_or(0)
+                        ),
+                        path: format!("/{:X}", id),
+                        depth,
+                    });
+                    if let Some(children) = node["children"].as_array() {
+                        for c in children {
+                            walk(c, depth + 1, out);
+                        }
+                    }
+                } else if let Some(fp) = node["file_path"].as_str() {
+                    let name = fp.rsplit('/').next().unwrap_or(fp);
+                    out.push(NativeLeaf {
+                        name: name.to_string(),
+                        path: fp.to_string(),
+                        depth,
+                    });
+                }
+            }
+            if let Some(root) = manifest.get("root") {
+                walk(root, 0, &mut self.native_leaves);
+            }
+        }
+        self.project_dir = Some(dir.clone());
+        self.status = format!("{} items", self.resources.len());
+        self.log(format!(
+            "[+] Opened project {} ({} items, {} native leaves)",
+            dir.display(),
+            self.resources.len(),
+            self.native_leaves.len()
+        ));
+    }
+}

@@ -1,0 +1,794 @@
+//! Winit event loop, WGPU setup and per-frame render driver.
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::ActiveEventLoop;
+use winit::window::{Window, WindowId};
+
+use crate::{
+    scene,
+    state::*,
+    ui::draw_ui,
+};
+pub(crate) struct AppHandler {
+    pub(crate) app: App,
+}
+
+impl ApplicationHandler for AppHandler {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.app.window.is_some() {
+            return;
+        }
+        let attrs = Window::default_attributes()
+            .with_title("Overlord Modding Studio - Workspace")
+            .with_inner_size(winit::dpi::LogicalSize::new(1360, 860));
+        let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        // The winit platform must own the main window before it will route
+        // keyboard/mouse events into ImGui (otherwise `is_main` is false and
+        // every input event is silently dropped -> buttons appear but don't react).
+        use dear_imgui_winit::HiDpiMode;
+        self.app
+            .platform
+            .attach_window(window.clone(), HiDpiMode::Default, &mut self.app.imgui)
+            .expect("attach window");
+
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::all(),
+            flags: wgpu::InstanceFlags::default(),
+            memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+            backend_options: wgpu::BackendOptions::default(),
+            display: None,
+        });
+        let surface = instance.create_surface(window.clone()).expect("surface");
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }))
+        .expect("adapter");
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("treovl-imgui"),
+            required_features: wgpu::Features::empty(),
+            required_limits: wgpu::Limits::default(),
+            memory_hints: wgpu::MemoryHints::default(),
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+            trace: wgpu::Trace::Off,
+        }))
+        .expect("device");
+
+        let size = window.inner_size();
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: wgpu::TextureFormat::Bgra8Unorm,
+            width: size.width.max(1),
+            height: size.height.max(1),
+            present_mode: wgpu::PresentMode::Fifo,
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            color_space: wgpu::SurfaceColorSpace::Srgb,
+            view_formats: Vec::new(),
+            desired_maximum_frame_latency: 2,
+        };
+        surface.configure(&device, &config);
+
+        self.app
+            .imgui
+            .io_mut()
+            .set_display_size([size.width as f32, size.height as f32]);
+        let renderer = dear_imgui_wgpu::WgpuRenderer::new(
+            dear_imgui_wgpu::WgpuInitInfo::new(device.clone(), queue.clone(), config.format),
+            &mut self.app.imgui,
+        )
+        .expect("renderer");
+
+        let mut scene = scene::SceneRenderer::new(
+            &device,
+            queue.clone(),
+            config.format,
+            size.width.max(1),
+            size.height.max(1),
+        );
+        // Blender-style default scene: a cube at the origin.
+        scene.load_default_cube(&device, &queue);
+        self.app.scene = Some(scene);
+        self.app.scene_tex = None;
+
+        self.app.window = Some(window);
+        self.app.surface = Some(surface);
+        self.app.config = Some(config);
+        self.app.device = Some(device);
+        self.app.queue = Some(queue);
+        self.app.renderer = Some(renderer);
+        self.app.log("[+] WGPU renderer initialized.");
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let Some(window) = self.app.window.as_ref() else {
+            return;
+        };
+        if window.id() != id {
+            return;
+        }
+
+        let _ = self.app.platform.handle_event(
+            &mut self.app.imgui,
+            &winit::event::Event::<()>::WindowEvent {
+                window_id: id,
+                event: event.clone(),
+            },
+        );
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(size) => {
+                if let (Some(device), Some(surface), Some(config)) =
+                    (&self.app.device, &self.app.surface, &mut self.app.config)
+                {
+                    config.width = size.width.max(1);
+                    config.height = size.height.max(1);
+                    surface.configure(device, config);
+                    if let Some(s) = self.app.scene.as_mut() {
+                        s.resize(device, config.format, size.width.max(1), size.height.max(1));
+                    }
+                    self.app
+                        .imgui
+                        .io_mut()
+                        .set_display_size([size.width as f32, size.height as f32]);
+                }
+            }
+            WindowEvent::RedrawRequested => self.render(),
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(w) = self.app.window.as_ref() {
+            w.request_redraw();
+        }
+    }
+}
+
+impl AppHandler {
+    #[allow(clippy::collapsible_if)]
+    fn render(&mut self) {
+        let app = &mut self.app;
+        app.poll_worker();
+        // Execute commands queued by menus/toolbox in the previous frame.
+        // Dialogs are safe here because no ImGui frame has started yet.
+        let queued = std::mem::take(&mut app.queued_actions);
+        for action in queued {
+            app.perform_action(action);
+        }
+        // Native folder picker is triggered from the menu callback. We open it
+        // here (before the ImGui frame) to keep the callback non-blocking.
+        if app.pending_open.take().unwrap_or(false)
+            && let Some(dir) = rfd::FileDialog::new().pick_folder()
+        {
+            app.open_project(dir);
+        }
+        if app.pending_unpack.take().unwrap_or(false) {
+            if let Some(archive) = rfd::FileDialog::new()
+                .add_filter("Overlord package", &["prp", "psp", "omp"])
+                .add_filter("All files", &["*"])
+                .pick_file()
+            {
+                if let Some(out_dir) = rfd::FileDialog::new().pick_folder() {
+                    use treovl_core::engine::container::project::unpack_archive;
+                    match unpack_archive(&archive, &out_dir) {
+                        Ok((count, msg)) => {
+                            app.log(format!(
+                                "[+] Unpacked {count} items -> {}",
+                                out_dir.display()
+                            ));
+                            if !msg.is_empty() {
+                                app.log(msg);
+                            }
+                            app.open_project(out_dir.clone());
+                        }
+                        Err(e) => app.log(format!("[!] Unpack failed: {e}")),
+                    }
+                }
+            }
+        }
+        if app.pending_anim.take().unwrap_or(false)
+            && let Some(path) = rfd::FileDialog::new().pick_file()
+        {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let json = path.extension().and_then(|e| e.to_str()) == Some("json");
+                if let Some(s) = app.scene.as_mut() {
+                    match s.load_animation(&bytes, json) {
+                        Ok(name) => app.log(format!("[+] Loaded animation: {name}")),
+                        Err(e) => app.log(format!("[!] Animation load failed: {e}")),
+                    }
+                }
+            }
+        }
+        let (Some(device), Some(queue), Some(surface)) = (
+            app.device.as_ref(),
+            app.queue.as_ref(),
+            app.surface.as_ref(),
+        ) else {
+            return;
+        };
+
+        if app.pending_texture.take().unwrap_or(false)
+            && let Some(path) = rfd::FileDialog::new().pick_file()
+        {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let msg = match app.scene.as_mut() {
+                    Some(s) => match s.load_texture(device, queue, &bytes) {
+                        Ok(info) => format!("[+] Loaded texture: {info}"),
+                        Err(e) => format!("[!] Texture load failed: {e}"),
+                    },
+                    None => "[!] No scene".to_string(),
+                };
+                app.log(msg);
+            }
+        }
+        let frame = match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            _ => return,
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        // Load a mesh queued from the Inspector.
+        let mut load_msg: Option<String> = None;
+        if let Some(path) = app.pending_mesh.take()
+            && let Ok(bytes) = std::fs::read(&path)
+        {
+            let loaded = app
+                .scene
+                .as_mut()
+                .and_then(|s| s.load_mesh(device, queue, &bytes).ok());
+            load_msg = Some(match loaded {
+                Some(v) => format!("[+] Loaded mesh: {} vertices from {}", v, path.display()),
+                None => "[!] Mesh load failed".to_string(),
+            });
+        }
+        if let Some(m) = load_msg {
+            app.log(m);
+        }
+        // Render the selected mesh into the offscreen scene texture and register
+        // it with the ImGui renderer so the Viewport panel can display it.
+        let scene_info = app.scene.as_ref().map(|s| {
+            let (t, d, f) = s.timeline();
+            (s.is_playing(), t, d, f)
+        });
+        let vp = app.viewport.clone();
+        let surface_format = app
+            .config
+            .as_ref()
+            .map(|c| c.format)
+            .unwrap_or(wgpu::TextureFormat::Bgra8Unorm);
+        let scene_tex = {
+            let rendered_view = app.scene.as_mut().map(|s| {
+                s.set_view_flags(
+                    vp.show_grid,
+                    vp.show_axes,
+                    vp.wireframe,
+                    vp.xray,
+                    vp.shading,
+                );
+                s.set_object_toggles(
+                    vp.skinning,
+                    vp.surface_wire,
+                    vp.skin_debug,
+                    (vp.skin_debug_bone >= 0).then_some(vp.skin_debug_bone as u32),
+                );
+                s.set_fov(vp.fov);
+                s.set_selected(vp.selected_object);
+                // Keep the offscreen texture (and thus camera aspect ratio) in
+                // sync with the actual ImGui viewport rectangle.
+                s.resize(
+                    device,
+                    surface_format,
+                    vp.view_size[0].max(64.0) as u32,
+                    vp.view_size[1].max(64.0) as u32,
+                );
+                s.render(device, queue, 1.0 / 60.0);
+                s.color_view()
+            });
+            match (app.renderer.as_mut(), rendered_view) {
+                (Some(renderer), Some(v)) => renderer.register_external_texture(&v).ok(),
+                _ => None,
+            }
+        };
+        app.scene_tex = scene_tex;
+
+        // Snapshot UI data before borrowing imgui for the frame.
+        let log_rc = app.log.clone();
+        let status = app.status.clone();
+        let resources_snapshot = app.resources.clone();
+        let native_snapshot = app.native_leaves.clone();
+        let project_dir = app.project_dir.clone();
+        let mut selected = app.selected;
+        let mut filter = app.filter.clone();
+        let mut native_filter = app.native_filter.clone();
+        let mut show_new_project = app.show_new_project;
+        let mut np_dir = app.new_project_dir.clone();
+        let mut np_name = app.new_project_name.clone();
+        let mut left_panel_visible = app.left_panel_visible;
+        let mut right_panel_visible = app.right_panel_visible;
+        let mut active_toolbox_tab = app.active_toolbox_tab;
+        let mut sidebar_width = app.sidebar_width;
+        let mut inspector_width = app.inspector_width;
+        let mut log_height = app.log_height;
+        let is_busy = app.is_busy;
+        let progress_value = app.progress_value;
+        let progress_label = app.progress_label.clone();
+        let log_pack = log_rc.clone();
+        let log_new = log_rc.clone();
+        let np_dir_new = np_dir.clone();
+        let np_name_new = np_name.clone();
+
+        let orbit_delta = Rc::new(RefCell::new((0.0f32, 0.0f32)));
+        let zoom_delta = Rc::new(RefCell::new(0.0f32));
+        let load_mesh_path = Rc::new(RefCell::new(None::<PathBuf>));
+        let orbit_q = orbit_delta.clone();
+        let zoom_q = zoom_delta.clone();
+        let mesh_q = load_mesh_path.clone();
+        let mesh_src = selected
+            .and_then(|i| resources_snapshot.get(i))
+            .map(|r| PathBuf::from(&r.path));
+
+        app.imgui.io_mut().set_delta_time(1.0 / 60.0);
+        let ui = app.imgui.frame();
+
+        // View/S/A/O menu actions queued from the viewport header.
+        let pending_view = Rc::new(RefCell::new(None::<u8>));
+        let pending_frame = Rc::new(RefCell::new(false));
+        let pending_add = Rc::new(RefCell::new(None::<u8>));
+        let pending_reset_transform = Rc::new(RefCell::new(false));
+        let pending_dup = Rc::new(RefCell::new(false));
+        let pending_del = Rc::new(RefCell::new(false));
+        let q_view = pending_view.clone();
+        let q_frame = pending_frame.clone();
+        let q_add = pending_add.clone();
+        let q_reset = pending_reset_transform.clone();
+        let q_dup = pending_dup.clone();
+        let q_del = pending_del.clone();
+        let on_view = move |v: u8| {
+            *q_view.borrow_mut() = Some(v);
+        };
+        let on_frame = move || {
+            *q_frame.borrow_mut() = true;
+        };
+        let on_add = move |a: u8| {
+            *q_add.borrow_mut() = Some(a);
+        };
+        let on_reset_transform = move || {
+            *q_reset.borrow_mut() = true;
+        };
+        let on_dup = move || {
+            *q_dup.borrow_mut() = true;
+        };
+        let on_del = move || {
+            *q_del.borrow_mut() = true;
+        };
+        let on_select_object = || {
+            // Object selection is tracked in ViewportSettings; kept for future
+            // outliner sync / property panel focus.
+        };
+        let on_orbit = move |dx: f32, dy: f32| {
+            let mut q = orbit_q.borrow_mut();
+            q.0 += dx;
+            q.1 += dy;
+        };
+        let on_zoom = move |d: f32| {
+            *zoom_q.borrow_mut() += d;
+        };
+        let on_load_mesh = move || {
+            *mesh_q.borrow_mut() = mesh_src.clone();
+        };
+
+        let on_pack = || {
+            let Some(dir) = &project_dir else {
+                log_pack.borrow_mut().push("[!] No project loaded");
+                return;
+            };
+            let out = dir.join("packed.prp");
+            match treovl_core::engine::container::project::pack_archive(dir, &out, 0) {
+                Ok(n) => log_pack.borrow_mut().push(format!(
+                    "[+] Packed {} bytes -> {}",
+                    n,
+                    out.display()
+                )),
+                Err(e) => log_pack.borrow_mut().push(format!("[!] Pack failed: {e}")),
+            }
+        };
+        let on_new = || {
+            use treovl_core::engine::container::authoring::{NewProjectOptions, new_project};
+            let dir = PathBuf::from(np_dir_new.clone());
+            if dir.as_os_str().is_empty() {
+                log_new.borrow_mut().push("[!] Choose a directory first");
+                return;
+            }
+            let opts = NewProjectOptions {
+                name: np_name_new.clone(),
+                ..Default::default()
+            };
+            match new_project(&dir, &opts) {
+                Ok(_) => log_new
+                    .borrow_mut()
+                    .push(format!("[+] Created project at {}", dir.display())),
+                Err(e) => log_new
+                    .borrow_mut()
+                    .push(format!("[!] New project failed: {e}")),
+            }
+        };
+        let open_requested = Rc::new(RefCell::new(false));
+        let open_flag = open_requested.clone();
+        let on_open = move || {
+            *open_flag.borrow_mut() = true;
+        };
+        let unpack_requested = Rc::new(RefCell::new(false));
+        let unpack_flag = unpack_requested.clone();
+        let on_unpack = move || {
+            *unpack_flag.borrow_mut() = true;
+        };
+        let mut sel_native = app.selected_native;
+        let mut elem_hex = app.element_hex.clone();
+        let mut elem_msg = app.element_msg.clone();
+        let pending_open_leaf = Rc::new(RefCell::new(None::<usize>));
+        let pending_apply = Rc::new(RefCell::new(None::<(usize, String)>));
+        let pending_restore = Rc::new(RefCell::new(None::<usize>));
+        let q_open = pending_open_leaf.clone();
+        let q_apply = pending_apply.clone();
+        let q_restore = pending_restore.clone();
+        let on_open_leaf = move |i: usize| {
+            *q_open.borrow_mut() = Some(i);
+        };
+        let on_apply_element = move |i: usize, hex: String| {
+            *q_apply.borrow_mut() = Some((i, hex));
+        };
+        let on_restore_element = move |i: usize| {
+            *q_restore.borrow_mut() = Some(i);
+        };
+        let pending_anim_flag = Rc::new(RefCell::new(false));
+        let pending_toggle = Rc::new(RefCell::new(false));
+        let pending_scrub = Rc::new(RefCell::new(None::<f32>));
+        let q_anim = pending_anim_flag.clone();
+        let pending_tex_flag = Rc::new(RefCell::new(false));
+        let q_tex = pending_tex_flag.clone();
+        let q_toggle = pending_toggle.clone();
+        let q_scrub = pending_scrub.clone();
+        let on_load_anim = move || {
+            *q_anim.borrow_mut() = true;
+        };
+        let on_load_texture = move || {
+            *q_tex.borrow_mut() = true;
+        };
+        let on_toggle_play = move || {
+            *q_toggle.borrow_mut() = true;
+        };
+        let on_set_time = move |t: f32| {
+            *q_scrub.borrow_mut() = Some(t);
+        };
+
+        // Real commands queued from menus and toolbox buttons.
+        let actions = Rc::new(RefCell::new(Vec::<GuiAction>::new()));
+        let mut show_authoring = app.show_authoring;
+        let mut author_parent = app.author_parent.clone();
+        let mut author_id = app.author_id;
+        let mut show_mods = app.show_mods;
+        let mut mod_id = app.mod_id.clone();
+
+        draw_ui(
+            ui,
+            &status,
+            &log_rc,
+            &resources_snapshot,
+            &native_snapshot,
+            &mut selected,
+            &mut filter,
+            &mut native_filter,
+            &mut show_new_project,
+            &mut show_authoring,
+            &mut author_parent,
+            &mut author_id,
+            &mut show_mods,
+            &mut mod_id,
+            &mut np_dir,
+            &mut np_name,
+            &mut left_panel_visible,
+            &mut right_panel_visible,
+            &mut active_toolbox_tab,
+            &mut sidebar_width,
+            &mut inspector_width,
+            &mut log_height,
+            is_busy,
+            progress_value,
+            &progress_label,
+            &app.catalog,
+            &actions,
+            app.fonts.mono,
+            app.fonts.ui_bold,
+            project_dir.as_ref(),
+            scene_tex,
+            scene_info,
+            &mut app.tex_preview,
+            &mut app.viewport,
+            &on_view,
+            &on_frame,
+            &on_add,
+            &on_reset_transform,
+            &on_dup,
+            &on_del,
+            &on_select_object,
+            app.scene.as_ref(),
+            &on_orbit,
+            &on_zoom,
+            &on_load_mesh,
+            &on_load_anim,
+            &on_load_texture,
+            &on_toggle_play,
+            &on_set_time,
+            &on_pack,
+            &on_new,
+            &on_open,
+            &on_unpack,
+            app.native_leaf.as_ref(),
+            &mut sel_native,
+            &mut elem_hex,
+            &mut elem_msg,
+            &on_open_leaf,
+            &on_apply_element,
+            &on_restore_element,
+        );
+        // Persist popup state and hand queued commands to the next frame.
+        app.queued_actions = actions.borrow_mut().drain(..).collect();
+        app.show_authoring = show_authoring;
+        app.author_parent = author_parent;
+        app.author_id = author_id;
+        app.show_mods = show_mods;
+        app.mod_id = mod_id;
+
+        // Upload a decoded texture preview once per newly selected texture.
+        if let Some((rgba, tw, th)) = app.tex_preview.pending.take() {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("texture-preview"),
+                size: wgpu::Extent3d {
+                    width: tw.max(1),
+                    height: th.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(tw * 4),
+                    rows_per_image: Some(th),
+                },
+                wgpu::Extent3d {
+                    width: tw.max(1),
+                    height: th.max(1),
+                    depth_or_array_layers: 1,
+                },
+            );
+            let view = texture.create_view(&Default::default());
+            let id = app
+                .renderer
+                .as_mut()
+                .and_then(|r| r.register_external_texture(&view).ok());
+            app.tex_preview.texture = Some(texture);
+            app.tex_preview.id = id;
+        }
+        // Apply View / Add / Object menu actions from the viewport header.
+        if let Some(v) = pending_view.borrow_mut().take() {
+            if let Some(s) = app.scene.as_mut() {
+                s.set_named_view(v);
+            }
+        }
+        if *pending_frame.borrow() {
+            if let Some(s) = app.scene.as_mut() {
+                s.set_named_view(0);
+            }
+        }
+        if let Some(a) = pending_add.borrow_mut().take() {
+            match a {
+                0 => {
+                    // Add Cube: reset the default cube geometry in the scene.
+                    if let (Some(d), Some(q)) = (app.device.as_ref(), app.queue.as_ref()) {
+                        if let Some(s) = app.scene.as_mut() {
+                            s.load_default_cube(d, q);
+                        }
+                    }
+                    app.log("[+] Added Cube to scene");
+                }
+                1 => app.log("[+] Light added (visual only - no light entity yet)"),
+                2 => app.log("[+] Camera added (uses the default viewport camera)"),
+                _ => {}
+            }
+        }
+        if *pending_reset_transform.borrow() {
+            if let Some(s) = app.scene.as_mut() {
+                s.reset_object();
+            }
+            app.log("[*] Transform reset (location=0, rotation=0, scale=1)");
+        }
+        if *pending_dup.borrow() {
+            app.log("[*] Duplicate queued (mesh copy not yet implemented)");
+        }
+        if *pending_del.borrow() {
+            app.log("[*] Delete queued (selection cleared)");
+            app.selected = None;
+        }
+        {
+            let (dx, dy) = *orbit_delta.borrow();
+            let moved = dx.abs() > 0.001 || dy.abs() > 0.001;
+            if let Some(s) = app.scene.as_mut().filter(|_| moved) {
+                s.orbit(dx, dy);
+            }
+            let z = *zoom_delta.borrow();
+            if z != 0.0
+                && let Some(s) = app.scene.as_mut()
+            {
+                s.zoom(z);
+            }
+            let mp = load_mesh_path.borrow();
+            if mp.is_some() {
+                app.pending_mesh = mp.clone();
+            }
+        }
+        // Auto-load a mesh when a new Mesh Resource is selected in the explorer.
+        if selected != app.last_loaded_selection {
+            if let Some(idx) = selected {
+                if let Some(r) = resources_snapshot.get(idx) {
+                    if r.kind_name.to_lowercase().contains("mesh") {
+                        app.pending_mesh = Some(PathBuf::from(&r.path));
+                    }
+                }
+            }
+            // Any selection marks the object as active ΓåÆ original renders gizmo.
+            app.viewport.selected_object = selected.is_some();
+            app.last_loaded_selection = selected;
+        }
+        if *pending_anim_flag.borrow() {
+            app.pending_anim = Some(true);
+        }
+        if *pending_tex_flag.borrow() {
+            app.pending_texture = Some(true);
+        }
+        if *pending_toggle.borrow() {
+            if let Some(s) = app.scene.as_mut() {
+                s.toggle_play();
+            }
+        }
+        if let Some(t) = pending_scrub.borrow_mut().take() {
+            if let Some(s) = app.scene.as_mut() {
+                s.set_time(t);
+            }
+        }
+        // Apply native editor actions queued from the UI.
+        if let Some(i) = pending_open_leaf.borrow_mut().take() {
+            if let (Some(dir), Some(le)) = (&project_dir, native_snapshot.get(i)) {
+                use treovl_core::engine::container::native_edit::open_leaf;
+                match open_leaf(dir, &le.path) {
+                    Ok(leaf) => {
+                        app.native_leaf = Some(leaf);
+                        app.element_msg = "Leaf opened".to_string();
+                        app.element_hex.clear();
+                    }
+                    Err(e) => app.element_msg = format!("Open failed: {e}"),
+                }
+            }
+        }
+        if let Some((i, hex)) = pending_apply.borrow_mut().take() {
+            if let (Some(dir), Some(leaf)) = (&project_dir, app.native_leaf.as_mut()) {
+                let bytes: Result<Vec<u8>, _> = hex
+                    .split_whitespace()
+                    .map(|b| u8::from_str_radix(b, 16))
+                    .collect();
+                match bytes {
+                    Ok(b) if i < leaf.elements.len() => {
+                        leaf.elements[i].raw = b;
+                        use treovl_core::engine::container::native_edit::save_leaf;
+                        match save_leaf(
+                            dir,
+                            &leaf.chunk_rel_path,
+                            leaf.type_id,
+                            leaf.has_magic,
+                            &leaf.elements,
+                        ) {
+                            Ok(_) => app.element_msg = "Element applied".to_string(),
+                            Err(e) => app.element_msg = format!("Apply failed: {e}"),
+                        }
+                    }
+                    Ok(_) => app.element_msg = "Bad element index".to_string(),
+                    Err(e) => app.element_msg = format!("Bad hex: {e}"),
+                }
+            }
+        }
+        if let Some(i) = pending_restore.borrow_mut().take() {
+            if let Some(leaf) = app.native_leaf.as_mut() {
+                let id = leaf.elements.get(i).map(|e| e.id);
+                if let Some(id) = id {
+                    use treovl_core::engine::container::native_edit::restore_element;
+                    match restore_element(leaf, id) {
+                        Ok(_) => app.element_msg = "Element restored".to_string(),
+                        Err(e) => app.element_msg = format!("Restore failed: {e}"),
+                    }
+                }
+            }
+        }
+        app.selected_native = sel_native;
+        app.element_hex = elem_hex;
+        app.element_msg = elem_msg;
+        app.selected = selected;
+        app.filter = filter;
+        app.native_filter = native_filter;
+        app.show_new_project = show_new_project;
+        app.new_project_dir = np_dir;
+        app.new_project_name = np_name;
+        app.left_panel_visible = left_panel_visible;
+        app.right_panel_visible = right_panel_visible;
+        app.active_toolbox_tab = active_toolbox_tab;
+        app.sidebar_width = sidebar_width;
+        app.inspector_width = inspector_width;
+        app.log_height = log_height;
+        app.pending_open = Some(*open_requested.borrow());
+        app.pending_unpack = Some(*unpack_requested.borrow());
+
+        let consumer = app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .renderer_consumer()
+            .expect("renderer consumer");
+        let draw_frame = app.imgui.render(consumer);
+        let extent = dear_imgui_wgpu::FramebufferExtent::from_texture(&frame.texture);
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("imgui-encoder"),
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("imgui-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.06,
+                            g: 0.06,
+                            b: 0.07,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                multiview_mask: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            let _ = app
+                .renderer
+                .as_mut()
+                .unwrap()
+                .render(draw_frame, &mut pass, extent);
+        }
+        queue.submit(std::iter::once(encoder.finish()));
+        queue.present(frame);
+    }
+}

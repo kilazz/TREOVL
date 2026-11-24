@@ -1,0 +1,516 @@
+//! Three-column Studio Workspace with toolbox and docked log.
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use dear_imgui_rs::Ui;
+
+use super::*;
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_studio_workspace(
+    ui: &Ui,
+    resources: &[ResourceEntry],
+    selected: &mut Option<usize>,
+    filter: &mut String,
+    scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
+    scene_info: Option<(bool, f32, f32, f32)>,
+    on_orbit: &dyn Fn(f32, f32),
+    on_zoom: &dyn Fn(f32),
+    _on_load_anim: &dyn Fn(),
+    _on_load_texture: &dyn Fn(),
+    on_toggle_play: &dyn Fn(),
+    on_set_time: &dyn Fn(f32),
+    project: Option<&PathBuf>,
+    on_load_mesh: &dyn Fn(),
+    _on_pack: &dyn Fn(),
+    status: &str,
+    bold_font: Option<dear_imgui_rs::FontId>,
+    left_panel_visible: &mut bool,
+    right_panel_visible: &mut bool,
+    active_toolbox_tab: &mut usize,
+    sidebar_width: &mut f32,
+    inspector_width: &mut f32,
+    log_height: &mut f32,
+    is_busy: bool,
+    progress_value: f32,
+    progress_label: &str,
+    log: &Rc<RefCell<LogBuffer>>,
+    mono_font: Option<dear_imgui_rs::FontId>,
+    viewport_settings: &mut ViewportSettings,
+    on_view: &dyn Fn(u8),
+    on_frame: &dyn Fn(),
+    on_add: &dyn Fn(u8),
+    on_reset_transform: &dyn Fn(),
+    on_dup: &dyn Fn(),
+    on_del: &dyn Fn(),
+    on_select_object: &dyn Fn(),
+    scene: Option<&scene::SceneRenderer>,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+    tex_preview: &mut TexturePreview,
+) {
+    // ---- Progress bar (shown only while busy) -----------------------------
+    if is_busy {
+        let pct = progress_value.clamp(0.0, 1.0);
+        let _bg = ui.push_style_color(
+            dear_imgui_rs::StyleColor::PlotHistogram,
+            [
+                0x3e as f32 / 255.0,
+                0x6a as f32 / 255.0,
+                0x90 as f32 / 255.0,
+                0.4,
+            ],
+        );
+        let _frame = ui.push_style_color(
+            dear_imgui_rs::StyleColor::FrameBg,
+            [
+                0x2b as f32 / 255.0,
+                0x2d as f32 / 255.0,
+                0x31 as f32 / 255.0,
+                1.0,
+            ],
+        );
+        let overlay = format!("{progress_label} ({}%)", (pct * 100.0).round() as i32);
+        ui.progress_bar_with_overlay(pct, &overlay)
+            .size([0.0, 24.0])
+            .build();
+        ui.separator();
+    }
+
+    // ---- Toolbox: 5 real category tabs + contextual action buttons ----------
+    ui.text("Toolbox:");
+    ui.same_line();
+    const TABS: [(&str, u32); 5] = [
+        ("Localization", 0x3e6a90),
+        ("Lighting & Env", 0xd28e1b),
+        ("3D & Maps", 0x23a55a),
+        ("Collision & Fonts", 0x5865f2),
+        ("Textures & Audio", 0xb57a16),
+    ];
+    const TAB_ICONS: [&str; 5] = [
+        icons::LOCALIZATION,
+        icons::LIGHTING,
+        icons::MAPS_3D,
+        icons::COLLISION,
+        icons::TEXTURES,
+    ];
+    for (i, (label, col)) in TABS.iter().enumerate() {
+        if i > 0 {
+            ui.same_line();
+        }
+        let active = *active_toolbox_tab == i;
+        let color = if active {
+            [
+                ((col >> 16) & 0xff) as f32 / 255.0,
+                ((col >> 8) & 0xff) as f32 / 255.0,
+                (col & 0xff) as f32 / 255.0,
+                1.0,
+            ]
+        } else {
+            [
+                0x20 as f32 / 255.0,
+                0x21 as f32 / 255.0,
+                0x24 as f32 / 255.0,
+                1.0,
+            ]
+        };
+        let tab_text = format!("{} {}", TAB_ICONS[i], label);
+        if accent_button(ui, &tab_text, color) {
+            *active_toolbox_tab = i;
+        }
+    }
+    ui.separator();
+    // Exact action set from the original Slint toolbox.
+    const ACTIONS: [[(&str, u32); 7]; 5] = [
+        [
+            ("8LD -> XML", 0xd28e1b),
+            ("8LD -> XML (Batch)", 0xd28e1b),
+            ("XML -> 8LD", 0x23a55a),
+            ("XML -> 8LD (Batch)", 0x23a55a),
+            ("VPK -> JSON", 0x3e6a90),
+            ("JSON -> VPK", 0x1c8849),
+            ("", 0),
+        ],
+        [
+            ("DTA -> JSON", 0xd28e1b),
+            ("JSON -> DTA", 0x23a55a),
+            ("ENV -> JSON", 0x3e6a90),
+            ("JSON -> ENV", 0x1c8849),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+        ],
+        [
+            ("Unpack (PRP / OMP)...", 0x3e6a90),
+            ("Pack Project", 0x23a55a),
+            ("Pack Map (.omp)", 0xd28e1b),
+            ("Mesh -> GLB", 0x5865f2),
+            ("Mesh -> OBJ", 0x5865f2),
+            ("Inject 3D", 0x9b59b6),
+            ("Terrain 3D", 0x7f8c8d),
+        ],
+        [
+            ("Collision -> 3D GLB", 0xd28e1b),
+            ("Inject GLB into Collision", 0x23a55a),
+            ("Font CLB -> JSON", 0x3e6a90),
+            ("JSON -> Font CLB", 0x1c8849),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+        ],
+        [
+            ("Texture -> DDS/TGA", 0xd28e1b),
+            ("Inject DDS into Texture", 0x23a55a),
+            ("Audio -> WAV", 0x3e6a90),
+            ("Inject WAV into Audio", 0x1c8849),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+        ],
+    ];
+    for (i, (label, col)) in ACTIONS[*active_toolbox_tab].iter().enumerate() {
+        if label.is_empty() {
+            continue;
+        }
+        if i > 0 {
+            ui.same_line();
+        }
+        let r = ((col >> 16) & 0xff) as f32 / 255.0;
+        let g = ((col >> 8) & 0xff) as f32 / 255.0;
+        let b = (col & 0xff) as f32 / 255.0;
+        if accent_button(ui, label, [r, g, b, 1.0]) {
+            actions.borrow_mut().push(GuiAction::Convert {
+                tab: *active_toolbox_tab,
+                idx: i,
+            });
+        }
+    }
+    ui.separator();
+
+    // ---- Three-column editor area (fills remaining height) ---------------
+    let avail_h = ui.content_region_avail()[1] - 34.0; // reserve room for the status bar
+    ui.child_window("##editor_area")
+        .size([0.0, avail_h.max(120.0)])
+        .flags(
+            dear_imgui_rs::WindowFlags::NO_SCROLLBAR
+                | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE,
+        )
+        .build(ui, || {
+            // Left: resource explorer ├óΓé¼ΓÇ¥ collapse/restore by dragging the splitter.
+            // Note: draw_resources starts with a filter input. We keep margins aligned.
+            if *left_panel_visible {
+                ui.child_window("##resources_col")
+                    .size([*sidebar_width, 0.0])
+                    .border(true)
+                    .build(ui, || draw_resources(ui, resources, selected, filter));
+                ui.same_line();
+                splitter_bar(
+                    ui,
+                    "##left_splitter",
+                    sidebar_width,
+                    300.0,
+                    650.0,
+                    false,
+                    left_panel_visible,
+                );
+                ui.same_line();
+            } else {
+                restore_splitter(
+                    ui,
+                    "##left_restore",
+                    sidebar_width,
+                    300.0,
+                    true,
+                    left_panel_visible,
+                );
+                ui.same_line();
+            }
+
+            // Center: 3D viewport (CE5 / Blender style ├óΓé¼ΓÇ¥ fills available space)
+            let center_w = ui.content_region_avail()[0]
+                - if *right_panel_visible {
+                    *inspector_width
+                } else {
+                    0.0
+                };
+            ui.child_window("##center_col")
+                .size([center_w.max(120.0), 0.0])
+                .border(true)
+                .flags(
+                    dear_imgui_rs::WindowFlags::NO_SCROLLBAR
+                        | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE,
+                )
+                .build(ui, || {
+                    // Blender-style viewport header ├óΓé¼ΓÇ¥ right-aligned compact menus.
+                    // Compute the total width of the header widgets and push the
+                    // cursor to the right edge of the content region.
+                    let hdr_w = ui.calc_text_size("User Perspective")[0]
+                        + 8.0  // spacing before V
+                        + 300.0 // V S A O (34px) + Ov Sh Gz (38px) + gaps
+                        + 8.0;
+                    // Right-align relative to the full child-window content width.
+                    let win_w = ui.window_width();
+                    if win_w > hdr_w {
+                        ui.set_cursor_pos_x(win_w - hdr_w - 8.0);
+                    }
+                    ui.text_disabled("User Perspective");
+                    ui.same_line();
+                    if ui.button_with_size("V", [34.0, 24.0]) {
+                        ui.open_popup("##view_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##view_menu") {
+                        let mut view = None;
+                        let mut frame = false;
+                        draw_view_menu(ui, &mut view, &mut frame);
+                        if let Some(v) = view {
+                            on_view(v);
+                        }
+                        if frame {
+                            on_frame();
+                        }
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("S", [34.0, 24.0]) {
+                        ui.open_popup("##select_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##select_menu") {
+                        draw_select_menu(ui, selected, resources.len());
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("A", [34.0, 24.0]) {
+                        ui.open_popup("##add_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##add_menu") {
+                        let mut add = None;
+                        draw_add_menu(ui, &mut add);
+                        if let Some(a) = add {
+                            on_add(a);
+                        }
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("O", [34.0, 24.0]) {
+                        ui.open_popup("##object_menu");
+                    }
+                    if let Some(_p) = ui.begin_popup("##object_menu") {
+                        let mut reset = false;
+                        let mut dup = false;
+                        let mut del = false;
+                        draw_object_menu(ui, &mut reset, &mut dup, &mut del, *selected);
+                        if reset {
+                            on_reset_transform();
+                        }
+                        if dup {
+                            on_dup();
+                        }
+                        if del {
+                            on_del();
+                        }
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Ov", [38.0, 24.0]) {
+                        ui.open_popup("##overlays_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##overlays_popup") {
+                        draw_overlays_popup(ui, viewport_settings);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Sh", [38.0, 24.0]) {
+                        ui.open_popup("##shading_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##shading_popup") {
+                        draw_shading_popup(ui, viewport_settings);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Gz", [38.0, 24.0]) {
+                        ui.open_popup("##gizmos_popup");
+                    }
+                    if let Some(_p) = ui.begin_popup("##gizmos_popup") {
+                        draw_gizmos_popup(ui, viewport_settings);
+                    }
+                    ui.separator();
+
+                    // The 3D view, with an animation bar and terminal log docked below.
+                    let anim_h = if scene_info.is_some() { 30.0 } else { 0.0 };
+                    let avail = ui.content_region_avail();
+                    let view_h = (avail[1] - *log_height - anim_h - 6.0).max(64.0);
+                    let view_size = [avail[0].max(64.0), view_h];
+                    viewport_settings.view_size = view_size;
+                    let view_pos = ui.cursor_screen_pos();
+                    let view_local = ui.cursor_pos();
+                    if let Some(tex) = scene_tex {
+                        ui.image(tex.texture_id(), view_size);
+                    } else {
+                        ui.dummy(view_size);
+                    }
+                    // Orbit / zoom anywhere in the viewport.
+                    let gizmo_active = false;
+                    if ui.is_mouse_hovering_rect(
+                        view_pos,
+                        [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
+                    ) {
+                        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
+                            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                            on_orbit(d[0], d[1]);
+                            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                        }
+                        if ui.get_mouse_wheel() != 0.0 {
+                            on_zoom(ui.get_mouse_wheel());
+                        }
+                        // Click near the cube's projected center to select it (Blender-style).
+                        if ui.is_mouse_clicked(dear_imgui_rs::MouseButton::Left) {
+                            let mp = ui.mouse_pos();
+                            if let Some(s) = scene {
+                                // Pick against the loaded mesh's projected bounds;
+                                // fall back to the default cube centre.
+                                let hit = if let Some((mn, mx)) = s.screen_bounds() {
+                                    let x0 = view_pos[0] + (mn[0] * 0.5 + 0.5) * view_size[0];
+                                    let x1 = view_pos[0] + (mx[0] * 0.5 + 0.5) * view_size[0];
+                                    let y0 = view_pos[1] + (0.5 - mx[1] * 0.5) * view_size[1];
+                                    let y1 = view_pos[1] + (0.5 - mn[1] * 0.5) * view_size[1];
+                                    mp[0] >= x0 && mp[0] <= x1 && mp[1] >= y0 && mp[1] <= y1
+                                } else {
+                                    let ndc = s.world_to_ndc([0.0, 0.0, 0.0]);
+                                    let cx = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
+                                    let cy = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];
+                                    ((mp[0] - cx).powi(2) + (mp[1] - cy).powi(2)).sqrt() < 70.0
+                                };
+                                viewport_settings.selected_object = hit;
+                                if hit {
+                                    on_select_object();
+                                }
+                            }
+                        }
+                    }
+
+                    // Overlay hints drawn on top of the viewport.
+                    dl_overlay(
+                        ui,
+                        view_pos,
+                        view_size,
+                        selected,
+                        resources,
+                        scene_tex.is_some(),
+                    );
+                    // Vertical tool shelf and axis gizmo (Blender-style).
+                    viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
+                    // Axis gizmo and grid are drawn by the original treovl-render.
+
+                    // Animation controls between the 3D view and the terminal log (Blender-style).
+                    if let Some((playing, t, dur, fps)) = scene_info {
+                        ui.child_window("##animation_bar")
+                            .size([0.0, 30.0])
+                            .border(false)
+                            .build(ui, || {
+                                if ui.button(if playing { "|| Pause" } else { "> Play" }) {
+                                    on_toggle_play();
+                                }
+                                ui.same_line();
+                                ui.text(format!("{t:.2}s / {dur:.2}s @ {fps:.0} fps"));
+                                ui.same_line();
+                                let mut scrub = t;
+                                if ui.slider("##timeline", 0.0, dur, &mut scrub) {
+                                    on_set_time(scrub);
+                                }
+                            });
+                    }
+
+                    // Terminal log docked under the viewport via horizontal splitter.
+                    hsplitter_bar(ui, "##log_splitter", log_height, 60.0, 300.0);
+                    ui.child_window("##docked_log")
+                        .size([0.0, *log_height])
+                        .border(true)
+                        .build(ui, || draw_log(ui, log, mono_font));
+                });
+            if *right_panel_visible {
+                ui.same_line();
+                splitter_bar(
+                    ui,
+                    "##right_splitter",
+                    inspector_width,
+                    220.0,
+                    480.0,
+                    true,
+                    right_panel_visible,
+                );
+                ui.same_line();
+
+                // Right: inspector
+                ui.child_window("##inspector_col")
+                    .size([*inspector_width, 0.0])
+                    .border(true)
+                    .build(ui, || {
+                        bold_text(ui, bold_font, theme::accent::GOLD, "INSPECTOR");
+                        ui.separator();
+                        if let Some(idx) = *selected {
+                            if let Some(r) = resources.get(idx) {
+                                ui.text(&r.display_name);
+                            }
+                        } else {
+                            ui.text("No selection");
+                        }
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "TRANSFORM");
+                        ui.separator();
+                        draw_transform_editor(ui, selected.and_then(|i| resources.get(i)), log);
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "PROPERTIES");
+                        ui.separator();
+                        draw_inspector(
+                            ui,
+                            resources,
+                            *selected,
+                            project,
+                            on_load_mesh,
+                            scene,
+                            viewport_settings,
+                            actions,
+                            tex_preview,
+                        );
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "PATH");
+                        ui.separator();
+                        if let Some(idx) = *selected {
+                            if let Some(r) = resources.get(idx) {
+                                ui.text_wrapped(&r.path);
+                            }
+                        } else {
+                            ui.text("No resource selected");
+                        }
+                        ui.separator();
+                        ui.text_colored(theme::accent::MINT, "LINKS");
+                        ui.separator();
+                        ui.child_window("##links")
+                            .size([0.0, 120.0])
+                            .border(true)
+                            .build(ui, || {
+                                ui.text("No links");
+                            });
+                        ui.text("FaceFX clips: 0");
+                    });
+            } else {
+                ui.same_line();
+                restore_splitter(
+                    ui,
+                    "##right_restore",
+                    inspector_width,
+                    260.0,
+                    false,
+                    right_panel_visible,
+                );
+            }
+        });
+    // ---- Status bar -------------------------------------------------------
+    ui.separator();
+    let status_color = if status.contains('!') || status.to_lowercase().contains("error") {
+        theme::accent::RED
+    } else {
+        [
+            0x4c as f32 / 255.0,
+            0xaf as f32 / 255.0,
+            0x50 as f32 / 255.0,
+            1.0,
+        ]
+    };
+    ui.text_colored(theme::accent::GOLD, "Project:");
+    ui.same_line();
+    ui.text_colored(status_color, status);
+}

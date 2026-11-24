@@ -20,6 +20,7 @@ pub struct SceneRenderer {
     height: u32,
     // Viewport options
     show_grid: bool,
+    show_axes: bool,
     wireframe: bool,
     xray: bool,
     shading: u8,
@@ -77,6 +78,7 @@ impl SceneRenderer {
             width: width.max(1),
             height: height.max(1),
             show_grid: true,
+            show_axes: true,
             wireframe: false,
             xray: false,
             shading: 0,
@@ -124,12 +126,13 @@ impl SceneRenderer {
     pub fn set_view_flags(
         &mut self,
         show_grid: bool,
-        _show_axes: bool,
+        show_axes: bool,
         wireframe: bool,
         xray: bool,
         shading: u8,
     ) {
         self.show_grid = show_grid;
+        self.show_axes = show_axes;
         self.wireframe = wireframe;
         self.xray = xray;
         self.shading = shading;
@@ -380,6 +383,7 @@ impl SceneRenderer {
             is_skinning_enabled: self.skinning
                 && self.mesh.as_ref().map(|m| m.is_skinned).unwrap_or(false),
             show_grid: self.show_grid,
+            show_axes: self.show_axes,
             show_wire: self.wireframe,
             show_xray: self.xray,
             skin_debug: self.skin_debug,

@@ -27,6 +27,8 @@ use treovl_core::engine::math::{GridVertex, Vector2, Vector3, Vector4};
 pub struct RenderOptions {
     pub is_skinning_enabled: bool,
     pub show_grid: bool,
+    /// Show the 3D coordinate axis gizmo.
+    pub show_axes: bool,
     pub show_wire: bool,
     pub show_xray: bool,
     /// Color the mesh by vertex joint weights (skin-binding debug view).
