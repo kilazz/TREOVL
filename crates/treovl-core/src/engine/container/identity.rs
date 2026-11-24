@@ -114,6 +114,37 @@ impl IdentityMap {
         })
     }
 
+    /// Load the identity map written by `unpack`. An empty map is returned for
+    /// legacy workspaces that predate `named_map.json`.
+    pub fn load(project_dir: &Path) -> Result<Self> {
+        let path = project_dir.join("named_map.json");
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        Ok(serde_json::from_slice(&std::fs::read(path)?)?)
+    }
+
+    /// Identity hint for a chunk filename.
+    pub fn hint_for(&self, chunk: &str) -> Option<crate::engine::assets::sniffer::IdentityHint> {
+        self.entries.values().find_map(|entry| {
+            if entry.get("chunk")?.as_str()? != chunk {
+                return None;
+            }
+            let str_field = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            Some(crate::engine::assets::sniffer::IdentityHint {
+                category: str_field("category"),
+                key: str_field("key"),
+                kind: str_field("kind"),
+            })
+        })
+    }
+
     pub fn save(&self, project_dir: &Path) -> Result<()> {
         std::fs::write(
             project_dir.join("named_map.json"),

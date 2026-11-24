@@ -82,6 +82,38 @@ pub struct SniffedAsset {
     pub display_name: String,
 }
 
+/// Identity information from `named_map.json` (tag20/tag21), used when the
+/// binary layout alone is ambiguous — e.g. collision boundaries and font
+/// archives both start with `CRL\0`, but their identity kind differs.
+#[derive(Debug, Clone, Default)]
+pub struct IdentityHint {
+    pub category: String,
+    pub key: String,
+    pub kind: String,
+}
+
+/// Sniff with an optional identity hint. Identity wins for collision/proxy;
+/// everything else keeps the existing binary heuristics.
+pub fn sniff_asset_with_identity(
+    data: &[u8],
+    filename_hint: &str,
+    identity: Option<&IdentityHint>,
+) -> SniffedAsset {
+    if let Some(hint) = identity {
+        let haystack = format!("{} {} {}", hint.category, hint.key, hint.kind).to_lowercase();
+        if haystack.contains("collision") || haystack.contains("proxy") {
+            return create_sniffed(
+                AssetKind::Collision,
+                "Collision Boundary (.clb)",
+                "🧱",
+                data,
+                filename_hint,
+            );
+        }
+    }
+    sniff_asset(data, filename_hint)
+}
+
 fn is_string_list_data(data: &[u8]) -> bool {
     if data.len() < 8 {
         return false;
@@ -250,6 +282,25 @@ mod tests {
             sniffed.display_name.contains("OBSOLETE"),
             "unexpected display name: {}",
             sniffed.display_name
+        );
+    }
+
+    #[test]
+    fn identity_hint_wins_for_collision() {
+        let data = [0u8; 128];
+        let hint = IdentityHint {
+            category: "[COLLISION]".into(),
+            key: "[COLLISION]0\\0".into(),
+            kind: "Collision Boundary (.clb)".into(),
+        };
+        assert_eq!(
+            sniff_asset_with_identity(&data, "chunk_0123_id0x0.bin", Some(&hint)).kind,
+            AssetKind::Collision
+        );
+        // Without identity the same bytes stay generic.
+        assert_ne!(
+            sniff_asset(&data, "chunk_0123_id0x0.bin").kind,
+            AssetKind::Collision
         );
     }
 

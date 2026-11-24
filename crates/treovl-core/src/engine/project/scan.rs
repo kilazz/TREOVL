@@ -4,7 +4,10 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::engine::assets::sniffer::{AssetKind, sniff_asset};
+use crate::engine::assets::sniffer::{
+    AssetKind, IdentityHint, sniff_asset, sniff_asset_with_identity,
+};
+use crate::engine::container::identity::IdentityMap;
 use crate::engine::container::sync::calculate_crc32;
 
 /// A chunk of the workspace together with everything the asset list needs to show it.
@@ -82,6 +85,29 @@ fn read_sync_meta(project_dir: &Path) -> (HashMap<String, bool>, HashMap<String,
 /// Lists every editable chunk of the project.
 pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
     let (cache_map, leaf_map) = read_sync_meta(project_dir);
+    let identity = IdentityMap::load(project_dir).unwrap_or_default();
+    let hints: HashMap<String, IdentityHint> = identity
+        .entries
+        .values()
+        .filter_map(|entry| {
+            let chunk = entry.get("chunk")?.as_str()?.to_owned();
+            let str_field = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            Some((
+                chunk,
+                IdentityHint {
+                    category: str_field("category"),
+                    key: str_field("key"),
+                    kind: str_field("kind"),
+                },
+            ))
+        })
+        .collect();
 
     let mut assets = Vec::new();
     let mut paths = crate::engine::container::baseline::data_chunk_files(project_dir);
@@ -94,7 +120,7 @@ pub fn scan_project_assets(project_dir: &Path) -> Vec<ScannedAsset> {
             .to_string_lossy()
             .to_string();
         let bytes = fs::read(&path).unwrap_or_default();
-        let sniffed = sniff_asset(&bytes, &filename);
+        let sniffed = sniff_asset_with_identity(&bytes, &filename, hints.get(&filename));
 
         let rel_key = filename.clone();
         let is_modified = cache_map.get(&rel_key).copied().unwrap_or_else(|| {

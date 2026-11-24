@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use treovl_core::engine::assets::animation::{parse_animation_clip, parse_facefx_master_bones};
+use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
@@ -15,6 +16,7 @@ use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
+use treovl_core::engine::container::identity::IdentityMap;
 use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
 use treovl_core::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
 use treovl_core::engine::container::sync::{
@@ -23,6 +25,7 @@ use treovl_core::engine::container::sync::{
 use treovl_core::engine::container::validator::{
     build_tag_tree, cross_validate, format_report, tag_tree_dump, validate_container,
 };
+use treovl_core::engine::project::scan::scan_project_assets;
 use treovl_core::engine::service;
 use treovl_core::utils::diff::{apply_patch, create_diff};
 
@@ -252,6 +255,14 @@ pub enum Commands {
     Validate {
         /// Chunk file or directory of chunks
         path: PathBuf,
+    },
+    /// Show every chunk, its sniffed class and its identity kind
+    Coverage {
+        /// Project directory containing data/ and named_map.json
+        project_dir: PathBuf,
+        /// Emit machine-readable JSON instead of a table
+        #[arg(long)]
+        json: bool,
     },
     /// Dump raw tag tree for a chunk (offset/tag/type/raw bytes)
     DumpTagTree {
@@ -660,6 +671,70 @@ pub fn handle_cli() -> Result<()> {
                 anyhow::bail!("{} chunk(s) failed structural validation", failures);
             }
             println!("[+] All validated chunks passed structural checks.");
+        }
+        Commands::Coverage { project_dir, json } => {
+            let identity = IdentityMap::load(&project_dir)?;
+            let assets = scan_project_assets(&project_dir);
+            let mut rows = Vec::new();
+            for asset in &assets {
+                let chunk = asset
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                let hint = identity.hint_for(&chunk);
+                let identity_kind = hint
+                    .as_ref()
+                    .map(|h| h.kind.as_str())
+                    .unwrap_or_default();
+                let identity_key = hint
+                    .as_ref()
+                    .map(|h| h.key.as_str())
+                    .unwrap_or_default();
+                let identity_collision = identity_kind.to_lowercase().contains("collision")
+                    || identity_kind.to_lowercase().contains("proxy");
+                let status = if identity_collision && asset.kind != AssetKind::Collision {
+                    "MISSED"
+                } else if asset.kind == AssetKind::Generic
+                    || (asset.kind == AssetKind::Parameter
+                        && !identity_kind.is_empty()
+                        && !identity_kind.to_lowercase().contains("parameter"))
+                {
+                    "UNKNOWN"
+                } else {
+                    "OK"
+                };
+                rows.push(serde_json::json!({
+                    "chunk": chunk,
+                    "status": status,
+                    "sniffed": asset.kind_name,
+                    "identity_kind": identity_kind,
+                    "identity_key": identity_key,
+                    "display_name": asset.display_name,
+                    "bytes": asset.size_bytes,
+                }));
+            }
+            if json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else {
+                println!("{:<6} {:<28} {:<32} {:<28} NAME", "STATUS", "CHUNK", "SNIFFED", "IDENTITY");
+                for row in &rows {
+                    println!(
+                        "{:<6} {:<28} {:<32} {:<28} {}",
+                        row["status"].as_str().unwrap_or(""),
+                        row["chunk"].as_str().unwrap_or(""),
+                        row["sniffed"].as_str().unwrap_or(""),
+                        row["identity_kind"].as_str().unwrap_or(""),
+                        row["display_name"].as_str().unwrap_or("")
+                    );
+                }
+                let unknown = rows
+                    .iter()
+                    .filter(|r| r["status"].as_str() != Some("OK"))
+                    .count();
+                println!("\n{} chunks, {} needing attention", rows.len(), unknown);
+            }
         }
         Commands::DumpTagTree { chunk, out, full } => {
             let data = fs::read(&chunk)?;
