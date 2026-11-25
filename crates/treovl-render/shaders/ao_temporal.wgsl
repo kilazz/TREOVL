@@ -46,7 +46,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         // Disocclusion: history belongs to the current surface only when the
         // reprojected pixel carried the same depth in the previous frame.
         if (h.a < 0.9999 && abs(h.a - depth) < max(0.0004, depth * 0.01)) {
-            result = mix(current, clamp(h.r, 0.0, 1.0), clamp(u.params.x, 0.0, 0.9));
+            // Neighbourhood clamp: history from a surface that used to be at
+            // this pixel would otherwise replay its silhouette on top of the
+            // new geometry. Standard variance clipping removes those ghosts.
+            let e = vec2<f32>(u.screen.z, u.screen.w) * 1.5;
+            let a0 = textureSampleLevel(current_ao, linear_sampler, uv + vec2<f32>( e.x,  e.y), 0.0).r;
+            let a1 = textureSampleLevel(current_ao, linear_sampler, uv + vec2<f32>(-e.x,  e.y), 0.0).r;
+            let a2 = textureSampleLevel(current_ao, linear_sampler, uv + vec2<f32>( e.x, -e.y), 0.0).r;
+            let a3 = textureSampleLevel(current_ao, linear_sampler, uv + vec2<f32>(-e.x, -e.y), 0.0).r;
+            let lo = min(min(a0, a1), min(a2, a3)) - 0.12;
+            let hi = max(max(a0, a1), max(a2, a3)) + 0.12;
+            result = mix(current, clamp(h.r, lo, hi), clamp(u.params.x, 0.0, 0.9));
         }
     }
 

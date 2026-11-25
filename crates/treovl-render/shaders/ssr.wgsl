@@ -147,7 +147,10 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
         FFX_SSSR_FLOAT_MAX,
     );
 
-    var current_mip = MIP_COUNT - 1;
+    // Starting at mip 5 makes `initial_advance_ray` jump to a 32x32 tile
+    // boundary; the hit stays snapped there and appears as a regular grid.
+    // Mip 2 keeps hierarchical traversal but limits tiles to 4x4 pixels.
+    var current_mip = 2;
     var mip_res = u.screen.xy * pow(0.5, f32(current_mip));
     var mip_res_inv = vec2<f32>(1.0) / mip_res;
     let uv_offset = 0.005 * exp2(f32(current_mip)) * u.screen.zw *
@@ -180,7 +183,7 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // A ray that never descended out of the coarse pyramid levels produces a
     // hit snapped to mip tiles -- visible as a regular grid of confidence.
-    if (current_mip > 0) {
+    if (current_mip > 1) {
         textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
         return;
     }

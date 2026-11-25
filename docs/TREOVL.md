@@ -2585,8 +2585,10 @@ until the first dispatch allocates the filtered texture, so binding it only in
 min-filter spans a 2x2 tile; a coarse hit could therefore validate over a whole
 tile and appear as a rectangular reflection patch. It now checks mip 0 at the
 exact hit texel. Rays that never descend past the coarse levels are rejected
-and hits are snapped to full-resolution pixel centres, removing the regular
-grid seen in the `SSR Hit` debug view. UV seams duplicate vertices with
+and hits are snapped to full-resolution pixel centres. Traversal now starts
+at mip 2 instead of mip 5: `initial_advance_ray` previously jumped to a 32x32
+tile boundary and kept the hit snapped there, producing the regular grid in
+the `SSR Hit` debug view; 4x4 tiles are visually imperceptible. UV seams duplicate vertices with
 different normals/tangents; `upload_submeshes` now averages normal and tangent
 across coincident positions so the seam has no hard shading cut.
 
@@ -2594,7 +2596,8 @@ across coincident positions so the seam has no hard shading cut.
 `Prefilter + Temporal Filter`; the bilateral prefilter alone cannot denoise the
 16-ray main pass. A new `ao_temporal.wgsl` compute pass reprojects the previous
 frame's AO using the view matrices, rejects disoccluded history by comparing
-surface depth (`max(0.0004, z * 0.01)`), and blends at 0.65. The filtered result
+surface depth (`max(0.0004, z * 0.01)`), variance-clips history against the
+current pixel's four-neighbourhood, and blends at 0.4. The filtered result
 is rebound as the mesh shader's AO view after every dispatch; temporal history
 is reset together with SSR history on render-mode changes.
 

@@ -234,7 +234,7 @@ impl AoTemporal {
                 1.0 / width as f32,
                 1.0 / height as f32,
             ],
-            params: [0.65, if self.valid { 1.0 } else { 0.0 }, 0.0, 0.0],
+            params: [0.4, if self.valid { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
