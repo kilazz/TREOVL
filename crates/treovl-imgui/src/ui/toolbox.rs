@@ -82,15 +82,13 @@ pub(crate) fn draw_toolbox(
             theme::accent::GOLD,
             format!("{} {}", TAB_ICONS[tab_index], name),
         );
-        ui.separator();
-        let mut any = false;
+        // Buttons follow the label on the same row to save vertical space.
+        ui.same_line();
         for (index, (label, color)) in ACTIONS[tab_index].iter().enumerate() {
             if label.is_empty() {
                 continue;
             }
-            if any {
-                ui.same_line();
-            }
+            ui.same_line();
             let c = [
                 ((color >> 16) & 0xff) as f32 / 255.0,
                 ((color >> 8) & 0xff) as f32 / 255.0,
@@ -103,7 +101,6 @@ pub(crate) fn draw_toolbox(
                     idx: index,
                 });
             }
-            any = true;
         }
         ui.new_line();
         ui.separator();

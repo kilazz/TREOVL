@@ -2654,8 +2654,8 @@ in `File` / `Project`, and `Layout` keeps only panel/preset commands. The
 Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
 `Create Object / Level Explorer / Console`. The separate `ToolBox` row and its text label are gone. Conversion settings
 live in their own dockable `Tools` panel where all five sorted categories are
-shown at once with gold section headers and their buttons, no extra tabs to
-open. Viewport hints (object name, `LMB orbit | Wheel zoom`, rig name, bone
+shown at once; each gold section header sits on the same row as its buttons so
+the panel stays compact, with no extra tabs to open. Viewport hints (object name, `LMB orbit | Wheel zoom`, rig name, bone
 labels), splitters and NLA rulers use the window draw list instead of the
 foreground list so they no longer paint over dock tabs and other panels. The
 two `Clear` buttons in Inspector got distinct `##assembly` / `##collision` IDs. Alongside `Studio Workspace`, `Native Editor`,
