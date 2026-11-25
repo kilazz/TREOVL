@@ -2640,7 +2640,12 @@ stores the map's waypoints in the scene. They render as cyan debug crosses via
 `level_overlay_lines()` alongside collision boxes; `Clear Level` removes them.
 `LightMarker` spawners are also collected and shown as larger amber debug
 crosses. The log reports waypoint and light counts. AI, terrain and shader
-parameters from OMP are still not imported. The `LightMarker` positions are
+parameters from OMP are still not imported. The `Load Level...` also runs `extract_all_cutscenes()` and
+`extract_quest_logic()` and stores the result in `LevelLogic`. A new `Logic`
+tab in Workbench lists cutscene sequences (with events, tracks and embedded Lua
+source) and quest conditions (context, event tag, Lua condition). `Clear Level`
+drops the logic data. AI behaviour itself is not executed. `LightMarker`
+positions are
 also uploaded as up to eight real point lights: `PointLight` in `RenderOptions`
 → `SceneUniform.point_positions/point_colors` → an inverse-square diffuse term
 in `fs_main`. The first light gets a 512px cube depth map: `point_shadow.rs`

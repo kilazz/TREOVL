@@ -261,6 +261,14 @@ pub(crate) enum WorkerMsg {
     Error(String),
 }
 
+/// Logic data extracted from the loaded `.omp`: cutscene sequences and quest
+/// conditions (Lua) that drive the map at runtime.
+#[derive(Default, Clone)]
+pub(crate) struct LevelLogic {
+    pub(crate) cutscenes: Vec<treovl_core::engine::assets::world::map::CutsceneSequenceJson>,
+    pub(crate) quests: Vec<treovl_core::engine::assets::world::map::QuestConditionJson>,
+}
+
 /// State for the texture preview shown in the inspector.
 #[derive(Default)]
 pub(crate) struct TexturePreview {
@@ -354,6 +362,7 @@ pub(crate) struct App {
     /// Scene graph entities created through the viewport Add menu.
     pub(crate) entities: Vec<SceneEntity>,
     pub(crate) active_entity: Option<usize>,
+    pub(crate) level_logic: Option<LevelLogic>,
     /// Editable transform of the active entity (Location / Rotation / Scale).
     pub(crate) transform: [[f32; 3]; 3],
     /// Last selection index for which a mesh was auto-loaded into the viewport.
@@ -439,6 +448,7 @@ impl App {
             rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,
+            level_logic: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
             last_loaded_selection: None,
             native_leaf: None,

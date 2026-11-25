@@ -573,6 +573,7 @@ impl AppHandler {
             on_update_transform: &on_update_transform,
             entities: &app.entities,
             active_entity: app.active_entity,
+            level_logic: app.level_logic.as_ref(),
             viewport_settings: &mut app.viewport,
             on_view: &on_view,
             on_frame: &on_frame,

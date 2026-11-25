@@ -69,6 +69,7 @@ pub(crate) struct UiContext<'a> {
     pub(crate) on_update_transform: &'a dyn Fn(),
     pub(crate) entities: &'a [SceneEntity],
     pub(crate) active_entity: Option<usize>,
+    pub(crate) level_logic: Option<&'a crate::state::LevelLogic>,
     pub(crate) viewport_settings: &'a mut ViewportSettings,
     pub(crate) on_view: &'a dyn Fn(u8),
     pub(crate) on_frame: &'a dyn Fn(),
@@ -274,6 +275,7 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
             ctx.on_open_leaf,
             ctx.on_apply_element,
             ctx.on_restore_element,
+            ctx.level_logic,
         );
     }
 

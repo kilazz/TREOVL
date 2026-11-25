@@ -374,6 +374,15 @@ impl App {
                                 .collect()
                         })
                         .unwrap_or_default();
+                let (cutscenes, quests) = {
+                    use treovl_core::engine::assets::world::map::{extract_all_cutscenes, extract_quest_logic};
+                    (extract_all_cutscenes(&bytes), extract_quest_logic(&bytes))
+                };
+                let logic_counts = (cutscenes.len(), quests.len());
+                self.level_logic = Some(crate::state::LevelLogic {
+                    cutscenes,
+                    quests,
+                });
                 let waypoint_count = waypoints.len();
                 let instances = match extract_map_instances(&bytes) {
                     Ok(v) => v,
@@ -488,7 +497,8 @@ impl App {
                     s.set_level_lights(lights);
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights"
+                    "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
+                    logic_counts.0, logic_counts.1
                 ));
             }
             GuiAction::UnpackLevelDependencies { omp_path } => {
@@ -559,6 +569,7 @@ impl App {
                 if let Some(s) = self.scene.as_mut() {
                     s.clear_level_parts();
                 }
+                self.level_logic = None;
                 self.log("[*] Level instances cleared");
             }
             GuiAction::LoadCollision { .. }

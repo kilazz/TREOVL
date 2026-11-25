@@ -103,6 +103,7 @@ pub(crate) fn draw_docked_workspace(
     on_open_leaf: &dyn Fn(usize),
     on_apply_element: &dyn Fn(usize, String),
     on_restore_element: &dyn Fn(usize),
+    level_logic: Option<&crate::state::LevelLogic>,
 ) {
     // The dockspace is submitted once at frame start over the main viewport
     // (see draw_ui). Panels below are real dockable windows; no declarative
@@ -285,6 +286,59 @@ pub(crate) fn draw_docked_workspace(
                         if count > 0 && wide_button(ui, "Clear Level") {
                             actions.borrow_mut().push(GuiAction::ClearLevel);
                         }
+                    }
+                    tab.end();
+                }
+                if let Some(tab) = ui.tab_item("Logic") {
+                    if let Some(logic) = level_logic {
+                        ui.text_colored(
+                            theme::accent::GOLD,
+                            format!(
+                                "Cutscenes: {} | Quest conditions: {}",
+                                logic.cutscenes.len(),
+                                logic.quests.len()
+                            ),
+                        );
+                        ui.separator();
+                        for (i, seq) in logic.cutscenes.iter().enumerate() {
+                            let _id = ui.push_id(i as i32);
+                            if ui.tree_node(seq.id.clone()).is_some() {
+                                for ev in &seq.events {
+                                    ui.text(format!(
+                                        "  {} - {}",
+                                        ev.name,
+                                        ev.description.as_deref().unwrap_or("")
+                                    ));
+                                    for track in &ev.tracks {
+                                        if let Some(script) = &track.script_code {
+                                            ui.text_colored(
+                                                theme::accent::MINT,
+                                                format!(
+                                                    "    [{}] {}",
+                                                    track.track_type, track.label
+                                                ),
+                                            );
+                                            ui.text_wrapped(script);
+                                        }
+                                    }
+                                }
+                            }
+                            drop(_id);
+                        }
+                        ui.separator();
+                        for (i, quest) in logic.quests.iter().enumerate() {
+                            let _id = ui.push_id(1000 + i as i32);
+                            if ui.tree_node(quest.context.clone()).is_some() {
+                                ui.text_colored(
+                                    theme::accent::MINT,
+                                    quest.event_tag.as_deref().unwrap_or("no event tag"),
+                                );
+                                ui.text_wrapped(&quest.lua_condition);
+                            }
+                            drop(_id);
+                        }
+                    } else {
+                        ui.text_disabled("Load an .omp to inspect its logic");
                     }
                     tab.end();
                 }
