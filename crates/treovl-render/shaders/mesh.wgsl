@@ -340,7 +340,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let shadowed_key = key_diff * mix(0.18, 1.0, key_shadow);
 
     // Optional HDRI environment lighting (black placeholder when none is loaded).
-    let refl = reflect(normalize(in.world_pos), norm);
+    let refl = reflect(normalize(in.world_pos - scene.camera_pos.xyz), norm);
     let env_uv = vec2<f32>(
         atan2(refl.z, refl.x) / 6.28318530718 + 0.5,
         acos(clamp(refl.y, -1.0, 1.0)) / 3.14159265359

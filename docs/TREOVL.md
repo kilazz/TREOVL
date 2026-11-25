@@ -2544,6 +2544,19 @@ not, so FaceFX tracks were largely unmapped.
   A **Wire α** slider (0–100%) controls the overlay alpha end-to-end
   (`RenderOptions.wire_opacity` → `upload_submeshes` → `wire_color()`).
 
+**2026-11-25 SSSR temporal disocclusion fix.** Screen-space reflection history
+is stored in screen coordinates of the previous frame, so reprojected samples
+can belong to a different surface when the camera moves. The resolve pass now
+writes a separate history target whose alpha carries the *surface depth* rather
+than the hit confidence. Before blending, the current and reprojected depths
+are compared (`max(0.0004, z * 0.01)` tolerance) and the history color is
+variance-clipped against the current pixel's four-neighbourhood. Temporal
+blend weight was reduced from 0.75 to 0.5, history is reset on render-mode and
+SSR-strength changes, and zero strength skips the SSR compute passes entirely.
+This removes the banding that appeared only after leaving Wire and rotating
+the camera. A mesh-only color attachment (`ssr_color`) keeps grid, skeleton and
+wire overlays out of the reflection source.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

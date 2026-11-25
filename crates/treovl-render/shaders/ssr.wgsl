@@ -187,6 +187,9 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
 @group(0) @binding(4) var linear_sampler: sampler;
 @group(0) @binding(5) var history_tex: texture_2d<f32>;
 @group(0) @binding(6) var resolve_depth: texture_2d<f32>;
+// Next frame's history. Alpha stores the *surface depth* (1.0 = no hit), not
+// the reflection confidence, so disocclusions can be detected reliably.
+@group(0) @binding(7) var history_out: texture_storage_2d<rgba16float, write>;
 
 @compute @workgroup_size(8, 8)
 fn cs_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -195,25 +198,45 @@ fn cs_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hit = textureLoad(hit_tex, p, 0);
     if (hit.w < 0.001) {
         textureStore(reflection_out, p, vec4<f32>(0.0));
+        textureStore(history_out, p, vec4<f32>(0.0, 0.0, 0.0, 1.0));
         return;
     }
 
     var color = textureSampleLevel(scene_color, linear_sampler, hit.xy, 0.0).rgb;
 
-    // Reproject the current surface into the previous frame and blend the
-    // previous reflection to suppress temporal shimmer.
+    // Reproject into the previous frame. History is screen-space, so when the
+    // camera moves the sample may belong to a completely different surface.
+    // Without a depth + neighbourhood test that stale colour gets smeared onto
+    // the model and shows up as bands once the camera starts rotating.
     let uv = (vec2<f32>(gid.xy) + 0.5) * u3.screen.zw;
     let surface_z = textureLoad(resolve_depth, p, 0).r;
-    if (surface_z < 0.9999) {
+    if (surface_z < 0.9999 && u3.params.w > 0.0) {
         let ndc = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, surface_z, 1.0);
         let world = u3.inv_view_proj * ndc;
         let prev_clip = u3.prev_view_proj * vec4<f32>(world.xyz / world.w, 1.0);
         let prev_uv = prev_clip.xy / prev_clip.w * 0.5 + 0.5;
         if (all(prev_uv >= vec2<f32>(0.0)) && all(prev_uv <= vec2<f32>(1.0))) {
             let history = textureSampleLevel(history_tex, linear_sampler, prev_uv, 0.0);
-            color = mix(color, history.rgb, clamp(u3.params.w, 0.0, 0.95) * history.a);
+            let same_surface = history.a < 0.9999 &&
+                abs(history.a - surface_z) < max(0.0004, surface_z * 0.01);
+            if (same_surface) {
+                // Variance clip: a valid-looking depth is not sufficient near
+                // silhouettes, so also reject colours outside the current
+                // pixel's small neighbourhood (standard temporal AA practice).
+                let e = vec2<f32>(u3.screen.z, u3.screen.w) * 1.5;
+                let c0 = textureSampleLevel(scene_color, linear_sampler, uv + vec2<f32>( e.x,  e.y), 0.0).rgb;
+                let c1 = textureSampleLevel(scene_color, linear_sampler, uv + vec2<f32>(-e.x,  e.y), 0.0).rgb;
+                let c2 = textureSampleLevel(scene_color, linear_sampler, uv + vec2<f32>( e.x, -e.y), 0.0).rgb;
+                let c3 = textureSampleLevel(scene_color, linear_sampler, uv + vec2<f32>(-e.x, -e.y), 0.0).rgb;
+                let lo = min(min(c0, c1), min(c2, c3)) - vec3<f32>(0.04);
+                let hi = max(max(c0, c1), max(c2, c3)) + vec3<f32>(0.04);
+                color = mix(color, clamp(history.rgb, lo, hi), clamp(u3.params.w, 0.0, 0.95));
+            }
         }
     }
 
+    // Alpha for the mesh shader stays the hit confidence.
     textureStore(reflection_out, p, vec4<f32>(color * hit.w, hit.w));
+    // Separate history target: alpha = surface depth for the next frame.
+    textureStore(history_out, p, vec4<f32>(color, select(1.0, surface_z, hit.w > 0.001)));
 }

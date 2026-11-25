@@ -252,7 +252,11 @@ impl SceneRenderer {
 
     /// Apply Object Editor display options to the GPU uniform block.
     pub fn set_ssr_strength(&mut self, strength: f32) {
-        self.ssr_strength = strength.clamp(0.0, 1.0);
+        let strength = strength.clamp(0.0, 1.0);
+        if self.ssr_strength != strength {
+            self.renderer.invalidate_temporal();
+        }
+        self.ssr_strength = strength;
         self.dirty = true;
     }
 

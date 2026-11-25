@@ -203,7 +203,9 @@ impl WgpuRenderer {
         let view_proj = proj * view;
         self.view_proj = view_proj;
 
-        self.ssr_frame = Some(ssr::FrameParams {
+        // Zero strength means the effect is genuinely off: do not run any SSR
+        // compute passes (and do not keep feeding temporal history).
+        self.ssr_frame = (options.ssr_strength > 0.001).then_some(ssr::FrameParams {
             inv_view_proj: view_proj.inverse(),
             view_proj,
             camera_pos: eye,

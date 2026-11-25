@@ -52,6 +52,10 @@ pub(crate) struct Ssr {
     reflection_view: Option<wgpu::TextureView>,
     history: Option<wgpu::Texture>,
     history_view: Option<wgpu::TextureView>,
+    /// Written by the resolve pass, then copied into `history`. Its alpha holds
+    /// the *surface depth* so the next frame can reject disoccluded history.
+    history_next: Option<wgpu::Texture>,
+    history_next_view: Option<wgpu::TextureView>,
     last_view_proj: Option<glam::Mat4>,
     history_valid: bool,
 }
@@ -142,6 +146,8 @@ impl Ssr {
                 },
                 texture(5, wgpu::TextureSampleType::Float { filterable: true }),
                 texture(6, wgpu::TextureSampleType::Float { filterable: false }),
+                // Next-frame history: rgb = reflection, a = surface depth.
+                storage(7, wgpu::TextureFormat::Rgba16Float),
             ],
         });
 
@@ -197,6 +203,8 @@ impl Ssr {
             reflection_view: None,
             history: None,
             history_view: None,
+            history_next: None,
+            history_next_view: None,
             last_view_proj: None,
             history_valid: false,
         })
@@ -315,7 +323,15 @@ impl Ssr {
                 .unwrap()
                 .create_view(&Default::default()),
         );
+        self.history_next = Some(make_color("SSSR Temporal History Next"));
+        self.history_next_view = Some(
+            self.history_next
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
         self.last_view_proj = None;
+        self.history_valid = false;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -356,7 +372,7 @@ impl Ssr {
                 frame.max_steps as f32,
                 frame.thickness,
                 0.0,
-                if self.history_valid { 0.75 } else { 0.0 },
+                if self.history_valid { 0.5 } else { 0.0 },
             ],
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniform]));
@@ -441,6 +457,12 @@ impl Ssr {
                         self.pyramid_view.as_ref().unwrap(),
                     ),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.history_next_view.as_ref().unwrap(),
+                    ),
+                },
             ],
         });
 
@@ -479,10 +501,12 @@ impl Ssr {
             pass.set_bind_group(0, &resolve_group, &[]);
             pass.dispatch_workgroups(x, y, z);
         }
-        // Keep this frame's result as next frame's temporal history.
+        // Keep this frame's result as next frame's temporal history. The resolve
+        // pass writes surface depth into alpha, which is essential for rejecting
+        // history from surfaces exposed by camera motion.
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: self.reflection.as_ref().unwrap(),
+                texture: self.history_next.as_ref().unwrap(),
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
