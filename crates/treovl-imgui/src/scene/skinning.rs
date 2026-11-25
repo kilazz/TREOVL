@@ -110,11 +110,16 @@ pub(crate) fn sample_tracks(
             continue;
         }
         let scale = track.time_scale.max(0.01);
-        let sample = local * scale;
+        let raw_sample = local * scale;
         let clip_duration = clip.duration_seconds.max(1e-4);
-        if sample > clip_duration {
-            continue;
-        }
+        let sample = if track.loop_enabled && clip_duration > 0.0 {
+            raw_sample % clip_duration
+        } else {
+            if raw_sample > clip_duration {
+                continue;
+            }
+            raw_sample
+        };
         let strip_length = clip_duration / scale;
 
         // Influence = keyframed curve (or constant weight) × fade envelope.

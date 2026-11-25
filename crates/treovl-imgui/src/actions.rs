@@ -321,6 +321,7 @@ impl App {
             | GuiAction::NlaSetBlend { .. }
             | GuiAction::NlaToggleMute(..)
             | GuiAction::NlaToggleSolo(..)
+            | GuiAction::NlaToggleLoop(..)
             | GuiAction::NlaSetOffset { .. }
             | GuiAction::NlaSetScale { .. }
             | GuiAction::NlaSetFade { .. }

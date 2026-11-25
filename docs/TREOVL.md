@@ -2638,7 +2638,10 @@ space, which is what FaceFX animation was authored for; evaluating a
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
-`state/actions.rs` and is re-exported from `state`.
+`state/actions.rs` and is re-exported from `state`. Each NLA track now has its
+own `Loop` toggle (green `L` button next to M/S): `NlaToggleLoop` wraps the
+clip sample with `sample % duration` instead of stopping at the end, so body
+and FaceFX strips can loop independently.
 
 **2026-11-25 CE-style modular UI.** The main menu gained `Layout` with panel
 toggles and `CE / Studio / Minimal` presets. The toolbar gained a dense `CMD`

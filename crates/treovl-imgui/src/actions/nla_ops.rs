@@ -72,6 +72,14 @@ impl App {
                     s.nla_touch();
                 }
             }
+            GuiAction::NlaToggleLoop(track) => {
+                if let Some(s) = self.scene.as_mut() {
+                    if let Some(t) = s.nla_tracks_mut().get_mut(track) {
+                        t.loop_enabled = !t.loop_enabled;
+                    }
+                    s.nla_touch();
+                }
+            }
             GuiAction::NlaSetOffset { track, offset } => {
                 if let Some(s) = self.scene.as_mut() {
                     if let Some(t) = s.nla_tracks_mut().get_mut(track) {

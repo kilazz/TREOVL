@@ -58,6 +58,8 @@ pub(crate) struct NlaTrack {
     pub(crate) blend: NlaBlend,
     pub(crate) muted: bool,
     pub(crate) solo: bool,
+    /// Loop the clip strip instead of stopping after one playback.
+    pub(crate) loop_enabled: bool,
     /// Strip start on the master timeline, in seconds.
     pub(crate) offset: f32,
     /// Playback speed multiplier.
@@ -79,6 +81,7 @@ impl NlaTrack {
             blend: NlaBlend::Replace,
             muted: false,
             solo: false,
+            loop_enabled: false,
             offset: 0.0,
             time_scale: 1.0,
             fade_in: 0.0,

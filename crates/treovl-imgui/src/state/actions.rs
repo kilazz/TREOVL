@@ -67,6 +67,7 @@ pub(crate) enum GuiAction {
     },
     NlaToggleMute(usize),
     NlaToggleSolo(usize),
+    NlaToggleLoop(usize),
     NlaSetOffset {
         track: usize,
         offset: f32,

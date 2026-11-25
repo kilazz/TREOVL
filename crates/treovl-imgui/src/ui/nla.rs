@@ -132,6 +132,17 @@ pub(crate) fn draw_nla_editor(
         }
         drop(_sc);
         ui.same_line();
+        let loop_color = if track.loop_enabled {
+            [0.30, 0.70, 0.35, 1.0]
+        } else {
+            [0.35, 0.35, 0.38, 1.0]
+        };
+        let _lc = ui.push_style_color(StyleColor::Button, loop_color);
+        if wide_button(ui, format!("L##nla_loop_{id}")) {
+            actions.borrow_mut().push(GuiAction::NlaToggleLoop(i));
+        }
+        drop(_lc);
+        ui.same_line();
 
         // Blend mode.
         ui.set_next_item_width(86.0);
