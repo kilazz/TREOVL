@@ -77,13 +77,20 @@ pub(crate) fn draw_toolbox(
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     _catalog: &i18n::Catalog,
 ) {
+    // Fixed label column: every button row starts at the same X.
+    let label_width = TABS
+        .iter()
+        .enumerate()
+        .map(|(i, name)| ui.calc_text_size(format!("{} {}", TAB_ICONS[i], name))[0])
+        .fold(0.0f32, f32::max);
+
     for (tab_index, name) in TABS.iter().enumerate() {
+        let row = ui.cursor_pos();
         ui.text_colored(
             theme::accent::GOLD,
             format!("{} {}", TAB_ICONS[tab_index], name),
         );
-        // Buttons follow the label on the same row to save vertical space.
-        ui.same_line();
+        ui.set_cursor_pos([row[0] + label_width + 10.0, row[1]]);
         for (index, (label, color)) in ACTIONS[tab_index].iter().enumerate() {
             if label.is_empty() {
                 continue;

@@ -110,7 +110,9 @@ pub(crate) fn draw_docked_workspace(
     // inside Dear ImGui. Drag a tab to dock it anywhere.
     let k = keys();
 
-    ui.window(k.studio.label("Studio Workspace")).build(|| {
+    ui.window(k.studio.label("Studio Workspace"))
+        .size([960.0, 118.0], dear_imgui_rs::Condition::FirstUseEver)
+        .build(|| {
         draw_object_toolbar(
             ui,
             viewport_settings,
@@ -119,7 +121,9 @@ pub(crate) fn draw_docked_workspace(
         );
     });
 
-    ui.window(k.tools.label("Tools")).build(|| {
+    ui.window(k.tools.label("Tools"))
+        .size([980.0, 150.0], dear_imgui_rs::Condition::FirstUseEver)
+        .build(|| {
         super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
     });
 
@@ -226,7 +230,9 @@ pub(crate) fn draw_docked_workspace(
 
     // CE-style workbench: one dockable window with the tabs a level editor
     // expects. Every tab renders the same real panels as the classic layout.
-    ui.window(k.workbench.label("Workbench")).build(|| {
+    ui.window(k.workbench.label("Workbench"))
+        .size([420.0, 240.0], dear_imgui_rs::Condition::FirstUseEver)
+        .build(|| {
         if let Some(tabs) = ui.tab_bar("##ce_workbench") {
             if let Some(tab) = ui.tab_item("Create Object") {
                 ui.text_colored(theme::accent::GOLD, "Add to scene");
