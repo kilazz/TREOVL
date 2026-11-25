@@ -480,6 +480,8 @@ impl WgpuRenderer {
             if let Some(view) = self.ssr.reflection_view().cloned() {
                 self.pipelines.set_reflection_view(&self.device, view);
             }
+            self.pipelines
+                .set_ssr_source_view(&self.device, mesh_color_view.clone());
         }
     }
 

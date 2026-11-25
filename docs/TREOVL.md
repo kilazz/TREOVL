@@ -2598,6 +2598,13 @@ surface depth (`max(0.0004, z * 0.01)`), and blends at 0.65. The filtered result
 is rebound as the mesh shader's AO view after every dispatch; temporal history
 is reset together with SSR history on render-mode changes.
 
+The `Buf` list also gained `SSR Source` (index 11), which displays the raw
+mesh-only color texture that SSR resolves from. Comparing it with `SSR Hit`
+separates a contaminated source from a raymarch/validation problem. Reference
+`F:\FidelityFX-SSSR\sample\src\Shaders\Intersect.hlsl` confirms the ray direction
+is built in view space with `g_view`/`g_proj` and the most-detailed mip is
+configurable; the WGSL port uses the equivalent world-space formulation.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

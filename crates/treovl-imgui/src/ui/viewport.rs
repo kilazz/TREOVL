@@ -254,6 +254,7 @@ pub(crate) fn draw_object_toolbar(
         "SSR Color",
         "Gloss",
         "Source",
+        "SSR Source",
     ];
     let mut debug_index = vp.debug_view as usize;
     if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {

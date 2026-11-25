@@ -74,6 +74,8 @@ pub struct Pipelines {
     pub shadow_far_scene_bind_group: wgpu::BindGroup,
     pub reflection_placeholder: wgpu::Texture,
     pub reflection_placeholder_view: wgpu::TextureView,
+    /// Mesh-only SSR source texture, exposed for raw buffer inspection.
+    pub ssr_source_view: Option<wgpu::TextureView>,
     pub reflection_view: Option<wgpu::TextureView>,
     pub shadow_bind_group_layout: wgpu::BindGroupLayout,
     pub shadow_pipeline: wgpu::RenderPipeline,
@@ -490,6 +492,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
             ],
         });
     let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -522,6 +534,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             },
             wgpu::BindGroupEntry {
                 binding: 6,
+                resource: wgpu::BindingResource::TextureView(&reflection_placeholder_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
                 resource: wgpu::BindingResource::TextureView(&reflection_placeholder_view),
             },
         ],
@@ -999,6 +1015,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         shadow_far_scene_bind_group,
         reflection_placeholder,
         reflection_placeholder_view,
+        ssr_source_view: None,
         reflection_view: None,
         shadow_bind_group_layout,
         shadow_buffer,
@@ -1012,6 +1029,16 @@ impl Pipelines {
     /// Point the mesh shader's reflection binding at the SSR resolve output.
     pub fn set_reflection_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
         self.reflection_view = Some(view);
+        let (w, h) = (
+            self.prev_depth_texture.width(),
+            self.prev_depth_texture.height(),
+        );
+        self.resize_prev_depth(device, w.max(1), h.max(1), true);
+    }
+
+    /// Expose the mesh-only SSR source texture for raw buffer inspection.
+    pub fn set_ssr_source_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
+        self.ssr_source_view = Some(view);
         let (w, h) = (
             self.prev_depth_texture.width(),
             self.prev_depth_texture.height(),
@@ -1056,6 +1083,14 @@ impl Pipelines {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(
                         self.reflection_view
+                            .as_ref()
+                            .unwrap_or(&self.reflection_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.ssr_source_view
                             .as_ref()
                             .unwrap_or(&self.reflection_placeholder_view),
                     ),
@@ -1121,6 +1156,14 @@ impl Pipelines {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(
                         self.reflection_view
+                            .as_ref()
+                            .unwrap_or(&self.reflection_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.ssr_source_view
                             .as_ref()
                             .unwrap_or(&self.reflection_placeholder_view),
                     ),
@@ -1195,6 +1238,14 @@ impl Pipelines {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(
                         self.reflection_view
+                            .as_ref()
+                            .unwrap_or(&self.reflection_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.ssr_source_view
                             .as_ref()
                             .unwrap_or(&self.reflection_placeholder_view),
                     ),

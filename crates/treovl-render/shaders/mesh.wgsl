@@ -138,6 +138,9 @@ var shadow_sampler: sampler_comparison;
 var shadow_map_far: texture_depth_2d;
 @group(2) @binding(6)
 var reflection_map: texture_2d<f32>;
+// Mesh-only SSR source, bound for raw buffer inspection.
+@group(2) @binding(7)
+var ssr_source: texture_2d<f32>;
 @group(2) @binding(2)
 var ao_map: texture_2d<f32>;
 @group(2) @binding(3)
@@ -415,6 +418,9 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     }
     if (dbg == 10u) {
         return mesh_out(vec4<f32>(src_color, 1.0), norm);
+    }
+    if (dbg == 11u) {
+        return mesh_out(vec4<f32>(textureSampleLevel(ssr_source, env_sampler, refl_uv, 0.0).rgb, 1.0), norm);
     }
 
     return mesh_out_src(vec4<f32>(final_color, 1.0), norm, vec4<f32>(src_color, 1.0));
