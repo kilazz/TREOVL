@@ -220,6 +220,25 @@ pub(crate) fn draw_object_toolbar(
     // ---- LIGHT: shadows, AO and exposure --------------------------------
     ui.text_colored(theme::accent::GOLD, "LIGHT");
     ui.same_line();
+    // Shading presets are exposed directly in the toolbar (the old popup was
+    // defined but never opened), so switching to Flat is always one click.
+    ui.text("Shade");
+    ui.same_line();
+    let shading_modes = ["Studio", "MatCap", "Flat", "Scene"];
+    for (i, mode) in shading_modes.iter().enumerate() {
+        if i > 0 {
+            ui.same_line();
+        }
+        let label = if vp.shading == i as u8 {
+            format!("[{mode}]")
+        } else {
+            (*mode).to_owned()
+        };
+        if ui.small_button(label) {
+            vp.shading = i as u8;
+        }
+    }
+    ui.same_line();
     styled_toggle(ui, "Shadows", &mut vp.shadows);
     ui.same_line();
     styled_toggle(ui, "AO", &mut vp.ao);
