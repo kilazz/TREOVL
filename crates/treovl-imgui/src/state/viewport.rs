@@ -84,7 +84,7 @@ impl Default for ViewportFlags {
 pub struct ViewportSettings {
     pub flags: ViewportFlags,
     pub grid_subdiv: i32,
-    pub shading: u8,     // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
+    pub shading: u8, // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
     /// 0 = normal shading, 1.. = inspect an intermediate shading buffer.
     pub debug_view: u8,
     pub color_mode: u8,  // 0 Theme, 1 Object, 2 Random

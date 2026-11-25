@@ -2577,6 +2577,15 @@ view forces `params.x` to the lit path so the Flat preset cannot bypass it, and
 the renderer cache key includes the view id. This isolates shading artifacts
 without changing the underlying effect state.
 
+**2026-11-25 AO binding and SSR hit validation.** `cortao.ao_view()` is `None`
+until the first dispatch allocates the filtered texture, so binding it only in
+`WgpuRenderer::new()` left the mesh sampling the black placeholder permanently.
+`dispatch_cortao()` now rebinds the real view after every dispatch. SSR
+`validate_hit()` was checking hits against mip 1 of the depth pyramid, whose
+min-filter spans a 2x2 tile; a coarse hit could therefore validate over a whole
+tile and appear as a rectangular reflection patch. It now checks mip 0 at the
+exact hit texel.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

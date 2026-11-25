@@ -99,8 +99,11 @@ fn validate_hit(hit: vec3<f32>, uv: vec2<f32>, world_ray_dir: vec3<f32>) -> f32 
     let manhattan = abs(hit.xy - uv);
     if (all(manhattan < 2.0 * u.screen.zw)) { return 0.0; }
 
+    // Validate against FULL-RESOLUTION depth. Mip 1 is a min-filter of a 2x2
+    // tile, so a coarse hit can pass validation over an entire tile and shows
+    // up as a rectangular patch of false reflection.
     let texel = vec2<i32>(hit.xy * u.screen.xy);
-    let surface_z = load_depth(texel / 2, 1);
+    let surface_z = load_depth(texel, 0);
     if (surface_z >= 0.9999) { return 0.0; }
 
     let n = textureLoad(normal_tex, texel, 0).xyz * 2.0 - 1.0;
