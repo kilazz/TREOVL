@@ -246,6 +246,7 @@ impl SceneRenderer {
         };
         if changed {
             self.dirty = true;
+            self.renderer.invalidate_temporal();
         }
     }
 
@@ -294,6 +295,7 @@ impl SceneRenderer {
             || self.ao != ao
         {
             self.dirty = true;
+            self.renderer.invalidate_temporal();
         }
         self.skinning = skinning;
         self.surface_wire = surface_wire;

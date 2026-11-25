@@ -164,6 +164,11 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
+    /// Drop temporal histories after a render-mode change.
+    pub fn invalidate_temporal(&mut self) {
+        self.ssr.reset_history();
+    }
+
     pub fn new() -> Result<Self> {
         pollster::block_on(Self::init_async())
     }

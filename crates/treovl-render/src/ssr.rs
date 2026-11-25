@@ -53,6 +53,7 @@ pub(crate) struct Ssr {
     history: Option<wgpu::Texture>,
     history_view: Option<wgpu::TextureView>,
     last_view_proj: Option<glam::Mat4>,
+    history_valid: bool,
 }
 
 impl Ssr {
@@ -197,11 +198,19 @@ impl Ssr {
             history: None,
             history_view: None,
             last_view_proj: None,
+            history_valid: false,
         })
     }
 
     pub(crate) fn reflection_view(&self) -> Option<&wgpu::TextureView> {
         self.reflection_view.as_ref()
+    }
+
+    /// Drop the temporal history after a render-mode change (e.g. wireframe),
+    /// otherwise ghost reflections from the previous pass leak into shading.
+    pub fn reset_history(&mut self) {
+        self.history_valid = false;
+        self.last_view_proj = None;
     }
 
     fn ensure_targets(&mut self, device: &wgpu::Device, width: u32, height: u32) {
@@ -343,7 +352,12 @@ impl Ssr {
                 1.0 / width as f32,
                 1.0 / height as f32,
             ],
-            params: [frame.max_steps as f32, frame.thickness, 0.0, 0.75],
+            params: [
+                frame.max_steps as f32,
+                frame.thickness,
+                0.0,
+                if self.history_valid { 0.75 } else { 0.0 },
+            ],
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniform]));
 
@@ -487,5 +501,6 @@ impl Ssr {
         );
         queue.submit(std::iter::once(encoder.finish()));
         self.last_view_proj = Some(frame.view_proj);
+        self.history_valid = true;
     }
 }
