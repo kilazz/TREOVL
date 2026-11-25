@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use dear_imgui_rs::{Ui, WindowKey};
+use dear_imgui_rs::{DockLayout, DockSplit, Ui, WindowKey};
 
 use super::workspace::{draw_animation_bar, draw_viewport_content};
 use super::*;
@@ -25,13 +25,33 @@ static KEYS: OnceLock<Keys> = OnceLock::new();
 
 fn keys() -> &'static Keys {
     KEYS.get_or_init(|| Keys {
-        outliner: WindowKey::new("outliner", "Outliner").expect("valid window key"),
+        outliner: WindowKey::new("asset_browser", "Asset Browser").expect("valid window key"),
         viewport: WindowKey::new("viewport", "3D Viewport").expect("valid window key"),
-        inspector: WindowKey::new("inspector", "Inspector").expect("valid window key"),
+        inspector: WindowKey::new("properties", "Properties").expect("valid window key"),
         timeline: WindowKey::new("timeline", "Timeline / NLA").expect("valid window key"),
         log: WindowKey::new("log", "Terminal Log").expect("valid window key"),
         workbench: WindowKey::new("workbench", "Workbench").expect("valid window key"),
     })
+}
+
+pub(crate) fn default_layout() -> DockLayout {
+    let k = keys();
+    DockLayout::split(
+        DockSplit::Left,
+        0.22,
+        DockLayout::tabs([&k.outliner]),
+        DockLayout::split(
+            DockSplit::Right,
+            0.78,
+            DockLayout::split(
+                DockSplit::Up,
+                0.72,
+                DockLayout::tabs([&k.viewport, &k.workbench]),
+                DockLayout::tabs([&k.timeline, &k.log]),
+            ),
+            DockLayout::tabs([&k.inspector]),
+        ),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -74,7 +94,7 @@ pub(crate) fn draw_docked_workspace(
     // inside Dear ImGui. Drag a tab to dock it anywhere.
     let k = keys();
 
-    ui.window(k.outliner.label("Outliner")).build(|| {
+    ui.window(k.outliner.label("Asset Browser")).build(|| {
         draw_resources(
             ui,
             resources,
@@ -110,7 +130,7 @@ pub(crate) fn draw_docked_workspace(
         );
     });
 
-    ui.window(k.inspector.label("Inspector")).build(|| {
+    ui.window(k.inspector.label("Properties")).build(|| {
         bold_text(
             ui,
             bold_font,

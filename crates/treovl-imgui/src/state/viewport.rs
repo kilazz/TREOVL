@@ -72,7 +72,8 @@ impl Default for ViewportFlags {
             character_filter: false,
             anim_visible: true,
             log_visible: true,
-            docks: false,
+            // CE-style by default: every panel is a real dockable window.
+            docks: true,
         }
     }
 }

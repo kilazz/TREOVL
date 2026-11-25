@@ -2653,7 +2653,10 @@ suffixes so they no longer collide with the VIEW/LIGHT rows (Dear ImGui
 reported "2 visible items with conflicting ID"). The dockspace is submitted
 at frame start over the main viewport (after the menu bar) rather than inside
 a tab item, so panels can actually be dragged and docked left/right/center/
-bottom; a zero-size dummy after the tool shelf satisfies the patched ImGui
+bottom, with a default CE-like layout (Asset Browser left, Viewport/Workbench
+center, Properties right, Timeline/Log bottom). In dock mode the root window
+shrinks to a top toolbar strip so it does not cover the dockspace. A zero-size
+dummy after the tool shelf satisfies the patched ImGui
 cursor-boundary assertion. CORTAO's packed texture is padded to at least
 128px so its fixed eight mip levels remain valid in a small viewport. A part whose bones are not
 named by any active clip now follows the matching body bone rigidly, so a

@@ -72,40 +72,9 @@ pub(crate) fn draw_studio_workspace(
     );
     ui.separator();
     if viewport_settings.docks {
-        docks::draw_docked_workspace(
-            ui,
-            resources,
-            selected,
-            filter,
-            character_index,
-            selected_character,
-            viewport_settings,
-            actions,
-            project,
-            on_load_mesh,
-            scene,
-            scene_tex,
-            scene_info,
-            scene.and_then(|s| s.face_timeline()),
-            bold_font,
-            mono_font,
-            log,
-            tex_preview,
-            mesh_stats,
-            rig_cache,
-            facefx_cache,
-            transform,
-            on_update_transform,
-            entities,
-            active_entity,
-            catalog,
-            on_orbit,
-            on_zoom,
-            on_select_object,
-            on_toggle_play,
-            on_set_time,
-        );
-        draw_status_bar(ui, status);
+        // The dockable panels are drawn as top-level windows from draw_ui;
+        // the root window is only the top toolbar strip in this mode.
+        ui.dummy([0.0, 0.0]);
         return;
     }
     // ---- Three-column editor area (fills remaining height) ---------------

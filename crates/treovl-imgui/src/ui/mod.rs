@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use dear_imgui_rs::{Condition, Ui};
+use dear_imgui_rs::{Condition, DockLayoutApply, Ui};
 
 use crate::{i18n, icons, scene, state::*, theme};
 
@@ -124,7 +124,11 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
     // but after the menu bar (which repositions its cursor for the right-side
     // summary). Hosting it inside a tab item made every panel immovable.
     if ctx.viewport_settings.flags.docks {
-        let _ = ui.dockspace().main_viewport().build();
+        let _ = ui
+            .dockspace()
+            .main_viewport()
+            .layout(&docks::default_layout(), DockLayoutApply::IfMissing)
+            .build();
     }
 
     let avail = ui.io().display_size();
@@ -138,7 +142,19 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE;
     ui.window("##workspace_root")
         .position([0.0, menu_h], Condition::Always)
-        .size([avail[0], avail[1] - menu_h], Condition::Always)
+        // In dock mode the root window is only the top toolbar strip; the
+        // dockspace underneath must stay visible for the docked panels.
+        .size(
+            [
+                avail[0],
+                if ctx.viewport_settings.flags.docks {
+                    116.0
+                } else {
+                    avail[1] - menu_h
+                },
+            ],
+            Condition::Always,
+        )
         .flags(root_flags)
         .build(|| {
             if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
@@ -212,6 +228,42 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
                 }
             }
         });
+
+    if ctx.viewport_settings.flags.docks {
+        docks::draw_docked_workspace(
+            ui,
+            ctx.resources,
+            ctx.selected,
+            ctx.filter,
+            ctx.character_index,
+            ctx.selected_character,
+            ctx.viewport_settings,
+            ctx.actions,
+            ctx.project,
+            ctx.on_load_mesh,
+            ctx.scene,
+            ctx.scene_tex,
+            ctx.scene_info,
+            ctx.scene.and_then(|s| s.face_timeline()),
+            ctx.bold_font,
+            ctx.mono_font,
+            ctx.log,
+            ctx.tex_preview,
+            ctx.mesh_stats,
+            ctx.rig_cache,
+            ctx.facefx_cache,
+            ctx.transform,
+            ctx.on_update_transform,
+            ctx.entities,
+            ctx.active_entity,
+            ctx.catalog,
+            ctx.on_orbit,
+            ctx.on_zoom,
+            ctx.on_select_object,
+            ctx.on_toggle_play,
+            ctx.on_set_time,
+        );
+    }
 
     // Authoring popup: real Add Leaf / Add Container operations.
     if *ctx.show_authoring {
