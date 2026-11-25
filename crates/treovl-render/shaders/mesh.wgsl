@@ -5,7 +5,7 @@ struct SceneUniform {
     light_view_proj: mat4x4<f32>,
     far_light_view_proj: mat4x4<f32>,
     flags: vec4<f32>, // x: shadows, y: ao, zw: light direction xy
-    cascade: vec4<f32>, // x: split distance, y: cascade count, z: SSR strength
+    cascade: vec4<f32>, // x: split, y: cascades, z: SSR strength, w: debug view
     camera_pos: vec4<f32>,
 };
 
@@ -380,6 +380,43 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let src_color = tex_color.rgb * lighting_base * brightness + spec_color;
     // The visible color additionally contains the screen-space reflection.
     let final_color = src_color + tex_color.rgb * (env_light - env_base) * brightness;
+
+    // ---- Buffer inspection ------------------------------------------------
+    // Values are taken from the same variables that feed the final shading, so
+    // a bad normal/AO/shadow/reflection is visible at the exact pixel.
+    let dbg = u32(scene.cascade.w);
+    if (dbg == 1u) {
+        return mesh_out(vec4<f32>(normalize(in.world_normal) * 0.5 + vec3<f32>(0.5), 1.0), norm);
+    }
+    if (dbg == 2u) {
+        return mesh_out(vec4<f32>(norm * 0.5 + vec3<f32>(0.5), 1.0), norm);
+    }
+    if (dbg == 3u) {
+        return mesh_out(vec4<f32>(T * 0.5 + vec3<f32>(0.5), 1.0), norm);
+    }
+    if (dbg == 4u) {
+        let d = clamp(linearize_depth(in.clip_position.z / in.clip_position.w) / 50.0, 0.0, 1.0);
+        return mesh_out(vec4<f32>(vec3<f32>(d), 1.0), norm);
+    }
+    if (dbg == 5u) {
+        return mesh_out(vec4<f32>(vec3<f32>(ao_raw), 1.0), norm);
+    }
+    if (dbg == 6u) {
+        return mesh_out(vec4<f32>(vec3<f32>(key_shadow), 1.0), norm);
+    }
+    if (dbg == 7u) {
+        return mesh_out(vec4<f32>(vec3<f32>(reflection.a), 1.0), norm);
+    }
+    if (dbg == 8u) {
+        return mesh_out(vec4<f32>(reflection.rgb, 1.0), norm);
+    }
+    if (dbg == 9u) {
+        return mesh_out(vec4<f32>(vec3<f32>(gloss), 1.0), norm);
+    }
+    if (dbg == 10u) {
+        return mesh_out(vec4<f32>(src_color, 1.0), norm);
+    }
+
     return mesh_out_src(vec4<f32>(final_color, 1.0), norm, vec4<f32>(src_color, 1.0));
 }
 

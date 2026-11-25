@@ -133,6 +133,7 @@ impl SceneRenderer {
             brightness: self.brightness,
             ssr_strength: self.ssr_strength,
             light_set: self.light_set,
+            debug_view: self.debug_view,
             size: (w, h),
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,

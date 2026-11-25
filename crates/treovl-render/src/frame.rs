@@ -144,6 +144,7 @@ impl WgpuRenderer {
             ],
             fov_bits: cam.fov_degrees.to_bits(),
             lighting_mode: cam.lighting_mode,
+            debug_view: options.debug_view,
             up_axis: cam.up_axis,
             show_grid,
             show_wire,
@@ -313,7 +314,13 @@ impl WgpuRenderer {
         let scene_uniform = SceneUniform {
             view_proj: view_proj.to_cols_array(),
             params: [
-                cam.lighting_mode as f32,
+                // Buffer debug views need the full lit path to reach the end of
+                // fs_main, so ignore the Flat/Unlit preset while debugging.
+                if options.debug_view == 0 {
+                    cam.lighting_mode as f32
+                } else {
+                    0.0
+                },
                 if is_skinning_enabled && !skin_matrices.is_empty() {
                     1.0
                 } else {
@@ -353,7 +360,7 @@ impl WgpuRenderer {
                 } else {
                     options.ssr_strength
                 },
-                0.0,
+                options.debug_view as f32,
             ],
             camera_pos: [eye.x, eye.y, eye.z, 1.0],
         };

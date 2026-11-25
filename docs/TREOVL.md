@@ -2568,6 +2568,15 @@ produced large polygonal dark patches. Both cascades now use
 `sz = -1/(far-near)`, `tz = -near/(far-near)` and the fragment shader compares
 `lp.z` directly instead of `lp.z * 0.5 + 0.5`.
 
+**2026-11-25 buffer inspection mode.** The `LIGHT` toolbar now has a `Buf`
+combo selecting `Off / WorldNormal / MappedNormal / Tangent / Depth / AO /
+Shadow / SSR Hit / SSR Color / Gloss / Source`. The index travels as
+`SceneUniform.cascade.w` into `fs_main`, which early-returns the requested
+intermediate value from the very variables used by the final shading. A debug
+view forces `params.x` to the lit path so the Flat preset cannot bypass it, and
+the renderer cache key includes the view id. This isolates shading artifacts
+without changing the underlying effect state.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

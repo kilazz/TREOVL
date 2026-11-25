@@ -85,6 +85,8 @@ pub struct ViewportSettings {
     pub flags: ViewportFlags,
     pub grid_subdiv: i32,
     pub shading: u8,     // 0 Studio, 1 MatCap, 2 Flat, 3 Scene Lights
+    /// 0 = normal shading, 1.. = inspect an intermediate shading buffer.
+    pub debug_view: u8,
     pub color_mode: u8,  // 0 Theme, 1 Object, 2 Random
     pub orientation: u8, // 0 Global, 1 Local, 2 View, 3 Cursor
     pub select_mode: u8, // 0 Select Box, 1 Circle, 2 Lasso
@@ -116,6 +118,7 @@ impl Default for ViewportSettings {
             flags: ViewportFlags::default(),
             grid_subdiv: 10,
             shading: 0,
+            debug_view: 0,
             color_mode: 0,
             orientation: 0,
             select_mode: 0,

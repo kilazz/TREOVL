@@ -51,6 +51,8 @@ pub struct RenderOptions {
     pub brightness: f32,
     /// Lighting preset index (0 Ground, 1 Underground, 2 Town, 3 Sky).
     pub light_set: u8,
+    /// 0 = normal shading, 1.. = visualize an intermediate buffer.
+    pub debug_view: u8,
     pub size: (u32, u32),
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],
@@ -106,6 +108,7 @@ struct RenderStateKey {
     target_bits: [u32; 3],
     fov_bits: u32,
     lighting_mode: u32,
+    debug_view: u8,
     up_axis: u32,
     show_grid: bool,
     show_wire: bool,

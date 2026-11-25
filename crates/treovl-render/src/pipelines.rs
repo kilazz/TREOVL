@@ -25,7 +25,7 @@ pub struct SceneUniform {
     pub light_view_proj: [f32; 16],
     pub far_light_view_proj: [f32; 16],
     pub flags: [f32; 4],
-    /// x: cascade split distance, y: cascade count, z: SSR strength, w: reserved.
+    /// x: cascade split distance, y: cascade count, z: SSR strength, w: debug view id.
     pub cascade: [f32; 4],
     pub camera_pos: [f32; 4],
 }

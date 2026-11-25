@@ -70,6 +70,7 @@ pub struct SceneRenderer {
     wireframe: bool,
     xray: bool,
     shading: u8,
+    debug_view: u8,
     skinning: bool,
     surface_wire: bool,
     skin_debug: bool,
@@ -162,6 +163,7 @@ impl SceneRenderer {
             wireframe: false,
             xray: false,
             shading: 0,
+            debug_view: 0,
             skinning: true,
             surface_wire: false,
             skin_debug: false,
@@ -245,6 +247,15 @@ impl SceneRenderer {
             _ => 0,
         };
         if changed {
+            self.dirty = true;
+            self.renderer.invalidate_temporal();
+        }
+    }
+
+    /// Select an intermediate buffer to display instead of the shaded result.
+    pub fn set_debug_view(&mut self, view: u8) {
+        if self.debug_view != view {
+            self.debug_view = view;
             self.dirty = true;
             self.renderer.invalidate_temporal();
         }

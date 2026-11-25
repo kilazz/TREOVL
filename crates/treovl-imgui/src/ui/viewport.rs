@@ -239,6 +239,29 @@ pub(crate) fn draw_object_toolbar(
         }
     }
     ui.same_line();
+    ui.text("Buf");
+    ui.same_line();
+    ui.set_next_item_width(120.0);
+    let debug_labels = [
+        "Off",
+        "WorldNormal",
+        "MappedNormal",
+        "Tangent",
+        "Depth",
+        "AO",
+        "Shadow",
+        "SSR Hit",
+        "SSR Color",
+        "Gloss",
+        "Source",
+    ];
+    let mut debug_index = vp.debug_view as usize;
+    if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {
+        std::borrow::Cow::Borrowed(*s)
+    }) {
+        vp.debug_view = debug_index as u8;
+    }
+    ui.same_line();
     styled_toggle(ui, "Shadows", &mut vp.shadows);
     ui.same_line();
     styled_toggle(ui, "AO", &mut vp.ao);
