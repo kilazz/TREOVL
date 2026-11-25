@@ -2584,7 +2584,11 @@ until the first dispatch allocates the filtered texture, so binding it only in
 `validate_hit()` was checking hits against mip 1 of the depth pyramid, whose
 min-filter spans a 2x2 tile; a coarse hit could therefore validate over a whole
 tile and appear as a rectangular reflection patch. It now checks mip 0 at the
-exact hit texel.
+exact hit texel. Rays that never descend past the coarse levels are rejected
+and hits are snapped to full-resolution pixel centres, removing the regular
+grid seen in the `SSR Hit` debug view. UV seams duplicate vertices with
+different normals/tangents; `upload_submeshes` now averages normal and tangent
+across coincident positions so the seam has no hard shading cut.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →

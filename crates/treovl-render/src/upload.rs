@@ -44,7 +44,7 @@ impl WgpuRenderer {
             }
             let palette_slot = |local: u16| -> u32 { map_palette_slot(local, sm.joint_remap) };
 
-            let vertices: Vec<Vertex> = sm
+            let mut vertices: Vec<Vertex> = sm
                 .positions
                 .iter()
                 .enumerate()
@@ -97,6 +97,48 @@ impl WgpuRenderer {
                     }
                 })
                 .collect();
+
+            // UV seams duplicate vertices at the same position with different
+            // normal/tangent values, which shows up as a hard shading cut.
+            // Average across coincident vertices of this submesh so the seam
+            // stays invisible while the geometry itself is unchanged.
+            let mut seam_groups: std::collections::HashMap<(i64, i64, i64), Vec<usize>> =
+                std::collections::HashMap::new();
+            for (i, v) in vertices.iter().enumerate() {
+                let key = (
+                    (v.position[0] * 10_000.0).round() as i64,
+                    (v.position[1] * 10_000.0).round() as i64,
+                    (v.position[2] * 10_000.0).round() as i64,
+                );
+                seam_groups.entry(key).or_default().push(i);
+            }
+            for group in seam_groups.values().filter(|g| g.len() > 1) {
+                let mut n = [0.0f32; 3];
+                let mut t = [0.0f32; 4];
+                for &i in group {
+                    for k in 0..3 {
+                        n[k] += vertices[i].normal[k];
+                    }
+                    for k in 0..4 {
+                        t[k] += vertices[i].tangent[k];
+                    }
+                }
+                let n_len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                let t_len = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
+                if n_len < 1e-8 || t_len < 1e-8 {
+                    continue;
+                }
+                for component in &mut n {
+                    *component /= n_len;
+                }
+                for component in &mut t {
+                    *component /= t_len;
+                }
+                for &i in group {
+                    vertices[i].normal = n;
+                    vertices[i].tangent = t;
+                }
+            }
 
             let vertex_offset = all_vertices.len() as u32;
             let index_offset = all_indices.len() as u32;

@@ -486,6 +486,7 @@ impl Cortao {
         queue.write_buffer(&self.main_params, 0, bytemuck::bytes_of(&main));
         let filter = FilterParams {
             packed_resolution: packed_res,
+            // Reference values from CORTAOParameters.h v1.0.3 (512 / 128).
             depth_sensitivity: 512.0,
             normal_sensitivity: 128.0,
             pad0: 0,

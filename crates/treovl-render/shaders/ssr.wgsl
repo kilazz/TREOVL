@@ -178,8 +178,18 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
         i += 1;
     }
 
-    let confidence = validate_hit(position, uv, R);
-    textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(position.xy, position.z, confidence));
+    // A ray that never descended out of the coarse pyramid levels produces a
+    // hit snapped to mip tiles -- visible as a regular grid of confidence.
+    if (current_mip > 0) {
+        textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
+        return;
+    }
+    // Snap the hit to a full-resolution pixel centre so tile quantisation
+    // cannot leak into the resolve sample position.
+    let hit_xy = (floor(position.xy * u.screen.xy) + vec2<f32>(0.5)) * u.screen.zw;
+    let hit = vec3<f32>(hit_xy, position.z);
+    let confidence = validate_hit(hit, uv, R);
+    textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(hit.xy, hit.z, confidence));
 }
 
 // ---- Pass 3: resolve reflection color ------------------------------------
