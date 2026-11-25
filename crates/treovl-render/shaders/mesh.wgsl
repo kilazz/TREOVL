@@ -358,7 +358,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     env_light = mix(
         env_light,
         blurred,
-        clamp(reflection.a * scene.cascade.z, 0.0, 1.0)
+        clamp(reflection.a * scene.cascade.z * (1.0 - roughness * 0.5), 0.0, 1.0)
     );
 
     let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_light;

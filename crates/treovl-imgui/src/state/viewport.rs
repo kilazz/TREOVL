@@ -130,7 +130,7 @@ impl Default for ViewportSettings {
             fov: 45.0,
             font_scale: 1.0,
             brightness: 0.7,
-            ssr_strength: 0.7,
+            ssr_strength: 0.35,
             light_set: 0,
             body_anim: 0,
             facefx_anim: 0,
