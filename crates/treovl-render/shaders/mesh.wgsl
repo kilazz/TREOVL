@@ -144,7 +144,7 @@ var ssr_source: texture_2d<f32>;
 @group(2) @binding(2)
 var ao_map: texture_2d<f32>;
 @group(2) @binding(3)
-var env_map: texture_2d<f32>;
+var env_map: texture_2d_array<f32>;
 @group(2) @binding(4)
 var env_sampler: sampler;
 
@@ -350,13 +350,36 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     }
     let shadowed_key = key_diff * mix(0.18, 1.0, key_shadow);
 
-    // Optional HDRI environment lighting (black placeholder when none is loaded).
+    // Optional environment lighting. Equirectangular maps live in layer 0;
+    // cubemaps use the six D3D faces +X -X +Y -Y +Z -Z in layers 0..5.
     let refl = reflect(normalize(in.world_pos - scene.camera_pos.xyz), norm);
-    let env_uv = vec2<f32>(
-        atan2(refl.z, refl.x) / 6.28318530718 + 0.5,
-        acos(clamp(refl.y, -1.0, 1.0)) / 3.14159265359
-    );
-    let env_base = textureSample(env_map, env_sampler, env_uv).rgb * 0.75;
+    var env_sample = vec3<f32>(0.0);
+    if (scene.camera_pos.w > 0.5) {
+        let a = abs(refl);
+        let is_x = a.x >= a.y && a.x >= a.z;
+        let is_y = a.y >= a.z && !is_x;
+        var face = 0.0;
+        var sc = vec2<f32>(0.0);
+        if (is_x) {
+            face = select(1.0, 0.0, refl.x >= 0.0);
+            sc = vec2<f32>(-refl.z, refl.y) / a.x;
+        } else if (is_y) {
+            face = select(3.0, 2.0, refl.y >= 0.0);
+            sc = vec2<f32>(refl.x, refl.z) / a.y;
+        } else {
+            face = select(5.0, 4.0, refl.z >= 0.0);
+            sc = vec2<f32>(refl.x, -refl.y) / a.z;
+        }
+        let cube_uv = sc * 0.5 + vec2<f32>(0.5);
+        env_sample = textureSampleLevel(env_map, env_sampler, cube_uv, u32(face), 0.0).rgb;
+    } else {
+        let env_uv = vec2<f32>(
+            atan2(refl.z, refl.x) / 6.28318530718 + 0.5,
+            acos(clamp(refl.y, -1.0, 1.0)) / 3.14159265359
+        );
+        env_sample = textureSampleLevel(env_map, env_sampler, env_uv, 0u, 0.0).rgb;
+    }
+    let env_base = env_sample * 0.75;
     var env_light = env_base;
     // Screen-space reflections (FFX SSSR) replace the environment sample where
     // a valid screen-space hit was found. Alpha carries the hit confidence.

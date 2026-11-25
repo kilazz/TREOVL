@@ -335,7 +335,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    let env_placeholder_view = env_placeholder.create_view(&Default::default());
+    let env_placeholder_view = env_placeholder.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    });
     let env_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("HDRI Sampler"),
         address_mode_u: wgpu::AddressMode::Repeat,
@@ -461,7 +464,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Texture {
                         multisampled: false,
-                        view_dimension: wgpu::TextureViewDimension::D2,
+                        // Environment is a 1-layer array for equirectangular
+                        // maps and a 6-layer array for cubemaps.
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },
                     },
                     count: None,

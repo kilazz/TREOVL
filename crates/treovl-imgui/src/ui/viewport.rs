@@ -289,6 +289,12 @@ pub(crate) fn draw_object_toolbar(
         actions.borrow_mut().push(GuiAction::LoadHdri(path));
     }
     ui.same_line();
+    if ui.small_button("Cube...")
+        && let Some(path) = crate::dialogs::pick_file("Cubemap (HDR cross / DDS)", &["hdr", "dds"])
+    {
+        actions.borrow_mut().push(GuiAction::LoadCubemap(path));
+    }
+    ui.same_line();
     if ui.small_button("Demo##demo_hdri") {
         actions.borrow_mut().push(GuiAction::LoadDemoHdri);
     }

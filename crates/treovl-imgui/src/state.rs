@@ -301,6 +301,7 @@ pub(crate) enum GuiAction {
     },
     UpdateTransform,
     LoadHdri(PathBuf),
+    LoadCubemap(PathBuf),
     LoadDemoHdri,
     ClearHdri,
     SetFontScale(f32),

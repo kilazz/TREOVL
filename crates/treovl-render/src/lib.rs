@@ -1,5 +1,6 @@
 mod ao_temporal;
 pub mod camera;
+mod dds;
 pub mod cortao;
 mod frame;
 pub mod gizmo;
@@ -18,7 +19,7 @@ pub use grid::build_gpu_grid_vertices;
 pub use texture::TextureData;
 pub use upload::map_palette_slot;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use std::time::Instant;
 use texture::RgbaBuffer;
@@ -149,6 +150,8 @@ pub struct WgpuRenderer {
     ssr_frame: Option<ssr::FrameParams>,
     hdri_texture: Option<wgpu::Texture>,
     hdri_view: Option<wgpu::TextureView>,
+    /// Whether the bound environment texture is a 6-layer cubemap.
+    env_is_cube: bool,
     last_frame_time: Instant,
     last_pixel_buffer: Option<RgbaBuffer>,
 
@@ -203,6 +206,7 @@ impl WgpuRenderer {
             ssr_frame: None,
             hdri_texture: None,
             hdri_view: None,
+            env_is_cube: false,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,
@@ -227,18 +231,48 @@ impl WgpuRenderer {
     /// Load an equirectangular Radiance HDR image as environment lighting.
     pub fn load_hdri(&mut self, bytes: &[u8]) -> Result<String> {
         let (w, h, pixels) = hdri::decode_hdr(bytes)?;
-        let mut rgba16 = Vec::with_capacity(pixels.len() * 8);
-        for p in &pixels {
-            for v in p {
-                rgba16.extend_from_slice(&half::f16::from_f32(*v).to_bits().to_le_bytes());
+        self.upload_env(w, h, vec![pixels], false);
+        Ok(format!("HDRI {w}x{h}"))
+    }
+
+    /// Load a cubemap from a Radiance HDR cross or an uncompressed DDS cube.
+    pub fn load_cubemap(&mut self, bytes: &[u8]) -> Result<String> {
+        let (side, faces) = if let Some((side, faces)) = hdri::decode_hdr_cube(bytes)? {
+            (side, faces)
+        } else {
+            dds::decode_dds_cube(bytes)?
+        };
+        if faces.len() != 6 {
+            bail!("cubemap needs exactly six faces");
+        }
+        self.upload_env(side, side, faces, true);
+        Ok(format!("Cubemap {side}x{side} x6"))
+    }
+
+    /// Bind a set of faces as a 2D-array environment texture. Equirectangular
+    /// maps use one layer; cubemaps use the six D3D faces `+X -X +Y -Y +Z -Z`.
+    fn upload_env(
+        &mut self,
+        width: u32,
+        height: u32,
+        faces: Vec<Vec<[f32; 4]>>,
+        is_cube: bool,
+    ) {
+        let layers = faces.len() as u32;
+        let mut rgba16 = Vec::with_capacity(width as usize * height as usize * layers as usize * 8);
+        for face in &faces {
+            for p in face {
+                for v in p {
+                    rgba16.extend_from_slice(&half::f16::from_f32(*v).to_bits().to_le_bytes());
+                }
             }
         }
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("HDRI Environment"),
+            label: Some("Environment Cubemap/Equirect"),
             size: wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
+                width,
+                height,
+                depth_or_array_layers: layers,
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -257,20 +291,23 @@ impl WgpuRenderer {
             &rgba16,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(w * 8),
-                rows_per_image: Some(h),
+                bytes_per_row: Some(width * 8),
+                rows_per_image: Some(height),
             },
             wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
+                width,
+                height,
+                depth_or_array_layers: layers,
             },
         );
-        let view = texture.create_view(&Default::default());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
         self.pipelines.set_env_view(&self.device, view.clone());
         self.hdri_texture = Some(texture);
         self.hdri_view = Some(view);
-        Ok(format!("HDRI {w}x{h}"))
+        self.env_is_cube = is_cube;
     }
     async fn init_async() -> Result<Self> {
         let instance = wgpu::Instance::default();
@@ -318,6 +355,7 @@ impl WgpuRenderer {
             ssr_frame: None,
             hdri_texture: None,
             hdri_view: None,
+            env_is_cube: false,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,

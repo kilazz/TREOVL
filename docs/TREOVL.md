@@ -2643,6 +2643,16 @@ data and started RLE from the wrong offset (`bad RLE run`). It now stops at
 the resolution line and skips only the empty lines immediately after it,
 which also keeps the original header order working.
 
+**2026-11-25 cubemap environment support.** `Cube...` in the `LIGHT` toolbar
+loads either a Radiance HDR cube cross (6:1 strip, 1:6 strip or 4:3 cross) or
+an uncompressed DDS cubemap (legacy RGB masks, DX10 RGBA8/BGRA8/RGBA16F/
+RGBA32F). Faces are decoded in D3D order `+X -X +Y -Y +Z -Z` and uploaded as a
+six-layer `Rgba16Float` 2D-array; equirectangular HDRIs use the same texture
+with one layer. `scene.camera_pos.w` selects the sampling path in `fs_main`:
+atan/acos lookup for layer 0, or direction→major-axis face selection for the
+cube. Block-compressed DDS cubemaps are rejected explicitly rather than
+misparsed.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

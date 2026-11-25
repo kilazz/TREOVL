@@ -282,6 +282,16 @@ impl App {
                 },
                 Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
             },
+            GuiAction::LoadCubemap(path) => match std::fs::read(&path) {
+                Ok(bytes) => match self.scene.as_mut() {
+                    Some(s) => match s.load_cubemap(&bytes) {
+                        Ok(info) => self.log(format!("[+] {info}: {}", path.display())),
+                        Err(e) => self.log(format!("[!] Cubemap failed: {e}")),
+                    },
+                    None => self.log("[!] No scene"),
+                },
+                Err(e) => self.log(format!("[!] Cannot read cubemap: {e}")),
+            },
             GuiAction::LoadDemoHdri => {
                 const DEMO: &[u8] =
                     include_bytes!("../../../crates/treovl-render/shaders/hdri/studio_sky.hdr");

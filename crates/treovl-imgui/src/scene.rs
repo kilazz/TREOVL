@@ -777,6 +777,13 @@ impl SceneRenderer {
         Ok("texture handled by original renderer".to_string())
     }
     /// Load an equirectangular Radiance HDR environment map.
+    pub fn load_cubemap(&mut self, bytes: &[u8]) -> Result<String> {
+        let info = self.renderer.load_cubemap(bytes)?;
+        self.hdri_name = Some(info.clone());
+        self.dirty = true;
+        Ok(info)
+    }
+
     pub fn load_hdri(&mut self, bytes: &[u8]) -> Result<String> {
         let info = self.renderer.load_hdri(bytes)?;
         self.hdri_name = Some(info.clone());
