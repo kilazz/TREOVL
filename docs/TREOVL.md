@@ -2654,8 +2654,9 @@ reported "2 visible items with conflicting ID"). The dockspace is submitted
 at frame start over the main viewport (after the menu bar) rather than inside
 a tab item, so panels can actually be dragged and docked left/right/center/
 bottom, with a default CE-like layout (Asset Browser left, Viewport/Workbench
-center, Properties right, Timeline/Log bottom). In dock mode the root window
-shrinks to a top toolbar strip so it does not cover the dockspace. A zero-size
+center (Studio Workspace / Native Editor / 3D Viewer / Workbench as detachable
+tabs), Properties right, Timeline/Log bottom). In dock mode the root window is
+skipped entirely: even the two workspace tabs live in the dockspace. A zero-size
 dummy after the tool shelf satisfies the patched ImGui
 cursor-boundary assertion. CORTAO's packed texture is padded to at least
 128px so its fixed eight mip levels remain valid in a small viewport. A part whose bones are not

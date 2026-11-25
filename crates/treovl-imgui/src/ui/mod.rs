@@ -140,6 +140,7 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         | dear_imgui_rs::WindowFlags::NO_COLLAPSE
         | dear_imgui_rs::WindowFlags::NO_SCROLLBAR
         | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE;
+    if !ctx.viewport_settings.flags.docks {
     ui.window("##workspace_root")
         .position([0.0, menu_h], Condition::Always)
         // In dock mode the root window is only the top toolbar strip; the
@@ -228,6 +229,7 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
                 }
             }
         });
+    }
 
     if ctx.viewport_settings.flags.docks {
         docks::draw_docked_workspace(
@@ -262,6 +264,16 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
             ctx.on_select_object,
             ctx.on_toggle_play,
             ctx.on_set_time,
+            ctx.active_toolbox_tab,
+            ctx.native_leaves,
+            ctx.native_filter,
+            ctx.native_leaf,
+            ctx.selected_native,
+            ctx.element_hex,
+            ctx.element_msg,
+            ctx.on_open_leaf,
+            ctx.on_apply_element,
+            ctx.on_restore_element,
         );
     }
 

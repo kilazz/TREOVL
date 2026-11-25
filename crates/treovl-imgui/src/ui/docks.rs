@@ -15,6 +15,8 @@ use super::*;
 struct Keys {
     outliner: WindowKey,
     viewport: WindowKey,
+    studio: WindowKey,
+    native: WindowKey,
     inspector: WindowKey,
     timeline: WindowKey,
     log: WindowKey,
@@ -26,7 +28,9 @@ static KEYS: OnceLock<Keys> = OnceLock::new();
 fn keys() -> &'static Keys {
     KEYS.get_or_init(|| Keys {
         outliner: WindowKey::new("asset_browser", "Asset Browser").expect("valid window key"),
-        viewport: WindowKey::new("viewport", "3D Viewport").expect("valid window key"),
+        viewport: WindowKey::new("viewport", "3D Viewer").expect("valid window key"),
+        studio: WindowKey::new("studio", "Studio Workspace").expect("valid window key"),
+        native: WindowKey::new("native", "Native Editor").expect("valid window key"),
         inspector: WindowKey::new("properties", "Properties").expect("valid window key"),
         timeline: WindowKey::new("timeline", "Timeline / NLA").expect("valid window key"),
         log: WindowKey::new("log", "Terminal Log").expect("valid window key"),
@@ -46,7 +50,12 @@ pub(crate) fn default_layout() -> DockLayout {
             DockLayout::split(
                 DockSplit::Up,
                 0.72,
-                DockLayout::tabs([&k.viewport, &k.workbench]),
+                DockLayout::tabs([
+                    &k.studio,
+                    &k.native,
+                    &k.viewport,
+                    &k.workbench,
+                ]),
                 DockLayout::tabs([&k.timeline, &k.log]),
             ),
             DockLayout::tabs([&k.inspector]),
@@ -87,12 +96,49 @@ pub(crate) fn draw_docked_workspace(
     on_select_object: &dyn Fn(),
     on_toggle_play: &dyn Fn(),
     on_set_time: &dyn Fn(f32),
+    active_toolbox_tab: &mut usize,
+    native_leaves: &[NativeLeaf],
+    native_filter: &mut String,
+    native_leaf: Option<&treovl_core::engine::container::native_edit::NativeLeaf>,
+    selected_native: &mut Option<usize>,
+    element_hex: &mut String,
+    element_msg: &mut String,
+    on_open_leaf: &dyn Fn(usize),
+    on_apply_element: &dyn Fn(usize, String),
+    on_restore_element: &dyn Fn(usize),
 ) {
     // The dockspace is submitted once at frame start over the main viewport
     // (see draw_ui). Panels below are real dockable windows; no declarative
     // layout is applied because re-parenting already-submitted windows aborts
     // inside Dear ImGui. Drag a tab to dock it anywhere.
     let k = keys();
+
+    ui.window(k.studio.label("Studio Workspace")).build(|| {
+        super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
+        ui.separator();
+        draw_object_toolbar(
+            ui,
+            viewport_settings,
+            actions,
+            scene.and_then(|s| s.hdri_name()),
+        );
+    });
+
+    ui.window(k.native.label("Native Editor")).build(|| {
+        draw_native_editor(
+            ui,
+            native_leaves,
+            native_filter,
+            native_leaf,
+            selected_native,
+            element_hex,
+            element_msg,
+            mono_font,
+            on_open_leaf,
+            on_apply_element,
+            on_restore_element,
+        );
+    });
 
     ui.window(k.outliner.label("Asset Browser")).build(|| {
         draw_resources(
@@ -107,7 +153,7 @@ pub(crate) fn draw_docked_workspace(
         );
     });
 
-    ui.window(k.viewport.label("3D Viewport")).build(|| {
+    ui.window(k.viewport.label("3D Viewer")).build(|| {
         let avail = ui.content_region_avail();
         let view_size = [avail[0].max(64.0), avail[1].max(64.0)];
         viewport_settings.view_size = view_size;
