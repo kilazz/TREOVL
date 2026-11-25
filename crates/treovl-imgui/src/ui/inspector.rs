@@ -641,6 +641,13 @@ pub(crate) fn draw_object_editor(
     if level_count > 0 && ui.small_button("Clear Level") {
         actions.borrow_mut().push(GuiAction::ClearLevel);
     }
+    if ui.small_button("Unpack Deps...")
+        && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
+    {
+        actions
+            .borrow_mut()
+            .push(GuiAction::UnpackLevelDependencies { omp_path: path });
+    }
 
     // Body/FaceFX animation discovery is scoped to the CHARACTER, not to the
     // currently selected mesh: polySurface21 has no animations named after it.

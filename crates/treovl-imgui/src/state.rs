@@ -376,6 +376,9 @@ pub(crate) enum GuiAction {
     LoadLevel {
         path: PathBuf,
     },
+    UnpackLevelDependencies {
+        omp_path: PathBuf,
+    },
     ClearLevel,
     SelectRig(usize),
     LoadCollision {
@@ -471,6 +474,8 @@ pub(crate) struct App {
     pub(crate) light_index: treovl_core::engine::project::LightIndex,
     /// Stable material ids collected from `edit/materials`.
     pub(crate) material_table: Vec<String>,
+    /// chunk index / hex id -> chunk path from unpacked level dependencies.
+    pub(crate) level_chunk_index: std::collections::HashMap<u32, PathBuf>,
     /// Apply the chosen rig to the scene once, not every frame.
     pub(crate) rig_dirty: bool,
     /// Scene graph entities created through the viewport Add menu.
@@ -554,6 +559,7 @@ impl App {
             selected_character: None,
             light_index: treovl_core::engine::project::LightIndex::default(),
             material_table: Vec::new(),
+            level_chunk_index: std::collections::HashMap::new(),
             rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,

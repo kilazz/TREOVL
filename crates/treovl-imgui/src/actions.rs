@@ -369,20 +369,49 @@ impl App {
                         }
                         false
                     });
-                    let Some(resource) = resource else {
+                    let mut direct_path: Option<PathBuf> = None;
+                    if resource.is_none()
+                        && let Some(ids) = inst.mesh_ref_ids
+                    {
+                        for id in ids {
+                            if let Some(path) = self.level_chunk_index.get(&id) {
+                                direct_path = Some(path.clone());
+                                break;
+                            }
+                        }
+                    }
+                    let (mesh_bytes, stem) = if let Some(r) = resource {
+                        match std::fs::read(&r.path) {
+                            Ok(b) => (
+                                b,
+                                r.display_name
+                                    .split('.')
+                                    .next()
+                                    .unwrap_or(&r.display_name)
+                                    .to_owned(),
+                            ),
+                            Err(_) => {
+                                missing += 1;
+                                continue;
+                            }
+                        }
+                    } else if let Some(path) = direct_path {
+                        match std::fs::read(&path) {
+                            Ok(b) => (
+                                b,
+                                path.file_stem()
+                                    .map(|s| s.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| inst.mesh_ref.clone()),
+                            ),
+                            Err(_) => {
+                                missing += 1;
+                                continue;
+                            }
+                        }
+                    } else {
                         missing += 1;
                         continue;
                     };
-                    let Ok(mesh_bytes) = std::fs::read(&resource.path) else {
-                        missing += 1;
-                        continue;
-                    };
-                    let stem = resource
-                        .display_name
-                        .split('.')
-                        .next()
-                        .unwrap_or(&resource.display_name)
-                        .to_owned();
                     let Some(mut mesh) = load_mesh_with_smart_texture(
                         &mesh_bytes,
                         &stem,
@@ -414,6 +443,72 @@ impl App {
                 }
                 self.log(format!(
                     "[+] Level instances: {count} loaded, {missing} meshes missing"
+                ));
+            }
+            GuiAction::UnpackLevelDependencies { omp_path } => {
+                use treovl_core::engine::assets::world::map::parse_omp_dependencies;
+                use treovl_core::engine::container::identity::IdentityMap;
+                use treovl_core::engine::container::project::unpack_archive_with_options;
+                let Some(out_root) = crate::dialogs::pick_folder() else {
+                    return;
+                };
+                let Ok(bytes) = std::fs::read(&omp_path) else {
+                    self.log("[!] Cannot read level file");
+                    return;
+                };
+                let deps = parse_omp_dependencies(&bytes);
+                let parent = omp_path.parent().unwrap_or(Path::new("."));
+                let grandparent = parent.parent().unwrap_or(parent);
+                let mut unpacked = 0usize;
+                for dep in &deps {
+                    let candidates = [
+                        parent.join(&dep.rpk_filename),
+                        grandparent.join(&dep.rpk_filename),
+                        grandparent.join("Resources").join(&dep.rpk_filename),
+                    ];
+                    let Some(source) = candidates.iter().find(|p| p.is_file()) else {
+                        self.log(format!("[!] Missing RPK: {}", dep.rpk_filename));
+                        continue;
+                    };
+                    let stem = source
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "dep".into());
+                    let out = out_root.join(&stem);
+                    match unpack_archive_with_options(source, &out, None, false) {
+                        Ok(_) => unpacked += 1,
+                        Err(e) => self.log(format!(
+                            "[!] Unpack {} failed: {e}",
+                            dep.rpk_filename
+                        )),
+                    }
+                }
+                // Build a global chunk-id lookup from every unpacked project.
+                self.level_chunk_index.clear();
+                if let Ok(entries) = std::fs::read_dir(&out_root) {
+                    for entry in entries.flatten() {
+                        let named_map = entry.path().join("named_map.json");
+                        if !named_map.is_file() {
+                            continue;
+                        }
+                        if let Ok(identity) = IdentityMap::load(&entry.path()) {
+                            for asset in identity.entries.values() {
+                                let Some(chunk) = asset.get("chunk").and_then(|v| v.as_str())
+                                else {
+                                    continue;
+                                };
+                                if let Some((index, id)) = chunk_numbers(chunk) {
+                                    self.level_chunk_index.insert(index, entry.path().join(chunk));
+                                    self.level_chunk_index.insert(id, entry.path().join(chunk));
+                                }
+                            }
+                        }
+                    }
+                }
+                self.log(format!(
+                    "[+] Level dependencies: {unpacked}/{} RPKs, {} chunks indexed",
+                    deps.len(),
+                    self.level_chunk_index.len()
                 ));
             }
             GuiAction::ClearLevel => {
