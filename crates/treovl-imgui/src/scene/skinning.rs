@@ -205,6 +205,14 @@ pub(crate) fn sample_tracks(
         }
     }
 
+    // No active clip still needs a full-length bind pose. An empty list made
+    // the batched skin palette shorter than the bone count and crashed when
+    // assembling parts and copying matrices by bone name.
+    if matrices.is_empty() {
+        matrices = vec![Mat4::IDENTITY; mesh_bones.len()];
+        positions = bind_positions;
+    }
+
     SampledPose {
         matrices,
         positions,

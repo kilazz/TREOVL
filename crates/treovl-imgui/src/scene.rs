@@ -1052,6 +1052,8 @@ impl SceneRenderer {
                             .bones
                             .iter()
                             .position(|b| b.name.to_ascii_lowercase() == key)
+                            && start + bone_index < mats.len()
+                            && body_start + body_index < mats.len()
                         {
                             mats[start + bone_index] = mats[body_start + body_index];
                         }

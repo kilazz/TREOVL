@@ -2707,7 +2707,10 @@ part off the body. Later investigation showed the opposite error was worse:
 a body clip leaves bones without explicit tracks at identity, discarding the
 parent motion propagated through the hierarchy, so the head/face froze during
 `Run`/`Idle_Count`. The first active clip now supplies the full pose and only
-subsequent overlays are selective.
+subsequent overlays are selective. With no active clip `sample_tracks` must
+still return a full-length identity bind pose: an empty matrix list made the
+batched palette shorter than the bone count and panicked on Character
+Assembly.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
