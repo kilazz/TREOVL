@@ -9,9 +9,10 @@ const MIP_COUNT: i32 = 6;
 struct SsrUniform {
     inv_view_proj: mat4x4<f32>,
     view_proj: mat4x4<f32>,
+    prev_view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,
     screen: vec4<f32>,   // xy = size, zw = 1/size
-    params: vec4<f32>,   // x = max steps, y = surface thickness, z = split, w = strength
+    params: vec4<f32>,   // x = max steps, y = surface thickness, z = split, w = temporal blend
 };
 
 // ---- Pass 0: source depth -> pyramid mip 0 -------------------------------
@@ -184,6 +185,8 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
 @group(0) @binding(2) var hit_tex: texture_2d<f32>;
 @group(0) @binding(3) var reflection_out: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var linear_sampler: sampler;
+@group(0) @binding(5) var history_tex: texture_2d<f32>;
+@group(0) @binding(6) var resolve_depth: texture_2d<f32>;
 
 @compute @workgroup_size(8, 8)
 fn cs_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -194,6 +197,23 @@ fn cs_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         textureStore(reflection_out, p, vec4<f32>(0.0));
         return;
     }
-    let color = textureSampleLevel(scene_color, linear_sampler, hit.xy, 0.0).rgb;
+
+    var color = textureSampleLevel(scene_color, linear_sampler, hit.xy, 0.0).rgb;
+
+    // Reproject the current surface into the previous frame and blend the
+    // previous reflection to suppress temporal shimmer.
+    let uv = (vec2<f32>(gid.xy) + 0.5) * u3.screen.zw;
+    let surface_z = textureLoad(resolve_depth, p, 0).r;
+    if (surface_z < 0.9999) {
+        let ndc = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, surface_z, 1.0);
+        let world = u3.inv_view_proj * ndc;
+        let prev_clip = u3.prev_view_proj * vec4<f32>(world.xyz / world.w, 1.0);
+        let prev_uv = prev_clip.xy / prev_clip.w * 0.5 + 0.5;
+        if (all(prev_uv >= vec2<f32>(0.0)) && all(prev_uv <= vec2<f32>(1.0))) {
+            let history = textureSampleLevel(history_tex, linear_sampler, prev_uv, 0.0);
+            color = mix(color, history.rgb, clamp(u3.params.w, 0.0, 0.95) * history.a);
+        }
+    }
+
     textureStore(reflection_out, p, vec4<f32>(color * hit.w, hit.w));
 }

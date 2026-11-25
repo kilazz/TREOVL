@@ -11,6 +11,7 @@ const MIP_COUNT: u32 = 6;
 struct SsrUniform {
     inv_view_proj: [[f32; 4]; 4],
     view_proj: [[f32; 4]; 4],
+    prev_view_proj: [[f32; 4]; 4],
     camera_pos: [f32; 4],
     screen: [f32; 4],
     params: [f32; 4],
@@ -49,6 +50,9 @@ pub(crate) struct Ssr {
     hit_view: Option<wgpu::TextureView>,
     reflection: Option<wgpu::Texture>,
     reflection_view: Option<wgpu::TextureView>,
+    history: Option<wgpu::Texture>,
+    history_view: Option<wgpu::TextureView>,
+    last_view_proj: Option<glam::Mat4>,
 }
 
 impl Ssr {
@@ -135,6 +139,8 @@ impl Ssr {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                texture(5, wgpu::TextureSampleType::Float { filterable: true }),
+                texture(6, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
 
@@ -188,6 +194,9 @@ impl Ssr {
             hit_view: None,
             reflection: None,
             reflection_view: None,
+            history: None,
+            history_view: None,
+            last_view_proj: None,
         })
     }
 
@@ -212,7 +221,10 @@ impl Ssr {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::R32Float,
-            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         }));
         self.pyramid_view = Some(
@@ -271,7 +283,10 @@ impl Ssr {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba16Float,
-                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             })
         };
@@ -284,6 +299,14 @@ impl Ssr {
                 .unwrap()
                 .create_view(&Default::default()),
         );
+        self.history = Some(make_color("SSSR Temporal History"));
+        self.history_view = Some(
+            self.history
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
+        self.last_view_proj = None;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -300,9 +323,14 @@ impl Ssr {
         let height = frame.height.max(1);
         self.ensure_targets(device, width, height);
 
+        let prev_view_proj = self
+            .last_view_proj
+            .unwrap_or(frame.view_proj)
+            .to_cols_array_2d();
         let uniform = SsrUniform {
             inv_view_proj: frame.inv_view_proj.to_cols_array_2d(),
             view_proj: frame.view_proj.to_cols_array_2d(),
+            prev_view_proj,
             camera_pos: [
                 frame.camera_pos.x,
                 frame.camera_pos.y,
@@ -315,7 +343,7 @@ impl Ssr {
                 1.0 / width as f32,
                 1.0 / height as f32,
             ],
-            params: [frame.max_steps as f32, frame.thickness, 0.0, 0.0],
+            params: [frame.max_steps as f32, frame.thickness, 0.0, 0.75],
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniform]));
 
@@ -387,6 +415,18 @@ impl Ssr {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.history_view.as_ref().unwrap(),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.pyramid_view.as_ref().unwrap(),
+                    ),
+                },
             ],
         });
 
@@ -425,6 +465,23 @@ impl Ssr {
             pass.set_bind_group(0, &resolve_group, &[]);
             pass.dispatch_workgroups(x, y, z);
         }
+        // Keep this frame's result as next frame's temporal history.
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: self.reflection.as_ref().unwrap(),
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: self.history.as_ref().unwrap(),
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        );
         queue.submit(std::iter::once(encoder.finish()));
+        self.last_view_proj = Some(frame.view_proj);
     }
 }
