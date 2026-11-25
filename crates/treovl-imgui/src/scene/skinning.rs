@@ -140,6 +140,70 @@ pub(crate) fn sample_tracks(
         // inherit the wrong bind space and tore the head away.
         let is_face = track.name.to_ascii_lowercase().contains("face");
         if is_face {
+            // Temporary one-shot diagnostic: compare clip tracks with the
+            // actual mesh bones and print the quaternion conventions.
+            static FACEFX_DUMP: std::sync::Once = std::sync::Once::new();
+            FACEFX_DUMP.call_once(|| {
+                use std::io::Write;
+                let Ok(mut file) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open("facefx_debug.txt")
+                else {
+                    return;
+                };
+                let mesh_names: HashSet<String> = mesh_bones
+                    .iter()
+                    .map(|b| normalize_bone_name(&b.name))
+                    .collect();
+                let unmatched: Vec<&str> = clip
+                    .bone_tracks
+                    .iter()
+                    .filter(|t| !mesh_names.contains(&normalize_bone_name(&t.bone_name)))
+                    .map(|t| t.bone_name.as_str())
+                    .collect();
+                let _ = writeln!(
+                    file,
+                    "[FaceFX DBG] clip='{}' tracks={} mesh_bones={} unmatched={:?}",
+                    clip.name,
+                    clip.bone_tracks.len(),
+                    mesh_bones.len(),
+                    unmatched
+                );
+                let mut shown = 0;
+                for tr in &clip.bone_tracks {
+                    let key = normalize_bone_name(&tr.bone_name);
+                    let Some(bi) = mesh_bones
+                        .iter()
+                        .position(|b| normalize_bone_name(&b.name) == key)
+                    else {
+                        continue;
+                    };
+                    let sampled = sample_rotation(&tr.rotations, sample);
+                    let rest = bone_quaternion(&mesh_bones[bi]);
+                    let delta = rest.inverse() * sampled;
+                    let trans_len = tr
+                        .translations
+                        .first()
+                        .map(|k| {
+                            (k.position.x * k.position.x
+                                + k.position.y * k.position.y
+                                + k.position.z * k.position.z)
+                                .sqrt()
+                        })
+                        .unwrap_or(0.0);
+                    let _ = writeln!(
+                        file,
+                        "[FaceFX DBG] bone='{}' rest={:?} sampled={:?} delta={:?} trans_len={:.4}",
+                        tr.bone_name, rest, sampled, delta, trans_len
+                    );
+                    shown += 1;
+                    if shown >= 3 {
+                        break;
+                    }
+                }
+            });
+
             let face = compute_skinning_matrices(mesh_bones, mesh_bones, clip, sample, root_motion);
             let animated: HashSet<String> = clip
                 .bone_tracks

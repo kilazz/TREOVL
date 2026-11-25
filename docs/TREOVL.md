@@ -2723,7 +2723,10 @@ matrix is composed from the body pose via the conjugated local rotation;
 clamping its `w_axis` scattered the face bones and was reverted. FaceFX clips
 also contain helper tracks (`Back_High_Attach`, `Head25`, `Root`, `Neck`,
 `Shoulder`); those are excluded from the face layer because rotating an attach
-bone swung the whole face part away. The built-in FaceFX evaluator is byte-exact against
+bone swung the whole face part away. A temporary one-shot diagnostic appends
+`facefx_debug.txt` on the first FaceFX layer evaluation: unmatched clip track
+names plus `rest_q`, `sampled_q`, `delta_q` and translation length for three
+matched bones. The built-in FaceFX evaluator is byte-exact against
 the original graphs, so loading the native DLL would produce the same curves
 and would not fix this transform-space problem.
 
