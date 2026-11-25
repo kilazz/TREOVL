@@ -402,6 +402,7 @@ impl App {
                 let light_count = lights.len();
                 let mut parts = Vec::new();
                 let mut missing = 0usize;
+                let mut missing_details: Vec<String> = Vec::new();
                 for inst in &instances {
                     let key = normalize_asset_tag(&inst.mesh_ref);
                     let resource = self.resources.iter().find(|r| {
@@ -444,6 +445,9 @@ impl App {
                             ),
                             Err(_) => {
                                 missing += 1;
+                                if missing_details.len() < 12 {
+                                    missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
+                                }
                                 continue;
                             }
                         }
@@ -457,11 +461,20 @@ impl App {
                             ),
                             Err(_) => {
                                 missing += 1;
+                                if missing_details.len() < 12 {
+                                    missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
+                                }
                                 continue;
                             }
                         }
                     } else {
                         missing += 1;
+                        if missing_details.len() < 12 {
+                            missing_details.push(format!(
+                                "{} [{}] ids={:?}",
+                                inst.name, inst.mesh_ref, inst.mesh_ref_ids
+                            ));
+                        }
                         continue;
                     };
                     let Some(mut mesh) = load_mesh_with_smart_texture(
@@ -470,6 +483,9 @@ impl App {
                         self.project_dir.as_deref(),
                     ) else {
                         missing += 1;
+                        if missing_details.len() < 12 {
+                            missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
+                        }
                         continue;
                     };
                     bake_level_transform(&mut mesh, inst);
@@ -500,6 +516,16 @@ impl App {
                     "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
                     logic_counts.0, logic_counts.1
                 ));
+                if missing > 0 {
+                    self.log(format!(
+                        "[!] Missing meshes (first {}): {}",
+                        missing_details.len(),
+                        missing_details.join(", ")
+                    ));
+                    if self.level_chunk_index.is_empty() {
+                        self.log("[!] No dependency chunks indexed - run Unpack Deps... with this .omp, then Load Level again");
+                    }
+                }
             }
             GuiAction::UnpackLevelDependencies { omp_path } => {
                 use treovl_core::engine::assets::world::map::parse_omp_dependencies;

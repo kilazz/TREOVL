@@ -2635,6 +2635,13 @@ space, which is what FaceFX animation was authored for; evaluating a
 116-bone clip directly in a 45/56-bone part rig makes attach bones such as
 `Back_High_Attach` swing the head away.
 
+**2026-11-26 missing-mesh diagnostics.** Instances whose mesh cannot be
+resolved are reported by name, `mesh_ref` and raw resource ids (first 12), and
+the log hints to run `Unpack Deps...` when `level_chunk_index` is empty. The
+workspace has no terrain chunks and `edit/parameters` holds asset slot
+descriptors rather than shader parameters, so those two items have no data to
+import here.
+
 **2026-11-26 OMP waypoints.** `Load Level...` also runs `parse_omp_map()` and
 stores the map's waypoints in the scene. They render as cyan debug crosses via
 `level_overlay_lines()` alongside collision boxes; `Clear Level` removes them.
