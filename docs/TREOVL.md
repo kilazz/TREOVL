@@ -2637,7 +2637,11 @@ space, which is what FaceFX animation was authored for; evaluating a
 
 **2026-11-26 missing-mesh diagnostics.** Instances whose mesh cannot be
 resolved are reported by name, `mesh_ref` and raw resource ids (first 12), and
-the log hints to run `Unpack Deps...` when `level_chunk_index` is empty. The
+`Load Level...` now auto-unpacks the OMP's referenced RPKs into
+`<project>/level_deps/<map_stem>/` when no chunks are indexed yet, builds the
+id→chunk lookup and resolves meshes from it, so `Unpack Deps...` is no longer a
+required manual step. The log hints at it only when auto-unpack found nothing.
+The
 workspace has no terrain chunks and `edit/parameters` holds asset slot
 descriptors rather than shader parameters, so those two items have no data to
 import here.
