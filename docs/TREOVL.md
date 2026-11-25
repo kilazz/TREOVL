@@ -2589,7 +2589,11 @@ and hits are snapped to full-resolution pixel centres. Every pyramid level
 snaps the hit to its tile boundary (32x32 at mip 5, 4x4 at mip 2, 1x1 at mip 0),
 which appeared as a regular square grid in the `SSR Hit` debug view. SSR now
 marches at mip 0 only — the depth pyramid is still built for CORTAO, but SSR
-uses a plain per-pixel march so no tile quantisation remains. UV seams duplicate vertices with
+uses a plain per-pixel march so no tile quantisation remains. `validate_hit()`
+also rejects self-hits: confidence was highest for the closest hit, so a ray
+landing back on its own surface produced bright specks along silhouettes. Hits
+whose normal is nearly parallel to the source normal (`dot > 0.94`) and closer
+than half the thickness are discarded. UV seams duplicate vertices with
 different normals/tangents; `upload_submeshes` now averages normal and tangent
 across coincident positions so the seam has no hard shading cut.
 

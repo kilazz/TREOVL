@@ -94,7 +94,9 @@ fn advance_ray(
     return skipped_tile;
 }
 
-fn validate_hit(hit: vec3<f32>, uv: vec2<f32>, world_ray_dir: vec3<f32>) -> f32 {
+fn validate_hit(
+    hit: vec3<f32>, uv: vec2<f32>, world_ray_dir: vec3<f32>, source_normal: vec3<f32>,
+) -> f32 {
     if (any(hit.xy < vec2<f32>(0.0)) || any(hit.xy > vec2<f32>(1.0))) { return 0.0; }
     let manhattan = abs(hit.xy - uv);
     if (all(manhattan < 2.0 * u.screen.zw)) { return 0.0; }
@@ -106,12 +108,21 @@ fn validate_hit(hit: vec3<f32>, uv: vec2<f32>, world_ray_dir: vec3<f32>) -> f32 
     let surface_z = load_depth(texel, 0);
     if (surface_z >= 0.9999) { return 0.0; }
 
-    let n = textureLoad(normal_tex, texel, 0).xyz * 2.0 - 1.0;
+    let n = normalize(textureLoad(normal_tex, texel, 0).xyz * 2.0 - 1.0);
     if (dot(n, world_ray_dir) > 0.0) { return 0.0; }
 
     let surface_view = screen_to_view(uv, load_depth(vec2<i32>(uv * u.screen.xy), 0));
     let hit_view = screen_to_view(hit.xy, surface_z);
     let distance = length(surface_view - hit_view);
+    if (distance < u.params.y * 0.01) { return 0.0; }
+
+    // Self-hit rejection. Confidence grows as the hit gets closer, so a ray
+    // that lands back on its own surface produces the brightest speck. A
+    // curved surface cannot reflect itself at close range, so reject hits
+    // whose normal is nearly parallel to the source normal.
+    if (dot(n, source_normal) > 0.94 && distance < u.params.y * 0.5) {
+        return 0.0;
+    }
 
     let fov = 0.05 * vec2<f32>(u.screen.y / u.screen.x, 1.0);
     let border = smoothstep(vec2<f32>(0.0), fov, hit.xy) *
@@ -178,7 +189,7 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
     // cannot leak into the resolve sample position.
     let hit_xy = (floor(position.xy * u.screen.xy) + vec2<f32>(0.5)) * u.screen.zw;
     let hit = vec3<f32>(hit_xy, position.z);
-    let confidence = validate_hit(hit, uv, R);
+    let confidence = validate_hit(hit, uv, R, N);
     textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(hit.xy, hit.z, confidence));
 }
 
