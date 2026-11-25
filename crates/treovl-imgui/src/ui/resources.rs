@@ -29,7 +29,7 @@ pub(crate) fn draw_resources(
         } else {
             "[] All characters".to_owned()
         };
-        if ui.small_button(label) {
+        if wide_button(ui, label) {
             *character_filter = !*character_filter;
         }
         ui.same_line();

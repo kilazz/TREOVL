@@ -539,6 +539,13 @@ pub(crate) fn dl_overlay(
     }
 }
 
+/// Action button with a readable minimum width. `small_button` squeezed
+/// labels like `|<<` or `Load` into unreadable slivers.
+pub(crate) fn wide_button<T: AsRef<str>>(ui: &Ui, label: T) -> bool {
+    let width = (ui.calc_text_size(label.as_ref())[0] + 16.0).max(64.0);
+    ui.button_with_size(label, [width, 22.0])
+}
+
 /// Colored button helper matching the Slint toolbox/action rows.
 pub(crate) fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);

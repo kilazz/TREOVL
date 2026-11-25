@@ -282,7 +282,7 @@ pub(crate) fn draw_docked_workspace(
                     if let Some(_root) = ui.tree_node("Level Instances") {
                         let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
                         ui.text(format!("Placed instances: {count}"));
-                        if count > 0 && ui.small_button("Clear Level") {
+                        if count > 0 && wide_button(ui, "Clear Level") {
                             actions.borrow_mut().push(GuiAction::ClearLevel);
                         }
                     }

@@ -165,7 +165,7 @@ pub(crate) fn draw_object_toolbar(
         flags.wireframe = false;
     }
     ui.same_line();
-    if ui.small_button("Clean View") {
+    if wide_button(ui, "Clean View") {
         flags.show_grid = false;
         flags.show_axes = false;
         flags.show_gizmos = false;
@@ -234,7 +234,7 @@ pub(crate) fn draw_object_toolbar(
         } else {
             (*mode).to_owned()
         };
-        if ui.small_button(label) {
+        if wide_button(ui, label) {
             vp.shading = i as u8;
         }
     }
@@ -284,25 +284,25 @@ pub(crate) fn draw_object_toolbar(
         std::borrow::Cow::Borrowed(*s)
     });
     ui.same_line();
-    if ui.small_button("HDRI...")
+    if wide_button(ui, "HDRI...")
         && let Some(path) = crate::dialogs::pick_file("Radiance HDR", &["hdr"])
     {
         actions.borrow_mut().push(GuiAction::LoadHdri(path));
     }
     ui.same_line();
-    if ui.small_button("Cube...")
+    if wide_button(ui, "Cube...")
         && let Some(path) = crate::dialogs::pick_file("Cubemap (HDR cross / DDS)", &["hdr", "dds"])
     {
         actions.borrow_mut().push(GuiAction::LoadCubemap(path));
     }
     ui.same_line();
-    if ui.small_button("Demo##demo_hdri") {
+    if wide_button(ui, "Demo##demo_hdri") {
         actions.borrow_mut().push(GuiAction::LoadDemoHdri);
     }
     if let Some(name) = hdri {
         ui.text_colored(theme::accent::MINT, format!("HDRI: {name}"));
         ui.same_line();
-        if ui.small_button("X##clear_hdri") {
+        if wide_button(ui, "X##clear_hdri") {
             actions.borrow_mut().push(GuiAction::ClearHdri);
         }
     } else {

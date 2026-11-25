@@ -523,28 +523,28 @@ pub(crate) fn draw_object_editor(
                 }
             }
         });
-    if ui.small_button("Add Mesh") {
+    if wide_button(ui, "Add Mesh") {
         actions.borrow_mut().push(GuiAction::CharacterAddPart);
     }
     ui.same_line();
-    if ui.small_button("Auto") {
+    if wide_button(ui, "Auto") {
         actions.borrow_mut().push(GuiAction::CharacterAutoAssemble);
     }
     ui.same_line();
-    if ui.small_button("Clear##assembly") {
+    if wide_button(ui, "Clear##assembly") {
         actions.borrow_mut().push(GuiAction::CharacterClear);
     }
     if let Some(i) = vp.character_part
         && i < parts.len()
     {
         ui.text(format!("Part {i}: {}", parts[i].name));
-        if ui.small_button("Up") {
+        if wide_button(ui, "Up") {
             actions
                 .borrow_mut()
                 .push(GuiAction::CharacterMovePart { index: i, up: true });
         }
         ui.same_line();
-        if ui.small_button("Down") {
+        if wide_button(ui, "Down") {
             actions.borrow_mut().push(GuiAction::CharacterMovePart {
                 index: i,
                 up: false,
@@ -552,7 +552,7 @@ pub(crate) fn draw_object_editor(
         }
         ui.same_line();
         let on = parts[i].enabled;
-        if ui.small_button(if on { "Disable" } else { "Enable" }) {
+        if wide_button(ui, if on { "Disable" } else { "Enable" }) {
             actions
                 .borrow_mut()
                 .push(GuiAction::CharacterSetPartEnabled {
@@ -561,7 +561,7 @@ pub(crate) fn draw_object_editor(
                 });
         }
         ui.same_line();
-        if ui.small_button("Remove") {
+        if wide_button(ui, "Remove") {
             actions.borrow_mut().push(GuiAction::CharacterRemovePart(i));
             vp.character_part = None;
         }
@@ -594,13 +594,13 @@ pub(crate) fn draw_object_editor(
     ui.input_text("##char_preset_name", &mut vp.character_preset_name)
         .build();
     ui.same_line();
-    if ui.small_button("Save") {
+    if wide_button(ui, "Save") {
         actions.borrow_mut().push(GuiAction::CharacterSavePreset {
             name: vp.character_preset_name.clone(),
         });
     }
     ui.same_line();
-    if ui.small_button("Load")
+    if wide_button(ui, "Load")
         && let Some(path) = crate::dialogs::pick_file("Character preset", &["json"])
     {
         actions
@@ -616,19 +616,22 @@ pub(crate) fn draw_object_editor(
         ui.text_disabled("No collision/proxy boxes in this PRP");
     } else {
         ui.text(format!("{collision_count} oriented boxes"));
-        if ui.small_button(if collision_visible {
-            "Hide Proxy"
-        } else {
-            "Show Proxy"
-        }) {
+        if wide_button(
+            ui,
+            if collision_visible {
+                "Hide Proxy"
+            } else {
+                "Show Proxy"
+            },
+        ) {
             actions.borrow_mut().push(GuiAction::ToggleCollision);
         }
         ui.same_line();
-        if ui.small_button("Clear##collision") {
+        if wide_button(ui, "Clear##collision") {
             actions.borrow_mut().push(GuiAction::ClearCollision);
         }
     }
-    if ui.small_button("Load chunk...")
+    if wide_button(ui, "Load chunk...")
         && let Some(path) = crate::dialogs::pick_file("Collision / proxy chunk", &["clb", "bin"])
     {
         actions.borrow_mut().push(GuiAction::LoadCollision { path });
@@ -638,10 +641,10 @@ pub(crate) fn draw_object_editor(
     ui.text_colored(theme::accent::GOLD, "Level Scene");
     let level_count = scene.map(|s| s.level_part_count()).unwrap_or(0);
     ui.text(format!("Placed instances: {level_count}"));
-    if level_count > 0 && ui.small_button("Clear Level") {
+    if level_count > 0 && wide_button(ui, "Clear Level") {
         actions.borrow_mut().push(GuiAction::ClearLevel);
     }
-    if ui.small_button("Unpack Deps...")
+    if wide_button(ui, "Unpack Deps...")
         && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
     {
         actions

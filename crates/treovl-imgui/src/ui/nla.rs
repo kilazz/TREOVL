@@ -7,6 +7,7 @@ use dear_imgui_rs::{StyleColor, Ui};
 
 use crate::scene::SceneRenderer;
 use crate::state::{GuiAction, NlaBlend};
+use crate::ui::wide_button;
 
 /// Draw the NLA editor inside the animation area.
 pub(crate) fn draw_nla_editor(
@@ -115,7 +116,7 @@ pub(crate) fn draw_nla_editor(
             [0.35, 0.35, 0.38, 1.0]
         };
         let _mc = ui.push_style_color(StyleColor::Button, m_color);
-        if ui.small_button(format!("M##nla_m_{id}")) {
+        if wide_button(ui, format!("M##nla_m_{id}")) {
             actions.borrow_mut().push(GuiAction::NlaToggleMute(i));
         }
         drop(_mc);
@@ -126,7 +127,7 @@ pub(crate) fn draw_nla_editor(
             [0.35, 0.35, 0.38, 1.0]
         };
         let _sc = ui.push_style_color(StyleColor::Button, s_color);
-        if ui.small_button(format!("S##nla_s_{id}")) {
+        if wide_button(ui, format!("S##nla_s_{id}")) {
             actions.borrow_mut().push(GuiAction::NlaToggleSolo(i));
         }
         drop(_sc);
@@ -203,13 +204,13 @@ pub(crate) fn draw_nla_editor(
             });
         }
         ui.same_line();
-        if ui.small_button(format!("Load##nla_{id}")) {
+        if wide_button(ui, format!("Load##nla_{id}")) {
             actions
                 .borrow_mut()
                 .push(GuiAction::NlaLoadClip { track: i });
         }
         ui.same_line();
-        if ui.small_button(format!("Key##nla_{id}")) {
+        if wide_button(ui, format!("Key##nla_{id}")) {
             let local = (time - track.offset).max(0.0) * track.time_scale.max(0.01);
             let duration = track
                 .clip
@@ -223,14 +224,14 @@ pub(crate) fn draw_nla_editor(
             });
         }
         ui.same_line();
-        if ui.small_button(format!("Clr##nla_{id}")) {
+        if wide_button(ui, format!("Clr##nla_{id}")) {
             actions
                 .borrow_mut()
                 .push(GuiAction::NlaClearInfluenceKeys(i));
         }
         if i >= 2 {
             ui.same_line();
-            if ui.small_button(format!("X##nla_del_{id}")) {
+            if wide_button(ui, format!("X##nla_del_{id}")) {
                 actions.borrow_mut().push(GuiAction::NlaRemoveTrack(i));
             }
         }
@@ -396,7 +397,7 @@ pub(crate) fn draw_nla_editor(
         "Master: {time:.2}s / {duration:.2}s @ {fps:.1} fps"
     ));
     ui.same_line();
-    if ui.small_button("Add Track") {
+    if wide_button(ui, "Add Track") {
         actions.borrow_mut().push(GuiAction::NlaAddTrack);
     }
 }

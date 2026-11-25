@@ -1,0 +1,139 @@
+//! Commands queued from UI panels and executed on the next frame.
+use std::path::PathBuf;
+
+use crate::state::NlaBlend;
+
+/// Real commands queued from menus/toolbox and executed at frame start.
+/// Every variant performs actual work (or opens a native file dialog), unlike
+/// the old log-only placeholders.
+#[derive(Clone, Debug)]
+pub(crate) enum GuiAction {
+    OpenAssetsFolder,
+    CleanRebuild,
+    MassUnpack,
+    AddLeaf {
+        parent: String,
+        id: Option<u32>,
+    },
+    AddContainer {
+        parent: String,
+        id: Option<u32>,
+    },
+    GenerateFaceFxDumps,
+    CreatePatch,
+    ApplyPatch,
+    ApplyMod {
+        id: String,
+    },
+    ApplyProfile,
+    RevertMod {
+        id: String,
+    },
+    PackageMod,
+    InstallModPackage,
+    /// Toolbox button: (tab index, button index).
+    Convert {
+        tab: usize,
+        idx: usize,
+    },
+    ExportImage,
+    ReplaceImage,
+    ValidateChunk,
+    DumpTagTree,
+    ResetVanilla,
+    LoadAnim(PathBuf),
+    LoadFaceFx {
+        index: usize,
+        name: String,
+        json: String,
+    },
+    UpdateTransform,
+    LoadHdri(PathBuf),
+    LoadCubemap(PathBuf),
+    LoadDemoHdri,
+    ClearHdri,
+    SelectEntity(usize),
+    SetFontScale(f32),
+    NlaLoadClip {
+        track: usize,
+    },
+    NlaSetWeight {
+        track: usize,
+        weight: f32,
+    },
+    NlaSetBlend {
+        track: usize,
+        blend: NlaBlend,
+    },
+    NlaToggleMute(usize),
+    NlaToggleSolo(usize),
+    NlaSetOffset {
+        track: usize,
+        offset: f32,
+    },
+    NlaSetScale {
+        track: usize,
+        scale: f32,
+    },
+    NlaSetFade {
+        track: usize,
+        fade_in: f32,
+        fade_out: f32,
+    },
+    NlaAddTrack,
+    NlaRemoveTrack(usize),
+    TogglePlay,
+    SetTime(f32),
+    NlaSetInfluenceKey {
+        track: usize,
+        index: usize,
+        time: f32,
+        value: f32,
+    },
+    NlaAddInfluenceKey {
+        track: usize,
+        time: f32,
+        value: f32,
+    },
+    NlaRemoveInfluenceKey {
+        track: usize,
+        index: usize,
+    },
+    NlaClearInfluenceKeys(usize),
+    CharacterAddPart,
+    CharacterRemovePart(usize),
+    CharacterMovePart {
+        index: usize,
+        up: bool,
+    },
+    CharacterSetPartEnabled {
+        index: usize,
+        enabled: bool,
+    },
+    CharacterSetPartRig {
+        index: usize,
+        /// `None` means the character's default rig.
+        rig_index: Option<usize>,
+    },
+    CharacterAutoAssemble,
+    CharacterClear,
+    CharacterSavePreset {
+        name: String,
+    },
+    CharacterLoadPreset {
+        path: PathBuf,
+    },
+    LoadLevel {
+        path: PathBuf,
+    },
+    UnpackLevelDependencies {
+        omp_path: PathBuf,
+    },
+    ClearLevel,
+    SelectRig(usize),
+    LoadCollision {
+        path: PathBuf,
+    },
+    ToggleCollision,
+    ClearCollision,
+}
