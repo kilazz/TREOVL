@@ -365,6 +365,16 @@ impl App {
                     self.log("[!] Cannot read level file");
                     return;
                 };
+                let waypoints: Vec<[f32; 3]> =
+                    treovl_core::engine::assets::world::map::parse_omp_map(&bytes)
+                        .map(|m| {
+                            m.waypoints
+                                .iter()
+                                .map(|w| [w.position.x, w.position.y, w.position.z])
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                let waypoint_count = waypoints.len();
                 let instances = match extract_map_instances(&bytes) {
                     Ok(v) => v,
                     Err(e) => {
@@ -465,9 +475,10 @@ impl App {
                 let count = parts.len();
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
+                    s.set_level_waypoints(waypoints);
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} loaded, {missing} meshes missing"
+                    "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints"
                 ));
             }
             GuiAction::UnpackLevelDependencies { omp_path } => {

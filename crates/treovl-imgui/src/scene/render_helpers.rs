@@ -51,6 +51,30 @@ impl SceneRenderer {
         }
     }
 
+    /// Debug crosses for waypoints from the loaded `.omp`.
+    pub(crate) fn level_overlay_lines(&self) -> Vec<GridVertex> {
+        let mut lines = Vec::new();
+        const D: f32 = 0.35;
+        let color = [0.30, 0.85, 1.0, 0.9];
+        for p in &self.level_waypoints {
+            for axis in 0..3 {
+                let mut a = *p;
+                let mut b = *p;
+                a[axis] -= D;
+                b[axis] += D;
+                lines.push(GridVertex {
+                    position: a,
+                    color,
+                });
+                lines.push(GridVertex {
+                    position: b,
+                    color,
+                });
+            }
+        }
+        lines
+    }
+
     pub(crate) fn collision_overlay_lines(&self) -> Vec<GridVertex> {
         let mut lines = Vec::new();
         if self.show_collision {

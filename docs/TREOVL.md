@@ -2635,6 +2635,12 @@ space, which is what FaceFX animation was authored for; evaluating a
 116-bone clip directly in a 45/56-bone part rig makes attach bones such as
 `Back_High_Attach` swing the head away.
 
+**2026-11-26 OMP waypoints.** `Load Level...` also runs `parse_omp_map()` and
+stores the map's waypoints in the scene. They render as cyan debug crosses via
+`level_overlay_lines()` alongside collision boxes; `Clear Level` removes them.
+The log now reports the waypoint count. Lights, AI, terrain and shader
+parameters from OMP are still not imported.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

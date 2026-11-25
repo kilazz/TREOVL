@@ -88,6 +88,8 @@ pub struct SceneRenderer {
     skeleton_target: usize,
     /// Collision / proxy boxes parsed from a `.clb` chunk.
     collision_boxes: Vec<OrientedBoundingBox>,
+    /// Level waypoints parsed from the loaded `.omp`.
+    level_waypoints: Vec<[f32; 3]>,
     show_collision: bool,
     selected: bool,
     /// True when GPU framebuffer must be regenerated (the renderer does a
@@ -179,6 +181,7 @@ impl SceneRenderer {
             light_set: 0,
             skeleton_target: 2,
             collision_boxes: Vec::new(),
+            level_waypoints: Vec::new(),
             show_collision: false,
             selected: false,
             dirty: true,
@@ -389,6 +392,11 @@ impl SceneRenderer {
         self.renderer.invalidate_temporal();
     }
 
+    pub fn set_level_waypoints(&mut self, points: Vec<[f32; 3]>) {
+        self.level_waypoints = points;
+        self.dirty = true;
+    }
+
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
         self.level_parts = parts;
         self.dirty = true;
@@ -397,6 +405,7 @@ impl SceneRenderer {
 
     pub fn clear_level_parts(&mut self) {
         self.level_parts.clear();
+        self.level_waypoints.clear();
         self.dirty = true;
         self.renderer.invalidate_temporal();
     }
@@ -1163,6 +1172,7 @@ impl SceneRenderer {
         );
         let mut lines = frame.lines;
         lines.extend(self.collision_overlay_lines());
+        lines.extend(self.level_overlay_lines());
         // With Skin OFF the mesh must stay in its authored bind pose. Passing
         // the clip matrices anyway (even with a "no remap" composite) explodes
         // the parts, because their joints address a different palette.
