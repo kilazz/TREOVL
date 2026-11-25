@@ -90,6 +90,8 @@ pub struct SceneRenderer {
     collision_boxes: Vec<OrientedBoundingBox>,
     /// Level waypoints parsed from the loaded `.omp`.
     level_waypoints: Vec<[f32; 3]>,
+    /// LightMarker positions from the loaded `.omp`.
+    level_lights: Vec<[f32; 3]>,
     show_collision: bool,
     selected: bool,
     /// True when GPU framebuffer must be regenerated (the renderer does a
@@ -182,6 +184,7 @@ impl SceneRenderer {
             skeleton_target: 2,
             collision_boxes: Vec::new(),
             level_waypoints: Vec::new(),
+            level_lights: Vec::new(),
             show_collision: false,
             selected: false,
             dirty: true,
@@ -397,6 +400,11 @@ impl SceneRenderer {
         self.dirty = true;
     }
 
+    pub fn set_level_lights(&mut self, points: Vec<[f32; 3]>) {
+        self.level_lights = points;
+        self.dirty = true;
+    }
+
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
         self.level_parts = parts;
         self.dirty = true;
@@ -406,6 +414,7 @@ impl SceneRenderer {
     pub fn clear_level_parts(&mut self) {
         self.level_parts.clear();
         self.level_waypoints.clear();
+        self.level_lights.clear();
         self.dirty = true;
         self.renderer.invalidate_temporal();
     }

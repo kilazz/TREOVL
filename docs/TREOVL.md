@@ -2638,8 +2638,10 @@ space, which is what FaceFX animation was authored for; evaluating a
 **2026-11-26 OMP waypoints.** `Load Level...` also runs `parse_omp_map()` and
 stores the map's waypoints in the scene. They render as cyan debug crosses via
 `level_overlay_lines()` alongside collision boxes; `Clear Level` removes them.
-The log now reports the waypoint count. Lights, AI, terrain and shader
-parameters from OMP are still not imported.
+`LightMarker` spawners are also collected and shown as larger amber debug
+crosses. The log reports waypoint and light counts. AI, terrain and shader
+parameters from OMP are still not imported, and the lights are markers only —
+they are not connected to the renderer's light slots.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

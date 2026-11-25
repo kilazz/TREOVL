@@ -72,6 +72,24 @@ impl SceneRenderer {
                 });
             }
         }
+        let light_color = [1.0, 0.78, 0.20, 0.95];
+        const LD: f32 = 0.6;
+        for p in &self.level_lights {
+            for axis in 0..3 {
+                let mut a = *p;
+                let mut b = *p;
+                a[axis] -= LD;
+                b[axis] += LD;
+                lines.push(GridVertex {
+                    position: a,
+                    color: light_color,
+                });
+                lines.push(GridVertex {
+                    position: b,
+                    color: light_color,
+                });
+            }
+        }
         lines
     }
 

@@ -382,6 +382,15 @@ impl App {
                         return;
                     }
                 };
+                let lights: Vec<[f32; 3]> = instances
+                    .iter()
+                    .filter(|i| {
+                        let s = format!("{} {}", i.name, i.category).to_ascii_lowercase();
+                        s.contains("lightmarker") || s.contains("light")
+                    })
+                    .map(|i| i.position)
+                    .collect();
+                let light_count = lights.len();
                 let mut parts = Vec::new();
                 let mut missing = 0usize;
                 for inst in &instances {
@@ -476,9 +485,10 @@ impl App {
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
+                    s.set_level_lights(lights);
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints"
+                    "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights"
                 ));
             }
             GuiAction::UnpackLevelDependencies { omp_path } => {
