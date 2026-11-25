@@ -2655,7 +2655,9 @@ Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
 `Create Object / Level Explorer / Console`. The separate `ToolBox` row and its text label are gone. Conversion settings
 live in their own dockable `Tools` panel where all five sorted categories are
 shown at once with gold section headers and their buttons, no extra tabs to
-open, alongside `Studio Workspace`, `Native Editor`,
+open. Viewport hints (object name, `LMB orbit | Wheel zoom`, rig name, bone
+labels) use the window draw list instead of the foreground list so they no
+longer paint over dock tabs and other panels. Alongside `Studio Workspace`, `Native Editor`,
 `3D Viewer` and `Workbench`. The dockspace is submitted
 at frame start over the main viewport (after the menu bar) rather than inside
 a tab item, so panels can actually be dragged and docked left/right/center/

@@ -495,7 +495,10 @@ pub(crate) fn dl_overlay(
     resources: &[ResourceEntry],
     has_texture: bool,
 ) {
-    let dl = ui.get_foreground_draw_list();
+    // Window draw list keeps hints inside the 3D viewer. The foreground list
+    // paints over dock tabs and other panels, so hints appeared on top of the
+    // whole application when docking was enabled.
+    let dl = ui.get_window_draw_list();
     let _clip = dl.push_clip_rect(
         [view_pos[0], view_pos[1]],
         [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],

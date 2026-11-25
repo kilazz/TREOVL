@@ -340,7 +340,7 @@ fn draw_viewport_overlays(
         let name = s.active_rig_name();
         (!name.is_empty()).then_some(name)
     }) {
-        ui.get_foreground_draw_list().add_text(
+        ui.get_window_draw_list().add_text(
             [view_pos[0] + 10.0, view_pos[1] + 22.0],
             [0.55, 0.85, 1.0, 1.0],
             format!("Rig: {name}"),
@@ -350,7 +350,7 @@ fn draw_viewport_overlays(
     if viewport_settings.names
         && let Some(s) = scene
     {
-        let dl = ui.get_foreground_draw_list();
+        let dl = ui.get_window_draw_list();
         for (name, ndc) in s.bone_labels() {
             let x = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
             let y = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];
@@ -361,7 +361,7 @@ fn draw_viewport_overlays(
     if viewport_settings.vertex_labels
         && let Some(s) = scene
     {
-        let dl = ui.get_foreground_draw_list();
+        let dl = ui.get_window_draw_list();
         for (idx, ndc) in s.joint_labels() {
             let x = view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0];
             let y = view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1];

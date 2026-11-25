@@ -78,7 +78,10 @@ pub(crate) fn draw_toolbox(
     _catalog: &i18n::Catalog,
 ) {
     for (tab_index, name) in TABS.iter().enumerate() {
-        ui.text_colored(theme::accent::GOLD, format!("{} {}", TAB_ICONS[tab_index], name));
+        ui.text_colored(
+            theme::accent::GOLD,
+            format!("{} {}", TAB_ICONS[tab_index], name),
+        );
         ui.separator();
         let mut any = false;
         for (index, (label, color)) in ACTIONS[tab_index].iter().enumerate() {
