@@ -28,6 +28,12 @@ pub struct SceneUniform {
     /// x: cascade split distance, y: cascade count, z: SSR strength, w: debug view id.
     pub cascade: [f32; 4],
     pub camera_pos: [f32; 4],
+    /// x: active point light count.
+    pub point_meta: [f32; 4],
+    /// xyz: world position, w: falloff radius.
+    pub point_positions: [[f32; 4]; 8],
+    /// rgb: color, a: intensity.
+    pub point_colors: [[f32; 4]; 8],
 }
 
 #[repr(C)]

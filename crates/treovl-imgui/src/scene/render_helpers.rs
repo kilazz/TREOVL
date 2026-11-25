@@ -175,6 +175,19 @@ impl SceneRenderer {
             brightness: self.brightness,
             ssr_strength: self.ssr_strength,
             light_set: self.light_set,
+            point_lights: {
+                let mut lights = [treovl_render::PointLight::default(); 8];
+                for (slot, p) in self.level_lights.iter().take(8).enumerate() {
+                    lights[slot] = treovl_render::PointLight {
+                        position: *p,
+                        color: [1.0, 0.82, 0.55],
+                        radius: 25.0,
+                        intensity: 1.4,
+                    };
+                }
+                lights
+            },
+            point_light_count: self.level_lights.len().min(8),
             debug_view: self.debug_view,
             size: (w, h),
             bounds_min: self.bounds_min,

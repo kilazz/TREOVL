@@ -7,6 +7,9 @@ struct SceneUniform {
     flags: vec4<f32>, // x: shadows, y: ao, zw: light direction xy
     cascade: vec4<f32>, // x: split, y: cascades, z: SSR strength, w: debug view
     camera_pos: vec4<f32>,
+    point_meta: vec4<f32>, // x: active count
+    point_positions: array<vec4<f32>, 8>, // xyz position, w radius
+    point_colors: array<vec4<f32>, 8>, // rgb color, a intensity
 };
 
 struct BonesUniform {
@@ -401,7 +404,20 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     );
 
     let brightness = scene.extras.x;
-    let lighting_base = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_base;
+    // Point lights imported from OMP LightMarker spawners. Inverse-square
+    // falloff with a radius clamp keeps nearby markers from blowing out.
+    var point_light = vec3<f32>(0.0);
+    for (var li = 0u; li < u32(scene.point_meta.x); li = li + 1u) {
+        let light = scene.point_positions[li];
+        let color = scene.point_colors[li];
+        let delta = light.xyz - in.world_pos;
+        let dist = length(delta);
+        let radius = max(light.w, 0.5);
+        let attenuation = 1.0 / (1.0 + (dist / radius) * (dist / radius));
+        let ndl = max(dot(norm, delta / max(dist, 1e-4)), 0.0);
+        point_light += ndl * color.rgb * color.a * attenuation;
+    }
+    let lighting_base = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_base + point_light;
     let spec_color = vec3<f32>(spec) * brightness;
     // Reflection-free source for the next frame's SSR resolve.
     let src_color = tex_color.rgb * lighting_base * brightness + spec_color;

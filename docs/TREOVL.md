@@ -2640,8 +2640,10 @@ stores the map's waypoints in the scene. They render as cyan debug crosses via
 `level_overlay_lines()` alongside collision boxes; `Clear Level` removes them.
 `LightMarker` spawners are also collected and shown as larger amber debug
 crosses. The log reports waypoint and light counts. AI, terrain and shader
-parameters from OMP are still not imported, and the lights are markers only —
-they are not connected to the renderer's light slots.
+parameters from OMP are still not imported. The `LightMarker` positions are
+also uploaded as up to eight real point lights: `PointLight` in `RenderOptions`
+→ `SceneUniform.point_positions/point_colors` → an inverse-square diffuse term
+in `fs_main`. They have no cube shadow maps yet.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

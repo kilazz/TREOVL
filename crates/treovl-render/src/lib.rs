@@ -53,11 +53,23 @@ pub struct RenderOptions {
     pub brightness: f32,
     /// Lighting preset index (0 Ground, 1 Underground, 2 Town, 3 Sky).
     pub light_set: u8,
+    /// Point lights imported from the level (at most 8 are uploaded).
+    pub point_lights: [PointLight; 8],
+    pub point_light_count: usize,
     /// 0 = normal shading, 1.. = visualize an intermediate buffer.
     pub debug_view: u8,
     pub size: (u32, u32),
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],
+}
+
+/// One point light from a level marker.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PointLight {
+    pub position: [f32; 3],
+    pub color: [f32; 3],
+    pub radius: f32,
+    pub intensity: f32,
 }
 
 pub struct SubmeshDrawData<'a> {
@@ -110,6 +122,7 @@ struct RenderStateKey {
     target_bits: [u32; 3],
     fov_bits: u32,
     lighting_mode: u32,
+    point_light_count: usize,
     debug_view: u8,
     up_axis: u32,
     show_grid: bool,

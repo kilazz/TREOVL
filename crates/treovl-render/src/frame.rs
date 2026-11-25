@@ -144,6 +144,7 @@ impl WgpuRenderer {
             ],
             fov_bits: cam.fov_degrees.to_bits(),
             lighting_mode: cam.lighting_mode,
+            point_light_count: options.point_light_count,
             debug_view: options.debug_view,
             up_axis: cam.up_axis,
             show_grid,
@@ -375,6 +376,31 @@ impl WgpuRenderer {
                 eye.z,
                 if self.env_is_cube { 1.0 } else { 0.0 },
             ],
+            point_meta: [options.point_light_count.min(8) as f32, 0.0, 0.0, 0.0],
+            point_positions: {
+                let mut values = [[0.0f32; 4]; 8];
+                for (slot, light) in options.point_lights.iter().take(options.point_light_count.min(8)).enumerate() {
+                    values[slot] = [
+                        light.position[0],
+                        light.position[1],
+                        light.position[2],
+                        light.radius,
+                    ];
+                }
+                values
+            },
+            point_colors: {
+                let mut values = [[0.0f32; 4]; 8];
+                for (slot, light) in options.point_lights.iter().take(options.point_light_count.min(8)).enumerate() {
+                    values[slot] = [
+                        light.color[0],
+                        light.color[1],
+                        light.color[2],
+                        light.intensity,
+                    ];
+                }
+                values
+            },
         };
         let shadow_uniform = SceneUniform {
             view_proj: light_view_proj.to_cols_array(),
