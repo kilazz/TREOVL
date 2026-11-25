@@ -169,7 +169,18 @@ pub(crate) fn sample_tracks(
                         continue;
                     };
                     let key = normalize_bone_name(&bone.name);
-                    if !animated.contains(&key) {
+                    // FaceFX clips contain helper tracks (Back_High_Attach,
+                    // Head25, Root, Neck). Rotating an attach/root bone swings
+                    // the whole face part away from the body. Only actual
+                    // facial features belong in this layer.
+                    let is_helper = key.contains("attach")
+                        || key.contains("root")
+                        || key.contains("neck")
+                        || key.contains("back_high")
+                        || key.contains("shoulder")
+                        || key == "head"
+                        || key == "head25";
+                    if is_helper || !animated.contains(&key) {
                         continue;
                     }
                     let Some(track) = clip
