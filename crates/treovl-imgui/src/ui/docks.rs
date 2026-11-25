@@ -16,6 +16,7 @@ struct Keys {
     outliner: WindowKey,
     viewport: WindowKey,
     studio: WindowKey,
+    tools: WindowKey,
     native: WindowKey,
     inspector: WindowKey,
     timeline: WindowKey,
@@ -30,6 +31,7 @@ fn keys() -> &'static Keys {
         outliner: WindowKey::new("asset_browser", "Asset Browser").expect("valid window key"),
         viewport: WindowKey::new("viewport", "3D Viewer").expect("valid window key"),
         studio: WindowKey::new("studio", "Studio Workspace").expect("valid window key"),
+        tools: WindowKey::new("tools", "Tools").expect("valid window key"),
         native: WindowKey::new("native", "Native Editor").expect("valid window key"),
         inspector: WindowKey::new("properties", "Properties").expect("valid window key"),
         timeline: WindowKey::new("timeline", "Timeline / NLA").expect("valid window key"),
@@ -50,7 +52,13 @@ pub(crate) fn default_layout() -> DockLayout {
             DockLayout::split(
                 DockSplit::Up,
                 0.72,
-                DockLayout::tabs([&k.studio, &k.native, &k.viewport, &k.workbench]),
+                DockLayout::tabs([
+                    &k.studio,
+                    &k.tools,
+                    &k.native,
+                    &k.viewport,
+                    &k.workbench,
+                ]),
                 DockLayout::tabs([&k.timeline, &k.log]),
             ),
             DockLayout::tabs([&k.inspector]),
@@ -109,22 +117,16 @@ pub(crate) fn draw_docked_workspace(
     let k = keys();
 
     ui.window(k.studio.label("Studio Workspace")).build(|| {
-        if let Some(tabs) = ui.tab_bar("##studio_settings") {
-            if let Some(tab) = ui.tab_item("Viewport") {
-                draw_object_toolbar(
-                    ui,
-                    viewport_settings,
-                    actions,
-                    scene.and_then(|s| s.hdri_name()),
-                );
-                tab.end();
-            }
-            if let Some(tab) = ui.tab_item("Tools") {
-                super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
-                tab.end();
-            }
-            tabs.end();
-        }
+        draw_object_toolbar(
+            ui,
+            viewport_settings,
+            actions,
+            scene.and_then(|s| s.hdri_name()),
+        );
+    });
+
+    ui.window(k.tools.label("Tools")).build(|| {
+        super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
     });
 
     ui.window(k.native.label("Native Editor")).build(|| {
