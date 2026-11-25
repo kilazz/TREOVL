@@ -2673,8 +2673,10 @@ skipped entirely: even the two workspace tabs live in the dockspace. A zero-size
 dummy after the tool shelf satisfies the patched ImGui
 cursor-boundary assertion. CORTAO's packed texture is padded to at least
 128px so its fixed eight mip levels remain valid in a small viewport. A part whose bones are not
-named by any active clip now follows the matching body bone rigidly, so a
-face mesh stays attached during body-only animation. CORTAO's bent normal,
+named by any active clip copies its bone matrices from the same-named bones
+of the body part, so a face mesh follows the body during body-only animation.
+A single rigid attach was insufficient: it grabbed the first matching bone
+(often `Back_High_Attach` rather than `Head`) and parked the face away. CORTAO's bent normal,
 stored in GBA of
 the filtered AO texture, is preserved through the temporal AO pass and can be
 inspected with `Buf → BentNormal`.

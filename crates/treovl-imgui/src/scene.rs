@@ -1029,7 +1029,11 @@ impl SceneRenderer {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
             }
-            // Rigid attach for parts with no animated bones of their own.
+            // Parts with no clip of their own (a face mesh while only the
+            // body clip is active) copy each bone matrix from the same-named
+            // bone of the body part. A single rigid attach used to grab the
+            // first matching bone, often Back_High_Attach instead of Head,
+            // which parked the face away from the body.
             let body_mesh = self.parts.iter().find(|p| p.enabled).map(|p| &p.mesh);
             if let (Some(body), Some(&(body_start, _))) = (body_mesh, part_slots.first()) {
                 for (index, part) in self.parts.iter().filter(|p| p.enabled).enumerate() {
@@ -1041,17 +1045,15 @@ impl SceneRenderer {
                     if has_own_anim {
                         continue;
                     }
-                    let (start, end) = part_slots[index];
-                    let attach = part.mesh.bones.iter().find_map(|bone| {
+                    let (start, _) = part_slots[index];
+                    for (bone_index, bone) in part.mesh.bones.iter().enumerate() {
                         let key = bone.name.to_ascii_lowercase();
-                        body.bones
+                        if let Some(body_index) = body
+                            .bones
                             .iter()
                             .position(|b| b.name.to_ascii_lowercase() == key)
-                            .map(|bi| mats[body_start + bi])
-                    });
-                    if let Some(m) = attach {
-                        for matrix in &mut mats[start..end] {
-                            *matrix = m;
+                        {
+                            mats[start + bone_index] = mats[body_start + body_index];
                         }
                     }
                 }
