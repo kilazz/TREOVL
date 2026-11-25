@@ -2656,8 +2656,9 @@ Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
 live in their own dockable `Tools` panel where all five sorted categories are
 shown at once; each gold section header sits on the same row as its buttons so
 the panel stays compact, with no extra tabs to open. Labels use a fixed
-column width so all button rows start at the same X; Studio Workspace, Tools
-and Workbench get compact FirstUseEver default sizes. Viewport hints (object name, `LMB orbit | Wheel zoom`, rig name, bone
+column width and conversion buttons use a uniform 152px width so every row is
+evenly aligned; the Tools window has no fixed height, so ImGui fits it to its
+content. Studio Workspace and Workbench get compact FirstUseEver defaults. Viewport hints (object name, `LMB orbit | Wheel zoom`, rig name, bone
 labels), splitters and NLA rulers use the window draw list instead of the
 foreground list so they no longer paint over dock tabs and other panels. The
 two `Clear` buttons in Inspector got distinct `##assembly` / `##collision` IDs. Alongside `Studio Workspace`, `Native Editor`,

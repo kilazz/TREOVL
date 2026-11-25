@@ -71,6 +71,21 @@ const ACTIONS: [[(&str, u32); 8]; 5] = [
     ],
 ];
 
+fn tool_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
+    let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);
+    let _h = ui.push_style_color(
+        dear_imgui_rs::StyleColor::ButtonHovered,
+        [
+            (color[0] + 0.15).min(1.0),
+            (color[1] + 0.15).min(1.0),
+            (color[2] + 0.15).min(1.0),
+            1.0,
+        ],
+    );
+    let _a = ui.push_style_color(dear_imgui_rs::StyleColor::ButtonActive, color);
+    ui.button_with_size(label, [152.0, 22.0])
+}
+
 pub(crate) fn draw_toolbox(
     ui: &Ui,
     _active_toolbox_tab: &mut usize,
@@ -90,7 +105,8 @@ pub(crate) fn draw_toolbox(
             theme::accent::GOLD,
             format!("{} {}", TAB_ICONS[tab_index], name),
         );
-        ui.set_cursor_pos([row[0] + label_width + 10.0, row[1]]);
+        ui.same_line();
+        ui.set_cursor_pos_x(row[0] + label_width + 10.0);
         for (index, (label, color)) in ACTIONS[tab_index].iter().enumerate() {
             if label.is_empty() {
                 continue;
@@ -102,7 +118,7 @@ pub(crate) fn draw_toolbox(
                 (color & 0xff) as f32 / 255.0,
                 1.0,
             ];
-            if accent_button(ui, label, c) {
+            if tool_button(ui, label, c) {
                 actions.borrow_mut().push(GuiAction::Convert {
                     tab: tab_index,
                     idx: index,

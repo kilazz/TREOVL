@@ -113,19 +113,19 @@ pub(crate) fn draw_docked_workspace(
     ui.window(k.studio.label("Studio Workspace"))
         .size([960.0, 118.0], dear_imgui_rs::Condition::FirstUseEver)
         .build(|| {
-        draw_object_toolbar(
-            ui,
-            viewport_settings,
-            actions,
-            scene.and_then(|s| s.hdri_name()),
-        );
-    });
+            draw_object_toolbar(
+                ui,
+                viewport_settings,
+                actions,
+                scene.and_then(|s| s.hdri_name()),
+            );
+        });
 
-    ui.window(k.tools.label("Tools"))
-        .size([980.0, 150.0], dear_imgui_rs::Condition::FirstUseEver)
-        .build(|| {
-        super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
-    });
+    // No explicit size: ImGui fits the window to its content, so no empty
+    // area is left under the last button row.
+    ui.window(k.tools.label("Tools")).build(|| {
+            super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
+        });
 
     ui.window(k.native.label("Native Editor")).build(|| {
         draw_native_editor(
@@ -233,66 +233,66 @@ pub(crate) fn draw_docked_workspace(
     ui.window(k.workbench.label("Workbench"))
         .size([420.0, 240.0], dear_imgui_rs::Condition::FirstUseEver)
         .build(|| {
-        if let Some(tabs) = ui.tab_bar("##ce_workbench") {
-            if let Some(tab) = ui.tab_item("Create Object") {
-                ui.text_colored(theme::accent::GOLD, "Add to scene");
-                ui.separator();
-                if ui.button_with_size("Add Mesh", [110.0, 24.0]) {
-                    actions.borrow_mut().push(GuiAction::CharacterAddPart);
+            if let Some(tabs) = ui.tab_bar("##ce_workbench") {
+                if let Some(tab) = ui.tab_item("Create Object") {
+                    ui.text_colored(theme::accent::GOLD, "Add to scene");
+                    ui.separator();
+                    if ui.button_with_size("Add Mesh", [110.0, 24.0]) {
+                        actions.borrow_mut().push(GuiAction::CharacterAddPart);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Auto Assemble", [110.0, 24.0]) {
+                        actions.borrow_mut().push(GuiAction::CharacterAutoAssemble);
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Clear", [70.0, 24.0]) {
+                        actions.borrow_mut().push(GuiAction::CharacterClear);
+                    }
+                    ui.separator();
+                    if ui.button_with_size("Load Level...", [110.0, 24.0])
+                        && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
+                    {
+                        actions.borrow_mut().push(GuiAction::LoadLevel { path });
+                    }
+                    ui.same_line();
+                    if ui.button_with_size("Unpack Deps...", [120.0, 24.0])
+                        && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
+                    {
+                        actions
+                            .borrow_mut()
+                            .push(GuiAction::UnpackLevelDependencies { omp_path: path });
+                    }
+                    ui.separator();
+                    ui.text_disabled("Level Explorer is a separate tab");
+                    tab.end();
                 }
-                ui.same_line();
-                if ui.button_with_size("Auto Assemble", [110.0, 24.0]) {
-                    actions.borrow_mut().push(GuiAction::CharacterAutoAssemble);
-                }
-                ui.same_line();
-                if ui.button_with_size("Clear", [70.0, 24.0]) {
-                    actions.borrow_mut().push(GuiAction::CharacterClear);
-                }
-                ui.separator();
-                if ui.button_with_size("Load Level...", [110.0, 24.0])
-                    && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
-                {
-                    actions.borrow_mut().push(GuiAction::LoadLevel { path });
-                }
-                ui.same_line();
-                if ui.button_with_size("Unpack Deps...", [120.0, 24.0])
-                    && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
-                {
-                    actions
-                        .borrow_mut()
-                        .push(GuiAction::UnpackLevelDependencies { omp_path: path });
-                }
-                ui.separator();
-                ui.text_disabled("Level Explorer is a separate tab");
-                tab.end();
-            }
-            if let Some(tab) = ui.tab_item("Level Explorer") {
-                if let Some(_root) = ui.tree_node("Scene Entities") {
-                    for (i, entity) in entities.iter().enumerate() {
-                        let label = format!("{}  {}", entity.kind, entity.name);
-                        if ui
-                            .selectable_config(&label)
-                            .selected(active_entity == Some(i))
-                            .build()
-                        {
-                            actions.borrow_mut().push(GuiAction::SelectEntity(i));
+                if let Some(tab) = ui.tab_item("Level Explorer") {
+                    if let Some(_root) = ui.tree_node("Scene Entities") {
+                        for (i, entity) in entities.iter().enumerate() {
+                            let label = format!("{}  {}", entity.kind, entity.name);
+                            if ui
+                                .selectable_config(&label)
+                                .selected(active_entity == Some(i))
+                                .build()
+                            {
+                                actions.borrow_mut().push(GuiAction::SelectEntity(i));
+                            }
                         }
                     }
-                }
-                if let Some(_root) = ui.tree_node("Level Instances") {
-                    let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
-                    ui.text(format!("Placed instances: {count}"));
-                    if count > 0 && ui.small_button("Clear Level") {
-                        actions.borrow_mut().push(GuiAction::ClearLevel);
+                    if let Some(_root) = ui.tree_node("Level Instances") {
+                        let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
+                        ui.text(format!("Placed instances: {count}"));
+                        if count > 0 && ui.small_button("Clear Level") {
+                            actions.borrow_mut().push(GuiAction::ClearLevel);
+                        }
                     }
+                    tab.end();
                 }
-                tab.end();
+                if let Some(tab) = ui.tab_item("Console") {
+                    draw_log(ui, log, mono_font);
+                    tab.end();
+                }
+                tabs.end();
             }
-            if let Some(tab) = ui.tab_item("Console") {
-                draw_log(ui, log, mono_font);
-                tab.end();
-            }
-            tabs.end();
-        }
-    });
+        });
 }
