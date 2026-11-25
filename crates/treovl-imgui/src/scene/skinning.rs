@@ -146,8 +146,11 @@ pub(crate) fn sample_tracks(
                 .iter()
                 .map(|t| normalize_bone_name(&t.bone_name))
                 .collect();
+            // Even when FaceFX is the only track, start from bind pose. Using
+            // `face.matrices` here would apply the clip's translation offsets
+            // to root/attach bones and stretch the whole mesh.
             if matrices.is_empty() {
-                matrices = face.matrices.clone();
+                matrices = vec![Mat4::IDENTITY; mesh_bones.len()];
                 bind_positions = face
                     .bind_pose
                     .global
@@ -155,7 +158,8 @@ pub(crate) fn sample_tracks(
                     .map(|m| m.transform_point3(Vec3::ZERO))
                     .collect();
                 positions = bind_positions.clone();
-            } else {
+            }
+            {
                 // Compose only the face's local rotation delta. Multiplying
                 // two full skin matrices (face * body) double-transforms the
                 // bind-to-pose mapping and stretches the mesh.
