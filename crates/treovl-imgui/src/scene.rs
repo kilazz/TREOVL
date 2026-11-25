@@ -17,6 +17,15 @@ use treovl_core::engine::project::resolve_smart_textures_for_mesh;
 use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
+/// A placed level instance with its geometry already baked into world space.
+#[allow(dead_code)] // name/material_id feed the future material table
+pub struct LevelPart {
+    pub name: String,
+    pub mesh: RenderSubmesh,
+    pub bounds: [[f32; 3]; 2],
+    pub material_id: usize,
+}
+
 /// One mesh part of a character assembly. `rig` is an optional per-part
 /// animation-rig override; `None` uses the character's active rig.
 pub struct CharacterPart {
@@ -35,6 +44,8 @@ pub struct SceneRenderer {
     mesh: Option<ParsedMeshData>,
     /// Explicit character stack (empty means the single loaded mesh).
     parts: Vec<CharacterPart>,
+    /// Level instances for large-scene mode.
+    level_parts: Vec<LevelPart>,
     /// NLA track stack. Index 0 is Body, index 1 is FaceFX by default.
     tracks: Vec<NlaTrack>,
     rig_bones: Vec<ObjectBone>,
@@ -127,6 +138,7 @@ impl SceneRenderer {
             camera: ViewportCamera::default(),
             mesh: None,
             parts: Vec::new(),
+            level_parts: Vec::new(),
             tracks: vec![
                 NlaTrack::new(0, "Body", [0.30, 0.65, 1.0, 1.0]),
                 NlaTrack::new(1, "FaceFX", [1.0, 0.70, 0.25, 1.0]),
@@ -355,6 +367,42 @@ impl SceneRenderer {
             .unwrap_or_default();
         self.parts = parts;
         self.dirty = true;
+    }
+
+    pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
+        self.level_parts = parts;
+        self.dirty = true;
+    }
+
+    pub fn clear_level_parts(&mut self) {
+        self.level_parts.clear();
+        self.dirty = true;
+    }
+
+    pub fn level_part_count(&self) -> usize {
+        self.level_parts.len()
+    }
+
+    /// Conservative frustum test using the instance AABB in NDC.
+    fn level_part_visible(&self, bounds: &[[f32; 3]; 2]) -> bool {
+        let mut min = [f32::INFINITY; 2];
+        let mut max = [f32::NEG_INFINITY; 2];
+        for x in [bounds[0][0], bounds[1][0]] {
+            for y in [bounds[0][1], bounds[1][1]] {
+                for z in [bounds[0][2], bounds[1][2]] {
+                    let ndc = self.world_to_ndc([x, y, z]);
+                    if !ndc[0].is_finite() || !ndc[1].is_finite() {
+                        continue;
+                    }
+                    for k in 0..2 {
+                        min[k] = min[k].min(ndc[k]);
+                        max[k] = max[k].max(ndc[k]);
+                    }
+                }
+            }
+        }
+        // Reject only when the whole AABB is outside one frustum plane.
+        !(max[0] < -1.0 || min[0] > 1.0 || max[1] < -1.0 || min[1] > 1.0)
     }
 
     pub fn clear_parts(&mut self) {
@@ -900,7 +948,12 @@ impl SceneRenderer {
             .as_ref()
             .and_then(|m| remap_bones(&self.mesh_palette, &m.bones, 0));
 
-        let has_parts = self.parts.iter().any(|p| p.enabled);
+        let visible_level: Vec<&LevelPart> = self
+            .level_parts
+            .iter()
+            .filter(|p| self.level_part_visible(&p.bounds))
+            .collect();
+        let has_parts = self.parts.iter().any(|p| p.enabled) || !visible_level.is_empty();
         let mut part_mats: Option<Vec<glam::Mat4>> = None;
         let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
@@ -921,9 +974,19 @@ impl SceneRenderer {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
             }
+            for part in &visible_level {
+                let offset = mats.len() as u16;
+                mats.extend(vec![glam::Mat4::IDENTITY; part.mesh.bones.len()]);
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
+                part_meshes.push(&part.mesh);
+            }
             part_mats = Some(mats);
         } else if has_parts {
             for part in self.parts.iter().filter(|p| p.enabled) {
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
+                part_meshes.push(&part.mesh);
+            }
+            for part in &visible_level {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
             }

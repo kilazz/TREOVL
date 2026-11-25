@@ -41,6 +41,20 @@ pub struct MapWaypoint {
     pub position: Vector3,
 }
 
+/// A placed object instance in a level, ready for instanced rendering.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct MapInstance {
+    pub id: u32,
+    pub name: String,
+    pub category: String,
+    /// Name used to resolve the mesh asset in the workspace.
+    pub mesh_ref: String,
+    pub position: [f32; 3],
+    /// Quaternion (x, y, z, w).
+    pub rotation: [f32; 4],
+    pub radius: Option<f32>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct MapEntity {
     pub name: String,

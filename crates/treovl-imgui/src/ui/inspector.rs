@@ -634,6 +634,14 @@ pub(crate) fn draw_object_editor(
         actions.borrow_mut().push(GuiAction::LoadCollision { path });
     }
 
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "Level Scene");
+    let level_count = scene.map(|s| s.level_part_count()).unwrap_or(0);
+    ui.text(format!("Placed instances: {level_count}"));
+    if level_count > 0 && ui.small_button("Clear Level") {
+        actions.borrow_mut().push(GuiAction::ClearLevel);
+    }
+
     // Body/FaceFX animation discovery is scoped to the CHARACTER, not to the
     // currently selected mesh: polySurface21 has no animations named after it.
     let character_name = selected_character

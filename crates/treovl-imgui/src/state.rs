@@ -373,6 +373,10 @@ pub(crate) enum GuiAction {
     CharacterLoadPreset {
         path: PathBuf,
     },
+    LoadLevel {
+        path: PathBuf,
+    },
+    ClearLevel,
     SelectRig(usize),
     LoadCollision {
         path: PathBuf,
@@ -465,6 +469,8 @@ pub(crate) struct App {
     pub(crate) character_index: treovl_core::engine::project::CharacterIndex,
     pub(crate) selected_character: Option<usize>,
     pub(crate) light_index: treovl_core::engine::project::LightIndex,
+    /// Stable material ids collected from `edit/materials`.
+    pub(crate) material_table: Vec<String>,
     /// Apply the chosen rig to the scene once, not every frame.
     pub(crate) rig_dirty: bool,
     /// Scene graph entities created through the viewport Add menu.
@@ -547,6 +553,7 @@ impl App {
             character_index: treovl_core::engine::project::CharacterIndex::default(),
             selected_character: None,
             light_index: treovl_core::engine::project::LightIndex::default(),
+            material_table: Vec::new(),
             rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,
@@ -700,6 +707,19 @@ impl App {
         self.rig_dirty = true;
         self.character_index = treovl_core::engine::project::build_character_index(&dir);
         self.light_index = treovl_core::engine::project::build_light_index(&dir);
+        self.material_table.clear();
+        if let Ok(entries) = std::fs::read_dir(dir.join("edit/materials")) {
+            for entry in entries.flatten() {
+                let name = Path::new(&entry.file_name())
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if !name.is_empty() && !self.material_table.contains(&name) {
+                    self.material_table.push(name);
+                }
+            }
+        }
+        self.material_table.sort();
         self.selected_character = if self.character_index.characters.is_empty() {
             None
         } else {

@@ -2,6 +2,40 @@
 use crate::state::*;
 use std::path::{Path, PathBuf};
 
+/// Bake an OMP instance transform into a submesh so the renderer can draw it
+/// without a per-instance matrix slot.
+fn bake_level_transform(
+    mesh: &mut treovl_core::engine::project::types::RenderSubmesh,
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+) {
+    let [qx, qy, qz, qw] = inst.rotation;
+    let rotation = glam::Quat::from_xyzw(qx, qy, qz, qw);
+    let translation = glam::Vec3::from_array(inst.position);
+    let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
+    for p in &mut mesh.rest_positions {
+        let v = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
+        *p = treovl_core::engine::math::Vector3 { x: v.x, y: v.y, z: v.z };
+    }
+    for n in &mut mesh.rest_normals {
+        let v = matrix.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
+        *n = treovl_core::engine::math::Vector3 { x: v.x, y: v.y, z: v.z };
+    }
+    mesh.has_skin_data = false;
+}
+
+fn submesh_bounds(mesh: &treovl_core::engine::project::types::RenderSubmesh) -> [[f32; 3]; 2] {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    for p in &mesh.rest_positions {
+        let a = [p.x, p.y, p.z];
+        for k in 0..3 {
+            min[k] = min[k].min(a[k]);
+            max[k] = max[k].max(a[k]);
+        }
+    }
+    [min, max]
+}
+
 mod character_ops;
 mod collision_ops;
 mod conversions;
@@ -288,6 +322,84 @@ impl App {
                 } else {
                     self.log("[*] Transform stored as default scene transform");
                 }
+            }
+            GuiAction::LoadLevel { path } => {
+                use treovl_core::engine::assets::world::map::extract_map_instances;
+                use treovl_core::engine::project::load_mesh_with_smart_texture;
+                use treovl_core::engine::project::normalize_asset_tag;
+                let Ok(bytes) = std::fs::read(&path) else {
+                    self.log("[!] Cannot read level file");
+                    return;
+                };
+                let instances = match extract_map_instances(&bytes) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        self.log(format!("[!] Level parse failed: {e}"));
+                        return;
+                    }
+                };
+                let mut parts = Vec::new();
+                let mut missing = 0usize;
+                for inst in &instances {
+                    let key = normalize_asset_tag(&inst.mesh_ref);
+                    let resource = self.resources.iter().find(|r| {
+                        r.kind_name.to_lowercase().contains("mesh")
+                            && normalize_asset_tag(
+                                r.display_name.split('.').next().unwrap_or(&r.display_name),
+                            ) == key
+                    });
+                    let Some(resource) = resource else {
+                        missing += 1;
+                        continue;
+                    };
+                    let Ok(mesh_bytes) = std::fs::read(&resource.path) else {
+                        missing += 1;
+                        continue;
+                    };
+                    let stem = resource
+                        .display_name
+                        .split('.')
+                        .next()
+                        .unwrap_or(&resource.display_name)
+                        .to_owned();
+                    let Some(mut mesh) = load_mesh_with_smart_texture(
+                        &mesh_bytes,
+                        &stem,
+                        self.project_dir.as_deref(),
+                    ) else {
+                        missing += 1;
+                        continue;
+                    };
+                    bake_level_transform(&mut mesh, inst);
+                    let material_key = treovl_core::engine::project::normalize_asset_tag(&inst.mesh_ref);
+                    let material_id = self
+                        .material_table
+                        .iter()
+                        .position(|m| {
+                            let n = treovl_core::engine::project::normalize_asset_tag(m);
+                            material_key.contains(&n) || n.contains(&material_key)
+                        })
+                        .unwrap_or(0);
+                    parts.push(crate::scene::LevelPart {
+                        name: inst.name.clone(),
+                        bounds: submesh_bounds(&mesh),
+                        mesh,
+                        material_id,
+                    });
+                }
+                let count = parts.len();
+                if let Some(s) = self.scene.as_mut() {
+                    s.set_level_parts(parts);
+                }
+                self.log(format!(
+                    "[+] Level instances: {count} loaded, {missing} meshes missing"
+                ));
+            }
+            GuiAction::ClearLevel => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.clear_level_parts();
+                }
+                self.log("[*] Level instances cleared");
             }
             GuiAction::LoadCollision { .. }
             | GuiAction::ToggleCollision

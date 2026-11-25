@@ -50,7 +50,7 @@ pub(crate) fn draw_toolbox(
     }
     ui.separator();
 
-    const ACTIONS: [[(&str, u32); 7]; 5] = [
+    const ACTIONS: [[(&str, u32); 8]; 5] = [
         [
             ("8LD -> XML", 0xd28e1b),
             ("8LD -> XML (Batch)", 0xd28e1b),
@@ -59,6 +59,7 @@ pub(crate) fn draw_toolbox(
             ("VPK -> JSON", 0x3e6a90),
             ("JSON -> VPK", 0x1c8849),
             ("", 0),
+            ("", 0),
         ],
         [
             ("DTA -> JSON", 0xd28e1b),
@@ -66,6 +67,7 @@ pub(crate) fn draw_toolbox(
             ("ENV -> JSON", 0x3e6a90),
             ("JSON -> ENV", 0x1c8849),
             ("Load HDRI...", 0x9b59b6),
+            ("", 0),
             ("", 0),
             ("", 0),
         ],
@@ -77,6 +79,7 @@ pub(crate) fn draw_toolbox(
             ("Mesh -> OBJ", 0x5865f2),
             ("Inject 3D", 0x9b59b6),
             ("Terrain 3D", 0x7f8c8d),
+            ("Load Level...", 0x9b59b6),
         ],
         [
             ("Collision -> 3D GLB", 0xd28e1b),
@@ -86,12 +89,14 @@ pub(crate) fn draw_toolbox(
             ("", 0),
             ("", 0),
             ("", 0),
+            ("", 0),
         ],
         [
             ("Texture -> DDS/TGA", 0xd28e1b),
             ("Inject DDS into Texture", 0x23a55a),
             ("Audio -> WAV", 0x3e6a90),
             ("Inject WAV into Audio", 0x1c8849),
+            ("", 0),
             ("", 0),
             ("", 0),
             ("", 0),

@@ -219,6 +219,25 @@ pub fn parse_omp_map(chunk_data: &[u8]) -> Result<MapInfo> {
     })
 }
 
+/// Extract placed object instances with transforms, for instanced rendering.
+pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
+    let pkg = parse_omp_package(chunk_data)?;
+    Ok(pkg
+        .spawners
+        .into_iter()
+        .filter(|s| s.position.iter().all(|v| v.is_finite()))
+        .map(|s| MapInstance {
+            id: s.id,
+            mesh_ref: s.name.clone(),
+            name: s.name,
+            category: s.category,
+            position: s.position,
+            rotation: s.rotation_raw.unwrap_or([0.0, 0.0, 0.0, 1.0]),
+            radius: s.radius,
+        })
+        .collect())
+}
+
 pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     let mut deps = Vec::new();
     let marker = b"\x1E\x00\x00\x04";

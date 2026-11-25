@@ -25,6 +25,7 @@ impl App {
             (2, 4) => "mesh_obj",
             (2, 5) => "mesh_import",
             (2, 6) => "terrain_glb",
+            (2, 7) => "load_level",
             (3, 0) => "collision_export",
             (3, 1) => "collision_import",
             (3, 2) => "font_export",
@@ -63,6 +64,11 @@ impl App {
         };
 
         match spec {
+            "load_level" => {
+                if let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"]) {
+                    self.perform_action(GuiAction::LoadLevel { path });
+                }
+            }
             "unpack" => {
                 self.pending_unpack = Some(true);
                 self.log("[*] Choose an archive and destination folder");
