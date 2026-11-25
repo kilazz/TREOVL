@@ -93,7 +93,10 @@ pub fn build_light_index(project_dir: &Path) -> LightIndex {
                 .or_else(|| value.get("translation")),
             [0.0; 3],
         );
-        let direction = array3(value.get("direction").or_else(|| value.get("forward")), [0.0, -1.0, 0.0]);
+        let direction = array3(
+            value.get("direction").or_else(|| value.get("forward")),
+            [0.0, -1.0, 0.0],
+        );
         let range = value
             .get("range")
             .and_then(Value::as_f64)

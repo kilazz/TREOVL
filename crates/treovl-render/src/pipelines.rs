@@ -358,7 +358,11 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     let ao_placeholder_view = ao_placeholder.create_view(&Default::default());
     let reflection_placeholder = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("SSR Reflection Placeholder"),
-        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -1015,7 +1019,9 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(
-                        self.reflection_view.as_ref().unwrap_or(&self.reflection_placeholder_view),
+                        self.reflection_view
+                            .as_ref()
+                            .unwrap_or(&self.reflection_placeholder_view),
                     ),
                 },
             ],
@@ -1078,7 +1084,9 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(
-                        self.reflection_view.as_ref().unwrap_or(&self.reflection_placeholder_view),
+                        self.reflection_view
+                            .as_ref()
+                            .unwrap_or(&self.reflection_placeholder_view),
                     ),
                 },
             ],
@@ -1087,8 +1095,17 @@ impl Pipelines {
 
     /// Resize the previous-frame depth texture used by the AO lookup and
     /// refresh the bind group that samples it.
-    pub fn resize_prev_depth(&mut self, device: &wgpu::Device, width: u32, height: u32, force: bool) {
-        if !force && self.prev_depth_texture.width() == width && self.prev_depth_texture.height() == height {
+    pub fn resize_prev_depth(
+        &mut self,
+        device: &wgpu::Device,
+        width: u32,
+        height: u32,
+        force: bool,
+    ) {
+        if !force
+            && self.prev_depth_texture.width() == width
+            && self.prev_depth_texture.height() == height
+        {
             return;
         }
         self.prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -1141,7 +1158,9 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(
-                        self.reflection_view.as_ref().unwrap_or(&self.reflection_placeholder_view),
+                        self.reflection_view
+                            .as_ref()
+                            .unwrap_or(&self.reflection_placeholder_view),
                     ),
                 },
             ],

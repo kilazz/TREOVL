@@ -13,7 +13,11 @@ pub fn resolve_smart_textures_for_mesh(
     project_dir: Option<&Path>,
     mesh_stem: &str,
     mesh_bytes: Option<&[u8]>,
-) -> (Option<ResolvedTexture>, Option<ResolvedTexture>, Option<ResolvedTexture>) {
+) -> (
+    Option<ResolvedTexture>,
+    Option<ResolvedTexture>,
+    Option<ResolvedTexture>,
+) {
     let base_dir = match project_dir {
         Some(d) => d,
         None => return (None, None, None),

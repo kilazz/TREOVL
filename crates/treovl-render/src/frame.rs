@@ -286,9 +286,18 @@ impl WgpuRenderer {
         let fsy = 2.0 / (flmax.y - flmin.y);
         let fsz = -2.0 / (far_far - near_far);
         let far_proj = Mat4::from_cols_array(&[
-            fsx, 0.0, 0.0, 0.0,
-            0.0, fsy, 0.0, 0.0,
-            0.0, 0.0, fsz, 0.0,
+            fsx,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            fsy,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            fsz,
+            0.0,
             -(flmax.x + flmin.x) / (flmax.x - flmin.x),
             -(flmax.y + flmin.y) / (flmax.y - flmin.y),
             -(far_far + near_far) / (far_far - near_far),

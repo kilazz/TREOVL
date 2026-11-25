@@ -75,16 +75,17 @@ impl Ssr {
             },
             count: None,
         };
-        let texture = |binding: u32, sample_type: wgpu::TextureSampleType| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Texture {
-                multisampled: false,
-                view_dimension: wgpu::TextureViewDimension::D2,
-                sample_type,
-            },
-            count: None,
-        };
+        let texture =
+            |binding: u32, sample_type: wgpu::TextureSampleType| wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type,
+                },
+                count: None,
+            };
         let storage = |binding: u32, format: wgpu::TextureFormat| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::COMPUTE,
@@ -202,7 +203,11 @@ impl Ssr {
         self.height = height;
         self.pyramid = Some(device.create_texture(&wgpu::TextureDescriptor {
             label: Some("SSSR Depth Pyramid"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: MIP_COUNT,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -210,14 +215,22 @@ impl Ssr {
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         }));
-        self.pyramid_view = Some(self.pyramid.as_ref().unwrap().create_view(&Default::default()));
+        self.pyramid_view = Some(
+            self.pyramid
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
         self.mip_views = (0..MIP_COUNT)
             .map(|mip| {
-                self.pyramid.as_ref().unwrap().create_view(&wgpu::TextureViewDescriptor {
-                    base_mip_level: mip,
-                    mip_level_count: Some(1),
-                    ..Default::default()
-                })
+                self.pyramid
+                    .as_ref()
+                    .unwrap()
+                    .create_view(&wgpu::TextureViewDescriptor {
+                        base_mip_level: mip,
+                        mip_level_count: Some(1),
+                        ..Default::default()
+                    })
             })
             .collect();
         self.mip_bind_groups = (1..MIP_COUNT)
@@ -226,33 +239,51 @@ impl Ssr {
                     label: Some("SSSR Pyramid Mip Bind Group"),
                     layout: &self.pyramid_layout,
                     entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: self.uniform_buffer.as_entire_binding() },
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: self.uniform_buffer.as_entire_binding(),
+                        },
                         wgpu::BindGroupEntry {
                             binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&self.mip_views[(mip - 1) as usize]),
+                            resource: wgpu::BindingResource::TextureView(
+                                &self.mip_views[(mip - 1) as usize],
+                            ),
                         },
                         wgpu::BindGroupEntry {
                             binding: 2,
-                            resource: wgpu::BindingResource::TextureView(&self.mip_views[mip as usize]),
+                            resource: wgpu::BindingResource::TextureView(
+                                &self.mip_views[mip as usize],
+                            ),
                         },
                     ],
                 })
             })
             .collect();
-        let make_color = |label: &'static str| device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+        let make_color = |label: &'static str| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba16Float,
+                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+        };
         self.hit = Some(make_color("SSSR Hit Buffer"));
         self.hit_view = Some(self.hit.as_ref().unwrap().create_view(&Default::default()));
         self.reflection = Some(make_color("SSSR Reflection"));
-        self.reflection_view = Some(self.reflection.as_ref().unwrap().create_view(&Default::default()));
+        self.reflection_view = Some(
+            self.reflection
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -272,8 +303,18 @@ impl Ssr {
         let uniform = SsrUniform {
             inv_view_proj: frame.inv_view_proj.to_cols_array_2d(),
             view_proj: frame.view_proj.to_cols_array_2d(),
-            camera_pos: [frame.camera_pos.x, frame.camera_pos.y, frame.camera_pos.z, 1.0],
-            screen: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
+            camera_pos: [
+                frame.camera_pos.x,
+                frame.camera_pos.y,
+                frame.camera_pos.z,
+                1.0,
+            ],
+            screen: [
+                width as f32,
+                height as f32,
+                1.0 / width as f32,
+                1.0 / height as f32,
+            ],
             params: [frame.max_steps as f32, frame.thickness, 0.0, 0.0],
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniform]));
@@ -282,8 +323,14 @@ impl Ssr {
             label: Some("SSSR Pyramid0 Bind Group"),
             layout: &self.pyramid0_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.uniform_buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(depth_view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(depth_view),
+                },
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(&self.mip_views[0]),
@@ -294,12 +341,20 @@ impl Ssr {
             label: Some("SSSR Raymarch Bind Group"),
             layout: &self.raymarch_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.uniform_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform_buffer.as_entire_binding(),
+                },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(self.pyramid_view.as_ref().unwrap()),
+                    resource: wgpu::BindingResource::TextureView(
+                        self.pyramid_view.as_ref().unwrap(),
+                    ),
                 },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(normal_view) },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(normal_view),
+                },
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::TextureView(self.hit_view.as_ref().unwrap()),
@@ -310,17 +365,28 @@ impl Ssr {
             label: Some("SSSR Resolve Bind Group"),
             layout: &self.resolve_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.uniform_buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(scene_view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(scene_view),
+                },
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(self.hit_view.as_ref().unwrap()),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(self.reflection_view.as_ref().unwrap()),
+                    resource: wgpu::BindingResource::TextureView(
+                        self.reflection_view.as_ref().unwrap(),
+                    ),
                 },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
             ],
         });
 

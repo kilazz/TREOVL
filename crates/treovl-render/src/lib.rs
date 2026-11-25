@@ -80,10 +80,6 @@ pub struct SubmeshDrawData<'a> {
 }
 
 struct CachedSubmeshBuffers {
-    vertex_buffer: wgpu::Buffer,
-    vertex_capacity: usize,
-    index_buffer: wgpu::Buffer,
-    index_capacity: usize,
     wire_buffer: Option<wgpu::Buffer>,
     wire_capacity: usize,
 }
@@ -128,6 +124,10 @@ struct RenderStateKey {
 
 struct PreparedDrawCall {
     submesh_idx: usize,
+    /// First vertex in the shared batch vertex buffer.
+    vertex_offset: u32,
+    /// First index in the shared batch index buffer.
+    index_offset: u32,
     index_count: u32,
     wire_count: u32,
     bind_group: wgpu::BindGroup,
@@ -150,6 +150,11 @@ pub struct WgpuRenderer {
     grid_buffer: Option<(wgpu::Buffer, usize)>,
     gizmo_buffer: Option<(wgpu::Buffer, usize)>,
     submesh_buffers: Vec<CachedSubmeshBuffers>,
+    /// One shared vertex/index buffer pair for all submeshes of a frame.
+    batch_vertex_buffer: Option<wgpu::Buffer>,
+    batch_index_buffer: Option<wgpu::Buffer>,
+    batch_vertex_capacity: usize,
+    batch_index_capacity: usize,
     texture_cache: HashMap<TextureKey, CachedTextureResource>,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
@@ -187,6 +192,10 @@ impl WgpuRenderer {
             grid_buffer: None,
             gizmo_buffer: None,
             submesh_buffers: Vec::new(),
+            batch_vertex_buffer: None,
+            batch_index_buffer: None,
+            batch_vertex_capacity: 0,
+            batch_index_capacity: 0,
             texture_cache: HashMap::new(),
             last_render_key: None,
             last_direct_key: None,
@@ -296,6 +305,10 @@ impl WgpuRenderer {
             grid_buffer: None,
             gizmo_buffer: None,
             submesh_buffers: Vec::new(),
+            batch_vertex_buffer: None,
+            batch_index_buffer: None,
+            batch_vertex_capacity: 0,
+            batch_index_capacity: 0,
             texture_cache: HashMap::new(),
             last_render_key: None,
             last_direct_key: None,

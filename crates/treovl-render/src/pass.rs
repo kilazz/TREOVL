@@ -35,12 +35,25 @@ impl WgpuRenderer {
                     label: Some("Shadow Map Encoder"),
                 });
         let cascades = [
-            (&self.pipelines.shadow_view, &self.pipelines.shadow_scene_bind_group),
-            (&self.pipelines.shadow_far_view, &self.pipelines.shadow_far_scene_bind_group),
+            (
+                &self.pipelines.shadow_view,
+                &self.pipelines.shadow_scene_bind_group,
+            ),
+            (
+                &self.pipelines.shadow_far_view,
+                &self.pipelines.shadow_far_scene_bind_group,
+            ),
         ];
         for (index, (view, bind_group)) in cascades.iter().enumerate() {
+            if draw_calls.is_empty() {
+                continue;
+            }
             let mut shadow_pass = shadow_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(if index == 0 { "Shadow Map Near Pass" } else { "Shadow Map Far Pass" }),
+                label: Some(if index == 0 {
+                    "Shadow Map Near Pass"
+                } else {
+                    "Shadow Map Far Pass"
+                }),
                 color_attachments: &[],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view,
@@ -56,11 +69,16 @@ impl WgpuRenderer {
             });
             shadow_pass.set_pipeline(&self.pipelines.shadow_pipeline);
             shadow_pass.set_bind_group(0, *bind_group, &[]);
+            let vb = self.batch_vertex_buffer.as_ref().expect("batched vertex buffer");
+            let ib = self.batch_index_buffer.as_ref().expect("batched index buffer");
+            shadow_pass.set_vertex_buffer(0, vb.slice(..));
+            shadow_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             for dc in draw_calls {
-                let buf = &self.submesh_buffers[dc.submesh_idx];
-                shadow_pass.set_vertex_buffer(0, buf.vertex_buffer.slice(..));
-                shadow_pass.set_index_buffer(buf.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                shadow_pass.draw_indexed(0..dc.index_count, 0, 0..1);
+                shadow_pass.draw_indexed(
+                    dc.index_offset..(dc.index_offset + dc.index_count),
+                    dc.vertex_offset as i32,
+                    0..1,
+                );
             }
         }
         self.queue.submit(iter::once(shadow_encoder.finish()));
@@ -111,16 +129,21 @@ impl WgpuRenderer {
         });
 
         let surface_wire = setup.surface_wire;
-        if !show_wire || surface_wire {
+        if (!show_wire || surface_wire) && !draw_calls.is_empty() {
             render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
             render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+            let vb = self.batch_vertex_buffer.as_ref().expect("batched vertex buffer");
+            let ib = self.batch_index_buffer.as_ref().expect("batched index buffer");
+            render_pass.set_vertex_buffer(0, vb.slice(..));
+            render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             for dc in draw_calls {
-                let buf = &self.submesh_buffers[dc.submesh_idx];
                 render_pass.set_bind_group(1, &dc.bind_group, &[]);
-                render_pass.set_vertex_buffer(0, buf.vertex_buffer.slice(..));
-                render_pass.set_index_buffer(buf.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                render_pass.draw_indexed(0..dc.index_count, 0, 0..1);
+                render_pass.draw_indexed(
+                    dc.index_offset..(dc.index_offset + dc.index_count),
+                    dc.vertex_offset as i32,
+                    0..1,
+                );
             }
         }
         if show_wire || surface_wire {
