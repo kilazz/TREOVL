@@ -137,6 +137,8 @@ pub(crate) fn draw_object_toolbar(
     // ---- VIEW: overlays and camera -------------------------------------
     ui.text_colored(theme::accent::GOLD, "VIEW");
     ui.same_line();
+    let was_wireframe = vp.wireframe;
+    let was_surface_wire = vp.surface_wire;
     let flags = &mut vp.flags;
     let view_toggles: [(&str, &mut bool); 10] = [
         ("Grid", &mut flags.show_grid),
@@ -153,6 +155,14 @@ pub(crate) fn draw_object_toolbar(
     for (label, value) in view_toggles {
         styled_toggle(ui, label, value);
         ui.same_line();
+    }
+    // Wireframe and surface-wire are different display modes; enabling one
+    // clears the other so leaving Wire always restores clean shading.
+    if flags.wireframe != was_wireframe && flags.wireframe {
+        flags.surface_wire = false;
+    }
+    if flags.surface_wire != was_surface_wire && flags.surface_wire {
+        flags.wireframe = false;
     }
     ui.text("FOV");
     ui.same_line();

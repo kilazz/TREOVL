@@ -5,7 +5,8 @@ struct SceneUniform {
     light_view_proj: mat4x4<f32>,
     far_light_view_proj: mat4x4<f32>,
     flags: vec4<f32>, // x: shadows, y: ao, zw: light direction xy
-    cascade: vec4<f32>, // x: split distance, y: cascade count
+    cascade: vec4<f32>, // x: split distance, y: cascade count, z: SSR strength
+    camera_pos: vec4<f32>,
 };
 
 struct BonesUniform {
@@ -273,14 +274,14 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
 
     // Specular: Overlord mask texture stores gloss in R.
     let gloss = textureSample(t_mask, s_diffuse, in.tex_coords).r;
-    let roughness = clamp(1.0 - gloss, 0.04, 1.0);
-    let view_dir = normalize(-in.world_pos);
+    let roughness = clamp(1.0 - gloss * 0.5, 0.25, 1.0);
+    let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);
     let half_vec = normalize(key_dir + view_dir);
     // Student's t lobe; nu follows roughness (sharp -> broad).
     let ndh = max(dot(norm, half_vec), 1e-4);
     let nu = mix(48.0, 2.0, roughness);
     let t = 1.0 + (1.0 - ndh * ndh) / (nu * ndh * ndh);
-    let spec = pow(t, -(nu + 2.0) * 0.5) * mix(0.45, 0.08, roughness);
+    let spec = pow(t, -(nu + 2.0) * 0.5) * mix(0.30, 0.06, roughness);
 
     // CORTAO filtered AO (computed in compute passes from the previous frame).
     let ao_dims = vec2<f32>(textureDimensions(ao_map));
