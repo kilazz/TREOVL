@@ -147,13 +147,13 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
         FFX_SSSR_FLOAT_MAX,
     );
 
-    // Starting at mip 5 makes `initial_advance_ray` jump to a 32x32 tile
-    // boundary; the hit stays snapped there and appears as a regular grid.
-    // Mip 2 keeps hierarchical traversal but limits tiles to 4x4 pixels.
-    var current_mip = 2;
-    var mip_res = u.screen.xy * pow(0.5, f32(current_mip));
-    var mip_res_inv = vec2<f32>(1.0) / mip_res;
-    let uv_offset = 0.005 * exp2(f32(current_mip)) * u.screen.zw *
+    // Traverse at mip 0 only. Every pyramid level snaps the hit to its tile
+    // boundary (32x32 at mip 5, 4x4 at mip 2, 1x1 at mip 0); anything coarser
+    // leaves a visible square grid in the hit confidence. The depth pyramid is
+    // still built for CORTAO, but SSR uses a plain per-pixel march here.
+    let mip_res = u.screen.xy;
+    let mip_res_inv = u.screen.zw;
+    let uv_offset = 0.005 * u.screen.zw *
                     select(vec2<f32>(1.0), vec2<f32>(-1.0), direction.xy < vec2<f32>(0.0));
     let floor_offset = select(vec2<f32>(1.0), vec2<f32>(0.0), direction.xy < vec2<f32>(0.0));
 
@@ -164,28 +164,15 @@ fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
                         floor_offset, uv_offset, &position, &current_t);
 
     var i = 0;
-    while (i < i32(u.params.x) && current_mip >= 0) {
+    while (i < i32(u.params.x)) {
         let mip_pos = mip_res * position.xy;
-        let surface_z = load_depth(vec2<i32>(mip_pos), current_mip);
-        let skipped = advance_ray(origin, direction, inv_direction, mip_pos, mip_res_inv,
-                                  floor_offset, uv_offset, surface_z, &position, &current_t);
-        if (skipped) {
-            current_mip += 1;
-            mip_res *= 0.5;
-            mip_res_inv *= 2.0;
-        } else {
-            current_mip -= 1;
-            mip_res *= 2.0;
-            mip_res_inv *= 0.5;
+        if (any(position.xy < vec2<f32>(0.0)) || any(position.xy > vec2<f32>(1.0))) {
+            break;
         }
+        let surface_z = load_depth(vec2<i32>(mip_pos), 0);
+        _ = advance_ray(origin, direction, inv_direction, mip_pos, mip_res_inv,
+                            floor_offset, uv_offset, surface_z, &position, &current_t);
         i += 1;
-    }
-
-    // A ray that never descended out of the coarse pyramid levels produces a
-    // hit snapped to mip tiles -- visible as a regular grid of confidence.
-    if (current_mip > 1) {
-        textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
-        return;
     }
     // Snap the hit to a full-resolution pixel centre so tile quantisation
     // cannot leak into the resolve sample position.

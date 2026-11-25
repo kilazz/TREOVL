@@ -2585,10 +2585,11 @@ until the first dispatch allocates the filtered texture, so binding it only in
 min-filter spans a 2x2 tile; a coarse hit could therefore validate over a whole
 tile and appear as a rectangular reflection patch. It now checks mip 0 at the
 exact hit texel. Rays that never descend past the coarse levels are rejected
-and hits are snapped to full-resolution pixel centres. Traversal now starts
-at mip 2 instead of mip 5: `initial_advance_ray` previously jumped to a 32x32
-tile boundary and kept the hit snapped there, producing the regular grid in
-the `SSR Hit` debug view; 4x4 tiles are visually imperceptible. UV seams duplicate vertices with
+and hits are snapped to full-resolution pixel centres. Every pyramid level
+snaps the hit to its tile boundary (32x32 at mip 5, 4x4 at mip 2, 1x1 at mip 0),
+which appeared as a regular square grid in the `SSR Hit` debug view. SSR now
+marches at mip 0 only — the depth pyramid is still built for CORTAO, but SSR
+uses a plain per-pixel march so no tile quantisation remains. UV seams duplicate vertices with
 different normals/tangents; `upload_submeshes` now averages normal and tangent
 across coincident positions so the seam has no hard shading cut.
 
