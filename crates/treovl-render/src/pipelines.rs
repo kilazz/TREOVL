@@ -23,7 +23,10 @@ pub struct SceneUniform {
     pub params: [f32; 4], // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
     pub extras: [f32; 4], // x: brightness, y: lighting set, zw: reserved
     pub light_view_proj: [f32; 16],
+    pub far_light_view_proj: [f32; 16],
     pub flags: [f32; 4],
+    /// x: cascade split distance, y: cascade count, zw: reserved.
+    pub cascade: [f32; 4],
 }
 
 #[repr(C)]
@@ -62,6 +65,11 @@ pub struct Pipelines {
     pub shadow_bind_group: wgpu::BindGroup,
     pub shadow_texture: wgpu::Texture,
     pub shadow_view: wgpu::TextureView,
+    /// Far cascade of the 2-cascade shadow stack.
+    pub shadow_far_texture: wgpu::Texture,
+    pub shadow_far_view: wgpu::TextureView,
+    pub shadow_far_buffer: wgpu::Buffer,
+    pub shadow_far_scene_bind_group: wgpu::BindGroup,
     pub shadow_bind_group_layout: wgpu::BindGroupLayout,
     pub shadow_pipeline: wgpu::RenderPipeline,
 }
@@ -338,6 +346,17 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         view_formats: &[],
     });
     let shadow_view = shadow_texture.create_view(&Default::default());
+    let shadow_far_texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Key Light Shadow Map (Far Cascade)"),
+        size: shadow_extent,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Depth32Float,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let shadow_far_view = shadow_far_texture.create_view(&Default::default());
     let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("Shadow Comparison Sampler"),
         mag_filter: wgpu::FilterMode::Linear,
@@ -391,6 +410,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Depth,
+                    },
+                    count: None,
+                },
             ],
         });
     let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -417,6 +446,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                 binding: 4,
                 resource: wgpu::BindingResource::Sampler(&env_sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(&shadow_far_view),
+            },
         ],
     });
     let shadow_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -432,6 +465,27 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: shadow_buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: bones_buffer.as_entire_binding(),
+            },
+        ],
+    });
+
+    let shadow_far_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Far Cascade Light Uniform Buffer"),
+        size: std::mem::size_of::<SceneUniform>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let shadow_far_scene_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Far Cascade Scene Bind Group"),
+        layout: &scene_bind_group_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: shadow_far_buffer.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
@@ -829,6 +883,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         shadow_sampler,
         shadow_texture,
         shadow_view,
+        shadow_far_texture,
+        shadow_far_view,
+        shadow_far_buffer,
+        shadow_far_scene_bind_group,
         shadow_bind_group_layout,
         shadow_buffer,
         shadow_scene_bind_group,
@@ -866,6 +924,10 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&self.env_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&self.shadow_far_view),
                 },
             ],
         });
@@ -920,6 +982,10 @@ impl Pipelines {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&self.env_sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&self.shadow_far_view),
+                },
             ],
         });
     }
@@ -972,6 +1038,10 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&self.env_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&self.shadow_far_view),
                 },
             ],
         });

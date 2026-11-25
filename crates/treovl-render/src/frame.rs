@@ -264,6 +264,28 @@ impl WgpuRenderer {
             1.0,
         ]);
         let shadow_texel_world = (right - left).max(top - bottom) / 2048.0;
+
+        // Far cascade: same light direction, wider frustum for distant geometry.
+        let lcenter = (lmin + lmax) * 0.5;
+        let spread = 2.2f32;
+        let flmin = lcenter + (lmin - lcenter) * spread;
+        let flmax = lcenter + (lmax - lcenter) * spread;
+        let near_far = (-flmax.z).max(0.1);
+        let far_far = (-flmin.z).max(near_far + 0.1);
+        let fsx = 2.0 / (flmax.x - flmin.x);
+        let fsy = 2.0 / (flmax.y - flmin.y);
+        let fsz = -2.0 / (far_far - near_far);
+        let far_proj = Mat4::from_cols_array(&[
+            fsx, 0.0, 0.0, 0.0,
+            0.0, fsy, 0.0, 0.0,
+            0.0, 0.0, fsz, 0.0,
+            -(flmax.x + flmin.x) / (flmax.x - flmin.x),
+            -(flmax.y + flmin.y) / (flmax.y - flmin.y),
+            -(far_far + near_far) / (far_far - near_far),
+            1.0,
+        ]);
+        let far_view_proj = far_proj * light_view;
+        let cascade_split = radius * 3.0;
         let light_view_proj = light_proj * light_view;
 
         let scene_uniform = SceneUniform {
@@ -294,12 +316,14 @@ impl WgpuRenderer {
                 shadow_texel_world,
             ],
             light_view_proj: light_view_proj.to_cols_array(),
+            far_light_view_proj: far_view_proj.to_cols_array(),
             flags: [
                 if options.shadows { 1.0 } else { 0.0 },
                 if options.ao { 1.0 } else { 0.0 },
                 light_dir.x,
                 light_dir.y,
             ],
+            cascade: [cascade_split, 2.0, 0.0, 0.0],
         };
         let shadow_uniform = SceneUniform {
             view_proj: light_view_proj.to_cols_array(),
@@ -310,6 +334,15 @@ impl WgpuRenderer {
             &self.pipelines.shadow_buffer,
             0,
             bytemuck::cast_slice(&[shadow_uniform]),
+        );
+        let shadow_far_uniform = SceneUniform {
+            view_proj: far_view_proj.to_cols_array(),
+            ..scene_uniform
+        };
+        self.queue.write_buffer(
+            &self.pipelines.shadow_far_buffer,
+            0,
+            bytemuck::cast_slice(&[shadow_far_uniform]),
         );
 
         self.queue.write_buffer(

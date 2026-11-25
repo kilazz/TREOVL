@@ -28,18 +28,22 @@ impl WgpuRenderer {
         let skeleton_count = setup.skeleton_count;
         let gizmo_count = setup.gizmo_count;
 
-        // 1. Key-light depth pass -> shadow map.
+        // 1. Key-light depth passes -> near + far cascade shadow maps.
         let mut shadow_encoder =
             self.device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("Shadow Map Encoder"),
                 });
-        {
+        let cascades = [
+            (&self.pipelines.shadow_view, &self.pipelines.shadow_scene_bind_group),
+            (&self.pipelines.shadow_far_view, &self.pipelines.shadow_far_scene_bind_group),
+        ];
+        for (index, (view, bind_group)) in cascades.iter().enumerate() {
             let mut shadow_pass = shadow_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Shadow Map Pass"),
+                label: Some(if index == 0 { "Shadow Map Near Pass" } else { "Shadow Map Far Pass" }),
                 color_attachments: &[],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.pipelines.shadow_view,
+                    view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Store,
@@ -51,7 +55,7 @@ impl WgpuRenderer {
                 multiview_mask: None,
             });
             shadow_pass.set_pipeline(&self.pipelines.shadow_pipeline);
-            shadow_pass.set_bind_group(0, &self.pipelines.shadow_scene_bind_group, &[]);
+            shadow_pass.set_bind_group(0, *bind_group, &[]);
             for dc in draw_calls {
                 let buf = &self.submesh_buffers[dc.submesh_idx];
                 shadow_pass.set_vertex_buffer(0, buf.vertex_buffer.slice(..));

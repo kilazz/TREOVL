@@ -3,7 +3,9 @@ struct SceneUniform {
     params: vec4<f32>, // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
     extras: vec4<f32>, // x: brightness, y: lighting set, zw: reserved
     light_view_proj: mat4x4<f32>,
-    flags: vec4<f32>, // x: shadows, y: ao
+    far_light_view_proj: mat4x4<f32>,
+    flags: vec4<f32>, // x: shadows, y: ao, zw: light direction xy
+    cascade: vec4<f32>, // x: split distance, y: cascade count
 };
 
 struct BonesUniform {
@@ -38,6 +40,7 @@ struct VertexOutput {
     @location(4) @interpolate(flat) joints: vec4<u32>,
     @location(5) weights: vec4<f32>,
     @location(6) light_pos: vec4<f32>,
+    @location(7) view_depth: f32,
 };
 
 @vertex
@@ -111,6 +114,7 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     out.joints = model.joints;
     out.weights = model.weights;
     out.light_pos = scene.light_view_proj * vec4<f32>(world_pos, 1.0);
+    out.view_depth = out.clip_position.w;
     return out;
 }
 
@@ -127,6 +131,8 @@ var s_normal: sampler;
 var shadow_map: texture_depth_2d;
 @group(2) @binding(1)
 var shadow_sampler: sampler_comparison;
+@group(2) @binding(5)
+var shadow_map_far: texture_depth_2d;
 @group(2) @binding(2)
 var ao_map: texture_2d<f32>;
 @group(2) @binding(3)
@@ -166,6 +172,25 @@ fn bone_color(bone: u32) -> vec3<f32> {
 
 fn linearize_depth(d: f32) -> f32 {
     return 0.1 * 2000.0 / max(2000.0 - d * (2000.0 - 0.1), 0.001);
+}
+
+/// 3x3 percentage-closer filtering for one cascade.
+fn pcf_shadow(
+    sm: texture_depth_2d,
+    samp: sampler_comparison,
+    suv: vec2<f32>,
+    depth: f32,
+    texel: vec2<f32>,
+    bias: f32,
+) -> f32 {
+    var sum = 0.0;
+    for (var oy: i32 = -1; oy <= 1; oy = oy + 1) {
+        for (var ox: i32 = -1; ox <= 1; ox = ox + 1) {
+            let coord = suv + vec2<f32>(f32(ox), f32(oy)) * texel;
+            sum += textureSampleCompare(sm, samp, coord, depth - bias);
+        }
+    }
+    return sum / 9.0;
 }
 struct MeshFragOut {
     @location(0) color: vec4<f32>,
@@ -276,31 +301,30 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         key_tint = vec3<f32>(0.72, 1.0, 0.78);
     }
 
-    // Key-light shadow lookup: normal-offset position, slope-scaled bias and
-    // a real 3x3 PCF kernel (the previous single tap was not PCF at all).
+    // Two cascades: normal-offset position, slope-scaled bias, 3x3 PCF.
     var key_shadow = 1.0;
     if (scene.flags.x > 0.5) {
         let N = normalize(in.world_normal);
         let light_dir = normalize(vec3<f32>(scene.flags.z, scene.flags.w, scene.extras.z));
         let ndl = max(dot(N, light_dir), 0.0);
-        // Push the sample position along the normal; grazing angles need more.
         let offset_pos = in.world_pos + N * scene.extras.w * 2.0 * (1.0 - ndl);
-        let lp = (scene.light_view_proj * vec4<f32>(offset_pos, 1.0)).xyz;
+        let use_far = in.view_depth > scene.cascade.x;
+        var light_mat = scene.light_view_proj;
+        if (use_far) {
+            light_mat = scene.far_light_view_proj;
+        }
+        let lp = (light_mat * vec4<f32>(offset_pos, 1.0)).xyz;
         let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
-        // Orthographic depth is [-1,1]; hardware maps store [0,1].
         let shadow_depth = lp.z * 0.5 + 0.5;
         let texel = 1.0 / vec2<f32>(textureDimensions(shadow_map));
         let bias = max(0.0008 * (1.0 - ndl), 0.00015);
         if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0
             && shadow_depth > 0.0 && shadow_depth < 1.0) {
-            var sum = 0.0;
-            for (var oy: i32 = -1; oy <= 1; oy = oy + 1) {
-                for (var ox: i32 = -1; ox <= 1; ox = ox + 1) {
-                    let coord = suv + vec2<f32>(f32(ox), f32(oy)) * texel;
-                    sum += textureSampleCompare(shadow_map, shadow_sampler, coord, shadow_depth - bias);
-                }
+            if (use_far) {
+                key_shadow = pcf_shadow(shadow_map_far, shadow_sampler, suv, shadow_depth, texel, bias);
+            } else {
+                key_shadow = pcf_shadow(shadow_map, shadow_sampler, suv, shadow_depth, texel, bias);
             }
-            key_shadow = sum / 9.0;
         }
     }
     let shadowed_key = key_diff * mix(0.18, 1.0, key_shadow);
