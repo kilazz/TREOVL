@@ -2718,7 +2718,9 @@ delta (`rest_q⁻¹ * sampled_q`), conjugated through its bind-global matrix;
 multiplying two full skin matrices double-transformed the bind mapping and
 stretched the head mesh. Even when FaceFX is the only active track it starts
 from bind pose rather than `face.matrices`, so clip translation offsets never
-move root/attach bones and stretch the character. The built-in FaceFX evaluator is byte-exact against
+move root/attach bones and stretch the character. The face layer's resulting
+matrix keeps the body pose's translation column (`w_axis`), so the face only
+rotates in place instead of flying away from its attach point. The built-in FaceFX evaluator is byte-exact against
 the original graphs, so loading the native DLL would produce the same curves
 and would not fix this transform-space problem.
 
