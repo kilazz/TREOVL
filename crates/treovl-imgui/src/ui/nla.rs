@@ -79,7 +79,7 @@ pub(crate) fn draw_nla_editor(
 
     // ---- Time ruler -------------------------------------------------------
     {
-        let dl = ui.get_foreground_draw_list();
+        let dl = ui.get_window_draw_list();
         let ruler_y = area_start[1] + 8.0;
         for tick in 0..=4 {
             let t = duration * tick as f32 / 4.0;
@@ -242,7 +242,7 @@ pub(crate) fn draw_nla_editor(
         let strip_x = strip_screen[0] + track.offset * px_per_sec;
         let strip_w = (track.strip_length() * px_per_sec).max(4.0);
         {
-            let dl = ui.get_foreground_draw_list();
+            let dl = ui.get_window_draw_list();
             let dim = if track.muted { 0.35 } else { 1.0 };
             let col = [
                 track.color[0] * dim,
@@ -300,7 +300,7 @@ pub(crate) fn draw_nla_editor(
             ]
         };
         {
-            let dl = ui.get_foreground_draw_list();
+            let dl = ui.get_window_draw_list();
             dl.add_line(
                 [curve_rect[0], curve_rect[1] + 20.0],
                 [curve_rect[0] + width, curve_rect[1] + 20.0],
@@ -382,7 +382,7 @@ pub(crate) fn draw_nla_editor(
     // Playhead across the whole stack + footer controls.
     let area_end = ui.cursor_screen_pos();
     let play_x = area_start[0] + time.min(duration) * px_per_sec;
-    ui.get_foreground_draw_list()
+    ui.get_window_draw_list()
         .add_line(
             [play_x, area_start[1]],
             [play_x, area_end[1]],

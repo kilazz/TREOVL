@@ -531,7 +531,7 @@ pub(crate) fn draw_object_editor(
         actions.borrow_mut().push(GuiAction::CharacterAutoAssemble);
     }
     ui.same_line();
-    if ui.small_button("Clear") {
+    if ui.small_button("Clear##assembly") {
         actions.borrow_mut().push(GuiAction::CharacterClear);
     }
     if let Some(i) = vp.character_part
@@ -624,7 +624,7 @@ pub(crate) fn draw_object_editor(
             actions.borrow_mut().push(GuiAction::ToggleCollision);
         }
         ui.same_line();
-        if ui.small_button("Clear") {
+        if ui.small_button("Clear##collision") {
             actions.borrow_mut().push(GuiAction::ClearCollision);
         }
     }

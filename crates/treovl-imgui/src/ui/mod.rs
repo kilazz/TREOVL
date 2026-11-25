@@ -577,7 +577,7 @@ pub(crate) fn splitter_bar(
     let active = ui.is_item_active();
 
     // Draw the divider visuals on the foreground draw list.
-    let dl = ui.get_foreground_draw_list();
+    let dl = ui.get_window_draw_list();
     let bg = if hovered || active {
         [
             0x3e as f32 / 255.0,
@@ -642,7 +642,7 @@ pub(crate) fn hsplitter_bar(
     ui.invisible_button(id, [w, 8.0]);
     let hovered = ui.is_item_hovered();
     let active = ui.is_item_active();
-    let dl = ui.get_foreground_draw_list();
+    let dl = ui.get_window_draw_list();
     let col = if hovered || active {
         [
             0x4a as f32 / 255.0,
@@ -721,7 +721,7 @@ pub(crate) fn restore_splitter(
     let hovered = ui.is_item_hovered();
     let active = ui.is_item_active();
     let clicked = ui.is_item_clicked();
-    let dl = ui.get_foreground_draw_list();
+    let dl = ui.get_window_draw_list();
     let col = if hovered || active {
         [
             0x4a as f32 / 255.0,
