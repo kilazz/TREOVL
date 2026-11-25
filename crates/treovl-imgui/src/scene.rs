@@ -384,16 +384,21 @@ impl SceneRenderer {
             .unwrap_or_default();
         self.parts = parts;
         self.dirty = true;
+        // The camera target follows mesh bounds; stale reprojection history
+        // would overlay the previous mesh on top of the new one.
+        self.renderer.invalidate_temporal();
     }
 
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
         self.level_parts = parts;
         self.dirty = true;
+        self.renderer.invalidate_temporal();
     }
 
     pub fn clear_level_parts(&mut self) {
         self.level_parts.clear();
         self.dirty = true;
+        self.renderer.invalidate_temporal();
     }
 
     pub fn level_part_count(&self) -> usize {
@@ -425,6 +430,7 @@ impl SceneRenderer {
     pub fn clear_parts(&mut self) {
         self.parts.clear();
         self.dirty = true;
+        self.renderer.invalidate_temporal();
     }
 
     pub fn character_parts(&self) -> &[CharacterPart] {
@@ -739,6 +745,7 @@ impl SceneRenderer {
         }
         self.bounds_min = bmin;
         self.bounds_max = bmax;
+        self.renderer.invalidate_temporal();
         self.has_custom_mesh = true;
         self.selected = true;
         self.reset_object();

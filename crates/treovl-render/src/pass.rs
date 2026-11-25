@@ -521,8 +521,7 @@ impl WgpuRenderer {
                 .as_ref()
                 .expect("SSR source debug")
                 .create_view(&Default::default());
-            self.pipelines
-                .set_ssr_source_view(&self.device, debug_view);
+            self.pipelines.set_ssr_source_view(&self.device, debug_view);
         }
     }
 

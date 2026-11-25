@@ -2603,7 +2603,12 @@ mesh-only color texture that SSR resolves from. Comparing it with `SSR Hit`
 separates a contaminated source from a raymarch/validation problem. The debug
 binding points at a copy, not the live texture: binding it as a resource while
 it is a color target in the same render pass is a wgpu usage conflict and
-crashed on opening a mesh. Reference
+crashed on opening a mesh. Each buffer-inspection early return writes the real
+reflection-free source color into `ssr_color`, not the debug color; otherwise
+activating a debug view replaced SSR's own source with the visualization
+(`SSR Source` appeared fully black). Temporal histories are also invalidated
+when the loaded mesh or part stack changes, because the camera target follows
+mesh bounds and stale reprojection duplicated the old geometry. Reference
 `F:\FidelityFX-SSSR\sample\src\Shaders\Intersect.hlsl` confirms the ray direction
 is built in view space with `g_view`/`g_proj` and the most-detailed mip is
 configurable; the WGSL port uses the equivalent world-space formulation.
