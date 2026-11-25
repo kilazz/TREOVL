@@ -2561,6 +2561,13 @@ lighting to `ssr_color`, while the visible color additionally contains
 `env_light - env_base`. Without this separation SSR feeds its own output and
 the image blows out to white at high strength.
 
+**2026-11-25 shadow depth range fix.** Both light frusta used an OpenGL-style
+`[-1, 1]` projection (`sz = -2/(far-near)`, `tz = -(far+near)/(far-near)`).
+WebGPU depth is `[0, 1]`, so half the values were clamped and self-shadowing
+produced large polygonal dark patches. Both cascades now use
+`sz = -1/(far-near)`, `tz = -near/(far-near)` and the fragment shader compares
+`lp.z` directly instead of `lp.z * 0.5 + 0.5`.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

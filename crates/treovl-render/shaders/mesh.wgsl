@@ -332,7 +332,8 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         }
         let lp = (light_mat * vec4<f32>(offset_pos, 1.0)).xyz;
         let suv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
-        let shadow_depth = lp.z * 0.5 + 0.5;
+        // Light projection already maps depth to WebGPU's [0, 1] range.
+        let shadow_depth = lp.z;
         let texel = 1.0 / vec2<f32>(textureDimensions(shadow_map));
         let bias = max(0.0008 * (1.0 - ndl), 0.00015);
         if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0

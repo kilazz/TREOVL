@@ -256,7 +256,8 @@ impl WgpuRenderer {
         let far = (-lmin.z).max(near + 0.1);
         let sx = 2.0 / (right - left);
         let sy = 2.0 / (top - bottom);
-        let sz = -2.0 / (far - near);
+        // WebGPU NDC depth is [0, 1], not OpenGL's [-1, 1].
+        let sz = -1.0 / (far - near);
         let light_proj = Mat4::from_cols_array(&[
             sx,
             0.0,
@@ -272,7 +273,7 @@ impl WgpuRenderer {
             0.0,
             -(right + left) / (right - left),
             -(top + bottom) / (top - bottom),
-            -(far + near) / (far - near),
+            -near / (far - near),
             1.0,
         ]);
         let shadow_texel_world = (right - left).max(top - bottom) / 2048.0;
@@ -286,7 +287,7 @@ impl WgpuRenderer {
         let far_far = (-flmin.z).max(near_far + 0.1);
         let fsx = 2.0 / (flmax.x - flmin.x);
         let fsy = 2.0 / (flmax.y - flmin.y);
-        let fsz = -2.0 / (far_far - near_far);
+        let fsz = -1.0 / (far_far - near_far);
         let far_proj = Mat4::from_cols_array(&[
             fsx,
             0.0,
@@ -302,7 +303,7 @@ impl WgpuRenderer {
             0.0,
             -(flmax.x + flmin.x) / (flmax.x - flmin.x),
             -(flmax.y + flmin.y) / (flmax.y - flmin.y),
-            -(far_far + near_far) / (far_far - near_far),
+            -near_far / (far_far - near_far),
             1.0,
         ]);
         let far_view_proj = far_proj * light_view;
