@@ -2652,7 +2652,9 @@ bound to `ViewportSettings`. Window positions and dock splits persist through
 commands and the VIEW/LIGHT toggles; `Assets`, `Rebuild` and `Unpack` live only
 in `File` / `Project`, and `Layout` keeps only panel/preset commands. The
 Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
-`Create Object / Level Explorer / Console`. The dockspace is submitted
+`Create Object / Level Explorer / Console`. The separate `ToolBox` row is
+gone: `Studio Workspace` hosts `Viewport` and `Tools` tabs, the latter holding
+every conversion setting and action. The dockspace is submitted
 at frame start over the main viewport (after the menu bar) rather than inside
 a tab item, so panels can actually be dragged and docked left/right/center/
 bottom, with a default CE-like layout (Asset Browser left, Viewport/Workbench

@@ -61,15 +61,23 @@ pub(crate) fn draw_studio_workspace(
 ) {
     draw_workspace_progress(ui, is_busy, progress_value, progress_label);
 
-    // ---- Top panel: toolbox + every Object Editor setting ---------------
-    draw_toolbox(ui, active_toolbox_tab, actions, catalog);
-    ui.separator();
-    draw_object_toolbar(
-        ui,
-        viewport_settings,
-        actions,
-        scene.and_then(|s| s.hdri_name()),
-    );
+    // ---- Studio settings: Viewport / Tools tabs, no separate toolbox row --
+    if let Some(tabs) = ui.tab_bar("##studio_settings") {
+        if let Some(tab) = ui.tab_item("Viewport") {
+            draw_object_toolbar(
+                ui,
+                viewport_settings,
+                actions,
+                scene.and_then(|s| s.hdri_name()),
+            );
+            tab.end();
+        }
+        if let Some(tab) = ui.tab_item("Tools") {
+            draw_toolbox(ui, active_toolbox_tab, actions, catalog);
+            tab.end();
+        }
+        tabs.end();
+    }
     ui.separator();
     if viewport_settings.docks {
         // The dockable panels are drawn as top-level windows from draw_ui;

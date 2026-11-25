@@ -109,14 +109,22 @@ pub(crate) fn draw_docked_workspace(
     let k = keys();
 
     ui.window(k.studio.label("Studio Workspace")).build(|| {
-        super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
-        ui.separator();
-        draw_object_toolbar(
-            ui,
-            viewport_settings,
-            actions,
-            scene.and_then(|s| s.hdri_name()),
-        );
+        if let Some(tabs) = ui.tab_bar("##studio_settings") {
+            if let Some(tab) = ui.tab_item("Viewport") {
+                draw_object_toolbar(
+                    ui,
+                    viewport_settings,
+                    actions,
+                    scene.and_then(|s| s.hdri_name()),
+                );
+                tab.end();
+            }
+            if let Some(tab) = ui.tab_item("Tools") {
+                super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
+                tab.end();
+            }
+            tabs.end();
+        }
     });
 
     ui.window(k.native.label("Native Editor")).build(|| {
