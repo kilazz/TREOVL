@@ -52,13 +52,7 @@ pub(crate) fn default_layout() -> DockLayout {
             DockLayout::split(
                 DockSplit::Up,
                 0.72,
-                DockLayout::tabs([
-                    &k.studio,
-                    &k.tools,
-                    &k.native,
-                    &k.viewport,
-                    &k.workbench,
-                ]),
+                DockLayout::tabs([&k.studio, &k.tools, &k.native, &k.viewport, &k.workbench]),
                 DockLayout::tabs([&k.timeline, &k.log]),
             ),
             DockLayout::tabs([&k.inspector]),
