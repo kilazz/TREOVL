@@ -4,4 +4,5 @@ pub mod event;
 pub mod lua;
 pub mod m8ld;
 pub mod parameter;
+pub mod spf;
 pub mod vfx;

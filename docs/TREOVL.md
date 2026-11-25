@@ -392,8 +392,14 @@ Related maintenance commands: `clean-rebuild`, `revert`, `export-assets`. Asset
 conversion commands include `export-glb`/`import-glb`, `export-obj`/`import-obj`,
 `export-terrain-glb`/`import-terrain-glb`, `export-collision-glb`/`import-collision-glb`,
 `export-level-glb`/`assemble-level`, `export-anim`/`export-anim-json`/`inspect-anim`,
-`inspect-map`, `export-dta`/`import-dta`/`inspect-dta`, `inspect-lua`/`disasm-lua`,
-`export-dds`/`import-dds`, `export-shader`, `create-patch`/`apply-patch`.
+`inspect-map`, `inspect-spf`/`export-spf`, `export-dta`/`import-dta`/`inspect-dta`,
+`inspect-lua`/`disasm-lua`, `export-dds`/`import-dds`, `export-shader`,
+`create-patch`/`apply-patch`.
+
+`inspect-spf <file>` prints every quest in `System_Quests.spf`; `export-spf <file>
+<out.json>` writes the full archive (names, localization keys, stage, embedded Lua
+source lines and bytecode) as JSON. The parser lives in
+`engine/assets/logic/spf.rs` and `SpfArchive::rebuild()` is byte-exact.
 
 `dump-face-bones` parses via `parse_facefx_master_bones()` and emits JSON with
 `file`, `offset`, `bone_count`, and per-bone `name`, `bone_id`, `parent`,

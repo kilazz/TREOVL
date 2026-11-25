@@ -15,6 +15,7 @@ use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
+use treovl_core::engine::assets::spf::{export_spf_to_json, parse_spf};
 use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::container::identity::IdentityMap;
 use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
@@ -180,6 +181,18 @@ pub enum Commands {
     InspectMap {
         /// Input map package (.omp)
         level: PathBuf,
+    },
+    /// Inspect quest archive (.spf), its records and embedded Lua scripts
+    InspectSpf {
+        /// Input quest archive (.spf)
+        spf: PathBuf,
+    },
+    /// Export quest archive (.spf) to human readable JSON
+    ExportSpf {
+        /// Input quest archive (.spf)
+        spf: PathBuf,
+        /// Output .json file
+        output: PathBuf,
     },
     /// Export Lighting Set (.dta) to structured JSON
     ExportDta {
@@ -543,6 +556,37 @@ pub fn handle_cli() -> Result<()> {
                     pos.x, pos.y, pos.z
                 );
             }
+        }
+        Commands::InspectSpf { spf } => {
+            let data = fs::read(&spf).with_context(|| format!("Failed to read {:?}", spf))?;
+            let archive = parse_spf(&data)?;
+            println!("--- QUEST ARCHIVE (.SPF) ---");
+            println!("Indexed entries: {}", archive.index_len());
+            println!("Quest records:   {}", archive.quests.len());
+            for quest in &archive.quests {
+                let scripts: Vec<String> = quest
+                    .scripts
+                    .iter()
+                    .map(|(id, script)| {
+                        format!("e{id}:{}b/{}lines", script.bytecode.len(), script.source_lines.len())
+                    })
+                    .collect();
+                let script_list = if scripts.is_empty() {
+                    "-".to_string()
+                } else {
+                    scripts.join(", ")
+                };
+                println!(
+                    "{:>3} | stage {} | cat {:>2} | {:<24} | scripts: {}",
+                    quest.id, quest.stage, quest.category, quest.name, script_list
+                );
+            }
+        }
+        Commands::ExportSpf { spf, output } => {
+            let data = fs::read(&spf).with_context(|| format!("Failed to read {:?}", spf))?;
+            let json = export_spf_to_json(&data)?;
+            fs::write(&output, json.as_bytes())?;
+            println!("[+] Quest archive (.spf) exported to JSON: {:?}", output);
         }
         Commands::ExportDta { input, output } => {
             let data = fs::read(&input).with_context(|| format!("Failed to read {:?}", input))?;
