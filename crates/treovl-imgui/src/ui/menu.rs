@@ -20,6 +20,9 @@ pub(crate) fn draw_menu_bar(
     catalog: &i18n::Catalog,
     project: Option<&PathBuf>,
     item_count: usize,
+    vp: &mut ViewportSettings,
+    left_panel_visible: &mut bool,
+    right_panel_visible: &mut bool,
 ) {
     if let Some(_bar) = ui.begin_main_menu_bar() {
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.file")) {
@@ -96,6 +99,59 @@ pub(crate) fn draw_menu_bar(
             }
             if ui.menu_item(catalog.tr("menu.reset_vanilla")) {
                 actions.borrow_mut().push(GuiAction::ResetVanilla);
+            }
+            menu.end();
+        }
+        if let Some(menu) = ui.begin_menu("Layout") {
+            if ui.menu_item("Docks") {
+                vp.flags.docks = !vp.flags.docks;
+            }
+            if ui.menu_item("Left Panel") {
+                *left_panel_visible = !*left_panel_visible;
+            }
+            if ui.menu_item("Right Panel") {
+                *right_panel_visible = !*right_panel_visible;
+            }
+            ui.separator();
+            if ui.menu_item("Show Grid") {
+                vp.flags.show_grid = !vp.flags.show_grid;
+            }
+            if ui.menu_item("Show Axes") {
+                vp.flags.show_axes = !vp.flags.show_axes;
+            }
+            if ui.menu_item("Show Gizmo") {
+                vp.flags.show_gizmos = !vp.flags.show_gizmos;
+            }
+            if ui.menu_item("Show Stats") {
+                vp.flags.show_stats = !vp.flags.show_stats;
+            }
+            ui.separator();
+            if ui.menu_item("Preset: CE") {
+                vp.flags.docks = true;
+                vp.flags.show_grid = true;
+                vp.flags.show_axes = true;
+                vp.flags.show_gizmos = true;
+                vp.flags.show_stats = false;
+                *left_panel_visible = false;
+                *right_panel_visible = false;
+            }
+            if ui.menu_item("Preset: Studio") {
+                vp.flags.docks = false;
+                vp.flags.show_grid = true;
+                vp.flags.show_axes = true;
+                vp.flags.show_gizmos = true;
+                vp.flags.show_stats = true;
+                *left_panel_visible = true;
+                *right_panel_visible = true;
+            }
+            if ui.menu_item("Preset: Minimal") {
+                vp.flags.docks = false;
+                vp.flags.show_grid = false;
+                vp.flags.show_axes = false;
+                vp.flags.show_gizmos = false;
+                vp.flags.show_stats = false;
+                *left_panel_visible = false;
+                *right_panel_visible = false;
             }
             menu.end();
         }

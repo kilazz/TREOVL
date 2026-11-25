@@ -18,6 +18,7 @@ struct Keys {
     inspector: WindowKey,
     timeline: WindowKey,
     log: WindowKey,
+    workbench: WindowKey,
 }
 
 static KEYS: OnceLock<Keys> = OnceLock::new();
@@ -29,6 +30,7 @@ fn keys() -> &'static Keys {
         inspector: WindowKey::new("inspector", "Inspector").expect("valid window key"),
         timeline: WindowKey::new("timeline", "Timeline / NLA").expect("valid window key"),
         log: WindowKey::new("log", "Terminal Log").expect("valid window key"),
+        workbench: WindowKey::new("workbench", "Workbench").expect("valid window key"),
     })
 }
 
@@ -161,5 +163,98 @@ pub(crate) fn draw_docked_workspace(
 
     ui.window(k.log.label("Terminal Log")).build(|| {
         draw_log(ui, log, mono_font);
+    });
+
+    // CE-style workbench: one dockable window with the tabs a level editor
+    // expects. Every tab renders the same real panels as the classic layout.
+    ui.window(k.workbench.label("Workbench")).build(|| {
+        if let Some(tabs) = ui.tab_bar("##ce_workbench") {
+            if let Some(tab) = ui.tab_item("Create Object") {
+                ui.text_colored(theme::accent::GOLD, "Add to scene");
+                ui.separator();
+                if ui.button_with_size("Add Mesh", [110.0, 24.0]) {
+                    actions.borrow_mut().push(GuiAction::CharacterAddPart);
+                }
+                ui.same_line();
+                if ui.button_with_size("Auto Assemble", [110.0, 24.0]) {
+                    actions.borrow_mut().push(GuiAction::CharacterAutoAssemble);
+                }
+                ui.same_line();
+                if ui.button_with_size("Clear", [70.0, 24.0]) {
+                    actions.borrow_mut().push(GuiAction::CharacterClear);
+                }
+                ui.separator();
+                if ui.button_with_size("Load Level...", [110.0, 24.0])
+                    && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
+                {
+                    actions
+                        .borrow_mut()
+                        .push(GuiAction::LoadLevel { path });
+                }
+                ui.same_line();
+                if ui.button_with_size("Unpack Deps...", [120.0, 24.0])
+                    && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
+                {
+                    actions
+                        .borrow_mut()
+                        .push(GuiAction::UnpackLevelDependencies { omp_path: path });
+                }
+                ui.separator();
+                ui.text_disabled("Placed instances / level culling are in Inspector");
+                tab.end();
+            }
+            if let Some(tab) = ui.tab_item("Properties") {
+                draw_inspector(
+                    ui,
+                    resources,
+                    *selected,
+                    project,
+                    on_load_mesh,
+                    scene,
+                    viewport_settings,
+                    actions,
+                    tex_preview,
+                    mesh_stats,
+                    rig_cache,
+                    facefx_cache,
+                    character_index,
+                    selected_character,
+                    entities,
+                    active_entity,
+                    catalog,
+                );
+                tab.end();
+            }
+            if let Some(tab) = ui.tab_item("Asset Browser") {
+                draw_resources(
+                    ui,
+                    resources,
+                    selected,
+                    filter,
+                    ui.content_region_avail()[1].max(60.0),
+                    selected_character.and_then(|i| character_index.characters.get(i)),
+                    &mut viewport_settings.flags.character_filter,
+                    &mut viewport_settings.auto_filter,
+                );
+                tab.end();
+            }
+            if let Some(tab) = ui.tab_item("Level Explorer") {
+                ui.text_colored(theme::accent::GOLD, "Level Scene");
+                ui.separator();
+                let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
+                ui.text(format!("Placed instances: {count}"));
+                if count > 0 && ui.small_button("Clear Level") {
+                    actions.borrow_mut().push(GuiAction::ClearLevel);
+                }
+                ui.separator();
+                ui.text_disabled("Load an .omp with Create Object > Load Level");
+                tab.end();
+            }
+            if let Some(tab) = ui.tab_item("Console") {
+                draw_log(ui, log, mono_font);
+                tab.end();
+            }
+            tabs.end();
+        }
     });
 }

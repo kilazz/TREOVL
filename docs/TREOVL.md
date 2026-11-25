@@ -2635,6 +2635,14 @@ space, which is what FaceFX animation was authored for; evaluating a
 116-bone clip directly in a 45/56-bone part rig makes attach bones such as
 `Back_High_Attach` swing the head away.
 
+**2026-11-25 CE-style modular UI.** The main menu gained `Layout` with panel
+toggles and `CE / Studio / Minimal` presets. The toolbar gained a dense `CMD`
+row (`Assets / Rebuild / Unpack`, grid/axis/wire/xray/shadow/AO toggles, `CE`
+and `Min` shortcuts), all wired to real actions. When Docks is enabled, a
+`Workbench` window hosts the CE-style tabs `Create Object / Properties /
+Asset Browser / Level Explorer / Console`, each rendering the existing real
+panels rather than placeholders.
+
 **2026-11-25 Radiance HDR header fix.** Files such as
 `killesberg_park_1k.hdr` place the blank line *before* the `-Y ... +X ...`
 resolution line. The decoder required the resolution first and then kept
