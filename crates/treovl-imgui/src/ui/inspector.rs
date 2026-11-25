@@ -374,11 +374,7 @@ pub(crate) fn draw_object_editor(
                 for (index, bone) in mesh_stats.bone_list.iter().enumerate() {
                     let _id = ui.push_id(index as i32);
                     let selected = vp.skin_debug_bone == index as i32;
-                    if ui
-                        .selectable_config(&bone.name)
-                        .selected(selected)
-                        .build()
-                    {
+                    if ui.selectable_config(&bone.name).selected(selected).build() {
                         // Selecting a bone drives the SkinDbg heatmap so the
                         // choice is visible in the viewport immediately.
                         vp.skin_debug_bone = index as i32;
