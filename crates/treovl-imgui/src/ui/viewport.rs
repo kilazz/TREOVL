@@ -134,53 +134,6 @@ pub(crate) fn draw_object_toolbar(
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     hdri: Option<&str>,
 ) {
-    // ---- CE-style command bar: dense real commands, one click each ----
-    ui.text_colored(theme::accent::GOLD, "CMD");
-    ui.same_line();
-    if ui.small_button("Assets") {
-        actions.borrow_mut().push(GuiAction::OpenAssetsFolder);
-    }
-    ui.same_line();
-    if ui.small_button("Rebuild") {
-        actions.borrow_mut().push(GuiAction::CleanRebuild);
-    }
-    ui.same_line();
-    if ui.small_button("Unpack") {
-        actions.borrow_mut().push(GuiAction::MassUnpack);
-    }
-    ui.same_line();
-    ui.text("|");
-    ui.same_line();
-    let ViewportSettings {
-        flags: cmd_flags, ..
-    } = &mut *vp;
-    let cmd_toggles: [(&str, &mut bool); 6] = [
-        ("Grid##cmd_grid", &mut cmd_flags.show_grid),
-        ("Axis##cmd_axis", &mut cmd_flags.show_axes),
-        ("Wire##cmd_wire", &mut cmd_flags.wireframe),
-        ("XRay##cmd_xray", &mut cmd_flags.xray),
-        ("Shdw##cmd_shdw", &mut cmd_flags.shadows),
-        ("AO##cmd_ao", &mut cmd_flags.ao),
-    ];
-    for (label, value) in cmd_toggles {
-        styled_toggle(ui, label, value);
-        ui.same_line();
-    }
-    ui.text("|");
-    ui.same_line();
-    if ui.small_button("CE") {
-        cmd_flags.docks = true;
-    }
-    ui.same_line();
-    if ui.small_button("Min") {
-        cmd_flags.docks = false;
-        cmd_flags.show_grid = false;
-        cmd_flags.show_axes = false;
-        cmd_flags.show_gizmos = false;
-        cmd_flags.show_stats = false;
-    }
-    ui.separator();
-
     // ---- VIEW: overlays and camera -------------------------------------
     ui.text_colored(theme::accent::GOLD, "VIEW");
     ui.same_line();

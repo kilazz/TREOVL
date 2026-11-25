@@ -50,12 +50,7 @@ pub(crate) fn default_layout() -> DockLayout {
             DockLayout::split(
                 DockSplit::Up,
                 0.72,
-                DockLayout::tabs([
-                    &k.studio,
-                    &k.native,
-                    &k.viewport,
-                    &k.workbench,
-                ]),
+                DockLayout::tabs([&k.studio, &k.native, &k.viewport, &k.workbench]),
                 DockLayout::tabs([&k.timeline, &k.log]),
             ),
             DockLayout::tabs([&k.inspector]),
@@ -258,42 +253,7 @@ pub(crate) fn draw_docked_workspace(
                         .push(GuiAction::UnpackLevelDependencies { omp_path: path });
                 }
                 ui.separator();
-                ui.text_disabled("Placed instances / level culling are in Inspector");
-                tab.end();
-            }
-            if let Some(tab) = ui.tab_item("Properties") {
-                draw_inspector(
-                    ui,
-                    resources,
-                    *selected,
-                    project,
-                    on_load_mesh,
-                    scene,
-                    viewport_settings,
-                    actions,
-                    tex_preview,
-                    mesh_stats,
-                    rig_cache,
-                    facefx_cache,
-                    character_index,
-                    selected_character,
-                    entities,
-                    active_entity,
-                    catalog,
-                );
-                tab.end();
-            }
-            if let Some(tab) = ui.tab_item("Asset Browser") {
-                draw_resources(
-                    ui,
-                    resources,
-                    selected,
-                    filter,
-                    ui.content_region_avail()[1].max(60.0),
-                    selected_character.and_then(|i| character_index.characters.get(i)),
-                    &mut viewport_settings.flags.character_filter,
-                    &mut viewport_settings.auto_filter,
-                );
+                ui.text_disabled("Level Explorer is a separate tab");
                 tab.end();
             }
             if let Some(tab) = ui.tab_item("Level Explorer") {
@@ -316,56 +276,10 @@ pub(crate) fn draw_docked_workspace(
                         actions.borrow_mut().push(GuiAction::ClearLevel);
                     }
                 }
-                ui.separator();
-                ui.text_disabled("Load an .omp with Create Object > Load Level");
                 tab.end();
             }
             if let Some(tab) = ui.tab_item("Console") {
                 draw_log(ui, log, mono_font);
-                tab.end();
-            }
-            if let Some(tab) = ui.tab_item("CVars") {
-                ui.text_colored(theme::accent::GOLD, "Rendering variables");
-                ui.separator();
-                styled_toggle(ui, "Shadows", &mut viewport_settings.flags.shadows);
-                ui.same_line();
-                styled_toggle(ui, "AO", &mut viewport_settings.flags.ao);
-                ui.same_line();
-                styled_toggle(ui, "Wire", &mut viewport_settings.flags.wireframe);
-                ui.same_line();
-                styled_toggle(ui, "XRay", &mut viewport_settings.flags.xray);
-                ui.separator();
-                ui.text("Brightness");
-                ui.same_line();
-                ui.set_next_item_width(120.0);
-                ui.slider("##cv_bright", 0.05, 2.0, &mut viewport_settings.brightness);
-                ui.text("SSR");
-                ui.same_line();
-                ui.set_next_item_width(120.0);
-                ui.slider("##cv_ssr", 0.0, 1.0, &mut viewport_settings.ssr_strength);
-                ui.text("Light set");
-                ui.same_line();
-                ui.set_next_item_width(130.0);
-                let sets = ["Ground", "Underground", "Town", "Sky"];
-                ui.combo(
-                    "##cv_lightset",
-                    &mut viewport_settings.light_set,
-                    &sets,
-                    |s| std::borrow::Cow::Borrowed(*s),
-                );
-                ui.separator();
-                ui.text("Shading");
-                ui.same_line();
-                for (i, mode) in ["Studio", "MatCap", "Flat", "Scene"].iter().enumerate() {
-                    if i > 0 {
-                        ui.same_line();
-                    }
-                    if ui.small_button(*mode) {
-                        viewport_settings.shading = i as u8;
-                    }
-                }
-                ui.separator();
-                ui.text_disabled("Changes apply on the next rendered frame");
                 tab.end();
             }
             tabs.end();

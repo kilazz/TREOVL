@@ -2648,9 +2648,11 @@ shows placed counts and Clear Level. `CVars` exposes real render variables
 (shadows, AO, wire, xray, brightness, SSR strength, light set, shading preset)
 bound to `ViewportSettings`. Window positions and dock splits persist through
 `imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,
-`save_ini_settings_to_disk` on close). Toolbar toggles carry `##cmd_*` ID
-suffixes so they no longer collide with the VIEW/LIGHT rows (Dear ImGui
-reported "2 visible items with conflicting ID"). The dockspace is submitted
+`save_ini_settings_to_disk` on close). The old `CMD` row was removed because it duplicated File/Project menu
+commands and the VIEW/LIGHT toggles; `Assets`, `Rebuild` and `Unpack` live only
+in `File` / `Project`, and `Layout` keeps only panel/preset commands. The
+Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
+`Create Object / Level Explorer / Console`. The dockspace is submitted
 at frame start over the main viewport (after the menu bar) rather than inside
 a tab item, so panels can actually be dragged and docked left/right/center/
 bottom, with a default CE-like layout (Asset Browser left, Viewport/Workbench

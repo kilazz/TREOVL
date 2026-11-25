@@ -141,94 +141,94 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         | dear_imgui_rs::WindowFlags::NO_SCROLLBAR
         | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE;
     if !ctx.viewport_settings.flags.docks {
-    ui.window("##workspace_root")
-        .position([0.0, menu_h], Condition::Always)
-        // In dock mode the root window is only the top toolbar strip; the
-        // dockspace underneath must stay visible for the docked panels.
-        .size(
-            [
-                avail[0],
-                if ctx.viewport_settings.flags.docks {
-                    116.0
-                } else {
-                    avail[1] - menu_h
-                },
-            ],
-            Condition::Always,
-        )
-        .flags(root_flags)
-        .build(|| {
-            if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
-                if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.studio_workspace")) {
-                    draw_studio_workspace(
-                        ui,
-                        ctx.resources,
-                        ctx.selected,
-                        ctx.filter,
-                        ctx.scene_tex,
-                        ctx.scene_info,
-                        ctx.on_orbit,
-                        ctx.on_zoom,
-                        ctx.on_load_anim,
-                        ctx.on_load_texture,
-                        ctx.on_toggle_play,
-                        ctx.on_set_time,
-                        ctx.project,
-                        ctx.on_load_mesh,
-                        ctx.on_pack,
-                        ctx.status,
-                        ctx.bold_font,
-                        ctx.left_panel_visible,
-                        ctx.right_panel_visible,
-                        ctx.active_toolbox_tab,
-                        ctx.sidebar_width,
-                        ctx.inspector_width,
-                        ctx.log_height,
-                        ctx.is_busy,
-                        ctx.progress_value,
-                        ctx.progress_label,
-                        ctx.log,
-                        ctx.mono_font,
-                        ctx.viewport_settings,
-                        ctx.on_view,
-                        ctx.on_frame,
-                        ctx.on_add,
-                        ctx.on_reset_transform,
-                        ctx.on_dup,
-                        ctx.on_del,
-                        ctx.on_select_object,
-                        ctx.scene,
-                        ctx.actions,
-                        ctx.tex_preview,
-                        ctx.mesh_stats,
-                        ctx.rig_cache,
-                        ctx.facefx_cache,
-                        ctx.character_index,
-                        ctx.selected_character,
-                        ctx.transform,
-                        ctx.on_update_transform,
-                        ctx.entities,
-                        ctx.active_entity,
-                        ctx.catalog,
-                    );
+        ui.window("##workspace_root")
+            .position([0.0, menu_h], Condition::Always)
+            // In dock mode the root window is only the top toolbar strip; the
+            // dockspace underneath must stay visible for the docked panels.
+            .size(
+                [
+                    avail[0],
+                    if ctx.viewport_settings.flags.docks {
+                        116.0
+                    } else {
+                        avail[1] - menu_h
+                    },
+                ],
+                Condition::Always,
+            )
+            .flags(root_flags)
+            .build(|| {
+                if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
+                    if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.studio_workspace")) {
+                        draw_studio_workspace(
+                            ui,
+                            ctx.resources,
+                            ctx.selected,
+                            ctx.filter,
+                            ctx.scene_tex,
+                            ctx.scene_info,
+                            ctx.on_orbit,
+                            ctx.on_zoom,
+                            ctx.on_load_anim,
+                            ctx.on_load_texture,
+                            ctx.on_toggle_play,
+                            ctx.on_set_time,
+                            ctx.project,
+                            ctx.on_load_mesh,
+                            ctx.on_pack,
+                            ctx.status,
+                            ctx.bold_font,
+                            ctx.left_panel_visible,
+                            ctx.right_panel_visible,
+                            ctx.active_toolbox_tab,
+                            ctx.sidebar_width,
+                            ctx.inspector_width,
+                            ctx.log_height,
+                            ctx.is_busy,
+                            ctx.progress_value,
+                            ctx.progress_label,
+                            ctx.log,
+                            ctx.mono_font,
+                            ctx.viewport_settings,
+                            ctx.on_view,
+                            ctx.on_frame,
+                            ctx.on_add,
+                            ctx.on_reset_transform,
+                            ctx.on_dup,
+                            ctx.on_del,
+                            ctx.on_select_object,
+                            ctx.scene,
+                            ctx.actions,
+                            ctx.tex_preview,
+                            ctx.mesh_stats,
+                            ctx.rig_cache,
+                            ctx.facefx_cache,
+                            ctx.character_index,
+                            ctx.selected_character,
+                            ctx.transform,
+                            ctx.on_update_transform,
+                            ctx.entities,
+                            ctx.active_entity,
+                            ctx.catalog,
+                        );
+                    }
+                    if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.native_editor")) {
+                        draw_native_editor(
+                            ui,
+                            ctx.native_leaves,
+                            ctx.native_filter,
+                            ctx.native_leaf,
+                            ctx.selected_native,
+                            ctx.element_hex,
+                            ctx.element_msg,
+                            ctx.mono_font,
+                            ctx.on_open_leaf,
+                            ctx.on_apply_element,
+                            ctx.on_restore_element,
+                        );
+                    }
                 }
-                if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.native_editor")) {
-                    draw_native_editor(
-                        ui,
-                        ctx.native_leaves,
-                        ctx.native_filter,
-                        ctx.native_leaf,
-                        ctx.selected_native,
-                        ctx.element_hex,
-                        ctx.element_msg,
-                        ctx.mono_font,
-                        ctx.on_open_leaf,
-                        ctx.on_apply_element,
-                        ctx.on_restore_element,
-                    );
-                }
-            }
-        });
+            });
     }
 
     if ctx.viewport_settings.flags.docks {

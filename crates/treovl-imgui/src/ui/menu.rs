@@ -113,19 +113,6 @@ pub(crate) fn draw_menu_bar(
                 *right_panel_visible = !*right_panel_visible;
             }
             ui.separator();
-            if ui.menu_item("Show Grid") {
-                vp.flags.show_grid = !vp.flags.show_grid;
-            }
-            if ui.menu_item("Show Axes") {
-                vp.flags.show_axes = !vp.flags.show_axes;
-            }
-            if ui.menu_item("Show Gizmo") {
-                vp.flags.show_gizmos = !vp.flags.show_gizmos;
-            }
-            if ui.menu_item("Show Stats") {
-                vp.flags.show_stats = !vp.flags.show_stats;
-            }
-            ui.separator();
             if ui.menu_item("Preset: CE") {
                 vp.flags.docks = true;
                 vp.flags.show_grid = true;
