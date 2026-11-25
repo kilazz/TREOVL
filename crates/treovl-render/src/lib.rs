@@ -1,3 +1,4 @@
+mod ao_temporal;
 pub mod camera;
 pub mod cortao;
 mod frame;
@@ -143,6 +144,8 @@ pub struct WgpuRenderer {
     targets_manager: RenderTargetManager,
     cortao: cortao::Cortao,
     cortao_frame: Option<cortao::FrameParams>,
+    ao_temporal: ao_temporal::AoTemporal,
+    ao_temporal_frame: Option<ao_temporal::FrameParams>,
     ssr: ssr::Ssr,
     ssr_frame: Option<ssr::FrameParams>,
     hdri_texture: Option<wgpu::Texture>,
@@ -172,6 +175,7 @@ impl WgpuRenderer {
     /// Drop temporal histories after a render-mode change.
     pub fn invalidate_temporal(&mut self) {
         self.ssr.reset_history();
+        self.ao_temporal.reset_history();
     }
 
     pub fn new() -> Result<Self> {
@@ -180,11 +184,9 @@ impl WgpuRenderer {
 
     /// Construct using an existing WGPU device/queue (e.g. shared with ImGui).
     pub fn new_with_device(device: wgpu::Device, queue: wgpu::Queue) -> Result<Self> {
-        let mut pipelines = create_pipelines(&device, &queue)?;
+        let pipelines = create_pipelines(&device, &queue)?;
         let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
-        if let Some(view) = cortao.ao_view() {
-            pipelines.set_ao_view(&device, view);
-        }
+        let ao_temporal = ao_temporal::AoTemporal::new(&device).expect("Temporal AO pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,
@@ -192,6 +194,8 @@ impl WgpuRenderer {
             pipelines,
             cortao,
             cortao_frame: None,
+            ao_temporal,
+            ao_temporal_frame: None,
             ssr,
             ssr_frame: None,
             hdri_texture: None,
@@ -293,11 +297,9 @@ impl WgpuRenderer {
             .await
             .context("TREOVL: Failed to create WGPU logical device and queue.")?;
 
-        let mut pipelines = create_pipelines(&device, &queue)?;
+        let pipelines = create_pipelines(&device, &queue)?;
         let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
-        if let Some(view) = cortao.ao_view() {
-            pipelines.set_ao_view(&device, view);
-        }
+        let ao_temporal = ao_temporal::AoTemporal::new(&device).expect("Temporal AO pipeline");
 
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
@@ -306,6 +308,8 @@ impl WgpuRenderer {
             pipelines,
             cortao,
             cortao_frame: None,
+            ao_temporal,
+            ao_temporal_frame: None,
             ssr,
             ssr_frame: None,
             hdri_texture: None,

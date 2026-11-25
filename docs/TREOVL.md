@@ -2590,6 +2590,14 @@ grid seen in the `SSR Hit` debug view. UV seams duplicate vertices with
 different normals/tangents; `upload_submeshes` now averages normal and tangent
 across coincident positions so the seam has no hard shading cut.
 
+**2026-11-25 CORTAO temporal filter.** `F:\CORTAO\README` specifies
+`Prefilter + Temporal Filter`; the bilateral prefilter alone cannot denoise the
+16-ray main pass. A new `ao_temporal.wgsl` compute pass reprojects the previous
+frame's AO using the view matrices, rejects disoccluded history by comparing
+surface depth (`max(0.0004, z * 0.01)`), and blends at 0.65. The filtered result
+is rebound as the mesh shader's AO view after every dispatch; temporal history
+is reset together with SSR history on render-mode changes.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

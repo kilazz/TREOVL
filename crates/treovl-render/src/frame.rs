@@ -224,6 +224,12 @@ impl WgpuRenderer {
             far: 2000.0,
             max_radius: (max - min).length().max(1.0),
         });
+        self.ao_temporal_frame = Some(super::ao_temporal::FrameParams {
+            inv_view_proj: view_proj.inverse(),
+            view_proj,
+            width,
+            height,
+        });
 
         // Orthographic light camera for the key-light shadow map.
         // Mesh bounds are Z-up; world/light space is Y-up (same conversion as

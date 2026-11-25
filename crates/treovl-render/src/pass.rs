@@ -494,7 +494,14 @@ impl WgpuRenderer {
         // `ao_view()` is None until CORTAO allocates its targets on the first
         // dispatch, so binding it only in WgpuRenderer::new() leaves the mesh
         // shader sampling the black placeholder forever.
-        if let Some(view) = self.cortao.ao_view() {
+        let Some(current) = self.cortao.ao_view() else {
+            return;
+        };
+        if let Some(tframe) = self.ao_temporal_frame.clone() {
+            self.ao_temporal
+                .dispatch(&self.device, &self.queue, &current, depth_view, &tframe);
+        }
+        if let Some(view) = self.ao_temporal.ao_view().cloned() {
             self.pipelines.set_ao_view(&self.device, view);
         }
     }
