@@ -11,7 +11,7 @@ use super::cortao;
 use super::gizmo::build_gpu_gizmo_vertices;
 use super::grid::build_gpu_grid_vertices;
 use super::pipelines::{BonesUniform, SceneUniform};
-use super::{GridVertex, RenderOptions, RenderStateKey, SubmeshDrawData, WgpuRenderer};
+use super::{GridVertex, RenderOptions, RenderStateKey, SubmeshDrawData, WgpuRenderer, ssr};
 use treovl_core::engine::math::MAX_SKIN_BONES;
 
 /// What the render pass needs to know about the frame that was prepared.
@@ -202,6 +202,16 @@ impl WgpuRenderer {
         let view = look_at_rh(eye, center, Vec3::Y);
         let view_proj = proj * view;
         self.view_proj = view_proj;
+
+        self.ssr_frame = Some(ssr::FrameParams {
+            inv_view_proj: view_proj.inverse(),
+            view_proj,
+            camera_pos: eye,
+            width,
+            height,
+            max_steps: 32,
+            thickness: (max - min).length().max(1.0) * 0.08,
+        });
 
         self.cortao_frame = Some(cortao::FrameParams {
             width,

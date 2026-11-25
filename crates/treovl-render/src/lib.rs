@@ -6,6 +6,7 @@ pub mod grid;
 pub mod hdri;
 mod pass;
 pub mod pipelines;
+mod ssr;
 pub mod targets;
 pub mod texture;
 mod upload;
@@ -131,6 +132,8 @@ pub struct WgpuRenderer {
     targets_manager: RenderTargetManager,
     cortao: cortao::Cortao,
     cortao_frame: Option<cortao::FrameParams>,
+    ssr: ssr::Ssr,
+    ssr_frame: Option<ssr::FrameParams>,
     hdri_texture: Option<wgpu::Texture>,
     hdri_view: Option<wgpu::TextureView>,
     last_frame_time: Instant,
@@ -159,12 +162,15 @@ impl WgpuRenderer {
         if let Some(view) = cortao.ao_view() {
             pipelines.set_ao_view(&device, view);
         }
+        let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,
             queue,
             pipelines,
             cortao,
             cortao_frame: None,
+            ssr,
+            ssr_frame: None,
             hdri_texture: None,
             hdri_view: None,
             targets_manager: RenderTargetManager::new(),
@@ -265,12 +271,15 @@ impl WgpuRenderer {
             pipelines.set_ao_view(&device, view);
         }
 
+        let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,
             queue,
             pipelines,
             cortao,
             cortao_frame: None,
+            ssr,
+            ssr_frame: None,
             hdri_texture: None,
             hdri_view: None,
             targets_manager: RenderTargetManager::new(),

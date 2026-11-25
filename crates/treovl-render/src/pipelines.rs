@@ -70,6 +70,9 @@ pub struct Pipelines {
     pub shadow_far_view: wgpu::TextureView,
     pub shadow_far_buffer: wgpu::Buffer,
     pub shadow_far_scene_bind_group: wgpu::BindGroup,
+    pub reflection_placeholder: wgpu::Texture,
+    pub reflection_placeholder_view: wgpu::TextureView,
+    pub reflection_view: Option<wgpu::TextureView>,
     pub shadow_bind_group_layout: wgpu::BindGroupLayout,
     pub shadow_pipeline: wgpu::RenderPipeline,
 }
@@ -312,6 +315,17 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         view_formats: &[],
     });
     let ao_placeholder_view = ao_placeholder.create_view(&Default::default());
+    let reflection_placeholder = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("SSR Reflection Placeholder"),
+        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let reflection_placeholder_view = reflection_placeholder.create_view(&Default::default());
     // Previous-frame depth for the screen-space AO lookup (resized each frame).
     let prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Previous Frame Depth (SSAO)"),
@@ -420,6 +434,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
             ],
         });
     let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -449,6 +473,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             wgpu::BindGroupEntry {
                 binding: 5,
                 resource: wgpu::BindingResource::TextureView(&shadow_far_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(&reflection_placeholder_view),
             },
         ],
     });
@@ -887,6 +915,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         shadow_far_view,
         shadow_far_buffer,
         shadow_far_scene_bind_group,
+        reflection_placeholder,
+        reflection_placeholder_view,
+        reflection_view: None,
         shadow_bind_group_layout,
         shadow_buffer,
         shadow_scene_bind_group,
@@ -896,6 +927,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
 }
 
 impl Pipelines {
+    /// Point the mesh shader's reflection binding at the SSR resolve output.
+    pub fn set_reflection_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
+        self.reflection_view = Some(view);
+        let (w, h) = (
+            self.prev_depth_texture.width(),
+            self.prev_depth_texture.height(),
+        );
+        self.resize_prev_depth(device, w.max(1), h.max(1), true);
+    }
+
     /// Point the mesh shader's AO binding at the filtered CORTAO output.
     pub fn set_ao_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
         self.ao_view = Some(view);
@@ -928,6 +969,12 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&self.shadow_far_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.reflection_view.as_ref().unwrap_or(&self.reflection_placeholder_view),
+                    ),
                 },
             ],
         });
@@ -986,14 +1033,20 @@ impl Pipelines {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&self.shadow_far_view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.reflection_view.as_ref().unwrap_or(&self.reflection_placeholder_view),
+                    ),
+                },
             ],
         });
     }
 
     /// Resize the previous-frame depth texture used by the AO lookup and
     /// refresh the bind group that samples it.
-    pub fn resize_prev_depth(&mut self, device: &wgpu::Device, width: u32, height: u32) {
-        if self.prev_depth_texture.width() == width && self.prev_depth_texture.height() == height {
+    pub fn resize_prev_depth(&mut self, device: &wgpu::Device, width: u32, height: u32, force: bool) {
+        if !force && self.prev_depth_texture.width() == width && self.prev_depth_texture.height() == height {
             return;
         }
         self.prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -1042,6 +1095,12 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&self.shadow_far_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.reflection_view.as_ref().unwrap_or(&self.reflection_placeholder_view),
+                    ),
                 },
             ],
         });

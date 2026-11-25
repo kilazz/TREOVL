@@ -133,6 +133,8 @@ var shadow_map: texture_depth_2d;
 var shadow_sampler: sampler_comparison;
 @group(2) @binding(5)
 var shadow_map_far: texture_depth_2d;
+@group(2) @binding(6)
+var reflection_map: texture_2d<f32>;
 @group(2) @binding(2)
 var ao_map: texture_2d<f32>;
 @group(2) @binding(3)
@@ -335,7 +337,14 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         atan2(refl.z, refl.x) / 6.28318530718 + 0.5,
         acos(clamp(refl.y, -1.0, 1.0)) / 3.14159265359
     );
-    let env_light = textureSample(env_map, env_sampler, env_uv).rgb * 0.75;
+    var env_light = textureSample(env_map, env_sampler, env_uv).rgb * 0.75;
+    // Screen-space reflections (FFX SSSR) replace the environment sample where
+    // a valid screen-space hit was found. Alpha carries the hit confidence.
+    let reflection_size = vec2<f32>(textureDimensions(reflection_map));
+    let reflection = textureSampleLevel(
+        reflection_map, env_sampler, in.clip_position.xy / reflection_size, 0.0
+    );
+    env_light = mix(env_light, reflection.rgb, clamp(reflection.a * 0.7, 0.0, 1.0));
 
     let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_light;
     let brightness = scene.extras.x;

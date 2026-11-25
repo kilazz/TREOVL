@@ -176,7 +176,7 @@ impl WgpuRenderer {
         height: u32,
     ) -> Result<RgbaBuffer> {
         self.pipelines
-            .resize_prev_depth(&self.device, width, height);
+            .resize_prev_depth(&self.device, width, height, false);
         let (
             render_texture,
             render_view,
@@ -306,7 +306,7 @@ impl WgpuRenderer {
         target_view: &wgpu::TextureView,
     ) {
         self.pipelines
-            .resize_prev_depth(&self.device, width, height);
+            .resize_prev_depth(&self.device, width, height, false);
         let needs_depth = self
             .direct_depth
             .as_ref()
@@ -397,6 +397,22 @@ impl WgpuRenderer {
         );
         self.dispatch_cortao(&depth_view, &normal_view);
         self.queue.submit(iter::once(encoder.finish()));
+
+        // FFX SSSR consumes the just-rendered color/depth/normal and produces
+        // a reflection texture sampled by the mesh shader on the next frame.
+        if let Some(frame) = self.ssr_frame.clone() {
+            self.ssr.dispatch(
+                &self.device,
+                &self.queue,
+                &depth_view,
+                &normal_view,
+                target_view,
+                &frame,
+            );
+            if let Some(view) = self.ssr.reflection_view().cloned() {
+                self.pipelines.set_reflection_view(&self.device, view);
+            }
+        }
     }
 
     /// Run the three CORTAO compute passes using the frame we just rendered.

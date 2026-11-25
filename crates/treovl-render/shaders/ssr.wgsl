@@ -1,0 +1,199 @@
+// Screen-Space Screen-Space Reflections (SSSR), ported from AMD FFX SSSR v1.0.
+// Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+// Licensed under the MIT License. Adapted to WGSL and simplified where WGSL has
+// no direct HLSL equivalent (WaveActiveCountBits occupancy heuristic removed).
+
+const FFX_SSSR_FLOAT_MAX: f32 = 3.402823466e+38;
+const MIP_COUNT: i32 = 6;
+
+struct SsrUniform {
+    inv_view_proj: mat4x4<f32>,
+    view_proj: mat4x4<f32>,
+    camera_pos: vec4<f32>,
+    screen: vec4<f32>,   // xy = size, zw = 1/size
+    params: vec4<f32>,   // x = max steps, y = surface thickness, z = split, w = strength
+};
+
+// ---- Pass 0: source depth -> pyramid mip 0 -------------------------------
+@group(0) @binding(0) var<uniform> u0: SsrUniform;
+@group(0) @binding(1) var src_depth: texture_depth_2d;
+@group(0) @binding(2) var dst_mip0: texture_storage_2d<r32float, write>;
+
+@compute @workgroup_size(8, 8)
+fn cs_pyramid0(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let p = vec2<i32>(gid.xy);
+    if (any(gid.xy >= vec2<u32>(u0.screen.xy))) { return; }
+    let d = textureLoad(src_depth, p, 0);
+    textureStore(dst_mip0, p, vec4<f32>(d, 0.0, 0.0, 0.0));
+}
+
+// ---- Pass 1: downsample one mip ------------------------------------------
+@group(0) @binding(0) var<uniform> u1: SsrUniform;
+@group(0) @binding(1) var src_mip: texture_2d<f32>;
+@group(0) @binding(2) var dst_mip: texture_storage_2d<r32float, write>;
+
+@compute @workgroup_size(8, 8)
+fn cs_pyramid(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let size = textureDimensions(src_mip);
+    if (any(gid.xy >= size)) { return; }
+    let p = vec2<i32>(gid.xy * 2u);
+    let a = textureLoad(src_mip, p, 0).r;
+    let b = textureLoad(src_mip, p + vec2<i32>(1, 0), 0).r;
+    let c = textureLoad(src_mip, p + vec2<i32>(0, 1), 0).r;
+    let d = textureLoad(src_mip, p + vec2<i32>(1, 1), 0).r;
+    textureStore(dst_mip, vec2<i32>(gid.xy), vec4<f32>(min(min(a, b), min(c, d)), 0.0, 0.0, 0.0));
+}
+
+// ---- Pass 2: hierarchical raymarch ---------------------------------------
+@group(0) @binding(0) var<uniform> u: SsrUniform;
+@group(0) @binding(1) var depth_pyramid: texture_2d<f32>;
+@group(0) @binding(2) var normal_tex: texture_2d<f32>;
+@group(0) @binding(3) var hit_out: texture_storage_2d<rgba16float, write>;
+
+fn load_depth(coords: vec2<i32>, mip: i32) -> f32 {
+    return textureLoad(depth_pyramid, coords, mip).r;
+}
+
+fn screen_to_view(uv: vec2<f32>, depth: f32) -> vec3<f32> {
+    let ndc = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    let p = u.inv_view_proj * ndc;
+    return p.xyz / p.w;
+}
+
+fn initial_advance_ray(
+    origin: vec3<f32>, direction: vec3<f32>, inv_direction: vec3<f32>,
+    mip_res: vec2<f32>, mip_res_inv: vec2<f32>, floor_offset: vec2<f32>,
+    uv_offset: vec2<f32>, position_inout: ptr<function, vec3<f32>>,
+    current_t_inout: ptr<function, f32>,
+) {
+    let mip_pos = mip_res * origin.xy;
+    let xy_plane = floor(mip_pos) + floor_offset;
+    let plane_uv = xy_plane * mip_res_inv + uv_offset;
+    let t = (plane_uv - origin.xy) * inv_direction.xy;
+    *current_t_inout = min(t.x, t.y);
+    *position_inout = origin + *current_t_inout * direction;
+}
+
+fn advance_ray(
+    origin: vec3<f32>, direction: vec3<f32>, inv_direction: vec3<f32>,
+    mip_pos: vec2<f32>, mip_res_inv: vec2<f32>, floor_offset: vec2<f32>,
+    uv_offset: vec2<f32>, surface_z: f32,
+    position_inout: ptr<function, vec3<f32>>, current_t_inout: ptr<function, f32>,
+) -> bool {
+    let xy_plane = floor(mip_pos) + floor_offset;
+    let plane_uv = xy_plane * mip_res_inv + uv_offset;
+    var t = vec3<f32>(plane_uv, surface_z) * inv_direction - origin * inv_direction;
+    // Shooting out of the depth buffer: ignore the z plane.
+    t.z = select(t.z, FFX_SSSR_FLOAT_MAX, direction.z <= 0.0);
+    let t_min = min(min(t.x, t.y), t.z);
+    let above_surface = surface_z > position_inout.z;
+    let skipped_tile = bitcast<u32>(t_min) != bitcast<u32>(t.z) && above_surface;
+    if (above_surface) { *current_t_inout = t_min; }
+    *position_inout = origin + *current_t_inout * direction;
+    return skipped_tile;
+}
+
+fn validate_hit(hit: vec3<f32>, uv: vec2<f32>, world_ray_dir: vec3<f32>) -> f32 {
+    if (any(hit.xy < vec2<f32>(0.0)) || any(hit.xy > vec2<f32>(1.0))) { return 0.0; }
+    let manhattan = abs(hit.xy - uv);
+    if (all(manhattan < 2.0 * u.screen.zw)) { return 0.0; }
+
+    let texel = vec2<i32>(hit.xy * u.screen.xy);
+    let surface_z = load_depth(texel / 2, 1);
+    if (surface_z >= 0.9999) { return 0.0; }
+
+    let n = textureLoad(normal_tex, texel, 0).xyz * 2.0 - 1.0;
+    if (dot(n, world_ray_dir) > 0.0) { return 0.0; }
+
+    let surface_view = screen_to_view(uv, load_depth(vec2<i32>(uv * u.screen.xy), 0));
+    let hit_view = screen_to_view(hit.xy, surface_z);
+    let distance = length(surface_view - hit_view);
+
+    let fov = 0.05 * vec2<f32>(u.screen.y / u.screen.x, 1.0);
+    let border = smoothstep(vec2<f32>(0.0), fov, hit.xy) *
+                 (vec2<f32>(1.0) - smoothstep(vec2<f32>(1.0) - fov, vec2<f32>(1.0), hit.xy));
+    var confidence = 1.0 - smoothstep(0.0, u.params.y, distance);
+    confidence *= confidence;
+    return border.x * border.y * confidence;
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_raymarch(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (any(gid.xy >= vec2<u32>(u.screen.xy))) { return; }
+    let uv = (vec2<f32>(gid.xy) + 0.5) * u.screen.zw;
+    let depth = load_depth(vec2<i32>(gid.xy), 0);
+    if (depth >= 0.9999) {
+        textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
+        return;
+    }
+
+    let world_pos = screen_to_view(uv, depth);
+    let V = normalize(world_pos - u.camera_pos.xyz);
+    let N = normalize(textureLoad(normal_tex, vec2<i32>(gid.xy), 0).xyz * 2.0 - 1.0);
+    let R = reflect(V, N);
+    let reflected_point = world_pos + R * 2.0;
+    let clip = u.view_proj * vec4<f32>(reflected_point, 1.0);
+    let target_uv = clip.xy / clip.w * 0.5 + 0.5;
+    var direction = vec3<f32>(target_uv - uv, 0.0);
+    direction.z = 0.0;
+
+    let inv_direction = vec3<f32>(
+        select(FFX_SSSR_FLOAT_MAX, 1.0 / direction.x, abs(direction.x) > 1e-6),
+        select(FFX_SSSR_FLOAT_MAX, 1.0 / direction.y, abs(direction.y) > 1e-6),
+        FFX_SSSR_FLOAT_MAX,
+    );
+
+    var current_mip = MIP_COUNT - 1;
+    var mip_res = u.screen.xy * pow(0.5, f32(current_mip));
+    var mip_res_inv = vec2<f32>(1.0) / mip_res;
+    let uv_offset = 0.005 * exp2(f32(current_mip)) * u.screen.zw *
+                    select(vec2<f32>(1.0), vec2<f32>(-1.0), direction.xy < vec2<f32>(0.0));
+    let floor_offset = select(vec2<f32>(1.0), vec2<f32>(0.0), direction.xy < vec2<f32>(0.0));
+
+    let origin = vec3<f32>(uv, depth);
+    var position = origin;
+    var current_t = 0.0;
+    initial_advance_ray(origin, direction, inv_direction, mip_res, mip_res_inv,
+                        floor_offset, uv_offset, &position, &current_t);
+
+    var i = 0;
+    while (i < i32(u.params.x) && current_mip >= 0) {
+        let mip_pos = mip_res * position.xy;
+        let surface_z = load_depth(vec2<i32>(mip_pos), current_mip);
+        let skipped = advance_ray(origin, direction, inv_direction, mip_pos, mip_res_inv,
+                                  floor_offset, uv_offset, surface_z, &position, &current_t);
+        if (skipped) {
+            current_mip += 1;
+            mip_res *= 0.5;
+            mip_res_inv *= 2.0;
+        } else {
+            current_mip -= 1;
+            mip_res *= 2.0;
+            mip_res_inv *= 0.5;
+        }
+        i += 1;
+    }
+
+    let confidence = validate_hit(position, uv, R);
+    textureStore(hit_out, vec2<i32>(gid.xy), vec4<f32>(position.xy, position.z, confidence));
+}
+
+// ---- Pass 3: resolve reflection color ------------------------------------
+@group(0) @binding(0) var<uniform> u3: SsrUniform;
+@group(0) @binding(1) var scene_color: texture_2d<f32>;
+@group(0) @binding(2) var hit_tex: texture_2d<f32>;
+@group(0) @binding(3) var reflection_out: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var linear_sampler: sampler;
+
+@compute @workgroup_size(8, 8)
+fn cs_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (any(gid.xy >= vec2<u32>(u3.screen.xy))) { return; }
+    let p = vec2<i32>(gid.xy);
+    let hit = textureLoad(hit_tex, p, 0);
+    if (hit.w < 0.001) {
+        textureStore(reflection_out, p, vec4<f32>(0.0));
+        return;
+    }
+    let color = textureSampleLevel(scene_color, linear_sampler, hit.xy, 0.0).rgb;
+    textureStore(reflection_out, p, vec4<f32>(color * hit.w, hit.w));
+}
