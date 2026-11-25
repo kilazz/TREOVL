@@ -464,6 +464,7 @@ pub(crate) struct App {
     /// Actors discovered from object/character JSON in the current PRP.
     pub(crate) character_index: treovl_core::engine::project::CharacterIndex,
     pub(crate) selected_character: Option<usize>,
+    pub(crate) light_index: treovl_core::engine::project::LightIndex,
     /// Apply the chosen rig to the scene once, not every frame.
     pub(crate) rig_dirty: bool,
     /// Scene graph entities created through the viewport Add menu.
@@ -545,6 +546,7 @@ impl App {
             facefx_cache: FaceFxCache::default(),
             character_index: treovl_core::engine::project::CharacterIndex::default(),
             selected_character: None,
+            light_index: treovl_core::engine::project::LightIndex::default(),
             rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,
@@ -697,11 +699,17 @@ impl App {
         self.project_dir = Some(dir.clone());
         self.rig_dirty = true;
         self.character_index = treovl_core::engine::project::build_character_index(&dir);
+        self.light_index = treovl_core::engine::project::build_light_index(&dir);
         self.selected_character = if self.character_index.characters.is_empty() {
             None
         } else {
             Some(0)
         };
+        self.log(format!(
+            "[+] Identity: {} characters, {} lights",
+            self.character_index.characters.len(),
+            self.light_index.lights.len()
+        ));
         self.status = format!("{} items", self.resources.len());
         self.log(format!(
             "[+] Opened project {} ({} items, {} native leaves)",

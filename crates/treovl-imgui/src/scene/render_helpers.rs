@@ -131,6 +131,7 @@ impl SceneRenderer {
             surface_wire: self.surface_wire,
             wire_opacity: 1.0,
             brightness: self.brightness,
+            ssr_strength: self.ssr_strength,
             light_set: self.light_set,
             size: (w, h),
             bounds_min: self.bounds_min,

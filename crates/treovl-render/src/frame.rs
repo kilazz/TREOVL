@@ -333,7 +333,7 @@ impl WgpuRenderer {
                 light_dir.x,
                 light_dir.y,
             ],
-            cascade: [cascade_split, 2.0, 0.0, 0.0],
+            cascade: [cascade_split, 2.0, options.ssr_strength, 0.0],
         };
         let shadow_uniform = SceneUniform {
             view_proj: light_view_proj.to_cols_array(),

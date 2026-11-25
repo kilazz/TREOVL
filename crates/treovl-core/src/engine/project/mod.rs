@@ -7,6 +7,7 @@
 
 pub mod characters;
 pub mod clips;
+pub mod lights;
 pub mod mesh;
 pub mod rigs;
 pub mod scan;
@@ -18,6 +19,7 @@ pub use clips::{
     build_static_facefx_animation_set, discover_body_animations, discover_companion_animations,
     discover_facefx_animations, facefx_curve_name_for_type,
 };
+pub use lights::{LightIndex, LightInfo, LightKind, build_light_index};
 pub use mesh::{build_composite_mesh_assembly, load_mesh_with_smart_texture, mesh_bounds};
 pub use rigs::{
     RigFit, describe_rig_fit, discover_all_project_rigs, find_master_skeleton,

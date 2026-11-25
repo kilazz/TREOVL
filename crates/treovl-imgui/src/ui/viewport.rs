@@ -206,6 +206,11 @@ pub(crate) fn draw_object_toolbar(
     ui.set_next_item_width(70.0);
     ui.slider("##bright", 0.0, 1.5, &mut vp.brightness);
     ui.same_line();
+    ui.text("SSR");
+    ui.same_line();
+    ui.set_next_item_width(60.0);
+    ui.slider("##ssr", 0.0, 1.0, &mut vp.ssr_strength);
+    ui.same_line();
     ui.set_next_item_width(120.0);
     let sets = ["Ground", "Underground", "Town", "Sky", "Custom"];
     ui.combo("##lightset", &mut vp.light_set, &sets, |s| {

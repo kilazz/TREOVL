@@ -322,6 +322,7 @@ impl AppHandler {
                 s.set_fov(vp.fov);
                 s.set_skeleton_target(vp.skeleton_target);
                 s.set_display_options(vp.brightness, vp.light_set as u8);
+                s.set_ssr_strength(vp.ssr_strength);
                 if let Some((bones, name)) = &rig_choice {
                     s.set_active_rig(bones, name);
                 }

@@ -69,6 +69,7 @@ pub struct SceneRenderer {
     show_bones: bool,
     show_skeleton: bool,
     brightness: f32,
+    ssr_strength: f32,
     light_set: u8,
     /// 0 = mesh palette, 1 = active rig, 2 = both.
     skeleton_target: usize,
@@ -158,6 +159,7 @@ impl SceneRenderer {
             show_bones: true,
             show_skeleton: true,
             brightness: 0.7,
+            ssr_strength: 0.7,
             light_set: 0,
             skeleton_target: 2,
             collision_boxes: Vec::new(),
@@ -234,6 +236,11 @@ impl SceneRenderer {
     }
 
     /// Apply Object Editor display options to the GPU uniform block.
+    pub fn set_ssr_strength(&mut self, strength: f32) {
+        self.ssr_strength = strength.clamp(0.0, 1.0);
+        self.dirty = true;
+    }
+
     pub fn set_display_options(&mut self, brightness: f32, light_set: u8) {
         let brightness = brightness.clamp(0.05, 2.0);
         let light_set = light_set.min(3);

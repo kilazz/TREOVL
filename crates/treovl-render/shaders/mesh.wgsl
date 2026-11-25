@@ -341,10 +341,20 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     // Screen-space reflections (FFX SSSR) replace the environment sample where
     // a valid screen-space hit was found. Alpha carries the hit confidence.
     let reflection_size = vec2<f32>(textureDimensions(reflection_map));
-    let reflection = textureSampleLevel(
-        reflection_map, env_sampler, in.clip_position.xy / reflection_size, 0.0
+    let refl_uv = in.clip_position.xy / reflection_size;
+    let reflection = textureSampleLevel(reflection_map, env_sampler, refl_uv, 0.0);
+    // Blur wider where confidence is low: cheap approximation of roughness.
+    let radius = (1.0 - reflection.a) * 2.5 / reflection_size;
+    var blurred = reflection.rgb * 0.4;
+    blurred += textureSampleLevel(reflection_map, env_sampler, refl_uv + vec2<f32>(radius.x, 0.0), 0.0).rgb * 0.15;
+    blurred += textureSampleLevel(reflection_map, env_sampler, refl_uv - vec2<f32>(radius.x, 0.0), 0.0).rgb * 0.15;
+    blurred += textureSampleLevel(reflection_map, env_sampler, refl_uv + vec2<f32>(0.0, radius.y), 0.0).rgb * 0.15;
+    blurred += textureSampleLevel(reflection_map, env_sampler, refl_uv - vec2<f32>(0.0, radius.y), 0.0).rgb * 0.15;
+    env_light = mix(
+        env_light,
+        blurred,
+        clamp(reflection.a * scene.cascade.z, 0.0, 1.0)
     );
-    env_light = mix(env_light, reflection.rgb, clamp(reflection.a * 0.7, 0.0, 1.0));
 
     let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_light;
     let brightness = scene.extras.x;

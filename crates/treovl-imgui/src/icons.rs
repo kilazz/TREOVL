@@ -84,6 +84,9 @@ pub fn resource_icon(kind_name: &str) -> &'static str {
     if k.contains("item") || k.contains("equipment") || k.contains("weapon") {
         return KIND_ITEM;
     }
+    if k.contains("light") {
+        return "LGT";
+    }
     if k.contains("parameter") {
         return KIND_PARAM;
     }
