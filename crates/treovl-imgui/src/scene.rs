@@ -42,6 +42,7 @@ pub struct SceneRenderer {
     hdri_name: Option<String>,
     diffuse_tex: Option<ResolvedTexture>,
     normal_tex: Option<ResolvedTexture>,
+    mask_tex: Option<ResolvedTexture>,
     /// Bones in the mesh's own palette order (the space of vertex joint indices).
     mesh_palette: Vec<ObjectBone>,
     bone_labels_world: Vec<(String, [f32; 3])>,
@@ -135,6 +136,7 @@ impl SceneRenderer {
             hdri_name: None,
             diffuse_tex: None,
             normal_tex: None,
+            mask_tex: None,
             mesh_palette: Vec::new(),
             bone_labels_world: Vec::new(),
             root_motion: false,
@@ -650,9 +652,11 @@ impl SceneRenderer {
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let (diffuse, normal) = resolve_smart_textures_for_mesh(project, &stem, Some(chunk));
+            let (diffuse, normal, mask) =
+                resolve_smart_textures_for_mesh(project, &stem, Some(chunk));
             self.diffuse_tex = diffuse;
             self.normal_tex = normal;
+            self.mask_tex = mask;
         }
         let mesh = treovl_core::engine::assets::mesh::extract_mesh_geometry(chunk)?;
         if mesh.positions.is_empty() || mesh.indices.is_empty() {
@@ -946,6 +950,11 @@ impl SceneRenderer {
                         height: t.1,
                         rgba: &t.2,
                     }),
+                    mask_texture: m.mask_texture.as_ref().map(|t| treovl_render::TextureData {
+                        width: t.0,
+                        height: t.1,
+                        rgba: &t.2,
+                    }),
                     normal_texture: m
                         .normal_texture
                         .as_ref()
@@ -975,6 +984,11 @@ impl SceneRenderer {
                         height: t.height,
                         rgba: &t.rgba,
                     }),
+                mask_texture: self.mask_tex.as_ref().map(|t| treovl_render::TextureData {
+                    width: t.width,
+                    height: t.height,
+                    rgba: &t.rgba,
+                }),
                 normal_texture: self
                     .normal_tex
                     .as_ref()

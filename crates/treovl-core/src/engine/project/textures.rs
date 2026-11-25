@@ -8,15 +8,15 @@ use crate::utils::dds_decoder;
 use super::normalize_asset_tag;
 use super::types::ResolvedTexture;
 
-/// Discovers both diffuse texture and normal map (_n, _norm, or through material descriptors).
+/// Discovers diffuse, normal and specular/mask textures for a mesh.
 pub fn resolve_smart_textures_for_mesh(
     project_dir: Option<&Path>,
     mesh_stem: &str,
     mesh_bytes: Option<&[u8]>,
-) -> (Option<ResolvedTexture>, Option<ResolvedTexture>) {
+) -> (Option<ResolvedTexture>, Option<ResolvedTexture>, Option<ResolvedTexture>) {
     let base_dir = match project_dir {
         Some(d) => d,
-        None => return (None, None),
+        None => return (None, None, None),
     };
 
     let assets_dir = base_dir.join("edit");
@@ -73,6 +73,7 @@ pub fn resolve_smart_textures_for_mesh(
 
     let mut diffuse_filename: Option<String> = None;
     let mut normal_filename: Option<String> = None;
+    let mut mask_filename: Option<String> = None;
 
     if let Some(ref mat_target) = bound_material_name
         && materials_dir.exists()
@@ -113,6 +114,13 @@ pub fn resolve_smart_textures_for_mesh(
                                 && normal_filename.is_none()
                             {
                                 normal_filename = Some(tex_name.to_string());
+                            } else if (role.contains("Mask")
+                                || role.contains("Specular")
+                                || role.contains("Gloss")
+                                || b_id == 41)
+                                && mask_filename.is_none()
+                            {
+                                mask_filename = Some(tex_name.to_string());
                             }
                         }
                     }
@@ -194,7 +202,26 @@ pub fn resolve_smart_textures_for_mesh(
         None
     };
 
-    (resolved_diffuse, resolved_normal)
+    let resolved_mask = if let Some(ref m) = mask_filename {
+        load_texture_by_target(Some(m))
+    } else if let Some(ref diff) = diffuse_filename {
+        let base_stem = diff
+            .trim_end_matches(".dds")
+            .trim_end_matches(".tga")
+            .trim_end_matches("_d")
+            .trim_end_matches("_diffuse");
+        [
+            format!("{}_masks.dds", base_stem),
+            format!("{}_mask.dds", base_stem),
+            format!("{}_s.dds", base_stem),
+        ]
+        .iter()
+        .find_map(|c| load_texture_by_target(Some(c)))
+    } else {
+        None
+    };
+
+    (resolved_diffuse, resolved_normal, resolved_mask)
 }
 
 pub fn resolve_smart_texture_for_mesh(
@@ -202,6 +229,6 @@ pub fn resolve_smart_texture_for_mesh(
     mesh_stem: &str,
     mesh_bytes: Option<&[u8]>,
 ) -> Option<ResolvedTexture> {
-    let (diffuse, _) = resolve_smart_textures_for_mesh(project_dir, mesh_stem, mesh_bytes);
+    let (diffuse, _, _) = resolve_smart_textures_for_mesh(project_dir, mesh_stem, mesh_bytes);
     diffuse
 }

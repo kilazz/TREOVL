@@ -32,11 +32,12 @@ pub fn load_mesh_with_smart_texture(
     project_dir: Option<&Path>,
 ) -> Option<RenderSubmesh> {
     let parsed = crate::engine::assets::mesh::extract_mesh_geometry(bytes).ok()?;
-    let (resolved_diffuse, resolved_normal) =
+    let (resolved_diffuse, resolved_normal, resolved_mask) =
         resolve_smart_textures_for_mesh(project_dir, mesh_stem, Some(bytes));
 
     let tex_arc = resolved_diffuse.map(|t| Arc::new((t.width, t.height, t.rgba)));
     let norm_arc = resolved_normal.map(|t| Arc::new((t.width, t.height, t.rgba)));
+    let mask_arc = resolved_mask.map(|t| Arc::new((t.width, t.height, t.rgba)));
 
     // Prefer the tangent quaternion authored into the mesh (last 16 bytes of
     // each 53/54-byte vertex). It matches the original normal maps; the
@@ -76,6 +77,7 @@ pub fn load_mesh_with_smart_texture(
         uvs: parsed.uvs,
         texture: tex_arc,
         normal_texture: norm_arc,
+        mask_texture: mask_arc,
         has_skin_data,
         stride: parsed.stride,
         attribute_names,

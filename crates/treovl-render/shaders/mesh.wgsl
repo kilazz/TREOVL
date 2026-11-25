@@ -126,6 +126,8 @@ var s_diffuse: sampler;
 var t_normal: texture_2d<f32>;
 @group(1) @binding(3)
 var s_normal: sampler;
+@group(1) @binding(4)
+var t_mask: texture_2d<f32>;
 
 @group(2) @binding(0)
 var shadow_map: texture_depth_2d;
@@ -269,21 +271,23 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let fill_diff = max(dot(norm, fill_dir), 0.0) * 0.35;
     let back_diff = max(dot(norm, back_dir), 0.0) * 0.15;
 
-    // Specular Highlight (Blinn-Phong)
+    // Specular: Overlord mask texture stores gloss in R.
+    let gloss = textureSample(t_mask, s_diffuse, in.tex_coords).r;
+    let roughness = clamp(1.0 - gloss, 0.04, 1.0);
     let view_dir = normalize(-in.world_pos);
     let half_vec = normalize(key_dir + view_dir);
-    // Student's t specular lobe (nu = 4), the model verified against the
-    // original Overlord shader during the earlier A/B work.
+    // Student's t lobe; nu follows roughness (sharp -> broad).
     let ndh = max(dot(norm, half_vec), 1e-4);
-    let nu = 4.0;
+    let nu = mix(48.0, 2.0, roughness);
     let t = 1.0 + (1.0 - ndh * ndh) / (nu * ndh * ndh);
-    let spec = pow(t, -(nu + 2.0) * 0.5) * 0.35;
+    let spec = pow(t, -(nu + 2.0) * 0.5) * mix(0.45, 0.08, roughness);
 
     // CORTAO filtered AO (computed in compute passes from the previous frame).
+    let ao_dims = vec2<f32>(textureDimensions(ao_map));
     let ao_px = vec2<i32>(clamp(
         in.clip_position.xy,
         vec2<f32>(0.0),
-        vec2<f32>(scene.extras.z - 1.0, scene.extras.w - 1.0)
+        ao_dims - vec2<f32>(1.0)
     ));
     // Clamp and soften CORTAO occlusion so ambient never drops to black.
     let ao_raw = select(1.0, clamp(textureLoad(ao_map, ao_px, 0).r, 0.0, 1.0), scene.flags.y > 0.5);
@@ -344,7 +348,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let refl_uv = in.clip_position.xy / reflection_size;
     let reflection = textureSampleLevel(reflection_map, env_sampler, refl_uv, 0.0);
     // Blur wider where confidence is low: cheap approximation of roughness.
-    let radius = (1.0 - reflection.a) * 2.5 / reflection_size;
+    let radius = ((1.0 - reflection.a) * 2.5 + roughness * 3.0) / reflection_size;
     var blurred = reflection.rgb * 0.4;
     blurred += textureSampleLevel(reflection_map, env_sampler, refl_uv + vec2<f32>(radius.x, 0.0), 0.0).rgb * 0.15;
     blurred += textureSampleLevel(reflection_map, env_sampler, refl_uv - vec2<f32>(radius.x, 0.0), 0.0).rgb * 0.15;

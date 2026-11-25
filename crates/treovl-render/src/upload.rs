@@ -248,6 +248,13 @@ impl WgpuRenderer {
                     .unwrap_or(0);
                 let norm_w = sm.normal_texture.as_ref().map(|n| n.width).unwrap_or(0);
                 let norm_h = sm.normal_texture.as_ref().map(|n| n.height).unwrap_or(0);
+                let mask_ptr = sm
+                    .mask_texture
+                    .as_ref()
+                    .map(|m| m.rgba.as_ptr() as usize)
+                    .unwrap_or(0);
+                let mask_w = sm.mask_texture.as_ref().map(|m| m.width).unwrap_or(0);
+                let mask_h = sm.mask_texture.as_ref().map(|m| m.height).unwrap_or(0);
 
                 let tex_key = (
                     t.rgba.as_ptr() as usize,
@@ -256,6 +263,9 @@ impl WgpuRenderer {
                     norm_ptr,
                     norm_w,
                     norm_h,
+                    mask_ptr,
+                    mask_w,
+                    mask_h,
                 );
 
                 if !self.texture_cache.contains_key(&tex_key) {
@@ -338,6 +348,48 @@ impl WgpuRenderer {
                         None => &self.pipelines.fallback_normal_view,
                     };
 
+                    let (mask_tex, mask_view) = if let Some(ref m) = sm.mask_texture {
+                        let m_extent = wgpu::Extent3d {
+                            width: m.width,
+                            height: m.height,
+                            depth_or_array_layers: 1,
+                        };
+                        let m_tex = self.device.create_texture(&wgpu::TextureDescriptor {
+                            label: Some("Cached Specular Mask Texture"),
+                            size: m_extent,
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8Unorm,
+                            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                                | wgpu::TextureUsages::COPY_DST,
+                            view_formats: &[],
+                        });
+                        self.queue.write_texture(
+                            wgpu::TexelCopyTextureInfo {
+                                texture: &m_tex,
+                                mip_level: 0,
+                                origin: wgpu::Origin3d::ZERO,
+                                aspect: wgpu::TextureAspect::All,
+                            },
+                            m.rgba,
+                            wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(m.width * 4),
+                                rows_per_image: Some(m.height),
+                            },
+                            m_extent,
+                        );
+                        let mv = m_tex.create_view(&wgpu::TextureViewDescriptor::default());
+                        (Some(m_tex), Some(mv))
+                    } else {
+                        (None, None)
+                    };
+                    let final_mask_view_ref = match mask_view.as_ref() {
+                        Some(mv) => mv,
+                        None => &self.pipelines.fallback_mask_view,
+                    };
+
                     let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("Cached Texture Bind Group"),
                         layout: &self.pipelines.texture_bind_group_layout,
@@ -362,6 +414,10 @@ impl WgpuRenderer {
                                     &self.pipelines.default_sampler,
                                 ),
                             },
+                            wgpu::BindGroupEntry {
+                                binding: 4,
+                                resource: wgpu::BindingResource::TextureView(final_mask_view_ref),
+                            },
                         ],
                     });
 
@@ -372,6 +428,8 @@ impl WgpuRenderer {
                             _view: view,
                             _normal_texture: norm_tex,
                             _normal_view: norm_view,
+                            _mask_texture: mask_tex,
+                            _mask_view: mask_view,
                             bind_group: bg,
                         },
                     );

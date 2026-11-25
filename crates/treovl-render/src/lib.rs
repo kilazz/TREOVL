@@ -75,6 +75,8 @@ pub struct SubmeshDrawData<'a> {
     pub joint_remap: Option<&'a [u16]>,
     pub texture: Option<TextureData<'a>>,
     pub normal_texture: Option<TextureData<'a>>,
+    /// Specular/mask texture (R = gloss).
+    pub mask_texture: Option<TextureData<'a>>,
 }
 
 struct CachedSubmeshBuffers {
@@ -86,11 +88,15 @@ struct CachedSubmeshBuffers {
     wire_capacity: usize,
 }
 
+type TextureKey = (usize, u32, u32, usize, u32, u32, usize, u32, u32);
+
 struct CachedTextureResource {
     _texture: wgpu::Texture,
     _view: wgpu::TextureView,
     _normal_texture: Option<wgpu::Texture>,
     _normal_view: Option<wgpu::TextureView>,
+    _mask_texture: Option<wgpu::Texture>,
+    _mask_view: Option<wgpu::TextureView>,
     bind_group: wgpu::BindGroup,
 }
 
@@ -144,7 +150,7 @@ pub struct WgpuRenderer {
     grid_buffer: Option<(wgpu::Buffer, usize)>,
     gizmo_buffer: Option<(wgpu::Buffer, usize)>,
     submesh_buffers: Vec<CachedSubmeshBuffers>,
-    texture_cache: HashMap<(usize, u32, u32, usize, u32, u32), CachedTextureResource>,
+    texture_cache: HashMap<TextureKey, CachedTextureResource>,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
     view_proj: glam::Mat4,

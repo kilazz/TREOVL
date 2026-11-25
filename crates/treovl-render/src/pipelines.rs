@@ -50,6 +50,7 @@ pub struct Pipelines {
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
+    pub fallback_mask_view: wgpu::TextureView,
     pub env_placeholder: wgpu::Texture,
     pub env_placeholder_view: wgpu::TextureView,
     pub env_view: Option<wgpu::TextureView>,
@@ -176,6 +177,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -253,6 +264,32 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     let fallback_view = fallback_tex.create_view(&wgpu::TextureViewDescriptor::default());
     let fallback_normal_view =
         fallback_normal_tex.create_view(&wgpu::TextureViewDescriptor::default());
+    let fallback_mask_tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Fallback Specular Mask"),
+        size: extent_1x1,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &fallback_mask_tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &[255u8, 0, 0, 255],
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4),
+            rows_per_image: Some(1),
+        },
+        extent_1x1,
+    );
+    let fallback_mask_view = fallback_mask_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
     let default_texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Default Texture & Normal Bind Group"),
@@ -273,6 +310,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: wgpu::BindingResource::Sampler(&default_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&fallback_mask_view),
             },
         ],
     });
@@ -899,6 +940,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
+        fallback_mask_view,
         env_placeholder,
         env_placeholder_view,
         env_view: None,

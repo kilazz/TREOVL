@@ -52,6 +52,8 @@ pub struct RenderSubmesh {
     pub uvs: Vec<Vector2>,
     pub texture: Option<Arc<(u32, u32, Vec<u8>)>>,
     pub normal_texture: Option<Arc<(u32, u32, Vec<u8>)>>,
+    /// Specular/mask texture (R = gloss) for roughness-driven shading.
+    pub mask_texture: Option<Arc<(u32, u32, Vec<u8>)>>,
     /// Whether the mesh carries usable joint indices and skin weights.
     ///
     /// A mesh without skin data must stay in its bind pose; binding it to a single
