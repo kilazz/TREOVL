@@ -205,10 +205,17 @@ struct MeshFragOut {
 };
 
 fn mesh_out(c: vec4<f32>, n: vec3<f32>) -> MeshFragOut {
+    return mesh_out_src(c, n, c);
+}
+
+/// `src` is the color written to the mesh-only SSR source attachment. It must
+/// NOT contain reflections from the previous frame, otherwise SSR feeds itself
+/// and the image blows out (very visible at strength 1.0).
+fn mesh_out_src(c: vec4<f32>, n: vec3<f32>, src: vec4<f32>) -> MeshFragOut {
     var o: MeshFragOut;
     o.color = c;
     o.normal = vec4<f32>(normalize(n) * 0.5 + vec3<f32>(0.5), 1.0);
-    o.ssr_color = c;
+    o.ssr_color = src;
     return o;
 }
 
@@ -345,7 +352,8 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         atan2(refl.z, refl.x) / 6.28318530718 + 0.5,
         acos(clamp(refl.y, -1.0, 1.0)) / 3.14159265359
     );
-    var env_light = textureSample(env_map, env_sampler, env_uv).rgb * 0.75;
+    let env_base = textureSample(env_map, env_sampler, env_uv).rgb * 0.75;
+    var env_light = env_base;
     // Screen-space reflections (FFX SSSR) replace the environment sample where
     // a valid screen-space hit was found. Alpha carries the hit confidence.
     let reflection_size = vec2<f32>(textureDimensions(reflection_map));
@@ -364,9 +372,14 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         clamp(reflection.a * scene.cascade.z * (1.0 - roughness * 0.5), 0.0, 1.0)
     );
 
-    let lighting = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_light;
     let brightness = scene.extras.x;
-    return mesh_out(vec4<f32>(tex_color.rgb * lighting * brightness + vec3<f32>(spec) * brightness, 1.0), norm);
+    let lighting_base = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_base;
+    let spec_color = vec3<f32>(spec) * brightness;
+    // Reflection-free source for the next frame's SSR resolve.
+    let src_color = tex_color.rgb * lighting_base * brightness + spec_color;
+    // The visible color additionally contains the screen-space reflection.
+    let final_color = src_color + tex_color.rgb * (env_light - env_base) * brightness;
+    return mesh_out_src(vec4<f32>(final_color, 1.0), norm, vec4<f32>(src_color, 1.0));
 }
 
 // =========================================================================

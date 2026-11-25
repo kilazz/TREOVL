@@ -2555,7 +2555,11 @@ blend weight was reduced from 0.75 to 0.5, history is reset on render-mode and
 SSR-strength changes, and zero strength skips the SSR compute passes entirely.
 This removes the banding that appeared only after leaving Wire and rotating
 the camera. A mesh-only color attachment (`ssr_color`) keeps grid, skeleton and
-wire overlays out of the reflection source.
+wire overlays out of the reflection source. The mesh-only source color excludes
+the SSR contribution itself: `mesh_out_src()` writes the reflection-free
+lighting to `ssr_color`, while the visible color additionally contains
+`env_light - env_base`. Without this separation SSR feeds its own output and
+the image blows out to white at high strength.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
