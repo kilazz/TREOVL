@@ -304,6 +304,7 @@ pub(crate) enum GuiAction {
     LoadCubemap(PathBuf),
     LoadDemoHdri,
     ClearHdri,
+    SelectEntity(usize),
     SetFontScale(f32),
     NlaLoadClip {
         track: usize,
@@ -497,6 +498,9 @@ pub(crate) struct App {
 impl App {
     pub(crate) fn new() -> Self {
         let mut imgui = Context::create();
+        // Persist window positions, sizes and dock node splits between runs.
+        let _ = imgui.set_ini_filename(Some("imgui.ini"));
+        let _ = imgui.load_ini_settings_from_disk("imgui.ini");
         let flags = imgui.io().config_flags() | dear_imgui_rs::ConfigFlags::DOCKING_ENABLE;
         imgui.io_mut().set_config_flags(flags);
         // Keep glyphs baked at the monitor's real pixel density (ImGui 1.92+).

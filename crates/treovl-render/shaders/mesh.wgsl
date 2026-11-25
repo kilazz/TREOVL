@@ -304,7 +304,8 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         ao_dims - vec2<f32>(1.0)
     ));
     // Clamp and soften CORTAO occlusion so ambient never drops to black.
-    let ao_raw = select(1.0, clamp(textureLoad(ao_map, ao_px, 0).r, 0.0, 1.0), scene.flags.y > 0.5);
+    let ao_data = textureLoad(ao_map, ao_px, 0);
+    let ao_raw = select(1.0, clamp(ao_data.r, 0.0, 1.0), scene.flags.y > 0.5);
     let ao = mix(1.0, ao_raw, 0.65) * 0.5 + 0.5;
     var ambient = 0.35 * ao;
     if (mode == 1u) {
@@ -446,6 +447,11 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         let source_dims = vec2<f32>(textureDimensions(ssr_source));
         let source_uv = in.clip_position.xy / source_dims;
         return mesh_out_src(vec4<f32>(textureSampleLevel(ssr_source, env_sampler, source_uv, 0.0).rgb, 1.0), norm, vec4<f32>(src_color, 1.0));
+    }
+    if (dbg == 12u) {
+        // CORTAO bent normal lives in GBA of the filtered AO texture.
+        let bent = clamp(ao_data.gba * 0.5 + vec3<f32>(0.5), vec3<f32>(0.0), vec3<f32>(1.0));
+        return mesh_out_src(vec4<f32>(bent, 1.0), norm, vec4<f32>(src_color, 1.0));
     }
 
     return mesh_out_src(vec4<f32>(final_color, 1.0), norm, vec4<f32>(src_color, 1.0));

@@ -282,6 +282,11 @@ impl App {
                 },
                 Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
             },
+            GuiAction::SelectEntity(index) => {
+                if index < self.entities.len() {
+                    self.active_entity = Some(index);
+                }
+            }
             GuiAction::LoadCubemap(path) => match std::fs::read(&path) {
                 Ok(bytes) => match self.scene.as_mut() {
                     Some(s) => match s.load_cubemap(&bytes) {

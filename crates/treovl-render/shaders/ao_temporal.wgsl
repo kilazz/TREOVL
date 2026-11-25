@@ -24,12 +24,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (any(gid.xy >= vec2<u32>(u.screen.xy))) { return; }
     let p = vec2<i32>(gid.xy);
     let depth = textureLoad(scene_depth, p, 0);
-    let current = textureLoad(current_ao, p, 0).r;
+    let current_data = textureLoad(current_ao, p, 0);
+    let current = current_data.r;
 
     // Background or a fresh history cannot be reprojected. alpha = 1.0 is the
     // sentinel for "no surface here" in the history texture.
     if (depth >= 0.9999 || u.params.y < 0.5) {
-        textureStore(ao_out, p, vec4<f32>(current, 0.0, 0.0, 1.0));
+        textureStore(ao_out, p, vec4<f32>(current, current_data.gba));
         textureStore(history_out, p, vec4<f32>(0.0, 0.0, 0.0, 1.0));
         return;
     }
@@ -60,7 +61,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    textureStore(ao_out, p, vec4<f32>(result, 0.0, 0.0, 1.0));
+    // Preserve CORTAO's bent normal in GBA. Only occlusion is accumulated
+    // temporally; the bent direction is copied from the current filter pass.
+    textureStore(ao_out, p, vec4<f32>(result, current_data.gba));
     // rgb = accumulated AO, a = surface depth for the next frame's check.
     textureStore(history_out, p, vec4<f32>(result, 0.0, 0.0, depth));
 }

@@ -125,7 +125,10 @@ impl ApplicationHandler for AppHandler {
             },
         );
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                let _ = self.app.imgui.save_ini_settings_to_disk("imgui.ini");
+                event_loop.exit();
+            }
             WindowEvent::Resized(size) => {
                 if let (Some(device), Some(surface), Some(config)) =
                     (&self.app.device, &self.app.surface, &mut self.app.config)

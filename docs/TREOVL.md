@@ -2641,7 +2641,16 @@ row (`Assets / Rebuild / Unpack`, grid/axis/wire/xray/shadow/AO toggles, `CE`
 and `Min` shortcuts), all wired to real actions. When Docks is enabled, a
 `Workbench` window hosts the CE-style tabs `Create Object / Properties /
 Asset Browser / Level Explorer / Console`, each rendering the existing real
-panels rather than placeholders.
+panels rather than placeholders. `Level Explorer` is now a tree:
+`Scene Entities` lists `SceneEntity` entries with kind/name and selects them
+through `GuiAction::SelectEntity` (highlighted in the list); `Level Instances`
+shows placed counts and Clear Level. `CVars` exposes real render variables
+(shadows, AO, wire, xray, brightness, SSR strength, light set, shading preset)
+bound to `ViewportSettings`. Window positions and dock splits persist through
+`imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,
+`save_ini_settings_to_disk` on close). CORTAO's bent normal, stored in GBA of
+the filtered AO texture, is preserved through the temporal AO pass and can be
+inspected with `Buf → BentNormal`.
 
 **2026-11-25 Radiance HDR header fix.** Files such as
 `killesberg_park_1k.hdr` place the blank line *before* the `-Y ... +X ...`

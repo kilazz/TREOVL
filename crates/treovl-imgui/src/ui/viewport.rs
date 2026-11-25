@@ -98,7 +98,7 @@ pub(crate) fn ascii_toggle(ui: &Ui, label: &str, value: &mut bool) {
 }
 
 /// Compact colored toggle: green when ON, dark when OFF.
-fn styled_toggle(ui: &Ui, label: &str, value: &mut bool) {
+pub(crate) fn styled_toggle(ui: &Ui, label: &str, value: &mut bool) {
     let bg = if *value {
         [0.20, 0.62, 0.34, 1.0]
     } else {
@@ -300,6 +300,7 @@ pub(crate) fn draw_object_toolbar(
         "Gloss",
         "Source",
         "SSR Source",
+        "BentNormal",
     ];
     let mut debug_index = vp.debug_view as usize;
     if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {

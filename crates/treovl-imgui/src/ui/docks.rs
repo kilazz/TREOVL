@@ -239,12 +239,24 @@ pub(crate) fn draw_docked_workspace(
                 tab.end();
             }
             if let Some(tab) = ui.tab_item("Level Explorer") {
-                ui.text_colored(theme::accent::GOLD, "Level Scene");
-                ui.separator();
-                let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
-                ui.text(format!("Placed instances: {count}"));
-                if count > 0 && ui.small_button("Clear Level") {
-                    actions.borrow_mut().push(GuiAction::ClearLevel);
+                if let Some(_root) = ui.tree_node("Scene Entities") {
+                    for (i, entity) in entities.iter().enumerate() {
+                        let label = format!("{}  {}", entity.kind, entity.name);
+                        if ui
+                            .selectable_config(&label)
+                            .selected(active_entity == Some(i))
+                            .build()
+                        {
+                            actions.borrow_mut().push(GuiAction::SelectEntity(i));
+                        }
+                    }
+                }
+                if let Some(_root) = ui.tree_node("Level Instances") {
+                    let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
+                    ui.text(format!("Placed instances: {count}"));
+                    if count > 0 && ui.small_button("Clear Level") {
+                        actions.borrow_mut().push(GuiAction::ClearLevel);
+                    }
                 }
                 ui.separator();
                 ui.text_disabled("Load an .omp with Create Object > Load Level");
@@ -252,6 +264,47 @@ pub(crate) fn draw_docked_workspace(
             }
             if let Some(tab) = ui.tab_item("Console") {
                 draw_log(ui, log, mono_font);
+                tab.end();
+            }
+            if let Some(tab) = ui.tab_item("CVars") {
+                ui.text_colored(theme::accent::GOLD, "Rendering variables");
+                ui.separator();
+                styled_toggle(ui, "Shadows", &mut viewport_settings.flags.shadows);
+                ui.same_line();
+                styled_toggle(ui, "AO", &mut viewport_settings.flags.ao);
+                ui.same_line();
+                styled_toggle(ui, "Wire", &mut viewport_settings.flags.wireframe);
+                ui.same_line();
+                styled_toggle(ui, "XRay", &mut viewport_settings.flags.xray);
+                ui.separator();
+                ui.text("Brightness");
+                ui.same_line();
+                ui.set_next_item_width(120.0);
+                ui.slider("##cv_bright", 0.05, 2.0, &mut viewport_settings.brightness);
+                ui.text("SSR");
+                ui.same_line();
+                ui.set_next_item_width(120.0);
+                ui.slider("##cv_ssr", 0.0, 1.0, &mut viewport_settings.ssr_strength);
+                ui.text("Light set");
+                ui.same_line();
+                ui.set_next_item_width(130.0);
+                let sets = ["Ground", "Underground", "Town", "Sky"];
+                ui.combo("##cv_lightset", &mut viewport_settings.light_set, &sets, |s| {
+                    std::borrow::Cow::Borrowed(*s)
+                });
+                ui.separator();
+                ui.text("Shading");
+                ui.same_line();
+                for (i, mode) in ["Studio", "MatCap", "Flat", "Scene"].iter().enumerate() {
+                    if i > 0 {
+                        ui.same_line();
+                    }
+                    if ui.small_button(*mode) {
+                        viewport_settings.shading = i as u8;
+                    }
+                }
+                ui.separator();
+                ui.text_disabled("Changes apply on the next rendered frame");
                 tab.end();
             }
             tabs.end();
