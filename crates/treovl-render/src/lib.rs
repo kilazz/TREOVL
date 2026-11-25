@@ -169,6 +169,10 @@ pub struct WgpuRenderer {
     direct_normal: Option<wgpu::Texture>,
     /// Mesh-only color (no grid/wire), sampled by the SSR resolve pass.
     direct_ssr_color: Option<wgpu::Texture>,
+    /// Snapshot of `direct_ssr_color` for the debug view. Binding the live
+    /// texture as a resource while it is a color target is a wgpu usage
+    /// conflict, so the debug binding points at this copy instead.
+    ssr_source_debug: Option<wgpu::Texture>,
 }
 
 impl WgpuRenderer {
@@ -217,6 +221,7 @@ impl WgpuRenderer {
             direct_depth: None,
             direct_normal: None,
             direct_ssr_color: None,
+            ssr_source_debug: None,
         })
     }
 
@@ -331,6 +336,7 @@ impl WgpuRenderer {
             direct_depth: None,
             direct_normal: None,
             direct_ssr_color: None,
+            ssr_source_debug: None,
         })
     }
 }

@@ -402,7 +402,22 @@ impl WgpuRenderer {
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+            self.ssr_source_debug = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("SSR Source Debug Copy"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             }));
         }
@@ -434,6 +449,27 @@ impl WgpuRenderer {
             Some(&mesh_color_view),
             setup,
             draw_calls,
+        );
+        // Snapshot the mesh-only SSR source for the debug binding. The live
+        // texture cannot be bound as a resource while it is a color target.
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: self.direct_ssr_color.as_ref().expect("direct SSR color"),
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: self.ssr_source_debug.as_ref().expect("SSR source debug"),
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
         );
         // Keep the just-rendered depth for the next frame's screen-space AO.
         encoder.copy_texture_to_texture(
@@ -480,8 +516,13 @@ impl WgpuRenderer {
             if let Some(view) = self.ssr.reflection_view().cloned() {
                 self.pipelines.set_reflection_view(&self.device, view);
             }
+            let debug_view = self
+                .ssr_source_debug
+                .as_ref()
+                .expect("SSR source debug")
+                .create_view(&Default::default());
             self.pipelines
-                .set_ssr_source_view(&self.device, mesh_color_view.clone());
+                .set_ssr_source_view(&self.device, debug_view);
         }
     }
 

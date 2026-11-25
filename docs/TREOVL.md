@@ -2600,7 +2600,10 @@ is reset together with SSR history on render-mode changes.
 
 The `Buf` list also gained `SSR Source` (index 11), which displays the raw
 mesh-only color texture that SSR resolves from. Comparing it with `SSR Hit`
-separates a contaminated source from a raymarch/validation problem. Reference
+separates a contaminated source from a raymarch/validation problem. The debug
+binding points at a copy, not the live texture: binding it as a resource while
+it is a color target in the same render pass is a wgpu usage conflict and
+crashed on opening a mesh. Reference
 `F:\FidelityFX-SSSR\sample\src\Shaders\Intersect.hlsl` confirms the ray direction
 is built in view space with `g_view`/`g_proj` and the most-detailed mip is
 configurable; the WGSL port uses the equivalent world-space formulation.

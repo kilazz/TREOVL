@@ -52,8 +52,8 @@ impl AoTemporal {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let texture = |binding: u32, sample_type: wgpu::TextureSampleType| {
-            wgpu::BindGroupLayoutEntry {
+        let texture =
+            |binding: u32, sample_type: wgpu::TextureSampleType| wgpu::BindGroupLayoutEntry {
                 binding,
                 visibility: wgpu::ShaderStages::COMPUTE,
                 ty: wgpu::BindingType::Texture {
@@ -62,8 +62,7 @@ impl AoTemporal {
                     sample_type,
                 },
                 count: None,
-            }
-        };
+            };
         let storage = |binding: u32, format: wgpu::TextureFormat| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::COMPUTE,
@@ -184,10 +183,26 @@ impl AoTemporal {
             })
         };
         self.output = Some(make("Temporal AO Output", wgpu::TextureFormat::Rgba8Snorm));
-        self.output_view = Some(self.output.as_ref().unwrap().create_view(&Default::default()));
-        self.history = Some(make("Temporal AO History", wgpu::TextureFormat::Rgba16Float));
-        self.history_view = Some(self.history.as_ref().unwrap().create_view(&Default::default()));
-        self.next = Some(make("Temporal AO History Next", wgpu::TextureFormat::Rgba16Float));
+        self.output_view = Some(
+            self.output
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
+        self.history = Some(make(
+            "Temporal AO History",
+            wgpu::TextureFormat::Rgba16Float,
+        ));
+        self.history_view = Some(
+            self.history
+                .as_ref()
+                .unwrap()
+                .create_view(&Default::default()),
+        );
+        self.next = Some(make(
+            "Temporal AO History Next",
+            wgpu::TextureFormat::Rgba16Float,
+        ));
         self.next_view = Some(self.next.as_ref().unwrap().create_view(&Default::default()));
         self.valid = false;
         self.prev_view_proj = None;
@@ -213,7 +228,12 @@ impl AoTemporal {
             inv_view_proj: frame.inv_view_proj.to_cols_array_2d(),
             view_proj: frame.view_proj.to_cols_array_2d(),
             prev_view_proj,
-            screen: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
+            screen: [
+                width as f32,
+                height as f32,
+                1.0 / width as f32,
+                1.0 / height as f32,
+            ],
             params: [0.65, if self.valid { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -235,11 +255,15 @@ impl AoTemporal {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(self.history_view.as_ref().unwrap()),
+                    resource: wgpu::BindingResource::TextureView(
+                        self.history_view.as_ref().unwrap(),
+                    ),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::TextureView(self.output_view.as_ref().unwrap()),
+                    resource: wgpu::BindingResource::TextureView(
+                        self.output_view.as_ref().unwrap(),
+                    ),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
