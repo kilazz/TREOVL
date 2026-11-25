@@ -7,6 +7,7 @@ pub mod gizmo;
 pub mod grid;
 pub mod hdri;
 mod pass;
+mod point_shadow;
 pub mod pipelines;
 mod ssr;
 pub mod targets;
@@ -165,6 +166,8 @@ pub struct WgpuRenderer {
     hdri_view: Option<wgpu::TextureView>,
     /// Whether the bound environment texture is a 6-layer cubemap.
     env_is_cube: bool,
+    point_shadow: Option<point_shadow::PointShadow>,
+    last_shadow_uniform: Option<pipelines::SceneUniform>,
     last_frame_time: Instant,
     last_pixel_buffer: Option<RgbaBuffer>,
 
@@ -206,6 +209,7 @@ impl WgpuRenderer {
         let pipelines = create_pipelines(&device, &queue)?;
         let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
         let ao_temporal = ao_temporal::AoTemporal::new(&device).expect("Temporal AO pipeline");
+        let point_shadow = point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,
@@ -220,6 +224,8 @@ impl WgpuRenderer {
             hdri_texture: None,
             hdri_view: None,
             env_is_cube: false,
+            point_shadow: Some(point_shadow),
+            last_shadow_uniform: None,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,
@@ -349,6 +355,7 @@ impl WgpuRenderer {
         let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
         let ao_temporal = ao_temporal::AoTemporal::new(&device).expect("Temporal AO pipeline");
 
+        let point_shadow = point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,
@@ -363,6 +370,8 @@ impl WgpuRenderer {
             hdri_texture: None,
             hdri_view: None,
             env_is_cube: false,
+            point_shadow: Some(point_shadow),
+            last_shadow_uniform: None,
             targets_manager: RenderTargetManager::new(),
             last_frame_time: Instant::now(),
             last_pixel_buffer: None,

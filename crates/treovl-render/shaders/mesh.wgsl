@@ -144,6 +144,11 @@ var reflection_map: texture_2d<f32>;
 // Mesh-only SSR source, bound for raw buffer inspection.
 @group(2) @binding(7)
 var ssr_source: texture_2d<f32>;
+// Cube depth of the first point light and its comparison sampler.
+@group(2) @binding(8)
+var point_shadow_map: texture_depth_cube;
+@group(2) @binding(9)
+var point_shadow_sampler: sampler_comparison;
 @group(2) @binding(2)
 var ao_map: texture_2d<f32>;
 @group(2) @binding(3)
@@ -415,7 +420,14 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         let radius = max(light.w, 0.5);
         let attenuation = 1.0 / (1.0 + (dist / radius) * (dist / radius));
         let ndl = max(dot(norm, delta / max(dist, 1e-4)), 0.0);
-        point_light += ndl * color.rgb * color.a * attenuation;
+        var light_shadow = 1.0;
+        if (scene.point_meta.y > 0.5 && li == 0u) {
+            let far = max(light.w, 0.5) * 4.0;
+            light_shadow = textureSampleCompareLevel(
+                point_shadow_map, point_shadow_sampler, delta, dist / far
+            );
+        }
+        point_light += ndl * color.rgb * color.a * attenuation * mix(0.25, 1.0, light_shadow);
     }
     let lighting_base = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_base + point_light;
     let spec_color = vec3<f32>(spec) * brightness;

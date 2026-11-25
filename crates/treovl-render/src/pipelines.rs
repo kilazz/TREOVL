@@ -50,6 +50,7 @@ pub struct Pipelines {
     pub skeleton_xray_pipeline: wgpu::RenderPipeline,
     pub skeleton_depth_pipeline: wgpu::RenderPipeline,
     pub gizmo_pipeline: wgpu::RenderPipeline,
+    pub scene_bind_group_layout: wgpu::BindGroupLayout,
     pub scene_buffer: wgpu::Buffer,
     pub bones_buffer: wgpu::Buffer,
     pub scene_bind_group: wgpu::BindGroup,
@@ -78,6 +79,10 @@ pub struct Pipelines {
     pub shadow_far_view: wgpu::TextureView,
     pub shadow_far_buffer: wgpu::Buffer,
     pub shadow_far_scene_bind_group: wgpu::BindGroup,
+    /// 1x1x6 placeholder cube depth until a level light is loaded.
+    pub point_shadow_placeholder: wgpu::Texture,
+    pub point_shadow_placeholder_view: wgpu::TextureView,
+    pub point_shadow_view: Option<wgpu::TextureView>,
     pub reflection_placeholder: wgpu::Texture,
     pub reflection_placeholder_view: wgpu::TextureView,
     /// Mesh-only SSR source texture, exposed for raw buffer inspection.
@@ -383,6 +388,25 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         view_formats: &[],
     });
     let reflection_placeholder_view = reflection_placeholder.create_view(&Default::default());
+    let point_shadow_placeholder = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Point Shadow Placeholder"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 6,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Depth32Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let point_shadow_placeholder_view =
+        point_shadow_placeholder.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::Cube),
+            ..Default::default()
+        });
     // Previous-frame depth for the screen-space AO lookup (resized each frame).
     let prev_depth_texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Previous Frame Depth (SSAO)"),
@@ -513,6 +537,22 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::Cube,
+                        sample_type: wgpu::TextureSampleType::Depth,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 9,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
             ],
         });
     let shadow_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -550,6 +590,14 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             wgpu::BindGroupEntry {
                 binding: 7,
                 resource: wgpu::BindingResource::TextureView(&reflection_placeholder_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::TextureView(&point_shadow_placeholder_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 9,
+                resource: wgpu::BindingResource::Sampler(&shadow_sampler),
             },
         ],
     });
@@ -1000,6 +1048,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         skeleton_xray_pipeline,
         skeleton_depth_pipeline,
         gizmo_pipeline,
+        scene_bind_group_layout,
         scene_buffer,
         bones_buffer,
         scene_bind_group,
@@ -1024,6 +1073,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         shadow_far_view,
         shadow_far_buffer,
         shadow_far_scene_bind_group,
+        point_shadow_placeholder,
+        point_shadow_placeholder_view,
+        point_shadow_view: None,
         reflection_placeholder,
         reflection_placeholder_view,
         ssr_source_view: None,
@@ -1040,6 +1092,16 @@ impl Pipelines {
     /// Point the mesh shader's reflection binding at the SSR resolve output.
     pub fn set_reflection_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
         self.reflection_view = Some(view);
+        let (w, h) = (
+            self.prev_depth_texture.width(),
+            self.prev_depth_texture.height(),
+        );
+        self.resize_prev_depth(device, w.max(1), h.max(1), true);
+    }
+
+    /// Bind the cube depth map produced by the point-light shadow passes.
+    pub fn set_point_shadow_view(&mut self, device: &wgpu::Device, view: wgpu::TextureView) {
+        self.point_shadow_view = Some(view);
         let (w, h) = (
             self.prev_depth_texture.width(),
             self.prev_depth_texture.height(),
@@ -1106,7 +1168,18 @@ impl Pipelines {
                             .unwrap_or(&self.reflection_placeholder_view),
                     ),
                 },
-            ],
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.point_shadow_view
+                            .as_ref()
+                            .unwrap_or(&self.point_shadow_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },            ],
         });
     }
 
@@ -1179,7 +1252,18 @@ impl Pipelines {
                             .unwrap_or(&self.reflection_placeholder_view),
                     ),
                 },
-            ],
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.point_shadow_view
+                            .as_ref()
+                            .unwrap_or(&self.point_shadow_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },            ],
         });
     }
 
@@ -1261,7 +1345,18 @@ impl Pipelines {
                             .unwrap_or(&self.reflection_placeholder_view),
                     ),
                 },
-            ],
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.point_shadow_view
+                            .as_ref()
+                            .unwrap_or(&self.point_shadow_placeholder_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },            ],
         });
     }
 }

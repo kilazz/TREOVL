@@ -23,6 +23,8 @@ pub(super) struct FrameSetup {
     pub show_xray: bool,
     pub surface_wire: bool,
     pub gizmo_count: u32,
+    /// First point light position, used for the cube shadow pass.
+    pub point_light: Option<[f32; 3]>,
 }
 
 impl WgpuRenderer {
@@ -376,7 +378,12 @@ impl WgpuRenderer {
                 eye.z,
                 if self.env_is_cube { 1.0 } else { 0.0 },
             ],
-            point_meta: [options.point_light_count.min(8) as f32, 0.0, 0.0, 0.0],
+            point_meta: [
+                options.point_light_count.min(8) as f32,
+                if options.point_light_count > 0 { 1.0 } else { 0.0 },
+                0.0,
+                0.0,
+            ],
             point_positions: {
                 let mut values = [[0.0f32; 4]; 8];
                 for (slot, light) in options.point_lights.iter().take(options.point_light_count.min(8)).enumerate() {
@@ -402,6 +409,7 @@ impl WgpuRenderer {
                 values
             },
         };
+        self.last_shadow_uniform = Some(scene_uniform);
         let shadow_uniform = SceneUniform {
             view_proj: light_view_proj.to_cols_array(),
             ..scene_uniform
@@ -519,6 +527,11 @@ impl WgpuRenderer {
             show_xray: options.show_xray,
             surface_wire: options.surface_wire,
             gizmo_count: gizmo_vertices.len() as u32,
+            point_light: if options.point_light_count > 0 {
+                options.point_lights.first().map(|l| l.position)
+            } else {
+                None
+            },
         }
     }
 }

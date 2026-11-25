@@ -2643,7 +2643,11 @@ crosses. The log reports waypoint and light counts. AI, terrain and shader
 parameters from OMP are still not imported. The `LightMarker` positions are
 also uploaded as up to eight real point lights: `PointLight` in `RenderOptions`
 → `SceneUniform.point_positions/point_colors` → an inverse-square diffuse term
-in `fs_main`. They have no cube shadow maps yet.
+in `fs_main`. The first light gets a 512px cube depth map: `point_shadow.rs`
+renders six faces with the existing shadow pipeline into a 6-layer
+`Depth32Float` texture, bound as `texture_depth_cube` in group 2. `fs_main`
+comparison-samples it with inverse-distance scaling and softens unshadowed
+contribution to 25%.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
