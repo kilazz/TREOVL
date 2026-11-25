@@ -84,7 +84,10 @@ impl WgpuRenderer {
             for dc in draw_calls {
                 shadow_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
-                    dc.vertex_offset as i32,
+                    // Indices already carry the batch vertex offset in
+                    // upload_submeshes; passing it as baseVertex too would
+                    // shift every part after the first twice.
+                    0,
                     0..1,
                 );
             }
@@ -164,7 +167,10 @@ impl WgpuRenderer {
                 render_pass.set_bind_group(1, &dc.bind_group, &[]);
                 render_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
-                    dc.vertex_offset as i32,
+                    // Indices already carry the batch vertex offset in
+                    // upload_submeshes; passing it as baseVertex too would
+                    // shift every part after the first twice.
+                    0,
                     0..1,
                 );
             }

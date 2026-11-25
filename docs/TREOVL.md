@@ -2627,7 +2627,13 @@ windows were already submitted aborted inside Dear ImGui. Panels remain
 manually dockable by dragging their tabs. Character parts are animated by
 their own bone set unless a rig is explicitly assigned. Falling back to the
 active character rig (116 bones) for a 56/45-bone part mapped names into a
-different bind space and exploded the geometry.
+different bind space and exploded the geometry. A separate batching bug broke
+only the solid path of multi-part characters: `upload_submeshes` bakes the
+batch vertex offset into every index, and `draw_indexed` passed the same value
+again as `baseVertex`, so every part after the first sampled vertices from the
+wrong buffer range. Wire draws use their own buffers with no base offset,
+which is why Wire looked correct and Solid did not. `draw_indexed` now passes
+`baseVertex = 0`.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →

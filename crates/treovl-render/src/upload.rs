@@ -423,7 +423,6 @@ impl WgpuRenderer {
 
             draw_calls.push(super::PreparedDrawCall {
                 submesh_idx: sm_idx,
-                vertex_offset,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,

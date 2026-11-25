@@ -128,9 +128,8 @@ struct RenderStateKey {
 
 struct PreparedDrawCall {
     submesh_idx: usize,
-    /// First vertex in the shared batch vertex buffer.
-    vertex_offset: u32,
-    /// First index in the shared batch index buffer.
+    /// First index in the shared batch index buffer. Indices already contain
+    /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,
     index_count: u32,
     wire_count: u32,
