@@ -164,6 +164,19 @@ pub(crate) fn draw_object_toolbar(
     if flags.surface_wire != was_surface_wire && flags.surface_wire {
         flags.wireframe = false;
     }
+    ui.same_line();
+    if ui.small_button("Clean View") {
+        flags.show_grid = false;
+        flags.show_axes = false;
+        flags.show_gizmos = false;
+        flags.show_stats = false;
+        flags.xray = false;
+        flags.wireframe = false;
+        flags.surface_wire = false;
+        flags.names = false;
+        flags.vertex_labels = false;
+        vp.ssr_strength = 0.0;
+    }
     ui.text("FOV");
     ui.same_line();
     ui.set_next_item_width(70.0);

@@ -392,7 +392,11 @@ impl WgpuRenderer {
             }));
             self.direct_ssr_color = Some(self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("Direct Path SSR Color"),
-                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
