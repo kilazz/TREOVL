@@ -13,12 +13,14 @@ use super::{PreparedDrawCall, WgpuRenderer};
 
 impl WgpuRenderer {
     /// Records the complete scene pass into arbitrary color/depth views.
+    #[allow(clippy::too_many_arguments)]
     fn record_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         color_view: &wgpu::TextureView,
         normal_view: &wgpu::TextureView,
         depth_view: &wgpu::TextureView,
+        mesh_color_view: Option<&wgpu::TextureView>,
         setup: &FrameSetup,
         draw_calls: &[PreparedDrawCall],
     ) {
@@ -116,6 +118,15 @@ impl WgpuRenderer {
                             b: 1.0,
                             a: 1.0,
                         }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                }),
+                Some(wgpu::RenderPassColorAttachment {
+                    view: mesh_color_view.unwrap_or(color_view),
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                         store: wgpu::StoreOp::Store,
                     },
                     depth_slice: None,
@@ -249,6 +260,7 @@ impl WgpuRenderer {
             &render_view,
             &normal_view,
             &depth_view,
+            None,
             setup,
             draw_calls,
         );
@@ -378,7 +390,23 @@ impl WgpuRenderer {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             }));
+            self.direct_ssr_color = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Direct Path SSR Color"),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            }));
         }
+        let mesh_color_view = self
+            .direct_ssr_color
+            .as_ref()
+            .expect("direct SSR color texture")
+            .create_view(&Default::default());
         let normal_view = self
             .direct_normal
             .as_ref()
@@ -399,6 +427,7 @@ impl WgpuRenderer {
             target_view,
             &normal_view,
             &depth_view,
+            Some(&mesh_color_view),
             setup,
             draw_calls,
         );
@@ -441,7 +470,7 @@ impl WgpuRenderer {
                 &self.queue,
                 &depth_view,
                 &normal_view,
-                target_view,
+                &mesh_color_view,
                 &frame,
             );
             if let Some(view) = self.ssr.reflection_view().cloned() {

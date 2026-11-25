@@ -161,6 +161,8 @@ pub struct WgpuRenderer {
     view_proj: glam::Mat4,
     direct_depth: Option<wgpu::Texture>,
     direct_normal: Option<wgpu::Texture>,
+    /// Mesh-only color (no grid/wire), sampled by the SSR resolve pass.
+    direct_ssr_color: Option<wgpu::Texture>,
 }
 
 impl WgpuRenderer {
@@ -207,6 +209,7 @@ impl WgpuRenderer {
             view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,
+            direct_ssr_color: None,
         })
     }
 
@@ -320,6 +323,7 @@ impl WgpuRenderer {
             view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,
+            direct_ssr_color: None,
         })
     }
 }

@@ -200,12 +200,15 @@ fn pcf_shadow(
 struct MeshFragOut {
     @location(0) color: vec4<f32>,
     @location(1) normal: vec4<f32>,
+    // Mesh-only color, used as the SSR resolve source (no grid/wire overlay).
+    @location(2) ssr_color: vec4<f32>,
 };
 
 fn mesh_out(c: vec4<f32>, n: vec3<f32>) -> MeshFragOut {
     var o: MeshFragOut;
     o.color = c;
     o.normal = vec4<f32>(normalize(n) * 0.5 + vec3<f32>(0.5), 1.0);
+    o.ssr_color = c;
     return o;
 }
 

@@ -345,7 +345,11 @@ impl WgpuRenderer {
             cascade: [
                 cascade_split,
                 2.0,
-                if options.show_wire { 0.0 } else { options.ssr_strength },
+                if options.show_wire {
+                    0.0
+                } else {
+                    options.ssr_strength
+                },
                 0.0,
             ],
             camera_pos: [eye.x, eye.y, eye.z, 1.0],
