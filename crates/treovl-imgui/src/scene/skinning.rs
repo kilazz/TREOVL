@@ -10,7 +10,9 @@ use std::collections::HashSet;
 use crate::state::{InfluenceKey, NlaBlend, NlaTrack};
 use glam::{Mat4, Vec3};
 use treovl_core::engine::assets::animation::{
-    AnimationClip, ObjectBone, kinematics::compute_skinning_matrices, rig::normalize_bone_name,
+    AnimationClip, ObjectBone,
+    kinematics::{compute_skinning_matrices, sample_rotation},
+    rig::{bone_quaternion, normalize_bone_name},
 };
 use treovl_core::engine::math::GridVertex;
 
@@ -154,14 +156,34 @@ pub(crate) fn sample_tracks(
                     .collect();
                 positions = bind_positions.clone();
             } else {
+                // Compose only the face's local rotation delta. Multiplying
+                // two full skin matrices (face * body) double-transforms the
+                // bind-to-pose mapping and stretches the mesh.
+                let bind_global = &face.bind_pose.global;
                 for (index, matrix) in matrices.iter_mut().enumerate() {
-                    let affected = mesh_bones
-                        .get(index)
-                        .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
-                    if !affected {
+                    let Some(bone) = mesh_bones.get(index) else {
+                        continue;
+                    };
+                    let key = normalize_bone_name(&bone.name);
+                    if !animated.contains(&key) {
                         continue;
                     }
-                    let layered = face.matrices[index] * *matrix;
+                    let Some(track) = clip
+                        .bone_tracks
+                        .iter()
+                        .find(|t| normalize_bone_name(&t.bone_name) == key)
+                    else {
+                        continue;
+                    };
+                    if track.rotations.is_empty() {
+                        continue;
+                    }
+                    let sampled = sample_rotation(&track.rotations, sample);
+                    let rest = bone_quaternion(bone);
+                    let delta = rest.inverse() * sampled;
+                    let bind = bind_global.get(index).copied().unwrap_or(Mat4::IDENTITY);
+                    let local_delta = bind * Mat4::from_quat(delta) * bind.inverse();
+                    let layered = *matrix * local_delta;
                     *matrix = *matrix * (1.0 - weight) + layered * weight;
                     positions[index] = matrix.transform_point3(bind_positions[index]);
                 }

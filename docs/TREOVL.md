@@ -2713,7 +2713,12 @@ batched palette shorter than the bone count and panicked on Character
 Assembly. FaceFX tracks are a CE-style separate layer: they are evaluated in
 the mesh's own rig and composed over the body pose only for bones named in the
 face clip, weighted by the strip's influence, instead of being blended through
-the shared body palette.
+the shared body palette. The layer composes only each bone's local rotation
+delta (`rest_q⁻¹ * sampled_q`), conjugated through its bind-global matrix;
+multiplying two full skin matrices double-transformed the bind mapping and
+stretched the head mesh. The built-in FaceFX evaluator is byte-exact against
+the original graphs, so loading the native DLL would produce the same curves
+and would not fix this transform-space problem.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
