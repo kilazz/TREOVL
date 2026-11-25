@@ -2719,8 +2719,8 @@ multiplying two full skin matrices double-transformed the bind mapping and
 stretched the head mesh. Even when FaceFX is the only active track it starts
 from bind pose rather than `face.matrices`, so clip translation offsets never
 move root/attach bones and stretch the character. The face layer's resulting
-matrix keeps the body pose's translation column (`w_axis`), so the face only
-rotates in place instead of flying away from its attach point. FaceFX clips
+matrix is composed from the body pose via the conjugated local rotation;
+clamping its `w_axis` scattered the face bones and was reverted. FaceFX clips
 also contain helper tracks (`Back_High_Attach`, `Head25`, `Root`, `Neck`,
 `Shoulder`); those are excluded from the face layer because rotating an attach
 bone swung the whole face part away. The built-in FaceFX evaluator is byte-exact against

@@ -198,11 +198,7 @@ pub(crate) fn sample_tracks(
                     let delta = rest.inverse() * sampled;
                     let bind = bind_global.get(index).copied().unwrap_or(Mat4::IDENTITY);
                     let local_delta = bind * Mat4::from_quat(delta) * bind.inverse();
-                    let mut layered = *matrix * local_delta;
-                    // FaceFX must not move the face part away from its body
-                    // attach point. Keep the translation from the body pose
-                    // and let the face layer change rotation only.
-                    layered.w_axis = matrix.w_axis;
+                    let layered = *matrix * local_delta;
                     *matrix = *matrix * (1.0 - weight) + layered * weight;
                     positions[index] = matrix.transform_point3(bind_positions[index]);
                 }
