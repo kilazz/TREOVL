@@ -2638,7 +2638,10 @@ space, which is what FaceFX animation was authored for; evaluating a
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
-`state/actions.rs` and is re-exported from `state`. Each NLA track now has its
+`state/actions.rs` and is re-exported from `state`. The inspector's bone
+palette is now a selectable list: clicking a bone sets `skin_debug_bone` and
+enables `SkinDbg`, so the bone is highlighted by the weight heatmap in the
+viewport. Each NLA track now has its
 own `Loop` toggle (green `L` button next to M/S): `NlaToggleLoop` wraps the
 clip sample with `sample % duration` instead of stopping at the end, so body
 and FaceFX strips can loop independently.

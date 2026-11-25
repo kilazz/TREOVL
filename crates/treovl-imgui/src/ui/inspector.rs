@@ -371,10 +371,29 @@ pub(crate) fn draw_object_editor(
             .border(true)
             .build(ui, || {
                 let max = mesh_stats.bone_weights[0].1.max(1e-5);
-                for (name, weight) in &mesh_stats.bone_weights {
+                for (index, bone) in mesh_stats.bone_list.iter().enumerate() {
+                    let _id = ui.push_id(index as i32);
+                    let selected = vp.skin_debug_bone == index as i32;
+                    if ui
+                        .selectable_config(&bone.name)
+                        .selected(selected)
+                        .build()
+                    {
+                        // Selecting a bone drives the SkinDbg heatmap so the
+                        // choice is visible in the viewport immediately.
+                        vp.skin_debug_bone = index as i32;
+                        vp.flags.skin_debug = true;
+                    }
+                    drop(_id);
+                    let weight = mesh_stats
+                        .bone_weights
+                        .iter()
+                        .find(|(name, _)| name == &bone.name)
+                        .map(|(_, w)| *w)
+                        .unwrap_or(0.0);
                     let cells = ((weight / max) * 16.0).round() as usize;
                     let bar = format!("{}{}", "#".repeat(cells), "-".repeat(16 - cells));
-                    ui.text(format!("{name}: [{bar}]"));
+                    ui.text(format!("  [{bar}]"));
                 }
             });
     }
