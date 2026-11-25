@@ -132,6 +132,43 @@ pub(crate) fn sample_tracks(
             continue;
         }
 
+        // FaceFX is a separate layer, like in CE's Character Tool: evaluate
+        // it in the mesh's own rig and overlay only the bones its clip owns.
+        // Blending it through the shared body palette made face rotations
+        // inherit the wrong bind space and tore the head away.
+        let is_face = track.name.to_ascii_lowercase().contains("face");
+        if is_face {
+            let face = compute_skinning_matrices(mesh_bones, mesh_bones, clip, sample, root_motion);
+            let animated: HashSet<String> = clip
+                .bone_tracks
+                .iter()
+                .map(|t| normalize_bone_name(&t.bone_name))
+                .collect();
+            if matrices.is_empty() {
+                matrices = face.matrices.clone();
+                bind_positions = face
+                    .bind_pose
+                    .global
+                    .iter()
+                    .map(|m| m.transform_point3(Vec3::ZERO))
+                    .collect();
+                positions = bind_positions.clone();
+            } else {
+                for (index, matrix) in matrices.iter_mut().enumerate() {
+                    let affected = mesh_bones
+                        .get(index)
+                        .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
+                    if !affected {
+                        continue;
+                    }
+                    let layered = face.matrices[index] * *matrix;
+                    *matrix = *matrix * (1.0 - weight) + layered * weight;
+                    positions[index] = matrix.transform_point3(bind_positions[index]);
+                }
+            }
+            continue;
+        }
+
         let out = compute_skinning_matrices(mesh_bones, anim_bones, clip, sample, root_motion);
         if matrices.is_empty() {
             matrices = out.matrices.clone();

@@ -2710,7 +2710,10 @@ parent motion propagated through the hierarchy, so the head/face froze during
 subsequent overlays are selective. With no active clip `sample_tracks` must
 still return a full-length identity bind pose: an empty matrix list made the
 batched palette shorter than the bone count and panicked on Character
-Assembly.
+Assembly. FaceFX tracks are a CE-style separate layer: they are evaluated in
+the mesh's own rig and composed over the body pose only for bones named in the
+face clip, weighted by the strip's influence, instead of being blended through
+the shared body palette.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
