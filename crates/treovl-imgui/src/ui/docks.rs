@@ -187,9 +187,7 @@ pub(crate) fn draw_docked_workspace(
                 if ui.button_with_size("Load Level...", [110.0, 24.0])
                     && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
                 {
-                    actions
-                        .borrow_mut()
-                        .push(GuiAction::LoadLevel { path });
+                    actions.borrow_mut().push(GuiAction::LoadLevel { path });
                 }
                 ui.same_line();
                 if ui.button_with_size("Unpack Deps...", [120.0, 24.0])
@@ -289,9 +287,12 @@ pub(crate) fn draw_docked_workspace(
                 ui.same_line();
                 ui.set_next_item_width(130.0);
                 let sets = ["Ground", "Underground", "Town", "Sky"];
-                ui.combo("##cv_lightset", &mut viewport_settings.light_set, &sets, |s| {
-                    std::borrow::Cow::Borrowed(*s)
-                });
+                ui.combo(
+                    "##cv_lightset",
+                    &mut viewport_settings.light_set,
+                    &sets,
+                    |s| std::borrow::Cow::Borrowed(*s),
+                );
                 ui.separator();
                 ui.text("Shading");
                 ui.same_line();

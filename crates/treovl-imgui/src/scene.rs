@@ -990,8 +990,21 @@ impl SceneRenderer {
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
         if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
+            // A part whose bones are not named by any active clip would stay
+            // in bind pose while the body animates (typical for a separate
+            // face mesh when no FaceFX track exists). Such parts follow the
+            // matching body bone rigidly instead.
+            let animated_names: std::collections::HashSet<String> = self
+                .tracks
+                .iter()
+                .filter(|t| !t.muted)
+                .flat_map(|t| t.clip.iter())
+                .flat_map(|c| c.bone_tracks.iter().map(|b| b.bone_name.to_ascii_lowercase()))
+                .collect();
+            let mut part_slots: Vec<(usize, usize)> = Vec::new();
             for part in self.parts.iter().filter(|p| p.enabled) {
                 let offset = mats.len() as u16;
+                let slot_start = mats.len();
                 // Clips are authored for the active character rig, so their
                 // rotations must be evaluated in that rig's bind space. The
                 // earlier switch to each part's own 45/56-bone rig made attach
@@ -1006,9 +1019,38 @@ impl SceneRenderer {
                     self.time,
                     self.root_motion,
                 );
+                let slot_end = mats.len();
                 mats.extend(pose.matrices);
+                part_slots.push((slot_start, slot_end));
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
+            }
+            // Rigid attach for parts with no animated bones of their own.
+            let body_mesh = self.parts.iter().find(|p| p.enabled).map(|p| &p.mesh);
+            if let (Some(body), Some(&(body_start, _))) = (body_mesh, part_slots.first()) {
+                for (index, part) in self.parts.iter().filter(|p| p.enabled).enumerate() {
+                    let has_own_anim = part
+                        .mesh
+                        .bones
+                        .iter()
+                        .any(|b| animated_names.contains(&b.name.to_ascii_lowercase()));
+                    if has_own_anim {
+                        continue;
+                    }
+                    let (start, end) = part_slots[index];
+                    let attach = part.mesh.bones.iter().find_map(|bone| {
+                        let key = bone.name.to_ascii_lowercase();
+                        body.bones
+                            .iter()
+                            .position(|b| b.name.to_ascii_lowercase() == key)
+                            .map(|bi| mats[body_start + bi])
+                    });
+                    if let Some(m) = attach {
+                        for matrix in &mut mats[start..end] {
+                            *matrix = m;
+                        }
+                    }
+                }
             }
             for part in &visible_level {
                 let offset = mats.len() as u16;

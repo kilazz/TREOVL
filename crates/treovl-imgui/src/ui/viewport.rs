@@ -151,14 +151,16 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     ui.text("|");
     ui.same_line();
-    let ViewportSettings { flags: cmd_flags, .. } = &mut *vp;
+    let ViewportSettings {
+        flags: cmd_flags, ..
+    } = &mut *vp;
     let cmd_toggles: [(&str, &mut bool); 6] = [
-        ("Grid", &mut cmd_flags.show_grid),
-        ("Axis", &mut cmd_flags.show_axes),
-        ("Wire", &mut cmd_flags.wireframe),
-        ("XRay", &mut cmd_flags.xray),
-        ("Shdw", &mut cmd_flags.shadows),
-        ("AO", &mut cmd_flags.ao),
+        ("Grid##cmd_grid", &mut cmd_flags.show_grid),
+        ("Axis##cmd_axis", &mut cmd_flags.show_axes),
+        ("Wire##cmd_wire", &mut cmd_flags.wireframe),
+        ("XRay##cmd_xray", &mut cmd_flags.xray),
+        ("Shdw##cmd_shdw", &mut cmd_flags.shadows),
+        ("AO##cmd_ao", &mut cmd_flags.ao),
     ];
     for (label, value) in cmd_toggles {
         styled_toggle(ui, label, value);

@@ -2648,7 +2648,12 @@ shows placed counts and Clear Level. `CVars` exposes real render variables
 (shadows, AO, wire, xray, brightness, SSR strength, light set, shading preset)
 bound to `ViewportSettings`. Window positions and dock splits persist through
 `imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,
-`save_ini_settings_to_disk` on close). CORTAO's bent normal, stored in GBA of
+`save_ini_settings_to_disk` on close). Toolbar toggles carry `##cmd_*` ID
+suffixes so they no longer collide with the VIEW/LIGHT rows (Dear ImGui
+reported "2 visible items with conflicting ID"). A part whose bones are not
+named by any active clip now follows the matching body bone rigidly, so a
+face mesh stays attached during body-only animation. CORTAO's bent normal,
+stored in GBA of
 the filtered AO texture, is preserved through the temporal AO pass and can be
 inspected with `Buf → BentNormal`.
 
