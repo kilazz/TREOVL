@@ -69,8 +69,14 @@ impl WgpuRenderer {
             });
             shadow_pass.set_pipeline(&self.pipelines.shadow_pipeline);
             shadow_pass.set_bind_group(0, *bind_group, &[]);
-            let vb = self.batch_vertex_buffer.as_ref().expect("batched vertex buffer");
-            let ib = self.batch_index_buffer.as_ref().expect("batched index buffer");
+            let vb = self
+                .batch_vertex_buffer
+                .as_ref()
+                .expect("batched vertex buffer");
+            let ib = self
+                .batch_index_buffer
+                .as_ref()
+                .expect("batched index buffer");
             shadow_pass.set_vertex_buffer(0, vb.slice(..));
             shadow_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             for dc in draw_calls {
@@ -133,8 +139,14 @@ impl WgpuRenderer {
             render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
             render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
-            let vb = self.batch_vertex_buffer.as_ref().expect("batched vertex buffer");
-            let ib = self.batch_index_buffer.as_ref().expect("batched index buffer");
+            let vb = self
+                .batch_vertex_buffer
+                .as_ref()
+                .expect("batched vertex buffer");
+            let ib = self
+                .batch_index_buffer
+                .as_ref()
+                .expect("batched index buffer");
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             for dc in draw_calls {

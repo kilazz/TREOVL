@@ -49,16 +49,38 @@ impl WgpuRenderer {
                 .iter()
                 .enumerate()
                 .map(|(i, &p)| {
-                    let n = sm.normals.get(i).copied().unwrap_or(Vector3 { x: 0.0, y: 1.0, z: 0.0 });
-                    let tan = sm.tangents.get(i).copied().unwrap_or(Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 1.0 });
+                    let n = sm.normals.get(i).copied().unwrap_or(Vector3 {
+                        x: 0.0,
+                        y: 1.0,
+                        z: 0.0,
+                    });
+                    let tan = sm.tangents.get(i).copied().unwrap_or(Vector4 {
+                        x: 1.0,
+                        y: 0.0,
+                        z: 0.0,
+                        w: 1.0,
+                    });
                     let uv = sm.uvs.get(i).copied().unwrap_or(Vector2 { x: 0.0, y: 0.0 });
                     let (j_raw, w_raw) = if sm.has_skin_data {
                         (
                             sm.joints.get(i).copied().unwrap_or([0, 0, 0, 0]),
-                            sm.weights.get(i).copied().unwrap_or(Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 }),
+                            sm.weights.get(i).copied().unwrap_or(Vector4 {
+                                x: 1.0,
+                                y: 0.0,
+                                z: 0.0,
+                                w: 0.0,
+                            }),
                         )
                     } else {
-                        ([0, 0, 0, 0], Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 })
+                        (
+                            [0, 0, 0, 0],
+                            Vector4 {
+                                x: 0.0,
+                                y: 0.0,
+                                z: 0.0,
+                                w: 0.0,
+                            },
+                        )
                     };
                     Vertex {
                         position: [p.x, p.y, p.z],
@@ -93,17 +115,28 @@ impl WgpuRenderer {
                         let mut normal = dx9_to_world(glam::Vec3::from(raw_n));
                         if is_skinning_enabled && !skin_matrices.is_empty() && sm.has_skin_data {
                             let j = sm.joints.get(idx).copied().unwrap_or([0, 0, 0, 0]);
-                            let w = sm.weights.get(idx).copied().unwrap_or(Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 });
+                            let w = sm.weights.get(idx).copied().unwrap_or(Vector4 {
+                                x: 1.0,
+                                y: 0.0,
+                                z: 0.0,
+                                w: 0.0,
+                            });
                             let get_m = |joint_id: u16| -> Mat4 {
                                 let j_idx = palette_slot(joint_id) as usize;
                                 skin_matrices.get(j_idx).copied().unwrap_or(Mat4::IDENTITY)
                             };
-                            let blended_m = get_m(j[0]) * w.x + get_m(j[1]) * w.y
-                                + get_m(j[2]) * w.z + get_m(j[3]) * w.w;
+                            let blended_m = get_m(j[0]) * w.x
+                                + get_m(j[1]) * w.y
+                                + get_m(j[2]) * w.z
+                                + get_m(j[3]) * w.w;
                             world = blended_m.transform_point3(world);
                             normal = blended_m.transform_vector3(normal);
                         }
-                        let n = if normal.length_squared() > 1e-8 { normal.normalize() } else { glam::Vec3::Y };
+                        let n = if normal.length_squared() > 1e-8 {
+                            normal.normalize()
+                        } else {
+                            glam::Vec3::Y
+                        };
                         Vector3::from(world + n * WIRE_SURFACE_OFFSET)
                     };
                     for tri in sm.indices.as_chunks::<3>().0 {
@@ -111,26 +144,46 @@ impl WgpuRenderer {
                         let p1 = transform_pos_bounds(skinned_wire_pos(tri[1] as usize));
                         let p2 = transform_pos_bounds(skinned_wire_pos(tri[2] as usize));
                         let color = wire_color(wire_opacity);
-                        wire_vertices.push(GridVertex { position: p0, color });
-                        wire_vertices.push(GridVertex { position: p1, color });
-                        wire_vertices.push(GridVertex { position: p1, color });
-                        wire_vertices.push(GridVertex { position: p2, color });
-                        wire_vertices.push(GridVertex { position: p2, color });
-                        wire_vertices.push(GridVertex { position: p0, color });
+                        wire_vertices.push(GridVertex {
+                            position: p0,
+                            color,
+                        });
+                        wire_vertices.push(GridVertex {
+                            position: p1,
+                            color,
+                        });
+                        wire_vertices.push(GridVertex {
+                            position: p1,
+                            color,
+                        });
+                        wire_vertices.push(GridVertex {
+                            position: p2,
+                            color,
+                        });
+                        wire_vertices.push(GridVertex {
+                            position: p2,
+                            color,
+                        });
+                        wire_vertices.push(GridVertex {
+                            position: p0,
+                            color,
+                        });
                     }
                     let req = wire_vertices.len();
                     if cached.wire_capacity < req {
                         let new_cap = req.next_power_of_two();
-                        cached.wire_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-                            label: Some("Resized Persistent Wire Buffer"),
-                            size: (new_cap * std::mem::size_of::<GridVertex>()) as u64,
-                            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                            mapped_at_creation: false,
-                        }));
+                        cached.wire_buffer =
+                            Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                                label: Some("Resized Persistent Wire Buffer"),
+                                size: (new_cap * std::mem::size_of::<GridVertex>()) as u64,
+                                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                                mapped_at_creation: false,
+                            }));
                         cached.wire_capacity = new_cap;
                     }
                     if let Some(ref w_buf) = cached.wire_buffer {
-                        self.queue.write_buffer(w_buf, 0, bytemuck::cast_slice(&wire_vertices));
+                        self.queue
+                            .write_buffer(w_buf, 0, bytemuck::cast_slice(&wire_vertices));
                     }
                     req as u32
                 } else {
@@ -139,15 +192,37 @@ impl WgpuRenderer {
             };
 
             let bind_group = if let Some(ref t) = sm.texture {
-                let norm_ptr = sm.normal_texture.as_ref().map(|n| n.rgba.as_ptr() as usize).unwrap_or(0);
+                let norm_ptr = sm
+                    .normal_texture
+                    .as_ref()
+                    .map(|n| n.rgba.as_ptr() as usize)
+                    .unwrap_or(0);
                 let norm_w = sm.normal_texture.as_ref().map(|n| n.width).unwrap_or(0);
                 let norm_h = sm.normal_texture.as_ref().map(|n| n.height).unwrap_or(0);
-                let mask_ptr = sm.mask_texture.as_ref().map(|m| m.rgba.as_ptr() as usize).unwrap_or(0);
+                let mask_ptr = sm
+                    .mask_texture
+                    .as_ref()
+                    .map(|m| m.rgba.as_ptr() as usize)
+                    .unwrap_or(0);
                 let mask_w = sm.mask_texture.as_ref().map(|m| m.width).unwrap_or(0);
                 let mask_h = sm.mask_texture.as_ref().map(|m| m.height).unwrap_or(0);
-                let tex_key = (t.rgba.as_ptr() as usize, t.width, t.height, norm_ptr, norm_w, norm_h, mask_ptr, mask_w, mask_h);
+                let tex_key = (
+                    t.rgba.as_ptr() as usize,
+                    t.width,
+                    t.height,
+                    norm_ptr,
+                    norm_w,
+                    norm_h,
+                    mask_ptr,
+                    mask_w,
+                    mask_h,
+                );
                 if !self.texture_cache.contains_key(&tex_key) {
-                    let extent = wgpu::Extent3d { width: t.width, height: t.height, depth_or_array_layers: 1 };
+                    let extent = wgpu::Extent3d {
+                        width: t.width,
+                        height: t.height,
+                        depth_or_array_layers: 1,
+                    };
                     let wgpu_texture = self.device.create_texture(&wgpu::TextureDescriptor {
                         label: Some("Cached Diffuse Texture"),
                         size: extent,
@@ -159,61 +234,145 @@ impl WgpuRenderer {
                         view_formats: &[],
                     });
                     self.queue.write_texture(
-                        wgpu::TexelCopyTextureInfo { texture: &wgpu_texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &wgpu_texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d::ZERO,
+                            aspect: wgpu::TextureAspect::All,
+                        },
                         t.rgba,
-                        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(t.width * 4), rows_per_image: Some(t.height) },
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(t.width * 4),
+                            rows_per_image: Some(t.height),
+                        },
                         extent,
                     );
                     let view = wgpu_texture.create_view(&wgpu::TextureViewDescriptor::default());
                     let (norm_tex, norm_view) = if let Some(ref n) = sm.normal_texture {
-                        let n_extent = wgpu::Extent3d { width: n.width, height: n.height, depth_or_array_layers: 1 };
+                        let n_extent = wgpu::Extent3d {
+                            width: n.width,
+                            height: n.height,
+                            depth_or_array_layers: 1,
+                        };
                         let n_tex = self.device.create_texture(&wgpu::TextureDescriptor {
-                            label: Some("Cached Normal Texture"), size: n_extent, mip_level_count: 1, sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+                            label: Some("Cached Normal Texture"),
+                            size: n_extent,
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                                | wgpu::TextureUsages::COPY_DST,
+                            view_formats: &[],
                         });
                         self.queue.write_texture(
-                            wgpu::TexelCopyTextureInfo { texture: &n_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                            wgpu::TexelCopyTextureInfo {
+                                texture: &n_tex,
+                                mip_level: 0,
+                                origin: wgpu::Origin3d::ZERO,
+                                aspect: wgpu::TextureAspect::All,
+                            },
                             n.rgba,
-                            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n.width * 4), rows_per_image: Some(n.height) },
+                            wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(n.width * 4),
+                                rows_per_image: Some(n.height),
+                            },
                             n_extent,
                         );
                         let nv = n_tex.create_view(&wgpu::TextureViewDescriptor::default());
                         (Some(n_tex), Some(nv))
-                    } else { (None, None) };
-                    let final_norm_view_ref = match norm_view.as_ref() { Some(nv) => nv, None => &self.pipelines.fallback_normal_view };
+                    } else {
+                        (None, None)
+                    };
+                    let final_norm_view_ref = match norm_view.as_ref() {
+                        Some(nv) => nv,
+                        None => &self.pipelines.fallback_normal_view,
+                    };
                     let (mask_tex, mask_view) = if let Some(ref m) = sm.mask_texture {
-                        let m_extent = wgpu::Extent3d { width: m.width, height: m.height, depth_or_array_layers: 1 };
+                        let m_extent = wgpu::Extent3d {
+                            width: m.width,
+                            height: m.height,
+                            depth_or_array_layers: 1,
+                        };
                         let m_tex = self.device.create_texture(&wgpu::TextureDescriptor {
-                            label: Some("Cached Specular Mask Texture"), size: m_extent, mip_level_count: 1, sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
-                            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+                            label: Some("Cached Specular Mask Texture"),
+                            size: m_extent,
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8Unorm,
+                            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                                | wgpu::TextureUsages::COPY_DST,
+                            view_formats: &[],
                         });
                         self.queue.write_texture(
-                            wgpu::TexelCopyTextureInfo { texture: &m_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                            wgpu::TexelCopyTextureInfo {
+                                texture: &m_tex,
+                                mip_level: 0,
+                                origin: wgpu::Origin3d::ZERO,
+                                aspect: wgpu::TextureAspect::All,
+                            },
                             m.rgba,
-                            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m.width * 4), rows_per_image: Some(m.height) },
+                            wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(m.width * 4),
+                                rows_per_image: Some(m.height),
+                            },
                             m_extent,
                         );
                         let mv = m_tex.create_view(&wgpu::TextureViewDescriptor::default());
                         (Some(m_tex), Some(mv))
-                    } else { (None, None) };
-                    let final_mask_view_ref = match mask_view.as_ref() { Some(mv) => mv, None => &self.pipelines.fallback_mask_view };
+                    } else {
+                        (None, None)
+                    };
+                    let final_mask_view_ref = match mask_view.as_ref() {
+                        Some(mv) => mv,
+                        None => &self.pipelines.fallback_mask_view,
+                    };
                     let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("Cached Texture Bind Group"),
                         layout: &self.pipelines.texture_bind_group_layout,
                         entries: &[
-                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler) },
-                            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(final_norm_view_ref) },
-                            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler) },
-                            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(final_mask_view_ref) },
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&view),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::Sampler(
+                                    &self.pipelines.default_sampler,
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::TextureView(final_norm_view_ref),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::Sampler(
+                                    &self.pipelines.default_sampler,
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 4,
+                                resource: wgpu::BindingResource::TextureView(final_mask_view_ref),
+                            },
                         ],
                     });
-                    self.texture_cache.insert(tex_key, CachedTextureResource {
-                        _texture: wgpu_texture, _view: view, _normal_texture: norm_tex, _normal_view: norm_view,
-                        _mask_texture: mask_tex, _mask_view: mask_view, bind_group: bg,
-                    });
+                    self.texture_cache.insert(
+                        tex_key,
+                        CachedTextureResource {
+                            _texture: wgpu_texture,
+                            _view: view,
+                            _normal_texture: norm_tex,
+                            _normal_view: norm_view,
+                            _mask_texture: mask_tex,
+                            _mask_view: mask_view,
+                            bind_group: bg,
+                        },
+                    );
                 }
                 self.texture_cache.get(&tex_key).unwrap().bind_group.clone()
             } else {
@@ -234,28 +393,38 @@ impl WgpuRenderer {
         if !all_vertices.is_empty() {
             if all_vertices.len() > self.batch_vertex_capacity {
                 let cap = all_vertices.len().next_power_of_two();
-                self.batch_vertex_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Batched Vertex Buffer"),
-                    size: (cap * std::mem::size_of::<Vertex>()) as u64,
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
+                self.batch_vertex_buffer =
+                    Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("Batched Vertex Buffer"),
+                        size: (cap * std::mem::size_of::<Vertex>()) as u64,
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    }));
                 self.batch_vertex_capacity = cap;
             }
-            self.queue.write_buffer(self.batch_vertex_buffer.as_ref().unwrap(), 0, bytemuck::cast_slice(&all_vertices));
+            self.queue.write_buffer(
+                self.batch_vertex_buffer.as_ref().unwrap(),
+                0,
+                bytemuck::cast_slice(&all_vertices),
+            );
         }
         if !all_indices.is_empty() {
             if all_indices.len() > self.batch_index_capacity {
                 let cap = all_indices.len().next_power_of_two();
-                self.batch_index_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Batched Index Buffer"),
-                    size: (cap * std::mem::size_of::<u32>()) as u64,
-                    usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
+                self.batch_index_buffer =
+                    Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("Batched Index Buffer"),
+                        size: (cap * std::mem::size_of::<u32>()) as u64,
+                        usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    }));
                 self.batch_index_capacity = cap;
             }
-            self.queue.write_buffer(self.batch_index_buffer.as_ref().unwrap(), 0, bytemuck::cast_slice(&all_indices));
+            self.queue.write_buffer(
+                self.batch_index_buffer.as_ref().unwrap(),
+                0,
+                bytemuck::cast_slice(&all_indices),
+            );
         }
 
         draw_calls

@@ -14,11 +14,19 @@ fn bake_level_transform(
     let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
     for p in &mut mesh.rest_positions {
         let v = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        *p = treovl_core::engine::math::Vector3 { x: v.x, y: v.y, z: v.z };
+        *p = treovl_core::engine::math::Vector3 {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        };
     }
     for n in &mut mesh.rest_normals {
         let v = matrix.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
-        *n = treovl_core::engine::math::Vector3 { x: v.x, y: v.y, z: v.z };
+        *n = treovl_core::engine::math::Vector3 {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        };
     }
     mesh.has_skin_data = false;
 }
@@ -421,7 +429,8 @@ impl App {
                         continue;
                     };
                     bake_level_transform(&mut mesh, inst);
-                    let material_key = treovl_core::engine::project::normalize_asset_tag(&inst.mesh_ref);
+                    let material_key =
+                        treovl_core::engine::project::normalize_asset_tag(&inst.mesh_ref);
                     let material_id = self
                         .material_table
                         .iter()
@@ -477,10 +486,7 @@ impl App {
                     let out = out_root.join(&stem);
                     match unpack_archive_with_options(source, &out, None, false) {
                         Ok(_) => unpacked += 1,
-                        Err(e) => self.log(format!(
-                            "[!] Unpack {} failed: {e}",
-                            dep.rpk_filename
-                        )),
+                        Err(e) => self.log(format!("[!] Unpack {} failed: {e}", dep.rpk_filename)),
                     }
                 }
                 // Build a global chunk-id lookup from every unpacked project.
@@ -498,7 +504,8 @@ impl App {
                                     continue;
                                 };
                                 if let Some((index, id)) = chunk_numbers(chunk) {
-                                    self.level_chunk_index.insert(index, entry.path().join(chunk));
+                                    self.level_chunk_index
+                                        .insert(index, entry.path().join(chunk));
                                     self.level_chunk_index.insert(id, entry.path().join(chunk));
                                 }
                             }
