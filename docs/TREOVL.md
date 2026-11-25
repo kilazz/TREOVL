@@ -2703,8 +2703,11 @@ misparsed.
 empty matrix list, so `selective = !matrices.is_empty()` was false for the
 first active clip and that clip was blended into every bone. A FaceFX clip
 only owns a few face bones but its root transform still moved the whole head
-part off the body. The pose now starts at identity bind matrices and every clip
-affects only bones named in its own tracks.
+part off the body. Later investigation showed the opposite error was worse:
+a body clip leaves bones without explicit tracks at identity, discarding the
+parent motion propagated through the hierarchy, so the head/face froze during
+`Run`/`Idle_Count`. The first active clip now supplies the full pose and only
+subsequent overlays are selective.
 
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →

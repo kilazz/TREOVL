@@ -63,11 +63,10 @@ pub(crate) fn sample_tracks(
     time: f32,
     root_motion: bool,
 ) -> SampledPose {
-    // Start from the bind pose so every clip is selective. Previously the
-    // first active clip was blended into ALL bones (`selective = matrices.is
-    // _empty()` was true), which let a FaceFX clip drag the root/head bones
-    // and tore the head off the body.
-    let mut matrices: Vec<Mat4> = vec![Mat4::IDENTITY; mesh_bones.len()];
+    // The first clip supplies the full pose: even bones without their own
+    // track inherit parent motion through the hierarchy. Keeping only
+    // directly-tracked bones at identity froze the head while the body moved.
+    let mut matrices: Vec<Mat4> = Vec::new();
     // The core rig builder supplies exact bind globals in the same Y-up space
     // as the rendered mesh. Local bone translations must NOT be accumulated
     // manually — that put the skeleton far away from the model.
@@ -134,6 +133,18 @@ pub(crate) fn sample_tracks(
         }
 
         let out = compute_skinning_matrices(mesh_bones, anim_bones, clip, sample, root_motion);
+        if matrices.is_empty() {
+            matrices = out.matrices.clone();
+            bind_positions = out
+                .bind_pose
+                .global
+                .iter()
+                .map(|m| m.transform_point3(Vec3::ZERO))
+                .collect();
+            positions = bind_positions.clone();
+            rig_positions = out.bone_positions.clone();
+            continue;
+        }
         let animated: HashSet<String> = clip
             .bone_tracks
             .iter()
