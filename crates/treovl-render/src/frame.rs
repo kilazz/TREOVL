@@ -369,7 +369,12 @@ impl WgpuRenderer {
                 options.debug_view as f32,
             ],
             // w carries the environment mode: 0 = equirectangular, 1 = cubemap.
-            camera_pos: [eye.x, eye.y, eye.z, if self.env_is_cube { 1.0 } else { 0.0 }],
+            camera_pos: [
+                eye.x,
+                eye.y,
+                eye.z,
+                if self.env_is_cube { 1.0 } else { 0.0 },
+            ],
         };
         let shadow_uniform = SceneUniform {
             view_proj: light_view_proj.to_cols_array(),

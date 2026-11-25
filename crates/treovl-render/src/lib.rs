@@ -1,7 +1,7 @@
 mod ao_temporal;
 pub mod camera;
-mod dds;
 pub mod cortao;
+mod dds;
 mod frame;
 pub mod gizmo;
 pub mod grid;
@@ -251,13 +251,7 @@ impl WgpuRenderer {
 
     /// Bind a set of faces as a 2D-array environment texture. Equirectangular
     /// maps use one layer; cubemaps use the six D3D faces `+X -X +Y -Y +Z -Z`.
-    fn upload_env(
-        &mut self,
-        width: u32,
-        height: u32,
-        faces: Vec<Vec<[f32; 4]>>,
-        is_cube: bool,
-    ) {
+    fn upload_env(&mut self, width: u32, height: u32, faces: Vec<Vec<[f32; 4]>>, is_cube: bool) {
         let layers = faces.len() as u32;
         let mut rgba16 = Vec::with_capacity(width as usize * height as usize * layers as usize * 8);
         for face in &faces {

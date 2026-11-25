@@ -2624,16 +2624,16 @@ configurable; the WGSL port uses the equivalent world-space formulation.
 **2026-11-25 Docks and character assembly fixes.** The Docks toggle only
 hosts a dockspace now; applying a declarative `DockLayout` while the hosted
 windows were already submitted aborted inside Dear ImGui. Panels remain
-manually dockable by dragging their tabs. Character parts are animated by
-their own bone set unless a rig is explicitly assigned. Falling back to the
-active character rig (116 bones) for a 56/45-bone part mapped names into a
-different bind space and exploded the geometry. A separate batching bug broke
+manually dockable by dragging their tabs. A separate batching bug broke
 only the solid path of multi-part characters: `upload_submeshes` bakes the
 batch vertex offset into every index, and `draw_indexed` passed the same value
 again as `baseVertex`, so every part after the first sampled vertices from the
 wrong buffer range. Wire draws use their own buffers with no base offset,
 which is why Wire looked correct and Solid did not. `draw_indexed` now passes
-`baseVertex = 0`.
+`baseVertex = 0`. Clips stay evaluated in the active character rig's bind
+space, which is what FaceFX animation was authored for; evaluating a
+116-bone clip directly in a 45/56-bone part rig makes attach bones such as
+`Back_High_Attach` swing the head away.
 
 **2026-11-25 Radiance HDR header fix.** Files such as
 `killesberg_park_1k.hdr` place the blank line *before* the `-Y ... +X ...`

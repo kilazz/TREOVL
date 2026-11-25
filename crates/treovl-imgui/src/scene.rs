@@ -992,11 +992,13 @@ impl SceneRenderer {
             let mut mats = Vec::new();
             for part in self.parts.iter().filter(|p| p.enabled) {
                 let offset = mats.len() as u16;
-                // A part is animated by its own bone set unless a rig was
-                // explicitly assigned. Falling back to the global character
-                // rig (116 bones) for a 56/45-bone part maps names into a
-                // different bind space and explodes the geometry.
-                let part_anim = part.rig.as_deref().unwrap_or(&part.mesh.bones);
+                // Clips are authored for the active character rig, so their
+                // rotations must be evaluated in that rig's bind space. The
+                // earlier switch to each part's own 45/56-bone rig made attach
+                // bones like Back_High_Attach swing the head away. The real
+                // assembly explosion was the double vertex offset in the
+                // batched draw, which is fixed separately.
+                let part_anim = part.rig.as_deref().unwrap_or(anim_bones);
                 let pose = skinning::sample_tracks(
                     &part.mesh.bones,
                     part_anim,

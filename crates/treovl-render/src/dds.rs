@@ -79,8 +79,8 @@ pub fn decode_dds_cube(data: &[u8]) -> Result<(u32, Vec<Vec<[f32; 4]>>)> {
         }
         data_start = 148;
         match format {
-            87 => Channels::Bgra8,  // DXGI_FORMAT_B8G8R8A8_UNORM
-            88 => Channels::Rgba8,  // DXGI_FORMAT_R8G8B8A8_UNORM
+            87 => Channels::Bgra8,   // DXGI_FORMAT_B8G8R8A8_UNORM
+            88 => Channels::Rgba8,   // DXGI_FORMAT_R8G8B8A8_UNORM
             10 => Channels::Rgba16f, // DXGI_FORMAT_R16G16B16A16_FLOAT
             9 => Channels::Rgba32f,  // DXGI_FORMAT_R32G32B32A32_FLOAT
             other => bail!("unsupported DXGI cubemap format {other}"),
@@ -151,9 +151,7 @@ pub fn decode_dds_cube(data: &[u8]) -> Result<(u32, Vec<Vec<[f32; 4]>>)> {
                     [f(0), f(2), f(4), f(6)]
                 }
                 Channels::Rgba32f => {
-                    let f = |i: usize| {
-                        f32::from_le_bytes([px[i], px[i + 1], px[i + 2], px[i + 3]])
-                    };
+                    let f = |i: usize| f32::from_le_bytes([px[i], px[i + 1], px[i + 2], px[i + 3]]);
                     [f(0), f(4), f(8), f(12)]
                 }
             };
