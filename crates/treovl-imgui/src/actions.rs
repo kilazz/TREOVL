@@ -23,6 +23,16 @@ fn bake_level_transform(
     mesh.has_skin_data = false;
 }
 
+fn chunk_numbers(path: &str) -> Option<(u32, u32)> {
+    let stem = Path::new(path).file_stem()?.to_string_lossy();
+    let rest = stem.strip_prefix("chunk_")?;
+    let mut parts = rest.split('_');
+    let index = parts.next()?.parse::<u32>().ok()?;
+    let hex = parts.next()?.strip_prefix("id0x")?;
+    let id = u32::from_str_radix(hex, 16).ok()?;
+    Some((index, id))
+}
+
 fn submesh_bounds(mesh: &treovl_core::engine::project::types::RenderSubmesh) -> [[f32; 3]; 2] {
     let mut min = [f32::INFINITY; 3];
     let mut max = [f32::NEG_INFINITY; 3];
@@ -343,10 +353,21 @@ impl App {
                 for inst in &instances {
                     let key = normalize_asset_tag(&inst.mesh_ref);
                     let resource = self.resources.iter().find(|r| {
-                        r.kind_name.to_lowercase().contains("mesh")
-                            && normalize_asset_tag(
-                                r.display_name.split('.').next().unwrap_or(&r.display_name),
-                            ) == key
+                        if !r.kind_name.to_lowercase().contains("mesh") {
+                            return false;
+                        }
+                        let name_match = normalize_asset_tag(
+                            r.display_name.split('.').next().unwrap_or(&r.display_name),
+                        ) == key;
+                        if name_match {
+                            return true;
+                        }
+                        if let (Some(ids), Some((chunk_idx, chunk_id))) =
+                            (inst.mesh_ref_ids, chunk_numbers(&r.path))
+                        {
+                            return ids.contains(&chunk_idx) || ids.contains(&chunk_id);
+                        }
+                        false
                     });
                     let Some(resource) = resource else {
                         missing += 1;

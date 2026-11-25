@@ -129,6 +129,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
         let mut rotation_raw = None;
         let mut radius = None;
         let mut group_id = None;
+        let mut mesh_ref_ids = None;
 
         for (fid, fdata) in &fields {
             match *fid {
@@ -174,6 +175,14 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                         && (0.05..=50_000.0).contains(&r)
                     {
                         radius = Some(r);
+                    } else if fdata.len() >= 12
+                        && mesh_ref_ids.is_none()
+                        && let Ok(a) = Cursor::new(&fdata[0..4]).read_u32::<LittleEndian>()
+                        && let Ok(b) = Cursor::new(&fdata[4..8]).read_u32::<LittleEndian>()
+                        && let Ok(c) = Cursor::new(&fdata[8..12]).read_u32::<LittleEndian>()
+                    {
+                        // Placed entities store a resource id triple here.
+                        mesh_ref_ids = Some([a, b, c]);
                     }
                 }
                 42 | 61 if fdata.len() >= 4 => {
@@ -214,6 +223,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                 rotation_raw,
                 radius,
                 group_id,
+                mesh_ref_ids,
             });
         }
     }

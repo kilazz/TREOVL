@@ -33,6 +33,9 @@ pub struct OmpSpawner {
     pub radius: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_id: Option<u32>,
+    /// Raw resource id triple from field 60 when it is not a name string.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mesh_ref_ids: Option<[u32; 3]>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -53,6 +56,9 @@ pub struct MapInstance {
     /// Quaternion (x, y, z, w).
     pub rotation: [f32; 4],
     pub radius: Option<f32>,
+    /// Raw resource id triple stored in field 60 for placed entities.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mesh_ref_ids: Option<[u32; 3]>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

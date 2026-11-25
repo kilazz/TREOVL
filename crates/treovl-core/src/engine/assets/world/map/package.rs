@@ -234,6 +234,7 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             position: s.position,
             rotation: s.rotation_raw.unwrap_or([0.0, 0.0, 0.0, 1.0]),
             radius: s.radius,
+            mesh_ref_ids: s.mesh_ref_ids,
         })
         .collect())
 }
