@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use dear_imgui_rs::{DockLayout, DockLayoutApply, DockSplit, Ui, WindowKey};
+use dear_imgui_rs::{Ui, WindowKey};
 
 use super::workspace::{draw_animation_bar, draw_viewport_content};
 use super::*;
@@ -30,26 +30,6 @@ fn keys() -> &'static Keys {
         timeline: WindowKey::new("timeline", "Timeline / NLA").expect("valid window key"),
         log: WindowKey::new("log", "Terminal Log").expect("valid window key"),
     })
-}
-
-fn default_layout() -> DockLayout {
-    let k = keys();
-    DockLayout::split(
-        DockSplit::Left,
-        0.20,
-        DockLayout::tabs([&k.outliner]),
-        DockLayout::split(
-            DockSplit::Right,
-            0.78,
-            DockLayout::split(
-                DockSplit::Up,
-                0.72,
-                DockLayout::tabs([&k.viewport]),
-                DockLayout::tabs([&k.timeline, &k.log]),
-            ),
-            DockLayout::tabs([&k.inspector]),
-        ),
-    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -87,11 +67,13 @@ pub(crate) fn draw_docked_workspace(
     on_set_time: &dyn Fn(f32),
 ) {
     let size = ui.content_region_avail();
+    // Only host the dockspace. Applying a declarative layout here re-parents
+    // windows while they are already submitted in this frame, which aborts
+    // inside Dear ImGui. Panels remain dockable by dragging their tabs.
     let _ = ui
         .dockspace()
         .current_window([size[0].max(64.0), size[1].max(64.0)])
         .root_id(ui.get_id("##workspace_dock"))
-        .layout(&default_layout(), DockLayoutApply::IfMissing)
         .build();
 
     let k = keys();

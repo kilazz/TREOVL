@@ -2621,6 +2621,14 @@ mesh bounds and stale reprojection duplicated the old geometry. Reference
 is built in view space with `g_view`/`g_proj` and the most-detailed mip is
 configurable; the WGSL port uses the equivalent world-space formulation.
 
+**2026-11-25 Docks and character assembly fixes.** The Docks toggle only
+hosts a dockspace now; applying a declarative `DockLayout` while the hosted
+windows were already submitted aborted inside Dear ImGui. Panels remain
+manually dockable by dragging their tabs. Character parts are animated by
+their own bone set unless a rig is explicitly assigned. Falling back to the
+active character rig (116 bones) for a 56/45-bone part mapped names into a
+different bind space and exploded the geometry.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

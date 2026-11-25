@@ -985,8 +985,11 @@ impl SceneRenderer {
             let mut mats = Vec::new();
             for part in self.parts.iter().filter(|p| p.enabled) {
                 let offset = mats.len() as u16;
-                // Per-part rig override, otherwise the character's active rig.
-                let part_anim = part.rig.as_deref().unwrap_or(anim_bones);
+                // A part is animated by its own bone set unless a rig was
+                // explicitly assigned. Falling back to the global character
+                // rig (116 bones) for a 56/45-bone part maps names into a
+                // different bind space and explodes the geometry.
+                let part_anim = part.rig.as_deref().unwrap_or(&part.mesh.bones);
                 let pose = skinning::sample_tracks(
                     &part.mesh.bones,
                     part_anim,
