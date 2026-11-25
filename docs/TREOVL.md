@@ -2635,6 +2635,12 @@ space, which is what FaceFX animation was authored for; evaluating a
 116-bone clip directly in a 45/56-bone part rig makes attach bones such as
 `Back_High_Attach` swing the head away.
 
+**2026-11-26 full-game extraction.** All 174 `.prp` archives from the game's
+`Resources` directory were unpacked into
+`<Resources>/zzzzzzzz/game/<archive stem>/` as independent projects (11.83 GB,
+0 failures). Separate folders are required because `unpack` overwrites
+`baseline.prp` and `named_map.json` in its output directory.
+
 **2026-11-26 missing-mesh diagnostics.** Instances whose mesh cannot be
 resolved are reported by name, `mesh_ref` and raw resource ids (first 12), and
 `Load Level...` now auto-unpacks the OMP's referenced RPKs into
