@@ -63,7 +63,11 @@ pub(crate) fn sample_tracks(
     time: f32,
     root_motion: bool,
 ) -> SampledPose {
-    let mut matrices: Vec<Mat4> = Vec::new();
+    // Start from the bind pose so every clip is selective. Previously the
+    // first active clip was blended into ALL bones (`selective = matrices.is
+    // _empty()` was true), which let a FaceFX clip drag the root/head bones
+    // and tore the head off the body.
+    let mut matrices: Vec<Mat4> = vec![Mat4::IDENTITY; mesh_bones.len()];
     // The core rig builder supplies exact bind globals in the same Y-up space
     // as the rendered mesh. Local bone translations must NOT be accumulated
     // manually — that put the skeleton far away from the model.
@@ -130,7 +134,6 @@ pub(crate) fn sample_tracks(
         }
 
         let out = compute_skinning_matrices(mesh_bones, anim_bones, clip, sample, root_motion);
-        let selective = !matrices.is_empty();
         let animated: HashSet<String> = clip
             .bone_tracks
             .iter()
@@ -152,10 +155,9 @@ pub(crate) fn sample_tracks(
             // A FaceFX clip only owns a handful of face bones. Blending the
             // WHOLE pose toward it would drag every body bone halfway back to
             // bind pose and break the skeleton/mesh.
-            let affects = !selective
-                || mesh_bones
-                    .get(index)
-                    .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
+            let affects = mesh_bones
+                .get(index)
+                .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
             if !affects {
                 continue;
             }
@@ -169,10 +171,9 @@ pub(crate) fn sample_tracks(
             .zip(out.bone_positions.iter())
             .enumerate()
         {
-            let affects = !selective
-                || anim_bones
-                    .get(index)
-                    .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
+            let affects = anim_bones
+                .get(index)
+                .is_some_and(|b| animated.contains(&normalize_bone_name(&b.name)));
             if !affects {
                 continue;
             }

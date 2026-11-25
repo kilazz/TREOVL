@@ -2653,6 +2653,13 @@ atan/acos lookup for layer 0, or direction→major-axis face selection for the
 cube. Block-compressed DDS cubemaps are rejected explicitly rather than
 misparsed.
 
+**2026-11-25 NLA selective blending fix.** `sample_tracks` started with an
+empty matrix list, so `selective = !matrices.is_empty()` was false for the
+first active clip and that clip was blended into every bone. A FaceFX clip
+only owns a few face bones but its root transform still moved the whole head
+part off the body. The pose now starts at identity bind matrices and every clip
+affects only bones named in its own tracks.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame
