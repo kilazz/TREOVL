@@ -2652,7 +2652,8 @@ bound to `ViewportSettings`. Window positions and dock splits persist through
 commands and the VIEW/LIGHT toggles; `Assets`, `Rebuild` and `Unpack` live only
 in `File` / `Project`, and `Layout` keeps only panel/preset commands. The
 Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
-`Create Object / Level Explorer / Console`. The separate `ToolBox` row and its text label are gone. Conversion settings
+`Create Object / Level Explorer` (the duplicate Console tab was removed; logs
+live only in the `Terminal Log` dock). The separate `ToolBox` row and its text label are gone. Conversion settings
 live in their own dockable `Tools` panel where all five sorted categories are
 shown at once; each gold section header sits on the same row as its buttons so
 the panel stays compact, with no extra tabs to open. Labels use a fixed

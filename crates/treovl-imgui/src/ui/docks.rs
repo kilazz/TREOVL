@@ -124,8 +124,8 @@ pub(crate) fn draw_docked_workspace(
     // No explicit size: ImGui fits the window to its content, so no empty
     // area is left under the last button row.
     ui.window(k.tools.label("Tools")).build(|| {
-            super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
-        });
+        super::toolbox::draw_toolbox(ui, active_toolbox_tab, actions, catalog);
+    });
 
     ui.window(k.native.label("Native Editor")).build(|| {
         draw_native_editor(
@@ -286,10 +286,6 @@ pub(crate) fn draw_docked_workspace(
                             actions.borrow_mut().push(GuiAction::ClearLevel);
                         }
                     }
-                    tab.end();
-                }
-                if let Some(tab) = ui.tab_item("Console") {
-                    draw_log(ui, log, mono_font);
                     tab.end();
                 }
                 tabs.end();
