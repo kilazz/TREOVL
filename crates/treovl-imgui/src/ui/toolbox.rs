@@ -1,4 +1,4 @@
-//! Conversion tools, organised as a normal tab bar with section headers.
+//! Conversion tools: every category is visible at once in one dock panel.
 use super::*;
 use dear_imgui_rs::Ui;
 
@@ -73,40 +73,36 @@ const ACTIONS: [[(&str, u32); 8]; 5] = [
 
 pub(crate) fn draw_toolbox(
     ui: &Ui,
-    active_toolbox_tab: &mut usize,
+    _active_toolbox_tab: &mut usize,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     _catalog: &i18n::Catalog,
 ) {
-    if let Some(tabs) = ui.tab_bar("##toolbox_tabs") {
-        for (tab_index, name) in TABS.iter().enumerate() {
-            if let Some(tab) = ui.tab_item(format!("{} {}", TAB_ICONS[tab_index], name)) {
-                ui.text_colored(theme::accent::GOLD, *name);
-                ui.separator();
-                for (index, (label, color)) in ACTIONS[tab_index].iter().enumerate() {
-                    if label.is_empty() {
-                        continue;
-                    }
-                    let c = [
-                        ((color >> 16) & 0xff) as f32 / 255.0,
-                        ((color >> 8) & 0xff) as f32 / 255.0,
-                        (color & 0xff) as f32 / 255.0,
-                        1.0,
-                    ];
-                    if accent_button(ui, label, c) {
-                        actions.borrow_mut().push(GuiAction::Convert {
-                            tab: tab_index,
-                            idx: index,
-                        });
-                    }
-                    ui.same_line();
-                }
-                ui.new_line();
-                ui.separator();
-                tab.end();
+    for (tab_index, name) in TABS.iter().enumerate() {
+        ui.text_colored(theme::accent::GOLD, format!("{} {}", TAB_ICONS[tab_index], name));
+        ui.separator();
+        let mut any = false;
+        for (index, (label, color)) in ACTIONS[tab_index].iter().enumerate() {
+            if label.is_empty() {
+                continue;
             }
+            if any {
+                ui.same_line();
+            }
+            let c = [
+                ((color >> 16) & 0xff) as f32 / 255.0,
+                ((color >> 8) & 0xff) as f32 / 255.0,
+                (color & 0xff) as f32 / 255.0,
+                1.0,
+            ];
+            if accent_button(ui, label, c) {
+                actions.borrow_mut().push(GuiAction::Convert {
+                    tab: tab_index,
+                    idx: index,
+                });
+            }
+            any = true;
         }
-        tabs.end();
+        ui.new_line();
+        ui.separator();
     }
-    // Keep selection valid after external changes to the tab list.
-    *active_toolbox_tab = (*active_toolbox_tab).min(TABS.len() - 1);
 }

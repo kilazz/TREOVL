@@ -2653,8 +2653,9 @@ commands and the VIEW/LIGHT toggles; `Assets`, `Rebuild` and `Unpack` live only
 in `File` / `Project`, and `Layout` keeps only panel/preset commands. The
 Workbench no longer duplicates Properties/Asset Browser/CVars, leaving
 `Create Object / Level Explorer / Console`. The separate `ToolBox` row and its text label are gone. Conversion settings
-live in their own dockable `Tools` panel (tab bar with five sorted categories
-and gold section headers), alongside `Studio Workspace`, `Native Editor`,
+live in their own dockable `Tools` panel where all five sorted categories are
+shown at once with gold section headers and their buttons, no extra tabs to
+open, alongside `Studio Workspace`, `Native Editor`,
 `3D Viewer` and `Workbench`. The dockspace is submitted
 at frame start over the main viewport (after the menu bar) rather than inside
 a tab item, so panels can actually be dragged and docked left/right/center/
