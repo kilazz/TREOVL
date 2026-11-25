@@ -2635,6 +2635,14 @@ wrong buffer range. Wire draws use their own buffers with no base offset,
 which is why Wire looked correct and Solid did not. `draw_indexed` now passes
 `baseVertex = 0`.
 
+**2026-11-25 Radiance HDR header fix.** Files such as
+`killesberg_park_1k.hdr` place the blank line *before* the `-Y ... +X ...`
+resolution line. The decoder required the resolution first and then kept
+scanning lines for the blank terminator, so it walked into binary scanline
+data and started RLE from the wrong offset (`bad RLE run`). It now stops at
+the resolution line and skips only the empty lines immediately after it,
+which also keeps the original header order working.
+
 Both flow through the standard path: `app.slint` property/callback/button →
 `assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
 `render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame

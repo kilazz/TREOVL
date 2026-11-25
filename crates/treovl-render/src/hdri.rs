@@ -31,11 +31,17 @@ pub fn decode_hdr(data: &[u8]) -> Result<(u32, u32, Vec<[f32; 4]>)> {
                 bail!("empty HDR image");
             }
             res_line = Some((w, h));
-        }
-        cursor = end + 1;
-        if line.is_empty() && res_line.is_some() {
+            // Stop scanning lines here. The resolution line may come before
+            // or after the header's blank line; continuing to parse lines
+            // would walk into binary pixel data. Skip only the empty lines
+            // directly following the resolution line.
+            cursor = end + 1;
+            while cursor < data.len() && matches!(data[cursor], b'\n' | b'\r') {
+                cursor += 1;
+            }
             break;
         }
+        cursor = end + 1;
     }
     let Some((width, height)) = res_line else {
         bail!("HDR resolution line not found");
@@ -123,6 +129,16 @@ mod tests {
         let p = rgbe_to_rgba(&c);
         assert_eq!(p[3], 1.0);
         assert!(p[0] > 0.0 && p[0] < 1.0);
+    }
+
+    #[test]
+    fn decodes_header_with_blank_line_before_resolution() {
+        // Some encoders put the blank line before `-Y`, not after it.
+        let mut data = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n".to_vec();
+        data.extend_from_slice(&[2, 2, 0, 2, 130, 128, 130, 64, 130, 32, 130, 136]);
+        let (w, h, pixels) = decode_hdr(&data).unwrap();
+        assert_eq!((w, h), (2, 1));
+        assert_eq!(pixels.len(), 2);
     }
 
     #[test]
