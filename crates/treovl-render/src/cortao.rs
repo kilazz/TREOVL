@@ -360,11 +360,16 @@ impl Cortao {
         }
         self.width = width;
         self.height = height;
+        // The prepass bind group has one view per mip (fixed 8), so the packed
+        // texture needs at least 128px to legally host all levels. The shader
+        // still uses the real frame resolution from `packedResolution`.
+        let packed_size = width.max(128);
+        let packed_size_h = height.max(128);
         self.packed = Some(device.create_texture(&wgpu::TextureDescriptor {
             label: Some("CORTAO Packed Depth+Normal Mips"),
             size: wgpu::Extent3d {
-                width,
-                height,
+                width: packed_size,
+                height: packed_size_h,
                 depth_or_array_layers: 1,
             },
             mip_level_count: MIPS,

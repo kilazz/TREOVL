@@ -999,7 +999,11 @@ impl SceneRenderer {
                 .iter()
                 .filter(|t| !t.muted)
                 .flat_map(|t| t.clip.iter())
-                .flat_map(|c| c.bone_tracks.iter().map(|b| b.bone_name.to_ascii_lowercase()))
+                .flat_map(|c| {
+                    c.bone_tracks
+                        .iter()
+                        .map(|b| b.bone_name.to_ascii_lowercase())
+                })
                 .collect();
             let mut part_slots: Vec<(usize, usize)> = Vec::new();
             for part in self.parts.iter().filter(|p| p.enabled) {

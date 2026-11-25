@@ -120,6 +120,13 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         ctx.right_panel_visible,
     );
 
+    // Docking must be submitted before any window that can be hosted by it,
+    // but after the menu bar (which repositions its cursor for the right-side
+    // summary). Hosting it inside a tab item made every panel immovable.
+    if ctx.viewport_settings.flags.docks {
+        let _ = ui.dockspace().main_viewport().build();
+    }
+
     let avail = ui.io().display_size();
     // Leave room for the main menu bar drawn before this window.
     let menu_h = 20.0;
@@ -409,6 +416,9 @@ pub(crate) fn viewport_tool_shelf(ui: &Ui, local_top: [f32; 2], active_tool: &mu
         }
     }
     ui.set_cursor_pos(saved);
+    // The patched ImGui asserts if a SetCursorPos call is the last operation
+    // in a window; a zero-size item grows the boundary without drawing.
+    ui.dummy([0.0, 0.0]);
     36.0
 }
 

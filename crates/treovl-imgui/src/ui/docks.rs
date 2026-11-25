@@ -68,16 +68,10 @@ pub(crate) fn draw_docked_workspace(
     on_toggle_play: &dyn Fn(),
     on_set_time: &dyn Fn(f32),
 ) {
-    let size = ui.content_region_avail();
-    // Only host the dockspace. Applying a declarative layout here re-parents
-    // windows while they are already submitted in this frame, which aborts
-    // inside Dear ImGui. Panels remain dockable by dragging their tabs.
-    let _ = ui
-        .dockspace()
-        .current_window([size[0].max(64.0), size[1].max(64.0)])
-        .root_id(ui.get_id("##workspace_dock"))
-        .build();
-
+    // The dockspace is submitted once at frame start over the main viewport
+    // (see draw_ui). Panels below are real dockable windows; no declarative
+    // layout is applied because re-parenting already-submitted windows aborts
+    // inside Dear ImGui. Drag a tab to dock it anywhere.
     let k = keys();
 
     ui.window(k.outliner.label("Outliner")).build(|| {

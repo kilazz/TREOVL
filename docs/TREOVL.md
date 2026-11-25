@@ -2650,7 +2650,12 @@ bound to `ViewportSettings`. Window positions and dock splits persist through
 `imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,
 `save_ini_settings_to_disk` on close). Toolbar toggles carry `##cmd_*` ID
 suffixes so they no longer collide with the VIEW/LIGHT rows (Dear ImGui
-reported "2 visible items with conflicting ID"). A part whose bones are not
+reported "2 visible items with conflicting ID"). The dockspace is submitted
+at frame start over the main viewport (after the menu bar) rather than inside
+a tab item, so panels can actually be dragged and docked left/right/center/
+bottom; a zero-size dummy after the tool shelf satisfies the patched ImGui
+cursor-boundary assertion. CORTAO's packed texture is padded to at least
+128px so its fixed eight mip levels remain valid in a small viewport. A part whose bones are not
 named by any active clip now follows the matching body bone rigidly, so a
 face mesh stays attached during body-only animation. CORTAO's bent normal,
 stored in GBA of
