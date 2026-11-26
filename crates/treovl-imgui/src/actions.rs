@@ -62,6 +62,7 @@ fn submesh_bounds(mesh: &treovl_core::engine::project::types::RenderSubmesh) -> 
 fn actor_clips(
     library: &treovl_core::engine::project::AssetLibrary,
     character: &treovl_core::engine::project::CharacterInfo,
+    bindings: Option<&treovl_core::engine::assets::world::map::ActorClipNames>,
 ) -> (
     Option<treovl_core::engine::assets::animation::AnimationClip>,
     Option<treovl_core::engine::assets::animation::AnimationClip>,
@@ -69,23 +70,44 @@ fn actor_clips(
     use treovl_core::engine::assets::animation::parse_animation_clip;
     use treovl_core::engine::project::{LibraryKind, normalize_asset_tag};
 
-    let key = normalize_asset_tag(&character.name);
-    let body = library
+    let identity_asset = bindings
+        .and_then(|entry| entry.body_identity.as_deref())
+        .and_then(|key| library.resolve_identity(key))
+        .filter(|asset| asset.kind == LibraryKind::Animation);
+    let body_key = bindings
+        .and_then(|entry| entry.body.as_deref())
+        .map(normalize_asset_tag)
+        .filter(|key| !key.is_empty())
+        .unwrap_or_else(|| normalize_asset_tag(&character.name));
+    let body = identity_asset
+        .and_then(|asset| std::fs::read(&asset.chunk_path).ok())
+        .and_then(|bytes| parse_animation_clip(&bytes).ok())
+        .or_else(|| {
+            library
         .of_kind(LibraryKind::Animation)
         .filter(|asset| {
             let name = normalize_asset_tag(&asset.display_name);
-            !key.is_empty() && (name.contains(&key) || key.contains(&name))
+            !body_key.is_empty()
+                && (name == body_key || name.contains(&body_key) || body_key.contains(&name))
         })
         .take(12)
         .find_map(|asset| {
             let bytes = std::fs::read(&asset.chunk_path).ok()?;
             parse_animation_clip(&bytes).ok()
+        })
         });
 
     let project_dir = std::path::Path::new(&character.source_file)
         .parent()
         .and_then(std::path::Path::parent)
         .and_then(std::path::Path::parent);
+    use treovl_core::engine::assets::facefx_animation::{
+        facefx_animation_set_to_clips, parse_facefx_animation_set,
+    };
+    let face_key = bindings
+        .and_then(|entry| entry.face.as_deref())
+        .map(normalize_asset_tag)
+        .filter(|key| !key.is_empty());
     let face = project_dir
         .and_then(|dir| std::fs::read_dir(dir.join("edit/facefx")).ok())
         .and_then(|entries| {
@@ -98,13 +120,25 @@ fn actor_clips(
                         .and_then(|name| name.to_str())
                         .is_some_and(|name| name.ends_with(".facefx.json"))
                 })
+                .filter(|path| {
+                    face_key.as_ref().is_none_or(|key| {
+                        normalize_asset_tag(
+                            &path.file_name().unwrap_or_default().to_string_lossy(),
+                        )
+                        .contains(key)
+                    })
+                })
                 .find_map(|path| {
-                    use treovl_core::engine::assets::facefx_animation::{
-                        facefx_animation_set_to_clips, parse_facefx_animation_set,
-                    };
                     let bytes = std::fs::read(&path).ok()?;
                     if let Ok(set) = parse_facefx_animation_set(&bytes) {
-                        return facefx_animation_set_to_clips(&set).into_iter().next();
+                        let clips = facefx_animation_set_to_clips(&set);
+                        if let Some(key) = face_key.as_ref() {
+                            return clips.into_iter().find(|clip| {
+                                normalize_asset_tag(&clip.name) == *key
+                                    || normalize_asset_tag(&clip.name).contains(key)
+                            });
+                        }
+                        return clips.into_iter().next();
                     }
                     serde_json::from_slice(&bytes).ok()
                 })
@@ -120,6 +154,10 @@ fn assemble_actor_parts(
     app: &App,
     inst: &treovl_core::engine::assets::world::map::MapInstance,
     animated: &mut usize,
+    bindings: &std::collections::BTreeMap<
+        String,
+        treovl_core::engine::assets::world::map::ActorClipNames,
+    >,
 ) -> Vec<crate::scene::LevelPart> {
     use treovl_core::engine::project::load_mesh_with_smart_texture;
     use treovl_core::engine::project::normalize_asset_tag;
@@ -131,7 +169,8 @@ fn assemble_actor_parts(
         return Vec::new();
     };
 
-    let (body, face) = actor_clips(&app.asset_library, character);
+    let binding = bindings.get(&normalize_asset_tag(&character.name));
+    let (body, face) = actor_clips(&app.asset_library, character, binding);
     let instance = {
         let [qx, qy, qz, qw] = inst.rotation;
         glam::Mat4::from_rotation_translation(
@@ -668,6 +707,7 @@ impl App {
                     (extract_all_cutscenes(&bytes), extract_quest_logic(&bytes))
                 };
                 let logic_counts = (cutscenes.len(), quests.len());
+                let clip_bindings = treovl_core::engine::assets::world::map::collect_actor_clip_bindings(&cutscenes);
                 self.level_logic = Some(crate::state::LevelLogic {
                     cutscenes,
                     quests,
@@ -805,7 +845,8 @@ impl App {
                             }
                         }
                     } else {
-                        let assembled = assemble_actor_parts(self, inst, &mut animated_parts);
+                        let assembled =
+                            assemble_actor_parts(self, inst, &mut animated_parts, &clip_bindings);
                         if !assembled.is_empty() {
                             actors_assembled += 1;
                             actor_parts += assembled.len();
@@ -942,6 +983,45 @@ mod tests {
     }
 
     #[test]
+    fn named_cutscene_clip_overrides_default_selection() {
+        use treovl_core::engine::assets::world::map::{collect_actor_clip_bindings, extract_all_cutscenes};
+        use treovl_core::engine::project::{AssetLibrary, normalize_asset_tag};
+
+        let omp = Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp",
+        );
+        let resources = Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
+        );
+        let (Ok(bytes), Ok(library)) = (std::fs::read(omp), AssetLibrary::scan(resources)) else {
+            return;
+        };
+        let bindings = collect_actor_clip_bindings(&extract_all_cutscenes(&bytes));
+        let Some(entry) = bindings.get("minionmaster") else {
+            return;
+        };
+        let Some(character) = library
+            .characters
+            .iter()
+            .find(|c| normalize_asset_tag(&c.name) == "minionmaster")
+        else {
+            return;
+        };
+        let (body, face) = super::actor_clips(&library, character, Some(entry));
+        let body = body.expect("named body clip");
+        if let Some(face_name) = entry.face.as_deref() {
+            let face = face.expect("named FaceFX clip");
+            assert_eq!(
+                normalize_asset_tag(&face.name),
+                normalize_asset_tag(face_name)
+            );
+        }
+        // The `ActorAnimation` label is the engine identity `[MINION_MASTER]ANIM\1`,
+        // which resolves to the clip named `Point`, not the FaceFX cue in `animation`.
+        assert_eq!(normalize_asset_tag(&body.name), normalize_asset_tag("Point"));
+    }
+
+    #[test]
     fn actor_clips_are_discovered_for_authored_characters() {
         let resources = Path::new(
             "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
@@ -956,7 +1036,7 @@ mod tests {
         else {
             return;
         };
-        let (body, face) = super::actor_clips(&library, character);
+        let (body, face) = super::actor_clips(&library, character, None);
         assert!(body.is_some(), "no body animation discovered");
         assert!(face.is_some(), "no FaceFX clip discovered");
     }

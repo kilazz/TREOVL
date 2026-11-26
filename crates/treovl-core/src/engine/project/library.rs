@@ -129,6 +129,7 @@ pub struct AssetLibrary {
     /// Characters discovered across all unpacked projects (parts + rig hints).
     pub characters: Vec<CharacterInfo>,
     by_name: HashMap<String, usize>,
+    by_key: HashMap<String, usize>,
     by_chunk: HashMap<u32, usize>,
 }
 
@@ -446,6 +447,10 @@ impl AssetLibrary {
                 self.by_name.insert(key, self.assets.len());
             }
         }
+        let identity_key = normalize_asset_tag(&asset.key);
+        if !identity_key.is_empty() {
+            self.by_key.insert(identity_key, self.assets.len());
+        }
         for id in [asset.chunk_index, asset.chunk_id].into_iter().flatten() {
             let replace = self
                 .by_chunk
@@ -526,6 +531,13 @@ impl AssetLibrary {
                 eligible()
                     .find(|character| normalize_asset_tag(&character.name).contains(&hint))
             })
+    }
+
+    /// Resolve an engine identity key such as `[MINION_MASTER]ANIM\1`.
+    pub fn resolve_identity(&self, key: &str) -> Option<&LibraryAsset> {
+        self.by_key
+            .get(&normalize_asset_tag(key))
+            .and_then(|index| self.assets.get(*index))
     }
 
     /// Assets of one class, in scan order.

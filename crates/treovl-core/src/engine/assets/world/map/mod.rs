@@ -1,6 +1,7 @@
 //! OMP level packages: the container header, the placed entities, the cutscenes and
 //! quest logic, the workspace sync and the textured scene export.
 
+pub mod animation_bindings;
 pub mod cutscenes;
 pub mod entities;
 pub mod package;
@@ -9,6 +10,7 @@ pub mod scene;
 pub mod types;
 pub mod workspace;
 
+pub use animation_bindings::*;
 pub use cutscenes::*;
 pub use entities::*;
 pub use package::*;

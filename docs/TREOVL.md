@@ -2760,6 +2760,16 @@ shared palette with each actor's matrix range. `Load Level...` starts playback
 when at least one animated part exists. FaceFX dumps (`*.facefx.json`) are read
 as animation sets and their first clip is converted to `AnimationClip`.
 
+**2026-11-26 named clip binding from OMP.** Cutscene `ActorAnimation` and
+`FaceExpression` tracks are collected by `collect_actor_clip_bindings()` into
+per-actor clip names. The `ActorAnimation` label is an engine identity such as
+`[MINION_MASTER]ANIM\1`, resolved through `AssetLibrary::resolve_identity()`
+(the `animation` field often names the FaceFX cue instead). `FaceExpression`
+tracks provide the FaceFX clip name (`d1_main@100@10`), which is selected
+inside the matching `*.facefx.json` dump. `Load Level...` passes these bindings
+to assembled actors; unnamed actors keep the previous heuristic. Base-game
+`PlayerMap.omp` has no cutscene tracks, so it still uses the default clips.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
