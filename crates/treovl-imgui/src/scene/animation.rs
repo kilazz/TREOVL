@@ -92,10 +92,6 @@ impl SceneRenderer {
         self.playing = !self.playing;
         self.dirty = true;
     }
-    pub fn play(&mut self) {
-        self.playing = true;
-        self.dirty = true;
-    }
     pub fn is_playing(&self) -> bool {
         self.playing
     }

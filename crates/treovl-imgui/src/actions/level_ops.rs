@@ -939,9 +939,6 @@ impl App {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
                     s.set_level_lights(lights);
-                    if animated_parts > 0 || vfx_parts_count > 0 {
-                        s.play();
-                    }
                 }
                 self.log(format!(
                     "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes, {tag_fallbacks} tag matches, {vfx_parts_count} VFX quads), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
