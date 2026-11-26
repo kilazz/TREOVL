@@ -226,10 +226,14 @@ pub(crate) fn draw_object_editor(
         format!("Characters ({})", character_index.characters.len()),
     );
     if !character_index.characters.is_empty() {
+        // Several projects ship characters with the same name ("Dwarf"), so
+        // the visible label alone is not a unique ImGui ID. The `##` suffix is
+        // hidden in the UI but keeps each combo item distinct.
         let labels: Vec<String> = character_index
             .characters
             .iter()
-            .map(|c| format!("{} ({} parts)", c.name, c.mesh_parts.len()))
+            .enumerate()
+            .map(|(i, c)| format!("{} ({} parts)##char{i}", c.name, c.mesh_parts.len()))
             .collect();
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let mut chosen = selected_character.unwrap_or(0);
