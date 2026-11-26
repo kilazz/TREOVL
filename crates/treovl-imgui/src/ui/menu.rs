@@ -23,11 +23,9 @@ pub(crate) fn draw_menu_bar(
 ) {
     if let Some(_bar) = ui.begin_main_menu_bar() {
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.file")) {
+            // New/open group, alphabetically inside it.
             if ui.menu_item(catalog.tr("menu.new_project")) {
                 *show_new_project = true;
-            }
-            if ui.menu_item(catalog.tr("menu.open_project")) {
-                on_open();
             }
             if ui.menu_item(catalog.tr("menu.open_assets_folder")) {
                 actions.borrow_mut().push(GuiAction::OpenAssetsFolder);
@@ -37,19 +35,21 @@ pub(crate) fn draw_menu_bar(
             {
                 actions.borrow_mut().push(GuiAction::LoadLevel { path });
             }
-            ui.separator();
-            if ui.menu_item(catalog.tr("menu.pack")) {
-                on_pack();
+            if ui.menu_item(catalog.tr("menu.open_project")) {
+                on_open();
             }
+            ui.separator();
+            // Write-back group.
             if ui.menu_item(catalog.tr("menu.clean_rebuild")) {
                 actions.borrow_mut().push(GuiAction::CleanRebuild);
+            }
+            if ui.menu_item(catalog.tr("menu.pack")) {
+                on_pack();
             }
             menu.end();
         }
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.project")) {
-            if ui.menu_item(catalog.tr("menu.unpack")) {
-                on_unpack();
-            }
+            // Archive ingestion and indexing.
             if ui.menu_item(catalog.tr("menu.mass_unpack")) {
                 actions.borrow_mut().push(GuiAction::MassUnpack);
             }
@@ -60,23 +60,29 @@ pub(crate) fn draw_menu_bar(
                     .borrow_mut()
                     .push(GuiAction::ScanAssetLibrary { root });
             }
+            if ui.menu_item(catalog.tr("menu.unpack")) {
+                on_unpack();
+            }
             ui.separator();
-            if ui.menu_item(catalog.tr("menu.add_leaf")) {
+            // Authoring.
+            if ui.menu_item(catalog.tr("menu.add_container")) {
                 *show_authoring = true;
             }
-            if ui.menu_item(catalog.tr("menu.add_container")) {
+            if ui.menu_item(catalog.tr("menu.add_leaf")) {
                 *show_authoring = true;
             }
             menu.end();
         }
         if let Some(menu) = ui.begin_menu("Mods") {
-            if ui.menu_item(catalog.tr("menu.create_patch")) {
-                actions.borrow_mut().push(GuiAction::CreatePatch);
-            }
+            // Patch workflow.
             if ui.menu_item(catalog.tr("menu.apply_patch")) {
                 actions.borrow_mut().push(GuiAction::ApplyPatch);
             }
+            if ui.menu_item(catalog.tr("menu.create_patch")) {
+                actions.borrow_mut().push(GuiAction::CreatePatch);
+            }
             ui.separator();
+            // Installed mods.
             if ui.menu_item(catalog.tr("menu.apply_mod")) {
                 *show_mods = true;
             }
@@ -87,27 +93,28 @@ pub(crate) fn draw_menu_bar(
                 *show_mods = true;
             }
             ui.separator();
-            if ui.menu_item(catalog.tr("menu.package_mod")) {
-                actions.borrow_mut().push(GuiAction::PackageMod);
-            }
+            // Distribution.
             if ui.menu_item(catalog.tr("menu.install_mod_package")) {
                 actions.borrow_mut().push(GuiAction::InstallModPackage);
+            }
+            if ui.menu_item(catalog.tr("menu.package_mod")) {
+                actions.borrow_mut().push(GuiAction::PackageMod);
             }
             menu.end();
         }
         if let Some(menu) = ui.begin_menu("Tools") {
-            if ui.menu_item(catalog.tr("menu.generate_facefx_dumps")) {
-                actions.borrow_mut().push(GuiAction::GenerateFaceFxDumps);
-            }
-            ui.separator();
-            if ui.menu_item(catalog.tr("menu.validate_chunk")) {
-                actions.borrow_mut().push(GuiAction::ValidateChunk);
-            }
+            // Alphabetical: inspection first, generation, then destructive reset.
             if ui.menu_item(catalog.tr("menu.dump_tag_tree")) {
                 actions.borrow_mut().push(GuiAction::DumpTagTree);
             }
+            if ui.menu_item(catalog.tr("menu.generate_facefx_dumps")) {
+                actions.borrow_mut().push(GuiAction::GenerateFaceFxDumps);
+            }
             if ui.menu_item(catalog.tr("menu.reset_vanilla")) {
                 actions.borrow_mut().push(GuiAction::ResetVanilla);
+            }
+            if ui.menu_item(catalog.tr("menu.validate_chunk")) {
+                actions.borrow_mut().push(GuiAction::ValidateChunk);
             }
             menu.end();
         }

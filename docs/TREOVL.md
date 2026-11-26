@@ -2777,7 +2777,10 @@ The `Layout` menu and the non-docked Studio Workspace style were removed:
 the CE dock layout is now the only workspace style. Its toolbar carries all
 former style options (View/OBJ/SKIN/LIGHT toggles, camera presets, object add/
 duplicate/delete/reset, load animation/texture) plus the background-progress
-bar.
+bar. Main-menu items are grouped and alphabetically sorted inside each group
+(`File`: New/Open then Clean Rebuild/Pack; `Project`: unpack/index then authoring;
+`Mods`: patch workflow, installed mods, distribution; `Tools`: inspection,
+FaceFX generation, reset, validation).
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
