@@ -9,6 +9,7 @@ pub mod characters;
 pub mod clips;
 pub mod library;
 pub mod lights;
+pub mod mass_unpack;
 pub mod mesh;
 pub mod rigs;
 pub mod scan;
@@ -22,6 +23,7 @@ pub use clips::{
 };
 pub use library::{AssetLibrary, LibraryAsset, LibraryKind};
 pub use lights::{LightIndex, LightInfo, LightKind, build_light_index};
+pub use mass_unpack::{MassUnpackSummary, mass_unpack};
 pub use mesh::{build_composite_mesh_assembly, load_mesh_with_smart_texture, mesh_bounds};
 pub use rigs::{
     RigFit, describe_rig_fit, discover_all_project_rigs, find_master_skeleton,

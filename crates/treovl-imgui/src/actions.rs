@@ -349,7 +349,6 @@ impl App {
 
     pub(crate) fn perform_action(&mut self, action: GuiAction) {
         use treovl_core::engine::container::authoring::{add_container, add_leaf};
-        use treovl_core::engine::container::project::unpack_archive_with_options;
         use treovl_core::engine::container::sync::clean_rebuild_project;
 
         match action {
@@ -394,72 +393,34 @@ impl App {
                 self.is_busy = true;
                 self.progress_value = 0.0;
                 self.progress_label = "Mass unpack".into();
+                let log_path = std::env::temp_dir().join("treovl_mass_unpack.log");
                 if let Err(e) = std::thread::Builder::new()
                     .name("treovl-mass-unpack".into())
                     .stack_size(16 * 1024 * 1024)
                     .spawn(move || {
-                    let archives: Vec<PathBuf> = std::fs::read_dir(&src)
-                        .into_iter()
-                        .flatten()
-                        .flatten()
-                        .map(|e| e.path())
-                        .filter(|p| {
-                            matches!(
-                                p.extension()
-                                    .and_then(|e| e.to_str())
-                                    .unwrap_or("")
-                                    .to_lowercase()
-                                    .as_str(),
-                                "prp" | "psp" | "omp"
-                            )
-                        })
-                        .collect();
-                    let total = archives.len().max(1);
-                    let mut chunks = 0usize;
-                    let mut failed = 0usize;
-                    for (i, path) in archives.iter().enumerate() {
-                        let _ = tx.send(WorkerMsg::Progress(
-                            i as f32 / total as f32,
-                            format!(
-                                "Unpacking {}",
-                                path.file_name().unwrap_or_default().to_string_lossy()
-                            ),
-                        ));
-                        let stem = path
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "archive".into());
-                        let out = dst.join(stem);
-                        if let Err(e) = std::fs::create_dir_all(&out) {
-                            let _ = tx.send(WorkerMsg::Error(format!(
-                                "Cannot create {}: {e}",
-                                out.display()
-                            )));
-                            failed += 1;
-                            continue;
-                        }
-                        let progress = |p: f32, label: &str| {
-                            let _ = tx.send(WorkerMsg::Progress(
-                                (i as f32 + p) / total as f32,
-                                label.to_string(),
-                            ));
+                        let progress = |value: f32, label: &str| {
+                            let _ = tx.send(WorkerMsg::Progress(value, label.to_string()));
                         };
-                        match unpack_archive_with_options(path, &out, Some(&progress), false) {
-                            Ok((count, _)) => chunks += count,
-                            Err(e) => {
-                                failed += 1;
-                                let _ = tx.send(WorkerMsg::Error(format!(
-                                    "Unpack {} failed: {e}",
-                                    path.display()
+                        match treovl_core::engine::project::mass_unpack(
+                            &src, &dst, Some(&progress), Some(&log_path),
+                        ) {
+                            Ok(summary) => {
+                                let _ = tx.send(WorkerMsg::Done(format!(
+                                    "[+] Mass unpack: {} unpacked, {} skipped, {} failed, {} chunks; log {}",
+                                    summary.unpacked, summary.skipped, summary.failed, summary.chunks,
+                                    log_path.display()
                                 )));
                             }
+                            Err(error) => {
+                                let _ = tx.send(WorkerMsg::Error(format!(
+                                    "[!] Mass unpack failed: {error:#}; log {}",
+                                    log_path.display()
+                                )));
+                                let _ = tx.send(WorkerMsg::Done("Mass unpack stopped".into()));
+                            }
                         }
-                    }
-                    let _ = tx.send(WorkerMsg::Progress(1.0, "Finalizing".into()));
-                    let _ = tx.send(WorkerMsg::Done(format!(
-                        "[+] Mass unpack done: {chunks} chunks, {failed} failed"
-                    )));
-                }) {
+                    })
+                {
                     self.log(format!("[!] Cannot start mass unpack: {e}"));
                     self.is_busy = false;
                     self.worker_rx = None;

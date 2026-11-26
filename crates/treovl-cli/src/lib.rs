@@ -57,6 +57,16 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         diagnostics: bool,
     },
+    /// Unpack every PRP/PSP/OMP in a folder into per-archive projects
+    MassUnpack {
+        /// Folder containing the archives
+        src: PathBuf,
+        /// Destination root (e.g. Resources\zzzzzzzz\game)
+        dst: PathBuf,
+        /// Optional text log path
+        #[arg(long)]
+        log: Option<PathBuf>,
+    },
     /// Sync modified assets and pack the project directory back into an archive
     Pack {
         /// Project directory containing project.json
@@ -507,6 +517,22 @@ pub fn handle_cli() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&json)?);
         }
         c @ Commands::Unpack { .. } => commands::unpack(c)?,
+        Commands::MassUnpack { src, dst, log } => {
+            let summary = treovl_core::engine::project::mass_unpack(
+                &src,
+                &dst,
+                None,
+                log.as_deref(),
+            )?;
+            println!(
+                "[+] Mass unpack: {} archives, {} unpacked, {} skipped, {} failed, {} chunks",
+                summary.archives,
+                summary.unpacked,
+                summary.skipped,
+                summary.failed,
+                summary.chunks
+            );
+        }
         Commands::Pack {
             project_dir,
             out_archive,

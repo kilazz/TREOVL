@@ -2792,8 +2792,8 @@ handling in `scene/animation.rs`, and the GPU render path in `scene/render.rs`.
 
 **2026-11-26 CLI refactor.** The three largest command bodies
 (`unpack`, `coverage`, `cross-validate`) moved out of `handle_cli` into
-`treovl-cli/src/commands.rs`, which reduces the debug stack frame enough that
-`main.rs` no longer needs a 16 MiB worker thread for CLI execution.
+`treovl-cli/src/commands.rs`, which reduces stack use, though `main.rs` still runs CLI commands on a 16 MiB
+thread because `mass-unpack`'s progress/catch_unwind path needs it in debug.
 
 **2026-11-26 structural refactor.** `App::perform_action` now delegates level
 commands to `actions/level_ops.rs` and library/quest/voice commands to
@@ -2829,6 +2829,13 @@ and falls back to the embedded `include_str!` copy — no rebuild needed to
 override. `tests/data_files.rs` validates rig counts, field-schema confidence
 and type-ID labels. Optional game-data tests use `TREOVL_TEST_GAME` via
 `test_game_root()` instead of baked-in absolute paths.
+
+**2026-11-26 mass unpack hardening.** `engine/project/mass_unpack.rs` is the
+single implementation used by both `TREOVL.exe mass-unpack <src> <dst> [--log]` and
+the GUI button. It preflights the destination (writable probe), skips projects
+with `state.json`, isolates each archive with `catch_unwind`, and appends a
+timestamped text log (`%TEMP%\treovl_mass_unpack.log` from the GUI). Failures
+are reported through `WorkerMsg::Error` instead of silently aborting the worker.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
