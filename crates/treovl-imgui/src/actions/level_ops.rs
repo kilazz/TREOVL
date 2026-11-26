@@ -12,6 +12,12 @@ struct MarkerVisual {
 struct MarkerVisuals {
     default: MarkerVisual,
     categories: std::collections::HashMap<String, MarkerVisual>,
+    /// Template kind -> gizmo shape (`box`, `octa`, `tetra`).
+    #[serde(default)]
+    shapes: std::collections::HashMap<String, String>,
+    /// Optional per-kind size override.
+    #[serde(default)]
+    shape_sizes: std::collections::HashMap<String, f32>,
 }
 
 static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
@@ -29,49 +35,92 @@ static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
 fn marker_placeholder(
     inst: &treovl_core::engine::assets::world::map::MapInstance,
     label: Option<&str>,
+    kind: Option<&str>,
 ) -> crate::scene::LevelPart {
     use treovl_core::engine::math::{Vector2, Vector3, Vector4};
     let display = label.unwrap_or(&inst.category);
     use treovl_core::engine::project::types::RenderSubmesh;
 
-    let size = MARKER_VISUALS
+    let mut size = MARKER_VISUALS
         .categories
         .get(&inst.category)
         .unwrap_or(&MARKER_VISUALS.default)
         .size
         .max(0.05);
-    let corners: [[f32; 3]; 8] = [
-        [-1.0, -1.0, -1.0],
-        [1.0, -1.0, -1.0],
-        [1.0, 1.0, -1.0],
-        [-1.0, 1.0, -1.0],
-        [-1.0, -1.0, 1.0],
-        [1.0, -1.0, 1.0],
-        [1.0, 1.0, 1.0],
-        [-1.0, 1.0, 1.0],
-    ];
-    let faces: [([f32; 3], [usize; 4]); 6] = [
-        ([1.0, 0.0, 0.0], [1, 2, 6, 5]),
-        ([-1.0, 0.0, 0.0], [4, 7, 3, 0]),
-        ([0.0, 1.0, 0.0], [2, 3, 7, 6]),
-        ([0.0, -1.0, 0.0], [0, 1, 5, 4]),
-        ([0.0, 0.0, 1.0], [5, 6, 7, 4]),
-        ([0.0, 0.0, -1.0], [0, 3, 2, 1]),
-    ];
-    let uvs = [
-        Vector2 { x: 0.0, y: 0.0 },
-        Vector2 { x: 1.0, y: 0.0 },
-        Vector2 { x: 1.0, y: 1.0 },
-        Vector2 { x: 0.0, y: 1.0 },
-    ];
-    let mut positions = Vec::with_capacity(24);
-    let mut normals = Vec::with_capacity(24);
-    let mut mesh_uvs = Vec::with_capacity(24);
-    let mut indices = Vec::with_capacity(36);
-    for (normal, face) in faces {
+    let shape = kind
+        .and_then(|kind| MARKER_VISUALS.shapes.get(kind))
+        .map(String::as_str)
+        .unwrap_or("box");
+    if let Some(kind) = kind
+        && let Some(override_size) = MARKER_VISUALS.shape_sizes.get(kind)
+    {
+        size = override_size.max(0.05);
+    }
+    let (corners, faces): (Vec<[f32; 3]>, Vec<Vec<usize>>) = match shape {
+        "octa" => (
+            vec![
+                [1.0, 0.0, 0.0],
+                [-1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, -1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, -1.0],
+            ],
+            vec![
+                vec![0, 2, 4], vec![2, 1, 4], vec![1, 3, 4], vec![3, 0, 4],
+                vec![2, 0, 5], vec![1, 2, 5], vec![3, 1, 5], vec![0, 3, 5],
+            ],
+        ),
+        "tetra" => (
+            vec![
+                [1.0, 0.0, -0.5],
+                [-1.0, 0.0, -0.5],
+                [0.0, 1.732, -0.5],
+                [0.0, 0.577, 1.5],
+            ],
+            vec![vec![0, 2, 1], vec![0, 1, 3], vec![1, 2, 3], vec![2, 0, 3]],
+        ),
+        _ => (
+            vec![
+                [-1.0, -1.0, -1.0],
+                [1.0, -1.0, -1.0],
+                [1.0, 1.0, -1.0],
+                [-1.0, 1.0, -1.0],
+                [-1.0, -1.0, 1.0],
+                [1.0, -1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [-1.0, 1.0, 1.0],
+            ],
+            vec![
+                vec![1, 2, 6, 5],
+                vec![4, 7, 3, 0],
+                vec![2, 3, 7, 6],
+                vec![0, 1, 5, 4],
+                vec![5, 6, 7, 4],
+                vec![0, 3, 2, 1],
+            ],
+        ),
+    };
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut mesh_uvs = Vec::new();
+    let mut indices = Vec::new();
+    for face in &faces {
         let base = positions.len() as u32;
-        for corner in face {
-            let p = corners[corner];
+        let a = corners[face[0]];
+        let b = corners[face[1]];
+        let c = corners[face[2]];
+        let ux = b[0] - a[0];
+        let uy = b[1] - a[1];
+        let uz = b[2] - a[2];
+        let vx = c[0] - a[0];
+        let vy = c[1] - a[1];
+        let vz = c[2] - a[2];
+        let raw = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).sqrt().max(1e-6);
+        let normal = [raw[0] / len, raw[1] / len, raw[2] / len];
+        for (slot, corner) in face.iter().enumerate() {
+            let p = corners[*corner];
             positions.push(Vector3 {
                 x: p[0] * size,
                 y: p[1] * size,
@@ -82,10 +131,16 @@ fn marker_placeholder(
                 y: normal[1],
                 z: normal[2],
             });
-            mesh_uvs.push(uvs[face.iter().position(|c| *c == corner).unwrap_or(0)]);
+            mesh_uvs.push(Vector2 {
+                x: if slot == 1 || slot == 2 { 1.0 } else { 0.0 },
+                y: if slot >= 2 { 1.0 } else { 0.0 },
+            });
         }
-        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        for fan in 1..face.len() - 1 {
+            indices.extend_from_slice(&[base, base + fan as u32, base + fan as u32 + 1]);
+        }
     }
+    let vertex_count = positions.len();
     let mut mesh = RenderSubmesh {
         name: format!("locator:{} [{display}]", inst.name),
         rest_positions: positions,
@@ -97,9 +152,9 @@ fn marker_placeholder(
                 z: 0.0,
                 w: 1.0,
             };
-            24
+            vertex_count
         ],
-        joints: vec![[0; 4]; 24],
+        joints: vec![[0; 4]; vertex_count],
         weights: vec![
             Vector4 {
                 x: 1.0,
@@ -107,7 +162,7 @@ fn marker_placeholder(
                 z: 0.0,
                 w: 0.0,
             };
-            24
+            vertex_count
         ],
         bones: Vec::new(),
         indices,
@@ -395,10 +450,14 @@ impl App {
                 let template_labels = self
                     .asset_library
                     .build_object_template_labels(&dependencies);
+                let template_kinds = self
+                    .asset_library
+                    .build_object_template_kinds(&dependencies);
                 level_log(&format!(
-                    "TEMPLATES meshes={} labels={}",
+                    "TEMPLATES meshes={} labels={} kinds={}",
                     template_lookup.len(),
-                    template_labels.len()
+                    template_labels.len(),
+                    template_kinds.len()
                 ));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
@@ -420,6 +479,10 @@ impl App {
                     let template_label = inst
                         .template_ref
                         .and_then(|key| template_labels.get(&key))
+                        .map(String::as_str);
+                    let template_kind = inst
+                        .template_ref
+                        .and_then(|key| template_kinds.get(&key))
                         .map(String::as_str);
                     if processed.is_multiple_of(50) {
                         level_log(&format!(
@@ -473,7 +536,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                parts.push(marker_placeholder(inst, template_label));
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 if missing_details.len() < 12 {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -494,7 +557,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                parts.push(marker_placeholder(inst, template_label));
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 if missing_details.len() < 12 {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -518,7 +581,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                parts.push(marker_placeholder(inst, template_label));
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 continue;
                             }
                         }
@@ -533,7 +596,7 @@ impl App {
                         }
                         missing += 1;
                         placeholders += 1;
-                        parts.push(marker_placeholder(inst, template_label));
+                        parts.push(marker_placeholder(inst, template_label, template_kind));
                         if missing_details.len() < 12 {
                             missing_details.push(format!(
                                 "{} [{}] cat={} group={:?} ids={:?}",
@@ -553,7 +616,7 @@ impl App {
                     ) else {
                         missing += 1;
                         placeholders += 1;
-                        parts.push(marker_placeholder(inst, template_label));
+                        parts.push(marker_placeholder(inst, template_label, template_kind));
                         if missing_details.len() < 12 {
                             missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
                         }

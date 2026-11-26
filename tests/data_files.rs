@@ -141,3 +141,12 @@ fn omp_environment_tables_parse() {
     );
     assert_eq!(parsed.environment.dependency_table.len(), 11);
 }
+#[test]
+fn marker_visual_shapes_are_configured() {
+    let text = include_str!("../crates/treovl-imgui/assets/marker_visuals.json");
+    let json: serde_json::Value = serde_json::from_str(text).expect("marker visuals JSON");
+    for kind in ["Vfx", "Light", "Other"] {
+        let shape = json["shapes"][kind].as_str().unwrap_or_default();
+        assert!(matches!(shape, "box" | "octa" | "tetra"), "bad shape for {kind}");
+    }
+}

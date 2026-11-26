@@ -2905,6 +2905,13 @@ template assets of any kind, and locators now carry the resolved asset name.
 Marker fields 22-24 remain unproven: field 24 is always 127, and 22/23 do not
 match the field-60 resource triple or entity indices, so no behavior was added.
 
+**2026-11-26 template gizmos.** `build_object_template_kinds()` reports the
+resolved template asset kind (Vfx, Light, Other, ...). `marker_visuals.json`
+maps kinds to `box`/`octa`/`tetra` shapes and sizes, so non-mesh markers are
+distinguishable gizmos instead of identical cubes. Fields 22/23 remain
+unproven: their high bytes only take values 0-3 (f22) and 1-2 (f23), suggesting
+a pool/index encoding, but no table in the available data confirms it.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

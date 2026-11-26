@@ -14,5 +14,18 @@
     "SpawnerNode": { "size": 0.8 },
     "TriggerZone": { "size": 0.7 },
     "ZoneMarker": { "size": 0.6 }
+  },
+  "shapes": {
+    "Vfx": "octa",
+    "Light": "octa",
+    "Other": "tetra",
+    "Parameter": "tetra",
+    "Texture": "tetra",
+    "Shader": "tetra"
+  },
+  "shape_sizes": {
+    "Vfx": 0.7,
+    "Light": 0.45,
+    "Other": 0.25
   }
 }
