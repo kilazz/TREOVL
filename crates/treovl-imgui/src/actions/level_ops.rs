@@ -630,6 +630,25 @@ impl App {
                     })
                     .collect();
                 level_log(&format!("TAG_FALLBACK {}", tag_lookup.len()));
+                // Entity-link inheritance: fields 22/23 are typed link IDs.
+                // A marker without its own mesh can inherit one from a linked
+                // entity that has one, keyed by entity id.
+                let mut id_to_mesh: std::collections::HashMap<u32, PathBuf> =
+                    std::collections::HashMap::new();
+                for inst in &instances {
+                    let path = self
+                        .asset_library
+                        .resolve(&inst.mesh_ref, inst.mesh_ref_ids)
+                        .map(|a| a.chunk_path.clone())
+                        .or_else(|| {
+                            inst.template_ref
+                                .and_then(|(d, o)| template_lookup.get(&(d, o)).cloned())
+                        });
+                    if let Some(path) = path {
+                        id_to_mesh.entry(inst.id).or_insert(path);
+                    }
+                }
+                level_log(&format!("ENTITY_LINKS {}", id_to_mesh.len()));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
                 let terrain_loaded = terrain_part(&bytes).is_some_and(|part| {
@@ -643,6 +662,7 @@ impl App {
                 let mut templates = 0usize;
                 let mut vfx_parts_count = 0usize;
                 let mut tag_fallbacks = 0usize;
+                let mut entity_links = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
@@ -777,6 +797,27 @@ impl App {
                                 continue;
                             }
                         }
+                    } else if let Some(path) = inst
+                        .tag22
+                        .and_then(|tag| id_to_mesh.get(&tag))
+                        .or_else(|| inst.tag23.and_then(|tag| id_to_mesh.get(&tag)))
+                    {
+                        match std::fs::read(path) {
+                            Ok(b) => {
+                                entity_links += 1;
+                                (
+                                    b,
+                                    path.file_stem()
+                                        .map(|s| s.to_string_lossy().into_owned())
+                                        .unwrap_or_else(|| inst.mesh_ref.clone()),
+                                )
+                            }
+                            Err(_) => {
+                                placeholders += 1;
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
+                                continue;
+                            }
+                        }
                     } else if template_kind == Some("Vfx")
                         && let Some((dep, object)) = inst.template_ref
                         && let Some(path) = template_asset_paths.get(&(dep, object))
@@ -848,7 +889,7 @@ impl App {
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} missing={missing} templates={templates} tag_fallback={tag_fallbacks} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} missing={missing} templates={templates} tag_fallback={tag_fallbacks} entity_links={entity_links} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));

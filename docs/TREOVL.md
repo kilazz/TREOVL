@@ -2945,6 +2945,15 @@ stored at object offsets `0xa4/0xa8/0xac`. Nearby editor metadata contains
 fields 22-24 are typed **link IDs**, not a global pool->asset table; the local
 unanimous fallback remains the safe interpretation.
 
+**2026-11-26 entity-link inheritance.** OMP fields 22/23/24 are typed link IDs
+(static RE: `TLink::resolve` -> `FUN_00513450`, entity id at `ESI+0xC`, `-1`
+empty). In our own renderer, a marker without a mesh inherits one from a linked
+entity that has one, keyed by entity id (`tag22`/`tag23`, `id_to_mesh`). First
+the tag-unanimous fallback applies; entity-link inheritance is checked next.
+`DONE ... entity_links=N` logs it. Runtime confirmation against the original
+game is not possible when that game does not render/load a level, but we do not
+need it: we control the renderer.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
