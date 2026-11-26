@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 #[derive(Deserialize)]
 struct ObjectKindEntry {
-    #[serde(alias = "type_id", alias = "high_byte")]
+    #[serde(default, alias = "type_id", alias = "high_byte")]
     code: String,
     label: String,
     icon: String,
@@ -26,9 +26,12 @@ struct ObjectKindData {
 }
 
 static OBJECT_KINDS: LazyLock<&'static ObjectKindData> = LazyLock::new(|| {
+    let text = treovl_base::data::load_data(
+        "object_kinds.json",
+        include_str!("../../../../assets/object_kinds.json"),
+    );
     Box::leak(Box::new(
-        serde_json::from_str(include_str!("../../../../assets/object_kinds.json"))
-            .expect("object_kinds.json must be valid"),
+        serde_json::from_str(&text).expect("object_kinds.json must be valid"),
     ))
 });
 

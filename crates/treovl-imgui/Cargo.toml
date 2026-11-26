@@ -22,6 +22,7 @@ rfd = "0.18"
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = "0.34"
 wgpu = { version = "30.0.2", features = ["wgsl"] }
+treovl-base = { path = "../treovl-base" }
 treovl-core = { path = "../treovl-core" }
 treovl-render = { path = "../treovl-render" }
 treovl-facefx = { path = "../treovl-facefx" }

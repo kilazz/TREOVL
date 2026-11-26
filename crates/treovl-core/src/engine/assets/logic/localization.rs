@@ -172,8 +172,8 @@ mod tests {
 
     #[test]
     fn shipped_workbooks_parse_real_rows() {
-        let path = std::path::Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/System_refactored/edit/xml/d__overlordtest_language_resources_system.xml.xml",
+        let path = treovl_base::data::test_game_root().join(
+            "Resources/zzzzzzzz/game/System_refactored/edit/xml/d__overlordtest_language_resources_system.xml.xml",
         );
         let Ok(xml) = std::fs::read_to_string(path) else {
             return;

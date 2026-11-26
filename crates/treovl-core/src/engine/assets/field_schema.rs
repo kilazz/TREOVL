@@ -98,9 +98,12 @@ struct SchemaData {
 }
 
 static SCHEMA: LazyLock<&'static SchemaData> = LazyLock::new(|| {
+    let text = treovl_base::data::load_data(
+        "field_schema.json",
+        include_str!("../../../assets/field_schema.json"),
+    );
     Box::leak(Box::new(
-        serde_json::from_str(include_str!("../../../assets/field_schema.json"))
-            .expect("field_schema.json must be valid"),
+        serde_json::from_str(&text).expect("field_schema.json must be valid"),
     ))
 });
 

@@ -1,0 +1,57 @@
+//! Validates the JSON data tables that replaced hardcoded asset schemas.
+
+use TREOVL::engine::assets::field_schema::{
+    Confidence, field_meaning, material_template, projectile_template,
+};
+use TREOVL::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
+use TREOVL::engine::assets::sniffer::AssetKind;
+use TREOVL::engine::assets::sniffer::sniff_asset;
+
+#[test]
+fn facefx_rig_table_has_all_shipped_rigs() {
+    assert_eq!(FACEFX_RIG_MAPPINGS.len(), 3);
+    let names: Vec<&str> = FACEFX_RIG_MAPPINGS
+        .iter()
+        .map(|rig| rig.rig.as_str())
+        .collect();
+    assert!(names.contains(&"minionmaster"));
+    assert!(names.contains(&"scarecrow"));
+    assert!(names.contains(&"expansion"));
+    for rig in FACEFX_RIG_MAPPINGS.iter() {
+        assert!(!rig.rest_bones.is_empty(), "{} has no rest bones", rig.rig);
+        assert!(!rig.mappings.is_empty(), "{} has no curves", rig.rig);
+        for curve in &rig.mappings {
+            assert!(!curve.bones.is_empty(), "{} / {} has no bones", rig.rig, curve.curve);
+        }
+    }
+}
+
+#[test]
+fn field_schema_keeps_confidence_and_known_type_ids() {
+    let resource = field_meaning(None, None, 20).expect("tag 20");
+    assert_eq!(resource.name, "resource_tag");
+    assert_eq!(resource.confidence, Confidence::Observed);
+
+    let inferred = field_meaning(Some("TREProjectile"), Some(0x0046304A), 32).expect("tag 32");
+    assert_eq!(inferred.name, "collision_type");
+    assert_eq!(inferred.confidence, Confidence::Inferred);
+
+    assert_eq!(
+        projectile_template(Some(0x00463013)),
+        TREOVL::engine::assets::field_schema::ProjectileTemplate::Switch
+    );
+    assert_eq!(
+        material_template(Some(0x00410636)),
+        TREOVL::engine::assets::field_schema::MaterialTemplate::Helmet
+    );
+}
+
+#[test]
+fn object_kind_labels_resolve_from_data() {
+    // A minimal typed container with the point-light type id.
+    let mut chunk = vec![0u8; 32];
+    chunk[0..4].copy_from_slice(&0x00462107u32.to_le_bytes());
+    let sniffed = sniff_asset(&chunk, "chunk_0001_id0x0.bin");
+    assert_eq!(sniffed.kind, AssetKind::Object);
+    assert!(sniffed.kind_name.contains("Point Light"));
+}

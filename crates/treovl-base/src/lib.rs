@@ -5,6 +5,7 @@
 //! can use them without depending on the full `treovl-core` asset pipeline.
 
 pub mod animation;
+pub mod data;
 pub mod format;
 pub mod math;
 

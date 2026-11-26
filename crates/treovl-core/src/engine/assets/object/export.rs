@@ -222,12 +222,13 @@ mod tests {
 
     #[test]
     fn shipped_unparsed_chunks_export_and_roundtrip() {
-        for path in [
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/Character Fallen Knight/data/0/31/21/0/chunk_0090_id0x0.bin",
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/Structures Fake_Tower/data/0/34/21/2/chunk_0303_id0x2.bin",
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/Character Female Peasant/data/0/31/21/5/chunk_0300_id0x5.bin",
+        let root = treovl_base::data::test_game_root().join("Resources/zzzzzzzz/game");
+        for rel in [
+            "Character Fallen Knight/data/0/31/21/0/chunk_0090_id0x0.bin",
+            "Structures Fake_Tower/data/0/34/21/2/chunk_0303_id0x2.bin",
+            "Character Female Peasant/data/0/31/21/5/chunk_0300_id0x5.bin",
         ] {
-            let Ok(data) = std::fs::read(path) else {
+            let Ok(data) = std::fs::read(root.join(rel)) else {
                 continue;
             };
             let sniffed = crate::engine::assets::sniffer::sniff_asset(&data, "chunk");
@@ -235,15 +236,15 @@ mod tests {
                 sniffed.kind,
                 crate::engine::assets::sniffer::AssetKind::Object
             );
-            let json = export_object_to_json(&data).expect(path);
+            let json = export_object_to_json(&data).expect(rel);
             let rebuilt =
                 crate::engine::assets::object::import::import_object_from_json_with_baseline(
                     &json,
                     crate::engine::format::Endian::Little,
                     Some(&data),
                 )
-                .expect(path);
-            assert_eq!(rebuilt, data, "byte-exact roundtrip for {path}");
+                .expect(rel);
+            assert_eq!(rebuilt, data, "byte-exact roundtrip for {rel}");
         }
     }
 

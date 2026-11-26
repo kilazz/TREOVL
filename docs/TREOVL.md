@@ -2822,6 +2822,14 @@ unchanged. Object type-ID labels/icons moved to
 `crates/treovl-core/assets/object_kinds.json`; `sniffer::probes` resolves exact
 IDs and `type_id >> 8` prefixes from that file.
 
+**2026-11-26 data overrides and validation.** All three JSON tables
+(`facefx_rig_mappings.json`, `field_schema.json`, `object_kinds.json`) are read
+through `treovl_base::data::load_data()`, which prefers `TREOVL_DATA_DIR/<name>`
+and falls back to the embedded `include_str!` copy — no rebuild needed to
+override. `tests/data_files.rs` validates rig counts, field-schema confidence
+and type-ID labels. Optional game-data tests use `TREOVL_TEST_GAME` via
+`test_game_root()` instead of baked-in absolute paths.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

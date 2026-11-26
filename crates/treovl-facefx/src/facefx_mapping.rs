@@ -106,8 +106,11 @@ fn contribution(raw: RawContribution) -> FaceFxBoneContribution {
 
 /// All authored rig mappings, parsed once from the embedded JSON table.
 pub static FACEFX_RIG_MAPPINGS: LazyLock<Vec<FaceFxRigMapping>> = LazyLock::new(|| {
-    let raw: RawMappings = serde_json::from_str(include_str!("../assets/facefx_rig_mappings.json"))
-        .expect("facefx_rig_mappings.json must be valid");
+    let text = treovl_base::data::load_data(
+        "facefx_rig_mappings.json",
+        include_str!("../assets/facefx_rig_mappings.json"),
+    );
+    let raw: RawMappings = serde_json::from_str(&text).expect("facefx_rig_mappings.json must be valid");
     raw.rigs
         .into_iter()
         .map(|rig| FaceFxRigMapping {

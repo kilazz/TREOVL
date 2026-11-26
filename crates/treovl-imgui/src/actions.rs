@@ -670,11 +670,12 @@ mod tests {
         };
         use treovl_core::engine::project::{AssetLibrary, normalize_asset_tag};
 
-        let omp = Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp",
+        let root = treovl_base::data::test_game_root();
+        let omp = root.join(
+            "Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp",
         );
-        let resources = Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
-        let (Ok(bytes), Ok(library)) = (std::fs::read(omp), AssetLibrary::scan(resources)) else {
+        let resources = root.join("Resources");
+        let (Ok(bytes), Ok(library)) = (std::fs::read(&omp), AssetLibrary::scan(&resources)) else {
             return;
         };
         let bindings = collect_actor_clip_bindings(&extract_all_cutscenes(&bytes));
@@ -707,8 +708,8 @@ mod tests {
 
     #[test]
     fn actor_clips_are_discovered_for_authored_characters() {
-        let resources = Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
-        let Ok(library) = treovl_core::engine::project::AssetLibrary::scan(resources) else {
+        let resources = treovl_base::data::test_game_root().join("Resources");
+        let Ok(library) = treovl_core::engine::project::AssetLibrary::scan(&resources) else {
             return;
         };
         let Some(character) = library

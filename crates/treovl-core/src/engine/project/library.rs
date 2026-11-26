@@ -570,12 +570,11 @@ mod tests {
 
     #[test]
     fn shipped_characters_are_indexed() {
-        let resources =
-            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
+        let resources = treovl_base::data::test_game_root().join("Resources");
         if !resources.join("zzzzzzzz/game").is_dir() {
             return;
         }
-        let Ok(lib) = AssetLibrary::scan(resources) else {
+        let Ok(lib) = AssetLibrary::scan(&resources) else {
             return;
         };
         assert!(
@@ -588,15 +587,13 @@ mod tests {
 
     #[test]
     fn actor_markers_resolve_to_characters() {
-        let resources =
-            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
-        let level = std::path::Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Maps/PlayerMap.omp",
-        );
+        let root = treovl_base::data::test_game_root();
+        let resources = root.join("Resources");
+        let level = root.join("Maps/PlayerMap.omp");
         if !resources.join("zzzzzzzz/game").is_dir() || !level.is_file() {
             return;
         }
-        let (Ok(bytes), Ok(lib)) = (std::fs::read(level), AssetLibrary::scan(resources)) else {
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&resources)) else {
             return;
         };
         let Ok(instances) = crate::engine::assets::world::map::extract_map_instances(&bytes) else {
@@ -659,15 +656,13 @@ mod tests {
 
     #[test]
     fn shipped_level_meshes_resolve_through_library() {
-        let resources =
-            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
-        let level = std::path::Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Maps/PlayerMap.omp",
-        );
+        let root = treovl_base::data::test_game_root();
+        let resources = root.join("Resources");
+        let level = root.join("Maps/PlayerMap.omp");
         if !resources.join("zzzzzzzz/game").is_dir() || !level.is_file() {
             return;
         }
-        let (Ok(bytes), Ok(lib)) = (std::fs::read(level), AssetLibrary::scan(resources)) else {
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&resources)) else {
             return;
         };
         let Ok(instances) = crate::engine::assets::world::map::extract_map_instances(&bytes) else {
