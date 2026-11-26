@@ -2864,6 +2864,14 @@ no mesh reference (their names are generated from category + index). Level
 resolution now ignores id `0` in OMP resource triples: it collides with
 `chunk_0000` in unrelated packages and produced false mesh matches.
 
+**2026-11-26 every OMP marker is rendered.** Markers without a mesh reference
+(no `mesh_ref_ids`, generated names such as `Entity_60`) no longer disappear:
+the GUI builds a small cube locator at each original position/rotation, sized
+per category from `crates/treovl-imgui/assets/marker_visuals.json` (overridable
+through `TREOVL_DATA_DIR`). Real meshes and actor assemblies are still preferred;
+`DONE ... locators=N` in `%TEMP%\treovl_level_load.log` reports the fallback
+count, and the ImGui log shows unresolved meshes plus shown locators.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

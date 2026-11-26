@@ -1,5 +1,130 @@
 //! Level loading and OMP dependency commands.
 use super::*;
+use serde::Deserialize;
+use std::sync::LazyLock;
+
+#[derive(Deserialize)]
+struct MarkerVisual {
+    size: f32,
+}
+
+#[derive(Deserialize)]
+struct MarkerVisuals {
+    default: MarkerVisual,
+    categories: std::collections::HashMap<String, MarkerVisual>,
+}
+
+static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
+    let text = treovl_base::data::load_data(
+        "marker_visuals.json",
+        include_str!("../../assets/marker_visuals.json"),
+    );
+    Box::leak(Box::new(
+        serde_json::from_str(&text).expect("marker_visuals.json must be valid"),
+    ))
+});
+
+/// Build a small cube locator for an OMP marker that carries no mesh reference.
+/// Every original marker stays visible, sized by its category from JSON data.
+fn marker_placeholder(
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+) -> crate::scene::LevelPart {
+    use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+    use treovl_core::engine::project::types::RenderSubmesh;
+
+    let size = MARKER_VISUALS
+        .categories
+        .get(&inst.category)
+        .unwrap_or(&MARKER_VISUALS.default)
+        .size
+        .max(0.05);
+    let corners: [[f32; 3]; 8] = [
+        [-1.0, -1.0, -1.0],
+        [1.0, -1.0, -1.0],
+        [1.0, 1.0, -1.0],
+        [-1.0, 1.0, -1.0],
+        [-1.0, -1.0, 1.0],
+        [1.0, -1.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [-1.0, 1.0, 1.0],
+    ];
+    let faces: [([f32; 3], [usize; 4]); 6] = [
+        ([1.0, 0.0, 0.0], [1, 2, 6, 5]),
+        ([-1.0, 0.0, 0.0], [4, 7, 3, 0]),
+        ([0.0, 1.0, 0.0], [2, 3, 7, 6]),
+        ([0.0, -1.0, 0.0], [0, 1, 5, 4]),
+        ([0.0, 0.0, 1.0], [5, 6, 7, 4]),
+        ([0.0, 0.0, -1.0], [0, 3, 2, 1]),
+    ];
+    let uvs = [
+        Vector2 { x: 0.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 1.0 },
+        Vector2 { x: 0.0, y: 1.0 },
+    ];
+    let mut positions = Vec::with_capacity(24);
+    let mut normals = Vec::with_capacity(24);
+    let mut mesh_uvs = Vec::with_capacity(24);
+    let mut indices = Vec::with_capacity(36);
+    for (normal, face) in faces {
+        let base = positions.len() as u32;
+        for corner in face {
+            let p = corners[corner];
+            positions.push(Vector3 {
+                x: p[0] * size,
+                y: p[1] * size,
+                z: p[2] * size,
+            });
+            normals.push(Vector3 {
+                x: normal[0],
+                y: normal[1],
+                z: normal[2],
+            });
+            mesh_uvs.push(uvs[face.iter().position(|c| *c == corner).unwrap_or(0)]);
+        }
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    let mut mesh = RenderSubmesh {
+        name: format!("locator:{}", inst.name),
+        rest_positions: positions,
+        rest_normals: normals,
+        rest_tangents: vec![
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            };
+            24
+        ],
+        joints: vec![[0; 4]; 24],
+        weights: vec![
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            };
+            24
+        ],
+        bones: Vec::new(),
+        indices,
+        uvs: mesh_uvs,
+        texture: None,
+        normal_texture: None,
+        mask_texture: None,
+        has_skin_data: false,
+        stride: 32,
+        attribute_names: vec!["Position".into(), "Normal".into(), "Uv".into()],
+        palette_names: Vec::new(),
+        aux_block_ids: Vec::new(),
+        auxiliary_matrix_count: 0,
+        deform_centers: Vec::new(),
+    };
+    bake_level_transform(&mut mesh, inst);
+    let bounds = submesh_bounds(&mesh);
+    crate::scene::LevelPart::new(format!("locator:{}", inst.name), mesh, bounds, 0)
+}
 
 pub(crate) fn level_log(text: &str) {
     let path = std::env::temp_dir().join("treovl_level_load.log");
@@ -141,6 +266,7 @@ impl App {
                 let mut parts = Vec::new();
                 let mut processed = 0usize;
                 let mut missing = 0usize;
+                let mut placeholders = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
@@ -198,6 +324,8 @@ impl App {
                             ),
                             Err(_) => {
                                 missing += 1;
+                                placeholders += 1;
+                                parts.push(marker_placeholder(inst));
                                 if missing_details.len() < 12 {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -217,6 +345,8 @@ impl App {
                             ),
                             Err(_) => {
                                 missing += 1;
+                                placeholders += 1;
+                                parts.push(marker_placeholder(inst));
                                 if missing_details.len() < 12 {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -234,6 +364,8 @@ impl App {
                             continue;
                         }
                         missing += 1;
+                        placeholders += 1;
+                        parts.push(marker_placeholder(inst));
                         if missing_details.len() < 12 {
                             missing_details.push(format!(
                                 "{} [{}] cat={} group={:?} ids={:?}",
@@ -252,6 +384,8 @@ impl App {
                         self.project_dir.as_deref(),
                     ) else {
                         missing += 1;
+                        placeholders += 1;
+                        parts.push(marker_placeholder(inst));
                         if missing_details.len() < 12 {
                             missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
                         }
@@ -278,7 +412,7 @@ impl App {
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} missing={missing} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} missing={missing} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
@@ -292,7 +426,7 @@ impl App {
                     }
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed), {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
+                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
                     logic_counts.0, logic_counts.1
                 ));
                 if missing > 0 {

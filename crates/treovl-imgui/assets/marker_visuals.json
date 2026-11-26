@@ -1,0 +1,18 @@
+{
+  "default": { "size": 0.6 },
+  "categories": {
+    "ActorNode": { "size": 1.1 },
+    "DwarfActor": { "size": 1.1 },
+    "EnemyActor": { "size": 1.1 },
+    "EnemyGroup": { "size": 1.1 },
+    "Entity": { "size": 0.45 },
+    "LightMarker": { "size": 0.35 },
+    "Mechanism": { "size": 0.9 },
+    "PlacementObject": { "size": 0.7 },
+    "Player 1": { "size": 1.1 },
+    "PropObject": { "size": 0.8 },
+    "SpawnerNode": { "size": 0.8 },
+    "TriggerZone": { "size": 0.7 },
+    "ZoneMarker": { "size": 0.6 }
+  }
+}

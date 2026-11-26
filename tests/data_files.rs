@@ -74,3 +74,16 @@ fn character_hint_rules_are_present() {
             .any(|rule| rule["character"] == "minion master")
     );
 }
+
+#[test]
+fn marker_visual_categories_are_present() {
+    let text = include_str!("../crates/treovl-imgui/assets/marker_visuals.json");
+    let json: serde_json::Value = serde_json::from_str(text).expect("marker visuals JSON");
+    assert!(json["default"]["size"].as_f64().is_some_and(|v| v > 0.0));
+    for name in ["Entity", "PlacementObject", "Mechanism", "PropObject"] {
+        assert!(
+            json["categories"][name]["size"].as_f64().is_some_and(|v| v > 0.0),
+            "missing visual for {name}"
+        );
+    }
+}
