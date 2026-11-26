@@ -60,3 +60,17 @@ fn object_kind_labels_resolve_from_data() {
     assert_eq!(sniffed.kind, AssetKind::Object);
     assert!(sniffed.kind_name.contains("Point Light"));
 }
+
+#[test]
+fn character_hint_rules_are_present() {
+    let text = include_str!("../crates/treovl-core/assets/character_hints.json");
+    let json: serde_json::Value = serde_json::from_str(text).expect("character hints JSON");
+    let rules = json["rules"].as_array().expect("rules array");
+    assert!(rules.len() >= 8);
+    assert!(rules
+        .iter()
+        .any(|rule| rule["character"] == "fallen"));
+    assert!(rules
+        .iter()
+        .any(|rule| rule["character"] == "minion master"));
+}

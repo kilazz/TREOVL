@@ -236,8 +236,12 @@ impl App {
                         missing += 1;
                         if missing_details.len() < 12 {
                             missing_details.push(format!(
-                                "{} [{}] ids={:?}",
-                                inst.name, inst.mesh_ref, inst.mesh_ref_ids
+                                "{} [{}] cat={} group={:?} ids={:?}",
+                                inst.name,
+                                inst.mesh_ref,
+                                inst.category,
+                                inst.group_name,
+                                inst.mesh_ref_ids
                             ));
                         }
                         continue;

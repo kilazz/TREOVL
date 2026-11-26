@@ -7,11 +7,36 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use anyhow::Result;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
+
+#[derive(Deserialize)]
+struct CharacterHintRule {
+    /// Optional marker-name/group substring (already normalized).
+    name: Option<String>,
+    /// Optional spawner-category substring (already normalized).
+    category: Option<String>,
+    character: String,
+}
+
+#[derive(Deserialize)]
+struct CharacterHintData {
+    rules: Vec<CharacterHintRule>,
+}
+
+static CHARACTER_HINTS: LazyLock<&'static CharacterHintData> = LazyLock::new(|| {
+    let text = treovl_base::data::load_data(
+        "character_hints.json",
+        include_str!("../../../assets/character_hints.json"),
+    );
+    Box::leak(Box::new(
+        serde_json::from_str(&text).expect("character_hints.json must be valid"),
+    ))
+});
 
 use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
@@ -497,27 +522,26 @@ impl AssetLibrary {
         let category_key = normalize_asset_tag(category);
         let group_key = group_name.map(normalize_asset_tag).unwrap_or_default();
         let search_key = format!("{name_key}{group_key}");
-        let hint = if search_key.contains("sheep") {
-            "sheep"
-        } else if search_key.contains("slug") {
-            "slug"
-        } else if search_key.contains("melee") || search_key.contains("ranged") {
-            "fallen knight"
-        } else if category_key.contains("dwarf") {
-            "dwarf"
-        } else if category_key.contains("enemy") {
-            "fallen knight"
-        } else if category_key.contains("player") || category_key.contains("actor") {
-            // The player character and anonymous actor nodes have no explicit
-            // asset id. Overlord's player is the Minion Master; actor nodes
-            // use the same default body until a script binds another actor.
-            "minion master"
-        } else {
-            ""
-        };
+        let mut hint = "";
+        for rule in &CHARACTER_HINTS.rules {
+            let by_name = rule
+                .name
+                .as_deref()
+                .is_some_and(|needle| search_key.contains(&normalize_asset_tag(needle)));
+            let by_category = rule
+                .category
+                .as_deref()
+                .is_some_and(|needle| category_key.contains(&normalize_asset_tag(needle)));
+            if by_name || by_category {
+                hint = rule.character.as_str();
+                break;
+            }
+        }
         if hint.is_empty() {
             return None;
         }
+        // The shipped base is `Fallen_kinight` (sic); normalize both sides so
+        // the hint still finds it. No hardcoded character list in Rust.
         let hint = normalize_asset_tag(hint);
         let eligible = || {
             self.characters
@@ -716,3 +740,4 @@ mod tests {
         );
     }
 }
+

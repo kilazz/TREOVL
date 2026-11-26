@@ -1,0 +1,12 @@
+{
+  "rules": [
+    { "name": "sheep", "character": "sheep" },
+    { "name": "slug", "character": "slug_baby" },
+    { "name": "melee", "character": "fallen" },
+    { "name": "ranged", "character": "fallen" },
+    { "category": "dwarf", "character": "dwarf" },
+    { "category": "enemy", "character": "fallen" },
+    { "category": "player", "character": "minion master" },
+    { "category": "actor", "character": "minion master" }
+  ]
+}

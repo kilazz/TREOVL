@@ -2851,6 +2851,13 @@ and the open project, reuses already unpacked projects, and indexes their chunks
 `%TEMP%\treovl_level_load.log` now records `DEPS`, `DEP_INDEX` and the first
 missing mesh references.
 
+**2026-11-26 character hint data.** `AssetLibrary::resolve_character` no longer
+contains a hardcoded marker/category chain. The rules live in
+`crates/treovl-core/assets/character_hints.json` (overridable through
+`TREOVL_DATA_DIR`) and are matched by normalized name/group and category in
+order. The `fallen` hint now resolves the shipped `Fallen_kinight` spelling, so
+`EnemyActor`, `EnemyGroup`, `Melee*` and `Ranged*` markers get a body.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
