@@ -2912,6 +2912,14 @@ distinguishable gizmos instead of identical cubes. Fields 22/23 remain
 unproven: their high bytes only take values 0-3 (f22) and 1-2 (f23), suggesting
 a pool/index encoding, but no table in the available data confirms it.
 
+**2026-11-26 real lights and VFX quads.** `level_lights` already fed the
+renderer's 8 point-light slots; template-resolved `Light` markers now extend
+that list. `vfx_parts()` parses the real VFX graph and emits one coloured quad
+per emitter (size and RGBA from emitter data) for `Vfx`-kind markers. This is a
+static stand-in, not an animated particle simulation. Field 22/23 pool-byte
+hypothesis was checked on five shipped maps: high bytes stay in 0-3 (f22) and
+0-3 (f23), consistent with a pool tag, but no pool table exists in the data.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

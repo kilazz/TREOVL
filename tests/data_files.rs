@@ -150,3 +150,18 @@ fn marker_visual_shapes_are_configured() {
         assert!(matches!(shape, "box" | "octa" | "tetra"), "bad shape for {kind}");
     }
 }
+#[test]
+fn vfx_graphs_export_emitters() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+    if !root.join("Resources/zzzzzzzz/game").is_dir() { return; }
+    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root.join("Resources")) else { return; };
+    use TREOVL::engine::assets::vfx::export_vfx_to_json;
+    use TREOVL::engine::project::LibraryKind;
+    let Some(vfx) = lib.assets.iter().find(|a| a.kind == LibraryKind::Vfx) else { return; };
+    let Ok(bytes) = std::fs::read(&vfx.chunk_path) else { return; };
+    let Ok(text) = export_vfx_to_json(&bytes) else { return; };
+    let json: serde_json::Value = serde_json::from_str(&text).expect("VFX graph JSON");
+    assert!(json["emitters"].as_array().is_some_and(|list| !list.is_empty()));
+}

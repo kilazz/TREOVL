@@ -188,6 +188,121 @@ fn marker_placeholder(
     )
 }
 
+/// Turn a VFX template into small coloured quads, one per parsed emitter.
+/// This is a lightweight stand-in for the game's particle system: emitter
+/// count, size and colour come from the real VFX data, not from a guess.
+fn vfx_parts(
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+    path: &std::path::Path,
+    label: &str,
+) -> Vec<crate::scene::LevelPart> {
+    use treovl_core::engine::assets::vfx::export_vfx_to_json;
+    use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+    use treovl_core::engine::project::types::RenderSubmesh;
+    use std::sync::Arc;
+
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    let Ok(text) = export_vfx_to_json(&bytes) else {
+        return Vec::new();
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(emitters) = json["emitters"].as_array() else {
+        return Vec::new();
+    };
+    let mut parts = Vec::new();
+    for (index, emitter) in emitters.iter().take(4).enumerate() {
+        let size = emitter["size"].as_f64().unwrap_or(0.5).max(0.05) as f32;
+        let rgba = emitter["color_rgba"].as_str().unwrap_or("1,1,1,1");
+        let mut channels = [255u8; 4];
+        for (slot, raw) in rgba.split([',', ' ']).filter(|s| !s.is_empty()).take(4).enumerate() {
+            if let Ok(value) = raw.parse::<f32>() {
+                channels[slot] = (value.clamp(0.0, 1.0) * 255.0) as u8;
+            }
+        }
+        let offset = (index as f32) * size * 0.6;
+        let center = [
+            inst.position[0] + offset,
+            inst.position[1],
+            inst.position[2] + offset * 0.3,
+        ];
+        let corners = [
+            [-size, -size],
+            [size, -size],
+            [size, size],
+            [-size, size],
+        ];
+        let positions = corners
+            .iter()
+            .map(|[x, y]| Vector3 {
+                x: center[0] + x,
+                y: center[1] + y,
+                z: center[2],
+            })
+            .collect();
+        let mesh = RenderSubmesh {
+            name: format!("vfx:{label}/emitter{index}"),
+            rest_positions: positions,
+            rest_normals: vec![
+                Vector3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 1.0,
+                };
+                4
+            ],
+            rest_tangents: vec![
+                Vector4 {
+                    x: 1.0,
+                    y: 0.0,
+                    z: 0.0,
+                    w: 1.0,
+                };
+                4
+            ],
+            joints: vec![[0; 4]; 4],
+            weights: vec![
+                Vector4 {
+                    x: 1.0,
+                    y: 0.0,
+                    z: 0.0,
+                    w: 0.0,
+                };
+                4
+            ],
+            bones: Vec::new(),
+            indices: vec![0, 1, 2, 0, 2, 3],
+            uvs: vec![
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 1.0 },
+                Vector2 { x: 0.0, y: 1.0 },
+            ],
+            texture: Some(Arc::new((1, 1, channels.to_vec()))),
+            normal_texture: None,
+            mask_texture: None,
+            has_skin_data: false,
+            stride: 32,
+            attribute_names: vec!["Position".into(), "Normal".into(), "Uv".into()],
+            palette_names: Vec::new(),
+            aux_block_ids: Vec::new(),
+            auxiliary_matrix_count: 0,
+            deform_centers: Vec::new(),
+        };
+        let bounds = submesh_bounds(&mesh);
+        parts.push(crate::scene::LevelPart::new(
+            format!("vfx:{label}/emitter{index}"),
+            mesh,
+            bounds,
+            0,
+        ));
+    }
+    parts
+}
+
 /// Decode the terrain chunk of an OMP into a renderable submesh.
 fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
     use treovl_core::engine::assets::parse_chunk_elements;
@@ -379,7 +494,7 @@ impl App {
                         return;
                     }
                 };
-                let lights: Vec<[f32; 3]> = instances
+                let mut lights: Vec<[f32; 3]> = instances
                     .iter()
                     .filter(|i| {
                         let s = format!("{} {}", i.name, i.category).to_ascii_lowercase();
@@ -453,11 +568,25 @@ impl App {
                 let template_kinds = self
                     .asset_library
                     .build_object_template_kinds(&dependencies);
+                let template_asset_paths = self
+                    .asset_library
+                    .build_object_template_asset_paths(&dependencies);
+                for inst in &instances {
+                    if inst
+                        .template_ref
+                        .and_then(|key| template_kinds.get(&key))
+                        .is_some_and(|kind| kind == "Light")
+                        && lights.len() < 8
+                    {
+                        lights.push(inst.position);
+                    }
+                }
                 level_log(&format!(
-                    "TEMPLATES meshes={} labels={} kinds={}",
+                    "TEMPLATES meshes={} labels={} kinds={} lights={}",
                     template_lookup.len(),
                     template_labels.len(),
-                    template_kinds.len()
+                    template_kinds.len(),
+                    lights.len().min(8)
                 ));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
@@ -470,6 +599,7 @@ impl App {
                 let mut missing = 0usize;
                 let mut placeholders = 0usize;
                 let mut templates = 0usize;
+                let mut vfx_parts_count = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
@@ -585,6 +715,19 @@ impl App {
                                 continue;
                             }
                         }
+                    } else if template_kind == Some("Vfx")
+                        && let Some((dep, object)) = inst.template_ref
+                        && let Some(path) = template_asset_paths.get(&(dep, object))
+                    {
+                        let emitted = vfx_parts(inst, path, template_label.unwrap_or("vfx"));
+                        if emitted.is_empty() {
+                            placeholders += 1;
+                            parts.push(marker_placeholder(inst, template_label, template_kind));
+                        } else {
+                            vfx_parts_count += emitted.len();
+                            parts.extend(emitted);
+                        }
+                        continue;
                     } else {
                         let assembled =
                             assemble_actor_parts(self, inst, &mut animated_parts, &clip_bindings);
@@ -643,7 +786,7 @@ impl App {
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} missing={missing} templates={templates} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} missing={missing} templates={templates} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
@@ -657,7 +800,7 @@ impl App {
                     }
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
+                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes, {vfx_parts_count} VFX quads), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
                     logic_counts.0, logic_counts.1
                 ));
                 if missing > 0 {

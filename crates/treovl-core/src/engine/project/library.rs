@@ -675,6 +675,43 @@ impl AssetLibrary {
         labels
     }
 
+    /// Chunk paths of template assets of any kind, keyed by marker reference.
+    pub fn build_object_template_asset_paths(
+        &self,
+        dependencies: &[OmpDependency],
+    ) -> HashMap<(u32, u32), PathBuf> {
+        let projects: HashMap<String, u32> = dependencies
+            .iter()
+            .filter_map(|dep| {
+                Path::new(&dep.rpk_filename)
+                    .file_stem()
+                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+            })
+            .collect();
+        let mut paths = HashMap::new();
+        for asset in &self.assets {
+            let Some(dep) = projects.get(&asset.project) else {
+                continue;
+            };
+            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
+                continue;
+            };
+            let Ok(object) = object.parse::<u32>() else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+                continue;
+            };
+            for key in mesh_identity_keys(&bytes) {
+                if let Some(resolved) = self.resolve_identity(&key) {
+                    paths.insert((*dep, object), resolved.chunk_path.clone());
+                    break;
+                }
+            }
+        }
+        paths
+    }
+
     /// Kind name of the template asset reachable from an OMP marker.
     /// Used by the GUI to pick a gizmo shape for VFX/light/parameter markers.
     pub fn build_object_template_kinds(
