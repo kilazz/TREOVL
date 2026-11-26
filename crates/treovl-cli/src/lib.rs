@@ -372,6 +372,31 @@ fn cli_inspect_voice(voice: &std::path::Path) -> Result<()> {
     for cue in package.voice_cues.iter().take(12) {
         println!("  {:>5} | {}", cue.cue_id, cue.sample_id);
     }
+    use treovl_core::engine::assets::vpk::extract_voice_samples;
+    let samples = extract_voice_samples(&data);
+    println!("Samples:     {}", samples.len());
+    for sample in samples.iter().take(8) {
+        println!(
+            "  slot {:>3} | {} -> {}",
+            sample.slot.map(|s| s.to_string()).unwrap_or_else(|| "-".into()),
+            sample.cue_name,
+            sample.wav_name
+        );
+    }
+    use treovl_core::engine::assets::vpk::{map_cues_to_samples, parse_voice_sample_records};
+    if let Ok(records) = parse_voice_sample_records(&data) {
+        println!("Cue to sample mapping (inferred):");
+        for mapping in map_cues_to_samples(&package, &records) {
+            println!(
+                "  cue {:>3} | {} -> slot {:>3} | {} -> {}",
+                mapping.cue_id,
+                mapping.sample_id,
+                mapping.slot,
+                mapping.cue_name,
+                mapping.wav_name
+            );
+        }
+    }
     Ok(())
 }
 
@@ -381,7 +406,7 @@ fn cli_extract_voice(voice: &std::path::Path, out_dir: &std::path::Path) -> Resu
     let samples = extract_voice_samples(&data);
     fs::create_dir_all(out_dir)?;
     for sample in &samples {
-        let path = out_dir.join(format!("voice_{:03}.wav", sample.index));
+        let path = out_dir.join(sample.file_name());
         fs::write(path, &sample.wav)?;
     }
     println!("[+] Extracted {} WAV samples into {:?}", samples.len(), out_dir);

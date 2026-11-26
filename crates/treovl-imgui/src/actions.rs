@@ -496,7 +496,7 @@ impl App {
                 let samples = extract_voice_samples(&bytes);
                 let mut written = 0usize;
                 for sample in &samples {
-                    let path = out_dir.join(format!("voice_{:03}.wav", sample.index));
+                    let path = out_dir.join(sample.file_name());
                     if std::fs::write(path, &sample.wav).is_ok() {
                         written += 1;
                     }

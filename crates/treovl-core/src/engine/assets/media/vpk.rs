@@ -40,6 +40,12 @@ pub struct VoiceCueJson {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceSample {
     pub index: usize,
+    /// Slot in the sample container, when the structured container is present.
+    pub slot: Option<u32>,
+    /// Engine cue name (`Attack01`), when available.
+    pub cue_name: String,
+    /// Original source wav name (`Attack01.wav`), when available.
+    pub wav_name: String,
     pub offset: usize,
     pub length: usize,
     pub channels: u16,
@@ -48,8 +54,200 @@ pub struct VoiceSample {
     pub wav: Vec<u8>,
 }
 
+/// Inferred link between a small cue element and a sample slot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VoiceCueMapping {
+    pub cue_id: u32,
+    pub sample_id: String,
+    pub slot: u32,
+    pub cue_name: String,
+    pub wav_name: String,
+}
+
+/// Connect cue elements (23+) to sample slots by their numeric sample ids.
+///
+/// Shipped packs list fourteen consecutive ids (`18061..18074`) and the sample
+/// container numbers its slots from zero, so `id - min(id)` is a strong
+/// inference. The authoritative table lives in `MinionVoice_Basic_<LANG>.clb`,
+/// which is not shipped with the game, so this stays an inference in code.
+pub fn map_cues_to_samples(
+    package: &VoicePackageJson,
+    records: &[VoiceSampleRecord],
+) -> Vec<VoiceCueMapping> {
+    let mut ids: Vec<(u32, u32)> = package
+        .voice_cues
+        .iter()
+        .filter_map(|cue| cue.sample_id.parse::<u32>().ok().map(|id| (cue.cue_id, id)))
+        .collect();
+    ids.sort_unstable_by_key(|(_, id)| *id);
+    let Some(base) = ids.first().map(|(_, id)| *id) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(ids.len());
+    for (cue_id, id) in ids {
+        let slot = id.saturating_sub(base);
+        if let Some(record) = records.iter().find(|record| record.slot == slot) {
+            out.push(VoiceCueMapping {
+                cue_id,
+                sample_id: id.to_string(),
+                slot,
+                cue_name: record.cue_name.clone(),
+                wav_name: record.wav_name.clone(),
+            });
+        }
+    }
+    out
+}
+
+impl VoiceSample {
+    /// Safe output file name: the engine cue name when known, slot otherwise.
+    pub fn file_name(&self) -> String {
+        let stem = if self.cue_name.is_empty() {
+            format!("voice_{:03}", self.index)
+        } else {
+            let cleaned: String = self
+                .cue_name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            if cleaned.is_empty() {
+                format!("voice_{:03}", self.index)
+            } else {
+                cleaned
+            }
+        };
+        format!("{stem}.wav")
+    }
+}
+
+/// A sample slot from the big element 26 container, with its engine cue name.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VoiceSampleRecord {
+    /// Slot id (element id inside the sample container).
+    pub slot: u32,
+    /// Bank tag, e.g. `[MINIONVOICE_BASIC_ENG]SFX`.
+    pub bank: String,
+    /// Engine cue name, e.g. `Attack01`.
+    pub cue_name: String,
+    /// Original wav file name, e.g. `Attack01.wav`.
+    pub wav_name: String,
+    pub sample: VoiceSample,
+}
+
+fn length_prefixed_ascii(data: &[u8], pos: usize) -> Option<String> {
+    let len = u32::from_le_bytes(data.get(pos..pos + 4)?.try_into().ok()?) as usize;
+    if !(3..=128).contains(&len) {
+        return None;
+    }
+    let bytes = data.get(pos + 4..pos + 4 + len)?;
+    let text = bytes
+        .iter()
+        .map(|&b| if (0x20..=0x7E).contains(&b) { b as char } else { ' ' })
+        .collect::<String>();
+    let trimmed = text.trim_matches(' ').trim_end_matches('\0').trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Parse the structured sample container (element 26) of a voice package.
+///
+/// Each slot stores a bank tag, a cue name, the source wav name and the RIFF
+/// payload. This is the reliable `cue name -> wav` mapping; the small cue
+/// elements (23+) only carry numeric sample ids from the voice CLB.
+pub fn parse_voice_sample_records(data: &[u8]) -> Result<Vec<VoiceSampleRecord>> {
+    let payload = if data.len() >= HEADER_SIZE + FOOTER_SIZE
+        && (data.starts_with(b"RPK\0") || data.starts_with(b"PRP\0"))
+    {
+        &data[HEADER_SIZE..data.len() - FOOTER_SIZE]
+    } else {
+        data
+    };
+    let (_, root) = treovl_base::parse_chunk_elements(payload)
+        .context("Failed to parse voice package root container")?;
+    let blob = root
+        .iter()
+        .find(|(id, _)| *id == 26)
+        .map(|(_, data)| data.as_slice())
+        .ok_or_else(|| anyhow::anyhow!("Voice package has no sample container"))?;
+    // The sample container has a 3 byte `01 01 00` prefix before its table.
+    let table = treovl_base::format::parse_raw_container_table(blob, 3, false)
+        .context("Failed to parse voice sample container table")?;
+    let slots = treovl_base::format::extract_slices_from_table(blob, &table);
+
+    let mut records = Vec::with_capacity(slots.len());
+    for (slot, _, bytes) in slots {
+        let mut strings = Vec::new();
+        for pos in 0..bytes.len().min(96) {
+            if let Some(text) = length_prefixed_ascii(bytes, pos) {
+                strings.push(text);
+            }
+        }
+        if strings.len() < 3 {
+            continue;
+        }
+        let riff = bytes
+            .windows(4)
+            .position(|w| w == b"RIFF")
+            .ok_or_else(|| anyhow::anyhow!("Voice sample slot {slot} has no RIFF header"))?;
+        if riff + 12 > bytes.len() || &bytes[riff + 8..riff + 12] != b"WAVE" {
+            continue;
+        }
+        let size = u32::from_le_bytes(bytes[riff + 4..riff + 8].try_into()?) as usize;
+        let end = riff + 8 + size;
+        if end > bytes.len() {
+            continue;
+        }
+        let mut channels = 1;
+        let mut sample_rate = 0;
+        let mut bits_per_sample = 16;
+        if &bytes[riff + 12..riff + 16] == b"fmt "
+            && riff + 24 <= end
+            && u32::from_le_bytes(bytes[riff + 16..riff + 20].try_into()?) >= 16
+        {
+            let fmt = riff + 20;
+            channels = u16::from_le_bytes(bytes[fmt + 2..fmt + 4].try_into()?);
+            sample_rate = u32::from_le_bytes(bytes[fmt + 4..fmt + 8].try_into()?);
+            bits_per_sample = u16::from_le_bytes(bytes[fmt + 14..fmt + 16].try_into()?);
+        }
+        records.push(VoiceSampleRecord {
+            slot,
+            bank: strings[0].clone(),
+            cue_name: strings[strings.len() - 2].clone(),
+            wav_name: strings[strings.len() - 1].clone(),
+            sample: VoiceSample {
+                index: records.len(),
+                slot: Some(slot),
+                cue_name: strings[strings.len() - 2].clone(),
+                wav_name: strings[strings.len() - 1].clone(),
+                offset: riff,
+                length: end - riff,
+                channels,
+                sample_rate,
+                bits_per_sample,
+                wav: bytes[riff..end].to_vec(),
+            },
+        });
+    }
+    Ok(records)
+}
+
 /// Find every complete RIFF/WAVE sample in a voice package.
 pub fn extract_voice_samples(data: &[u8]) -> Vec<VoiceSample> {
+    if let Ok(records) = parse_voice_sample_records(data)
+        && !records.is_empty()
+    {
+        return records.into_iter().map(|record| record.sample).collect();
+    }
+
     let mut samples = Vec::new();
     let mut pos = 0usize;
     while pos + 44 <= data.len() {
@@ -91,6 +289,9 @@ pub fn extract_voice_samples(data: &[u8]) -> Vec<VoiceSample> {
         let index = samples.len();
         samples.push(VoiceSample {
             index,
+            slot: None,
+            cue_name: String::new(),
+            wav_name: String::new(),
             offset: start,
             length: end - start,
             channels,
@@ -305,6 +506,36 @@ mod tests {
         let samples = extract_voice_samples(&data);
         assert!(samples.len() > 100, "only {} samples", samples.len());
         println!("{} samples, first {} Hz", samples.len(), samples[0].sample_rate);
+    }
+
+    #[test]
+    fn shipped_voice_pack_cue_names_are_recovered() {
+        let path = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/MinionVoiceData_ENGLISH.pvp",
+        );
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
+        let records = parse_voice_sample_records(&data).expect("parse sample records");
+        assert!(!records.is_empty());
+        assert_eq!(records[0].cue_name, "Attack01");
+        assert_eq!(records[0].wav_name, "Attack01.wav");
+        assert_eq!(records[0].sample.file_name(), "Attack01.wav");
+        for record in records.iter().take(12) {
+            println!(
+                "slot {} | {} | {} -> {}",
+                record.slot, record.bank, record.cue_name, record.wav_name
+            );
+        }
+        let package = parse_voice_package(&data).expect("parse package");
+        let mapping = map_cues_to_samples(&package, &records);
+        assert_eq!(mapping.len(), package.voice_cues.len());
+        let first = mapping
+            .iter()
+            .find(|entry| entry.sample_id == "18061")
+            .expect("lowest sample id");
+        assert_eq!(first.cue_id, 25);
+        assert_eq!(first.cue_name, "Attack01");
     }
 
     #[test]

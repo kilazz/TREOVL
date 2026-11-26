@@ -2709,7 +2709,13 @@ metadata twins) via `vpk::parse_voice_package()`, and every unpacked
 with language, bank id, cue count and base CLB, and offers a searchable locale
 line view. `extract_voice_samples()` finds complete RIFF/WAVE samples inside a
 `.pvp` (163 in the English pack) and writes them as `voice_NNN.wav`; the same
-`Extract WAVs` button is available in the Library tab. CLI: `inspect-voice`,
+`Extract WAVs` button is available in the Library tab. Element 26 of a
+`.pvp` is a 163-slot container; each slot carries a bank tag, cue name and
+source wav name, so samples are now extracted under their engine cue names
+(`Attack01.wav`, ...). `map_cues_to_samples()` links the 14 cue elements to
+slots via their consecutive numeric ids (`18061..18074` -> `Attack01..03`,
+`Attack04..06`, `Charge01..05`, `ComingBack01..03`); this is an inference
+because the authoritative `MinionVoice_Basic_<LANG>.clb` is not shipped. CLI: `inspect-voice`,
 `export-voice`, `extract-voice-samples`, `export-localization`.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through

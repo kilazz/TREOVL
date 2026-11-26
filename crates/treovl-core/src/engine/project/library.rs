@@ -14,7 +14,10 @@ use walkdir::WalkDir;
 
 use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
-use crate::engine::assets::vpk::{VoicePackageJson, parse_voice_package};
+use crate::engine::assets::vpk::{
+    VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
+    parse_voice_sample_records,
+};
 use crate::engine::container::identity::IdentityMap;
 
 use super::normalize_asset_tag;
@@ -117,6 +120,8 @@ pub struct AssetLibrary {
     pub quest_sources: Vec<PathBuf>,
     /// Voice packages: (language, source path, parsed package).
     pub voice_packages: Vec<(String, PathBuf, VoicePackageJson)>,
+    /// Inferred cue -> sample mappings, aligned with `voice_packages`.
+    pub voice_mappings: Vec<Vec<VoiceCueMapping>>,
     /// Localized lines from all unpacked development workbooks.
     pub localization: Vec<LocalizationEntry>,
     by_name: HashMap<String, usize>,
@@ -296,6 +301,10 @@ impl AssetLibrary {
                         if let Ok(bytes) = std::fs::read(&path)
                             && let Ok(package) = parse_voice_package(&bytes)
                         {
+                            let mappings = parse_voice_sample_records(&bytes)
+                                .map(|records| map_cues_to_samples(&package, &records))
+                                .unwrap_or_default();
+                            lib.voice_mappings.push(mappings);
                             lib.voice_packages
                                 .push((language.clone(), path.clone(), package));
                         }

@@ -581,6 +581,17 @@ fn draw_library_tab(
             file_name
         ));
         ui.text_disabled(format!("CLB: {}", package.base_voice_clb));
+        if let Some(mappings) = library.voice_mappings.get(index) {
+            for mapping in mappings.iter().take(3) {
+                ui.text_disabled(format!(
+                    "  cue {} [{}] -> {}",
+                    mapping.cue_id, mapping.sample_id, mapping.cue_name
+                ));
+            }
+            if mappings.len() > 3 {
+                ui.text_disabled(format!("  ... {} more cues", mappings.len() - 3));
+            }
+        }
         if wide_button(ui, "Extract WAVs") {
             actions.borrow_mut().push(GuiAction::ExtractVoiceSamples {
                 source: path.clone(),
