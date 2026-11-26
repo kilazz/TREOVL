@@ -89,3 +89,30 @@ fn marker_visual_categories_are_present() {
         );
     }
 }
+
+#[test]
+fn object_template_index_resolves_shipped_markers() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+    if !root.join("Resources/zzzzzzzz/game").is_dir() {
+        return;
+    }
+    let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        return;
+    };
+    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root.join("Resources")) else {
+        return;
+    };
+    use TREOVL::engine::assets::world::map::{parse_omp_dependencies, parse_omp_spawners};
+    let index = lib.build_object_template_index(&parse_omp_dependencies(&data));
+    let hits = parse_omp_spawners(&data)
+        .iter()
+        .filter(|spawner| {
+            spawner
+                .template_ref
+                .is_some_and(|key| index.contains_key(&key))
+        })
+        .count();
+    assert!(hits > 100, "only {hits} markers resolved to template meshes");
+}

@@ -163,7 +163,9 @@ impl App {
     fn handle_level_action_inner(&mut self, action: GuiAction) {
         match action {
             GuiAction::LoadLevel { path } => {
-                use treovl_core::engine::assets::world::map::extract_map_instances;
+                use treovl_core::engine::assets::world::map::{
+                    extract_map_instances, parse_omp_dependencies,
+                };
                 use treovl_core::engine::project::load_mesh_with_smart_texture;
                 use treovl_core::engine::project::normalize_asset_tag;
                 level_log(&format!("START {}", path.display()));
@@ -262,11 +264,20 @@ impl App {
                     self.asset_library.characters.len(),
                     self.level_chunk_index.len()
                 ));
+                // Field 11 of an OMP marker encodes (dependency index << 6) and
+                // an object index in that dependency RPK. The core follows the
+                // OBJ template to its MESH identity key.
+                let dependencies = parse_omp_dependencies(&bytes);
+                let template_lookup = self
+                    .asset_library
+                    .build_object_template_index(&dependencies);
+                level_log(&format!("TEMPLATES {}", template_lookup.len()));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
                 let mut processed = 0usize;
                 let mut missing = 0usize;
                 let mut placeholders = 0usize;
+                let mut templates = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
@@ -354,6 +365,26 @@ impl App {
                                 continue;
                             }
                         }
+                    } else if let Some((dep, object)) = inst.template_ref
+                        && let Some(path) = template_lookup.get(&(dep, object))
+                    {
+                        match std::fs::read(path) {
+                            Ok(b) => {
+                                templates += 1;
+                                (
+                                    b,
+                                    path.file_stem()
+                                        .map(|s| s.to_string_lossy().into_owned())
+                                        .unwrap_or_else(|| inst.mesh_ref.clone()),
+                                )
+                            }
+                            Err(_) => {
+                                missing += 1;
+                                placeholders += 1;
+                                parts.push(marker_placeholder(inst));
+                                continue;
+                            }
+                        }
                     } else {
                         let assembled =
                             assemble_actor_parts(self, inst, &mut animated_parts, &clip_bindings);
@@ -412,7 +443,7 @@ impl App {
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} missing={missing} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} missing={missing} templates={templates} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
@@ -426,7 +457,7 @@ impl App {
                     }
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
+                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
                     logic_counts.0, logic_counts.1
                 ));
                 if missing > 0 {

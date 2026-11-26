@@ -39,6 +39,7 @@ static CHARACTER_HINTS: LazyLock<&'static CharacterHintData> = LazyLock::new(|| 
 });
 
 use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
+use crate::engine::assets::world::map::OmpDependency;
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
 use crate::engine::assets::vpk::{
     VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
@@ -166,6 +167,30 @@ fn chunk_numbers(name: &str) -> Option<(u32, u32)> {
     let hex = parts.next()?.strip_prefix("id0x")?;
     let id = u32::from_str_radix(hex, 16).ok()?;
     Some((index, id))
+}
+
+/// Extract `[CATEGORY]MESH\N` identity keys embedded in an OBJ template chunk.
+fn mesh_identity_keys(bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut keys = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = text[pos..].find("]MESH\\") {
+        let start = pos + rel;
+        let Some(begin) = text[..start].rfind('[') else {
+            pos = start + 6;
+            continue;
+        };
+        let after = start + 6;
+        let digits: String = text[after..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        if !digits.is_empty() {
+            keys.push(format!("{}]MESH\\{}", &text[begin..start], digits));
+        }
+        pos = after;
+    }
+    keys
 }
 
 impl AssetLibrary {
@@ -565,6 +590,50 @@ impl AssetLibrary {
         self.by_key
             .get(&normalize_asset_tag(key))
             .and_then(|index| self.assets.get(*index))
+    }
+
+    /// Follow OMP marker template references to real mesh chunks.
+    ///
+    /// A marker stores `(dependency index, object index)` in field 11. The
+    /// object index selects an `OBJ` asset in that dependency project; the OBJ
+    /// chunk embeds `[CATEGORY]MESH\N` identity keys which resolve here to the
+    /// actual mesh. This is data-driven: no per-map hardcoding.
+    pub fn build_object_template_index(
+        &self,
+        dependencies: &[OmpDependency],
+    ) -> HashMap<(u32, u32), PathBuf> {
+        let projects: HashMap<String, u32> = dependencies
+            .iter()
+            .filter_map(|dep| {
+                Path::new(&dep.rpk_filename)
+                    .file_stem()
+                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+            })
+            .collect();
+        let mut index = HashMap::new();
+        for asset in &self.assets {
+            let Some(dep) = projects.get(&asset.project) else {
+                continue;
+            };
+            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
+                continue;
+            };
+            let Ok(object) = object.parse::<u32>() else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+                continue;
+            };
+            for key in mesh_identity_keys(&bytes) {
+                if let Some(mesh) = self.resolve_identity(&key)
+                    && mesh.kind == LibraryKind::Mesh
+                {
+                    index.insert((*dep, object), mesh.chunk_path.clone());
+                    break;
+                }
+            }
+        }
+        index
     }
 
     /// Assets of one class, in scan order.

@@ -130,6 +130,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
         let mut radius = None;
         let mut group_id = None;
         let mut mesh_ref_ids = None;
+        let mut template_ref = None;
 
         for (fid, fdata) in &fields {
             match *fid {
@@ -153,6 +154,13 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                         if (norm_sq - 1.0).abs() < 0.15 {
                             rotation_raw = Some([qx, qy, qz, qw]);
                         }
+                    }
+                }
+                11 if fdata.len() >= 4 => {
+                    let value = Cursor::new(fdata).read_u32::<LittleEndian>().unwrap_or(0);
+                    if value != 0 && value != u32::MAX {
+                        // High word: (dependency index) << 6. Low word: object index.
+                        template_ref = Some((value >> 22, value & 0xFFFF));
                     }
                 }
                 12 | 31 | 32 | 62 => {
@@ -224,6 +232,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                 radius,
                 group_id,
                 mesh_ref_ids,
+                template_ref,
                 group_name: group_id.and_then(|gid| spawner_groups.get(&gid).cloned()),
             });
         }
@@ -231,5 +240,9 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
 
     spawners
 }
+
+
+
+
 
 

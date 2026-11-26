@@ -2872,6 +2872,16 @@ through `TREOVL_DATA_DIR`). Real meshes and actor assemblies are still preferred
 `DONE ... locators=N` in `%TEMP%\treovl_level_load.log` reports the fallback
 count, and the ImGui log shows unresolved meshes plus shown locators.
 
+**2026-11-26 OMP object template resolution.** Marker field 11 encodes a
+dependency index (`field11 >> 22`) and an object index (`field11 & 0xFFFF`).
+`AssetLibrary::build_object_template_index()` follows that object index to an
+`OBJ` asset in the matching dependency project, reads its embedded
+`[CATEGORY]MESH\N` identity keys and resolves them to real mesh chunks. The GUI
+uses this before falling back to locators; on the shipped `PlayerMap.omp` it
+resolves 379 markers to original meshes. `MapInstance::template_ref` carries the
+decoded pair. `tests/data_files.rs` asserts the shipped map resolves >100
+markers.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

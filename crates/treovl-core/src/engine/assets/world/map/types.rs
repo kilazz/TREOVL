@@ -39,6 +39,9 @@ pub struct OmpSpawner {
     /// Name of the spawner group (when the OMP declares one).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_name: Option<String>,
+    /// Template reference encoded in field 11: (dependency index, object index).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_ref: Option<(u32, u32)>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -65,6 +68,9 @@ pub struct MapInstance {
     /// Name of the spawner group, used to pick an actor character.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_name: Option<String>,
+    /// Field 11 template reference: (dependency index, object index).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_ref: Option<(u32, u32)>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

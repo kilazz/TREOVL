@@ -236,6 +236,7 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             radius: s.radius,
             mesh_ref_ids: s.mesh_ref_ids,
             group_name: s.group_name,
+            template_ref: s.template_ref,
         })
         .collect())
 }
