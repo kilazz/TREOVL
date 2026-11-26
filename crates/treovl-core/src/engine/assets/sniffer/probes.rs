@@ -7,6 +7,51 @@
 use super::{AssetKind, SniffedAsset, create_sniffed, is_audio_container, is_string_list_data};
 use crate::engine::assets::parse_typed_container;
 use crate::engine::format::magic;
+use serde::Deserialize;
+use std::sync::LazyLock;
+
+#[derive(Deserialize)]
+struct ObjectKindEntry {
+    #[serde(alias = "type_id", alias = "high_byte")]
+    code: String,
+    label: String,
+    icon: String,
+}
+
+#[derive(Deserialize)]
+struct ObjectKindData {
+    exact: Vec<ObjectKindEntry>,
+    prefixes: Vec<ObjectKindEntry>,
+    default: ObjectKindEntry,
+}
+
+static OBJECT_KINDS: LazyLock<&'static ObjectKindData> = LazyLock::new(|| {
+    Box::leak(Box::new(
+        serde_json::from_str(include_str!("../../../../assets/object_kinds.json"))
+            .expect("object_kinds.json must be valid"),
+    ))
+});
+
+fn object_label_icon(type_id: u32) -> (&'static str, &'static str) {
+    let exact = OBJECT_KINDS.exact.iter().find(|entry| {
+        u32::from_str_radix(&entry.code, 16) == Ok(type_id)
+    });
+    if let Some(entry) = exact {
+        return (entry.label.as_str(), entry.icon.as_str());
+    }
+    let high = type_id >> 8;
+    if let Some(entry) = OBJECT_KINDS
+        .prefixes
+        .iter()
+        .find(|entry| u32::from_str_radix(&entry.code, 16) == Ok(high))
+    {
+        return (entry.label.as_str(), entry.icon.as_str());
+    }
+    (
+        OBJECT_KINDS.default.label.as_str(),
+        OBJECT_KINDS.default.icon.as_str(),
+    )
+}
 
 /// Recognises a chunk. `None` means "not my format".
 pub(super) type Probe = fn(&[u8], &str) -> Option<SniffedAsset>;
@@ -256,26 +301,7 @@ pub(super) fn probe_object(data: &[u8], filename_hint: &str) -> Option<SniffedAs
         u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap_or_default())
     };
 
-    let label = match type_id {
-        0x00462107 => "Point Light Object (TREPointLight)",
-        0x00462103 => "Logic/Environment Marker (TRELogicMarker)",
-        0x00464661 => "Sound Marker Object (TRESoundMarker)",
-        0x00464665 | 0x00464669 => "Pushable Wheel Mechanism (TREPushableWheel)",
-        0x00464181 => "Minion Spawner Gate (TREMinionGate)",
-        0x00464681 => "Upgrade Portal (TREUpgradePortal)",
-        0x00464621 => "Placement Object (TREPlacementObject)",
-        0x00464003 => "Actor Placement (TREActor)",
-        _ if (type_id >> 8) == 0x004650 => "Interactive Mechanism / Door (TREDoorController)",
-        _ if (type_id >> 8) == 0x004621 => "World Marker / Light (TRELightMarker)",
-        _ if (type_id >> 8) == 0x004646 => "Scene Object / Mechanism (TREMechanism)",
-        _ => "Model Resource (Entity/Prop)",
-    };
-    let icon = match type_id {
-        0x00462107 => "💡",
-        0x00464665 | 0x00464669 => "⚙️",
-        _ if (type_id >> 8) == 0x004650 => "🚪",
-        _ => "🧊",
-    };
+    let (label, icon) = object_label_icon(type_id);
 
     Some(create_sniffed(
         AssetKind::Object,

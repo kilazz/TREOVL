@@ -2814,6 +2814,14 @@ from `facefx_type_map.rs`; `curve_for_type()` now reads only discovered
 reconstruction against the JSON bone mappings. FaceFX 22/22 graph roundtrips
 remain byte identical.
 
+**2026-11-26 schema and type-ID data.** `field_schema.rs` no longer holds
+match arms: its recovered decision table lives in
+`crates/treovl-core/assets/field_schema.json` (134 KB) and is loaded once into
+a leaked `LazyLock` so all existing `&'static str` / `&'static [u32]` APIs stay
+unchanged. Object type-ID labels/icons moved to
+`crates/treovl-core/assets/object_kinds.json`; `sniffer::probes` resolves exact
+IDs and `type_id >> 8` prefixes from that file.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

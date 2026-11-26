@@ -1,0 +1,6706 @@
+{
+  "expected_blocks": [
+    {
+      "class": "",
+      "ids": [
+        20,
+        25
+      ],
+      "template": "generic"
+    },
+    {
+      "class": "",
+      "ids": [
+        25,
+        74,
+        75,
+        77,
+        78,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        89,
+        90,
+        91,
+        92,
+        93,
+        98,
+        100,
+        102,
+        103,
+        104,
+        108,
+        109,
+        110,
+        111,
+        112,
+        115
+      ],
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "ids": [
+        25,
+        34
+      ],
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "ids": [
+        25
+      ],
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "ids": [
+        25,
+        74,
+        75,
+        77,
+        78,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        89,
+        90,
+        91,
+        92,
+        93,
+        98,
+        100,
+        102,
+        103,
+        104,
+        108,
+        109,
+        110,
+        111,
+        112,
+        115
+      ],
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "ids": [
+        25,
+        34
+      ],
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "ids": [
+        20,
+        25
+      ],
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "ids": [
+        25,
+        74,
+        75,
+        77,
+        78,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        89,
+        90,
+        91,
+        92,
+        93,
+        98,
+        100,
+        102,
+        103,
+        104,
+        108,
+        109,
+        110,
+        111,
+        112,
+        115
+      ],
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "ids": [
+        25,
+        34
+      ],
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "ids": [
+        20,
+        25
+      ],
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "ids": [
+        25,
+        74,
+        75,
+        77,
+        78,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        89,
+        90,
+        91,
+        92,
+        93,
+        98,
+        100,
+        102,
+        103,
+        104,
+        108,
+        109,
+        110,
+        111,
+        112,
+        115
+      ],
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "ids": [
+        25,
+        34
+      ],
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "ids": [
+        20,
+        25
+      ],
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "ids": [
+        25,
+        74,
+        75,
+        77,
+        78,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        89,
+        90,
+        91,
+        92,
+        93,
+        98,
+        100,
+        102,
+        103,
+        104,
+        108,
+        109,
+        110,
+        111,
+        112,
+        115
+      ],
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "ids": [
+        25,
+        34
+      ],
+      "template": "switch"
+    }
+  ],
+  "flags": [
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 0,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 1,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 2,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 3,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 4,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 5,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 22,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 24,
+      "name": "unmapped_flag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 0,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 1,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 2,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 3,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 4,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 5,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 22,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 24,
+      "name": "unmapped_flag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 0,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 1,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 2,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 3,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 4,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 5,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 22,
+      "name": "unmapped_flag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "unknown",
+      "id": 24,
+      "name": "unmapped_flag",
+      "template": "switch"
+    }
+  ],
+  "groups": [
+    {
+      "class": "",
+      "group": "identity",
+      "id": 20,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "identity",
+      "id": 21,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "identity",
+      "id": 22,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "model_binding",
+      "id": 30,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "model_binding",
+      "id": 31,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "hazard_config",
+      "id": 33,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 74,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 75,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 76,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 77,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 78,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 79,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 80,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 81,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 82,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 83,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 84,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 85,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 86,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 87,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 88,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 89,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 90,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 91,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 92,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 93,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "animation",
+      "id": 100,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "physics",
+      "id": 102,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "hazard_config",
+      "id": 201,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "hazard_config",
+      "id": 202,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "hazard_config",
+      "id": 203,
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "group": "identity",
+      "id": 25,
+      "template": "switch"
+    },
+    {
+      "class": "",
+      "group": "identity",
+      "id": 34,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 20,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 21,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 22,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 25,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "model_binding",
+      "id": 30,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "model_binding",
+      "id": 31,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 32,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 33,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 34,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 35,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 36,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 37,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 38,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 39,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 40,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 41,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 42,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 43,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 44,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 45,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 46,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 47,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 48,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 49,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 250,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 251,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 252,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 253,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 254,
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 20,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 21,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 22,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "model_binding",
+      "id": 30,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "model_binding",
+      "id": 31,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 33,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 74,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 75,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 76,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 77,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 78,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 79,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 80,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 81,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 82,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 83,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 84,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 85,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 86,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 87,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 88,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 89,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 90,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 91,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 92,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 93,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "animation",
+      "id": 100,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "physics",
+      "id": 102,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 201,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 202,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 203,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 250,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 251,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 252,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 253,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 254,
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 25,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "identity",
+      "id": 34,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 250,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 251,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 252,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 253,
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "group": "hazard_config",
+      "id": 254,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 20,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 21,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 22,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 23,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "model_binding",
+      "id": 30,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "model_binding",
+      "id": 31,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 50,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 70,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 86,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 88,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 100,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 112,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 117,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 128,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 146,
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 20,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 21,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 22,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 23,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "model_binding",
+      "id": 30,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "model_binding",
+      "id": 31,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "hazard_config",
+      "id": 33,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 50,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 70,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 74,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 75,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 76,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 77,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 78,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 79,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 80,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 81,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 82,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 83,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 84,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 85,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 86,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 87,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 88,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 89,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 90,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 91,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 92,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 93,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "animation",
+      "id": 100,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "physics",
+      "id": 102,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 112,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 117,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 128,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 146,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "hazard_config",
+      "id": 201,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "hazard_config",
+      "id": 202,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "hazard_config",
+      "id": 203,
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 20,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 21,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 22,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 23,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 25,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "model_binding",
+      "id": 30,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "model_binding",
+      "id": 31,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "identity",
+      "id": 34,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 50,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 70,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 86,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 88,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 100,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 112,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 117,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "attachments",
+      "id": 128,
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "group": "behavior",
+      "id": 146,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 20,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 21,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 22,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 23,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "model_binding",
+      "id": 30,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "model_binding",
+      "id": 31,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 50,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 70,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 86,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 88,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 100,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 112,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 117,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 128,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 146,
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 20,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 21,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 22,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 23,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "model_binding",
+      "id": 30,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "model_binding",
+      "id": 31,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "hazard_config",
+      "id": 33,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 50,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 70,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 74,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 75,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 76,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 77,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 78,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 79,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 80,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 81,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 82,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 83,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 84,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 85,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 86,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 87,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 88,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 89,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 90,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 91,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 92,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 93,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "animation",
+      "id": 100,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "physics",
+      "id": 102,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 112,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 117,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 128,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 146,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "hazard_config",
+      "id": 201,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "hazard_config",
+      "id": 202,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "hazard_config",
+      "id": 203,
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 20,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 21,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 22,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 23,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 25,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "model_binding",
+      "id": 30,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "model_binding",
+      "id": 31,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "identity",
+      "id": 34,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 50,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 70,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 86,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 88,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 100,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 112,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 117,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "attachments",
+      "id": 128,
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "group": "behavior",
+      "id": 146,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 20,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 21,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 22,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 23,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "model_binding",
+      "id": 30,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "model_binding",
+      "id": 31,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 50,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 70,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 86,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 88,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 100,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 112,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 117,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 128,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 146,
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 20,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 21,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 22,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 23,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "model_binding",
+      "id": 30,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "model_binding",
+      "id": 31,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "hazard_config",
+      "id": 33,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 50,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 70,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 74,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 75,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 76,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 77,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 78,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 79,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 80,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 81,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 82,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 83,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 84,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 85,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 86,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 87,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 88,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 89,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 90,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 91,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 92,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 93,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "animation",
+      "id": 100,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "physics",
+      "id": 102,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 112,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 117,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 128,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 146,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "hazard_config",
+      "id": 201,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "hazard_config",
+      "id": 202,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "hazard_config",
+      "id": 203,
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 20,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 21,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 22,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 23,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 25,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "model_binding",
+      "id": 30,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "model_binding",
+      "id": 31,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "identity",
+      "id": 34,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 44,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 45,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 50,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 70,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 86,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 88,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 95,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 100,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 101,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 112,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "combat_attributes",
+      "id": 114,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 117,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "attachments",
+      "id": 128,
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "group": "behavior",
+      "id": 146,
+      "template": "switch"
+    }
+  ],
+  "material_templates": [
+    {
+      "template": "diffuse_only",
+      "type_id": 4261384
+    },
+    {
+      "template": "diffuse_only",
+      "type_id": 4259877
+    },
+    {
+      "template": "diffuse_only",
+      "type_id": 1
+    },
+    {
+      "template": "weapon_full",
+      "type_id": 4261412
+    },
+    {
+      "template": "weapon_full",
+      "type_id": 4261380
+    },
+    {
+      "template": "weapon_full",
+      "type_id": 4261378
+    },
+    {
+      "template": "helmet",
+      "type_id": 4261430
+    },
+    {
+      "template": "banner",
+      "type_id": 4261414
+    }
+  ],
+  "meanings": [
+    {
+      "class": "",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "generic"
+    },
+    {
+      "class": "",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "observed",
+      "id": 25,
+      "name": "projectile_name",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "object_path",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_name",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 32,
+      "name": "collision_type",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 33,
+      "name": "impact_force",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 36,
+      "name": "damage_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 37,
+      "name": "penetration_count",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 38,
+      "name": "flight_speed",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 39,
+      "name": "despawn_mode",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 42,
+      "name": "flight_duration_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 43,
+      "name": "hitbox_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 46,
+      "name": "gravity_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 47,
+      "name": "max_range",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 48,
+      "name": "pierces_targets",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 74,
+      "name": "physics_params",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 80,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 81,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 82,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 83,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 84,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 85,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 87,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 89,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 90,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 91,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 92,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 93,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 98,
+      "name": "effect_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "observed",
+      "id": 100,
+      "name": "move_animation",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 102,
+      "name": "direction_vector",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 103,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 104,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 105,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 106,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 107,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 108,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 109,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 110,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 111,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 113,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 115,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 201,
+      "name": "sound_cue_id",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 202,
+      "name": "trigger_on_contact",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 203,
+      "name": "spawn_particles",
+      "template": "pushable"
+    },
+    {
+      "class": "",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "switch"
+    },
+    {
+      "class": "",
+      "confidence": "observed",
+      "id": 25,
+      "name": "switch_name",
+      "template": "switch"
+    },
+    {
+      "class": "",
+      "confidence": "inferred",
+      "id": 34,
+      "name": "switch_value",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 21,
+      "name": "projectile_name",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 22,
+      "name": "raw_flags",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 28,
+      "name": "firing_mode",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 29,
+      "name": "socket_config",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 32,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 33,
+      "name": "impact_force",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 34,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 35,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 36,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 37,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 38,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 39,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 40,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 41,
+      "name": "trigger_actions",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 42,
+      "name": "flight_duration_sec",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 43,
+      "name": "physics_param",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 46,
+      "name": "gravity_scale",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 47,
+      "name": "max_range",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 48,
+      "name": "pierces_targets",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 49,
+      "name": "homing_enabled",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 52,
+      "name": "trigger_actions",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 54,
+      "name": "aoe_explosion_radius",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 56,
+      "name": "destroy_on_impact",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 80,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 81,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 82,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 83,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 84,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 85,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 87,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 89,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 90,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 91,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 92,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 93,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 94,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 95,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 96,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 97,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 98,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 99,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 102,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 103,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 104,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 105,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 106,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 107,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 108,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 109,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 110,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 111,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 113,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 115,
+      "name": "numeric_tuning",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 250,
+      "name": "damage_per_sec",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 251,
+      "name": "tick_interval_sec",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 253,
+      "name": "inner_radius",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 254,
+      "name": "outer_radius",
+      "template": "generic"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 25,
+      "name": "projectile_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "object_path",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 32,
+      "name": "collision_type",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 33,
+      "name": "impact_force",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 36,
+      "name": "damage_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 37,
+      "name": "penetration_count",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 38,
+      "name": "flight_speed",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 39,
+      "name": "despawn_mode",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 42,
+      "name": "flight_duration_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 43,
+      "name": "hitbox_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 46,
+      "name": "gravity_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 47,
+      "name": "max_range",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 48,
+      "name": "pierces_targets",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 74,
+      "name": "physics_params",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 80,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 81,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 82,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 83,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 84,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 85,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 87,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 89,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 90,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 91,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 92,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 93,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 98,
+      "name": "effect_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 100,
+      "name": "move_animation",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 102,
+      "name": "direction_vector",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 103,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 104,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 105,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 106,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 107,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 108,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 109,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 110,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 111,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 113,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 115,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 201,
+      "name": "sound_cue_id",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 202,
+      "name": "trigger_on_contact",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 203,
+      "name": "spawn_particles",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 250,
+      "name": "damage_per_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 251,
+      "name": "tick_interval_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 253,
+      "name": "inner_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 254,
+      "name": "outer_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "observed",
+      "id": 25,
+      "name": "switch_name",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 34,
+      "name": "switch_value",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 250,
+      "name": "damage_per_sec",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 251,
+      "name": "tick_interval_sec",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 253,
+      "name": "inner_radius",
+      "template": "switch"
+    },
+    {
+      "class": "TREProjectile",
+      "confidence": "inferred",
+      "id": 254,
+      "name": "outer_radius",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "socket_offsets",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "ai_actions",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "threat_level",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "ai_behaviors",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "alert_distance",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "generic"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 25,
+      "name": "projectile_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "object_path",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 32,
+      "name": "collision_type",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 33,
+      "name": "impact_force",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 36,
+      "name": "damage_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 37,
+      "name": "penetration_count",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 38,
+      "name": "flight_speed",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 39,
+      "name": "despawn_mode",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 42,
+      "name": "flight_duration_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 43,
+      "name": "hitbox_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 46,
+      "name": "gravity_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 47,
+      "name": "max_range",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 48,
+      "name": "pierces_targets",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 74,
+      "name": "physics_params",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 80,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 81,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 82,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 83,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 84,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 85,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 87,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 89,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 90,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 91,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 92,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 93,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 98,
+      "name": "effect_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 100,
+      "name": "move_animation",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 102,
+      "name": "direction_vector",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 103,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 104,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 105,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 106,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 107,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 108,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 109,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 110,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 111,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 113,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 115,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 201,
+      "name": "sound_cue_id",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 202,
+      "name": "trigger_on_contact",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 203,
+      "name": "spawn_particles",
+      "template": "pushable"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 25,
+      "name": "switch_name",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 34,
+      "name": "switch_value",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "socket_offsets",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "ai_actions",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "threat_level",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "ai_behaviors",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "alert_distance",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "switch"
+    },
+    {
+      "class": "TREActor",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "socket_offsets",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "ai_actions",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "threat_level",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "ai_behaviors",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "alert_distance",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "generic"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 25,
+      "name": "projectile_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "object_path",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 32,
+      "name": "collision_type",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 33,
+      "name": "impact_force",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 36,
+      "name": "damage_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 37,
+      "name": "penetration_count",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 38,
+      "name": "flight_speed",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 39,
+      "name": "despawn_mode",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 42,
+      "name": "flight_duration_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 43,
+      "name": "hitbox_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 46,
+      "name": "gravity_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 47,
+      "name": "max_range",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 48,
+      "name": "pierces_targets",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 74,
+      "name": "physics_params",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 80,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 81,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 82,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 83,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 84,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 85,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 87,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 89,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 90,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 91,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 92,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 93,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 98,
+      "name": "effect_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 100,
+      "name": "move_animation",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 102,
+      "name": "direction_vector",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 103,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 104,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 105,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 106,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 107,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 108,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 109,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 110,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 111,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 113,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 115,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 201,
+      "name": "sound_cue_id",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 202,
+      "name": "trigger_on_contact",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 203,
+      "name": "spawn_particles",
+      "template": "pushable"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 25,
+      "name": "switch_name",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 34,
+      "name": "switch_value",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "socket_offsets",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "ai_actions",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "threat_level",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "ai_behaviors",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "alert_distance",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "switch"
+    },
+    {
+      "class": "TREPlayerActor",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "socket_offsets",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "ai_actions",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "threat_level",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "ai_behaviors",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "alert_distance",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "generic"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 25,
+      "name": "projectile_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "object_path",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_name",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 32,
+      "name": "collision_type",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 33,
+      "name": "impact_force",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 36,
+      "name": "damage_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 37,
+      "name": "penetration_count",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 38,
+      "name": "flight_speed",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 39,
+      "name": "despawn_mode",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 42,
+      "name": "flight_duration_sec",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 43,
+      "name": "hitbox_radius",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 46,
+      "name": "gravity_scale",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 47,
+      "name": "max_range",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 48,
+      "name": "pierces_targets",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 74,
+      "name": "physics_params",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 80,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 81,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 82,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 83,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 84,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 85,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 87,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 89,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 90,
+      "name": "numeric_tuning",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 91,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 92,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 93,
+      "name": "dimension_param",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 98,
+      "name": "effect_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 100,
+      "name": "move_animation",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 102,
+      "name": "direction_vector",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 103,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 104,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 105,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 106,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 107,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 108,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 109,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 110,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 111,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 113,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 115,
+      "name": "trailing_flags",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 201,
+      "name": "sound_cue_id",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 202,
+      "name": "trigger_on_contact",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 203,
+      "name": "spawn_particles",
+      "template": "pushable"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 20,
+      "name": "resource_tag",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 21,
+      "name": "character_name",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 22,
+      "name": "entity_handle",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 23,
+      "name": "is_enabled",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 25,
+      "name": "switch_name",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 30,
+      "name": "model_binding",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 31,
+      "name": "model_binding",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 34,
+      "name": "switch_value",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 44,
+      "name": "impact_vfx",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 45,
+      "name": "secondary_vfx",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 50,
+      "name": "animation_states",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 70,
+      "name": "animation_states",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 86,
+      "name": "socket_offsets",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 88,
+      "name": "ai_actions",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "observed",
+      "id": 95,
+      "name": "behavior_state_flags",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 100,
+      "name": "threat_level",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 101,
+      "name": "is_elite_or_boss",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 112,
+      "name": "ai_behaviors",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 114,
+      "name": "alert_distance",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 117,
+      "name": "effect_receptors",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 128,
+      "name": "socket_offsets",
+      "template": "switch"
+    },
+    {
+      "class": "TRECaptiveObject",
+      "confidence": "inferred",
+      "id": 146,
+      "name": "transformations",
+      "template": "switch"
+    }
+  ],
+  "overlord1": {
+    "actor_flag_offsets": [
+      [
+        "Confusion",
+        8
+      ],
+      [
+        "Betrayal",
+        9
+      ],
+      [
+        "Slow",
+        10
+      ],
+      [
+        "Submission",
+        11
+      ],
+      [
+        "Legion of Terror",
+        12
+      ],
+      [
+        "Legion of Honor",
+        13
+      ],
+      [
+        "CanTarget",
+        76
+      ]
+    ],
+    "actor_serializer_tags": [
+      [
+        1944,
+        153
+      ],
+      [
+        1636,
+        154
+      ],
+      [
+        2376,
+        155
+      ],
+      [
+        2380,
+        156
+      ],
+      [
+        2384,
+        157
+      ],
+      [
+        2388,
+        158
+      ],
+      [
+        2396,
+        159
+      ],
+      [
+        2452,
+        160
+      ],
+      [
+        1988,
+        161
+      ],
+      [
+        2392,
+        162
+      ],
+      [
+        2460,
+        165
+      ],
+      [
+        1668,
+        166
+      ],
+      [
+        2464,
+        167
+      ]
+    ],
+    "combat_byte_fields": [
+      [
+        "Damage Pcnt [0..1]",
+        8
+      ],
+      [
+        "Maximum Hit Points",
+        12
+      ],
+      [
+        "DefenseBonus (0-1)",
+        16
+      ],
+      [
+        "HitpointsBonus (0-1)",
+        20
+      ],
+      [
+        "Attack Start Time (%)",
+        60
+      ],
+      [
+        "dMaxRange (+-)",
+        72
+      ],
+      [
+        "StopRange (m)",
+        76
+      ],
+      [
+        "Attack Immune Targets",
+        92
+      ],
+      [
+        "dMaxRange (+-)",
+        104
+      ],
+      [
+        "Attack Immune Targets",
+        116
+      ]
+    ],
+    "combat_fields": [
+      [
+        "Strike Range(m)",
+        61
+      ],
+      [
+        "Touch Range(m)",
+        60
+      ],
+      [
+        "Default Weapon Range(m)",
+        62
+      ],
+      [
+        "Scale Min",
+        63
+      ],
+      [
+        "Scale Max",
+        64
+      ],
+      [
+        "Move Node Radius (nodes >=0)",
+        222
+      ],
+      [
+        "Walk Speed",
+        203
+      ],
+      [
+        "Run Speed",
+        204
+      ],
+      [
+        "Sprint Speed",
+        205
+      ],
+      [
+        "Step Speed",
+        206
+      ],
+      [
+        "Base Damage",
+        132
+      ],
+      [
+        "ManaRR (pcnt/sec)",
+        133
+      ],
+      [
+        "Walk-up Speed %Penalty",
+        218
+      ],
+      [
+        "Walk-Down Speed %Bonus",
+        219
+      ],
+      [
+        "Look Angle Up",
+        233
+      ],
+      [
+        "Look Angle Down",
+        234
+      ],
+      [
+        "Look Angle Yaw",
+        235
+      ],
+      [
+        "Torso Angle Yaw",
+        236
+      ],
+      [
+        "Torso Angle Pitch",
+        237
+      ],
+      [
+        "Contact Radius",
+        210
+      ],
+      [
+        "Contact RadiusOnHit",
+        211
+      ],
+      [
+        "Reaction Speed [0..10]",
+        232
+      ],
+      [
+        "Turn Speed (rad/sec)",
+        207
+      ],
+      [
+        "Turn Acceleration (rad/sec2)",
+        208
+      ],
+      [
+        "Move Acceleration (m/sec2)",
+        201
+      ],
+      [
+        "Move Stop Angle(rad)",
+        202
+      ],
+      [
+        "Dead Fade Moment (sec/-1=default)",
+        220
+      ],
+      [
+        "Dead Fade Duration (sec/-1=default)",
+        221
+      ],
+      [
+        "Brightness Multiplier",
+        412
+      ],
+      [
+        "Gender",
+        213
+      ],
+      [
+        "Attachable Mode",
+        355
+      ],
+      [
+        "Attachable Direction (Horizontal Plane)",
+        356
+      ],
+      [
+        "Attachable Angle (radians)",
+        357
+      ],
+      [
+        "Attachable From Above Min. Height",
+        596
+      ],
+      [
+        "Attachable From Above Max. Height",
+        597
+      ],
+      [
+        "Knock-Back Attach Block Duration (>= 0.0) (s)",
+        615
+      ],
+      [
+        "Attached Slip Chance (%)",
+        407
+      ],
+      [
+        "Forward Direction Determining Method",
+        408
+      ],
+      [
+        "Forward Direction Vector",
+        409
+      ],
+      [
+        "Driveback [0 .. 1]",
+        413
+      ],
+      [
+        "Driveback max angle",
+        414
+      ],
+      [
+        "Burn Threshold (0-1)",
+        217
+      ],
+      [
+        "Gib Delay [>=0.0 or -1.0]",
+        214
+      ],
+      [
+        "Gib Threshold [0-1]",
+        215
+      ],
+      [
+        "Gib FadeTime [s]",
+        216
+      ],
+      [
+        "FaceFX File",
+        415
+      ],
+      [
+        "FaceExpressions",
+        422
+      ],
+      [
+        "Lookat angle change speed (rad/s)",
+        485
+      ],
+      [
+        "Normal Death Effect",
+        594
+      ]
+    ],
+    "material_fields": [
+      [
+        "Diffuse Texture",
+        84
+      ],
+      [
+        "Blend Mode",
+        144
+      ],
+      [
+        "Blend Value",
+        148
+      ],
+      [
+        "Pulse Curve Power (1.0-32.0)",
+        152
+      ],
+      [
+        "Reflection Mask",
+        208
+      ],
+      [
+        "Reflection Map",
+        152
+      ]
+    ],
+    "material_serializer_tags": [
+      [
+        "FUN_00486500",
+        84,
+        30,
+        "Diffuse Texture"
+      ],
+      [
+        "FUN_00486500",
+        140,
+        31,
+        "Resource"
+      ],
+      [
+        "FUN_00486500",
+        144,
+        40,
+        "Blend Mode"
+      ],
+      [
+        "FUN_00486500",
+        148,
+        41,
+        "Blend Value"
+      ],
+      [
+        "FUN_00488290",
+        84,
+        30,
+        "Diffuse Texture"
+      ],
+      [
+        "FUN_00488290",
+        140,
+        31,
+        "Resource"
+      ],
+      [
+        "FUN_00488290",
+        144,
+        40,
+        "Blend Mode"
+      ],
+      [
+        "FUN_00488290",
+        148,
+        41,
+        "Blend Value"
+      ],
+      [
+        "FUN_00488290",
+        152,
+        42,
+        "Reflection Map"
+      ],
+      [
+        "FUN_00488290",
+        208,
+        43,
+        "Reflection Mask"
+      ],
+      [
+        "FUN_0048D650",
+        84,
+        30,
+        "Diffuse Texture"
+      ],
+      [
+        "FUN_0048D650",
+        140,
+        31,
+        "Resource"
+      ],
+      [
+        "FUN_0048D650",
+        368,
+        40,
+        "Blend Mode"
+      ],
+      [
+        "FUN_0048D650",
+        372,
+        41,
+        "Blend Value"
+      ]
+    ]
+  },
+  "projectile_templates": [
+    {
+      "template": "pushable",
+      "type_id": 4599882
+    },
+    {
+      "template": "pushable",
+      "type_id": 4605469
+    },
+    {
+      "template": "pushable",
+      "type_id": 4591683
+    },
+    {
+      "template": "switch",
+      "type_id": 4599827
+    }
+  ],
+  "tag_for_field": [
+    {
+      "class": "TREProjectile",
+      "field": "resource_tag",
+      "tag": 20
+    },
+    {
+      "class": "TREProjectile",
+      "field": "projectile_name",
+      "tag": 21
+    },
+    {
+      "class": "TREProjectile",
+      "field": "object_path",
+      "tag": 30
+    },
+    {
+      "class": "TREProjectile",
+      "field": "model_name",
+      "tag": 31
+    },
+    {
+      "class": "TREProjectile",
+      "field": "collision_type",
+      "tag": 32
+    },
+    {
+      "class": "TREProjectile",
+      "field": "impact_force",
+      "tag": 33
+    },
+    {
+      "class": "TREProjectile",
+      "field": "damage_scale",
+      "tag": 36
+    },
+    {
+      "class": "TREProjectile",
+      "field": "penetration_count",
+      "tag": 37
+    },
+    {
+      "class": "TREProjectile",
+      "field": "flight_speed",
+      "tag": 38
+    },
+    {
+      "class": "TREProjectile",
+      "field": "flight_duration_sec",
+      "tag": 42
+    },
+    {
+      "class": "TREProjectile",
+      "field": "hitbox_radius",
+      "tag": 43
+    },
+    {
+      "class": "TREProjectile",
+      "field": "gravity_scale",
+      "tag": 46
+    },
+    {
+      "class": "TREProjectile",
+      "field": "max_range",
+      "tag": 47
+    },
+    {
+      "class": "TREProjectile",
+      "field": "pierces_targets",
+      "tag": 48
+    },
+    {
+      "class": "TREProjectile",
+      "field": "switch_name",
+      "tag": 21
+    },
+    {
+      "class": "TREProjectile",
+      "field": "raw_flags",
+      "tag": 22
+    },
+    {
+      "class": "TREProjectile",
+      "field": "damage_per_sec",
+      "tag": 250
+    },
+    {
+      "class": "TREProjectile",
+      "field": "tick_interval_sec",
+      "tag": 251
+    },
+    {
+      "class": "TREProjectile",
+      "field": "inner_radius",
+      "tag": 253
+    },
+    {
+      "class": "TREProjectile",
+      "field": "outer_radius",
+      "tag": 254
+    },
+    {
+      "class": "TREActor",
+      "field": "resource_tag",
+      "tag": 20
+    },
+    {
+      "class": "TREActor",
+      "field": "is_enabled",
+      "tag": 23
+    },
+    {
+      "class": "TREActor",
+      "field": "character_name",
+      "tag": 21
+    },
+    {
+      "class": "TREActor",
+      "field": "entity_handle",
+      "tag": 22
+    },
+    {
+      "class": "TREActor",
+      "field": "threat_level",
+      "tag": 100
+    },
+    {
+      "class": "TREActor",
+      "field": "is_elite_or_boss",
+      "tag": 101
+    },
+    {
+      "class": "TREPlayerActor",
+      "field": "resource_tag",
+      "tag": 20
+    },
+    {
+      "class": "TREPlayerActor",
+      "field": "is_enabled",
+      "tag": 23
+    },
+    {
+      "class": "TREPlayerActor",
+      "field": "character_name",
+      "tag": 21
+    },
+    {
+      "class": "TREPlayerActor",
+      "field": "entity_handle",
+      "tag": 22
+    },
+    {
+      "class": "TREPlayerActor",
+      "field": "threat_level",
+      "tag": 100
+    },
+    {
+      "class": "TREPlayerActor",
+      "field": "is_elite_or_boss",
+      "tag": 101
+    },
+    {
+      "class": "TRECaptiveObject",
+      "field": "resource_tag",
+      "tag": 20
+    },
+    {
+      "class": "TRECaptiveObject",
+      "field": "is_enabled",
+      "tag": 23
+    },
+    {
+      "class": "TRECaptiveObject",
+      "field": "character_name",
+      "tag": 21
+    },
+    {
+      "class": "TRECaptiveObject",
+      "field": "entity_handle",
+      "tag": 22
+    },
+    {
+      "class": "TRECaptiveObject",
+      "field": "threat_level",
+      "tag": 100
+    },
+    {
+      "class": "TRECaptiveObject",
+      "field": "is_elite_or_boss",
+      "tag": 101
+    }
+  ]
+}
