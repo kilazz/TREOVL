@@ -2718,6 +2718,16 @@ slots via their consecutive numeric ids (`18061..18074` -> `Attack01..03`,
 because the authoritative `MinionVoice_Basic_<LANG>.clb` is not shipped. CLI: `inspect-voice`,
 `export-voice`, `extract-voice-samples`, `export-localization`.
 
+**2026-11-26 actor/mechanism objects.** Type id `0x00464003` (actor
+placement, e.g. `Fallen Knight`, `Female_01`) is now recognised as an Object
+typed container instead of being treated as a wrapper. A one-byte placement
+offset placeholder (tag 300) is preserved as a raw fallback rather than
+failing export. `import_object_from_json_with_baseline()` returns the original
+bytes unchanged when the editable JSON matches a fresh export, and keeps the
+baseline element order, so object roundtrips stay byte exact. `export-assets`
+now deletes stale `edit/raw_chunks/*.bin` for chunks that gained a smart
+asset; the three previously unparsed projects export cleanly (0 raw chunks).
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

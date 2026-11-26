@@ -264,6 +264,7 @@ pub(super) fn probe_object(data: &[u8], filename_hint: &str) -> Option<SniffedAs
         0x00464181 => "Minion Spawner Gate (TREMinionGate)",
         0x00464681 => "Upgrade Portal (TREUpgradePortal)",
         0x00464621 => "Placement Object (TREPlacementObject)",
+        0x00464003 => "Actor Placement (TREActor)",
         _ if (type_id >> 8) == 0x004650 => "Interactive Mechanism / Door (TREDoorController)",
         _ if (type_id >> 8) == 0x004621 => "World Marker / Light (TRELightMarker)",
         _ if (type_id >> 8) == 0x004646 => "Scene Object / Mechanism (TREMechanism)",

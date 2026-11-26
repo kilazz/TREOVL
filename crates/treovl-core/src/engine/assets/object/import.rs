@@ -19,6 +19,27 @@ pub fn import_object_from_json_with_baseline(
     endian: Endian,
     baseline: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
+    // An unchanged export must reproduce the original bytes exactly. The
+    // generic rebuild cannot guarantee that for every hand-authored layout,
+    // so compare the editable payload (ignoring engine metadata added by the
+    // schema enricher) with a fresh export of the baseline first.
+    if let Some(baseline) = baseline
+        && let Ok(original) = crate::engine::assets::object::export::export_object_to_json(baseline)
+    {
+        let strip_metadata = |text: &str| -> Option<serde_json::Value> {
+            let mut value: serde_json::Value = serde_json::from_str(text).ok()?;
+            if let Some(obj) = value.as_object_mut() {
+                obj.remove("_engine_metadata");
+            }
+            Some(value)
+        };
+        if strip_metadata(json_str).is_some_and(|edited| {
+            strip_metadata(&original).is_some_and(|original| edited == original)
+        }) {
+            return Ok(baseline.to_vec());
+        }
+    }
+
     let parsed: ObjectEntityJson = serde_json::from_str(json_str)?;
     let raw_type_id = u32::from_str_radix(&parsed._engine_metadata.type_id_hex, 16)
         .context("Invalid TypeID hex in Object JSON metadata")?;
@@ -468,7 +489,23 @@ pub fn import_object_from_json_with_baseline(
         }
     }
 
-    elements.sort_by_key(|&(id, _)| id);
+    // The stored container table is ordered by offset, which is not always
+    // the same as id order (300/301 can precede 31, sentinels come last).
+    // Preserving the baseline order keeps unmodified chunks byte identical.
+    if let Some(baseline) = baseline
+        && let Ok((_, baseline_elements)) =
+            crate::engine::assets::parse_typed_container(baseline)
+    {
+        let order: Vec<u32> = baseline_elements.iter().map(|(id, _)| *id).collect();
+        elements.sort_by_key(|(id, _)| {
+            order
+                .iter()
+                .position(|original| original == id)
+                .unwrap_or(usize::MAX)
+        });
+    } else {
+        elements.sort_by_key(|&(id, _)| id);
+    }
     Ok(build_typed_container_with_endian(
         raw_type_id,
         &elements,

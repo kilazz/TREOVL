@@ -12,6 +12,8 @@ pub enum ObjectTypeId {
     PointLight = 0x00462107,
     MinionGate = 0x00464181,
     UpgradePortal = 0x00464681,
+    /// Actor placement used by character packages (`0x00464003`).
+    ActorPlacement = 0x00464003,
     DoorController,
     LightMarker,
     Mechanism,
@@ -30,6 +32,8 @@ impl From<u32> for ObjectTypeId {
             0x00462107 => Self::PointLight,
             0x00464181 => Self::MinionGate,
             0x00464681 => Self::UpgradePortal,
+            0x00464003 => Self::ActorPlacement,
+            _ if (val >> 8) == 0x004640 => Self::ActorPlacement,
             _ if (val >> 8) == 0x004650 => Self::DoorController,
             _ if (val >> 8) == 0x004621 => Self::LightMarker,
             _ if (val >> 8) == 0x004646 => Self::Mechanism,

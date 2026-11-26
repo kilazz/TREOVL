@@ -257,8 +257,21 @@ impl ComponentParser for ObjectEntityBuilder {
             }
             ObjectChunkId::PlacementOffset => {
                 if is_placement_object {
-                    self.entity.placement_offset =
-                        Some(super::model::parse_placement_offset(chunk)?);
+                    if let Ok(offset) = super::model::parse_placement_offset(chunk) {
+                        self.entity.placement_offset = Some(offset);
+                    } else {
+                        // Some shipped placement objects store a one-byte
+                        // placeholder instead of the full 15-byte vector.
+                        // Keep it verbatim so import can restore it exactly.
+                        self.entity
+                            ._engine_metadata
+                            .raw_fallbacks
+                            .push(RawFallbackComponentJson {
+                                id: 300,
+                                reason: "Unparsed placement offset".into(),
+                                hex: hex::encode_upper(chunk),
+                            });
+                    }
                 }
             }
             ObjectChunkId::Padding301 => {

@@ -32,6 +32,7 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
             | 0x00464681
     ) || is_door
         || hi == 0x004646
+        || hi == 0x004640
         || hi == 0x004621;
 
     let (raw_type_id, elements) = if is_known_object {
@@ -58,6 +59,7 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
                         | 0x00464681
                 ) || t_hi == 0x004650
                     || t_hi == 0x004646
+                    || t_hi == 0x004640
                     || t_hi == 0x004621
                 {
                     found_type = t;
@@ -83,6 +85,7 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
                                 | 0x00464681
                         ) || t_hi == 0x004650
                             || t_hi == 0x004646
+                            || t_hi == 0x004640
                             || t_hi == 0x004621
                         {
                             found_type = t;
@@ -216,6 +219,30 @@ pub fn export_object_to_json(data: &[u8]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shipped_unparsed_chunks_export_and_roundtrip() {
+        for path in [
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/Character Fallen Knight/data/0/31/21/0/chunk_0090_id0x0.bin",
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/Structures Fake_Tower/data/0/34/21/2/chunk_0303_id0x2.bin",
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/zzzzzzzz/game/Character Female Peasant/data/0/31/21/5/chunk_0300_id0x5.bin",
+        ] {
+            let Ok(data) = std::fs::read(path) else {
+                continue;
+            };
+            let sniffed = crate::engine::assets::sniffer::sniff_asset(&data, "chunk");
+            assert_eq!(sniffed.kind, crate::engine::assets::sniffer::AssetKind::Object);
+            let json = export_object_to_json(&data).expect(path);
+            let rebuilt =
+                crate::engine::assets::object::import::import_object_from_json_with_baseline(
+                    &json,
+                    crate::engine::format::Endian::Little,
+                    Some(&data),
+                )
+                .expect(path);
+            assert_eq!(rebuilt, data, "byte-exact roundtrip for {path}");
+        }
+    }
 
     #[test]
     fn object_json_keeps_the_skeleton() {

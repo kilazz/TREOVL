@@ -91,6 +91,21 @@ pub fn export_smart_assets_with_options(
                 }
             })();
 
+            // A chunk that now has a smart asset must not keep the stale raw
+            // copy written by an older unpack. This is what leaves chunks
+            // looking "unparsed" after the parser gains support for them.
+            if let Some((rel_path, _)) = res.as_ref()
+                && !rel_path.starts_with("edit/raw_data/")
+            {
+                let stale = workspace
+                    .assets_dir
+                    .join("raw_chunks")
+                    .join(format!("{stem}.bin"));
+                if stale.is_file() {
+                    let _ = fs::remove_file(stale);
+                }
+            }
+
             // Link the exported asset to its exact position in the archive
             // tree instead of relying on the traversal-ordered filename.
             let mut res = res;
