@@ -196,7 +196,9 @@ fn vfx_graphs_export_emitters() {
 fn omp_tags_22_23_use_small_pool_bytes_across_maps() {
     let root = std::env::var("TREOVL_TEST_GAME")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
     use TREOVL::engine::assets::world::map::parse_omp_spawners;
     let maps = [
         "Maps/PlayerMap.omp",
@@ -206,10 +208,15 @@ fn omp_tags_22_23_use_small_pool_bytes_across_maps() {
     ];
     let mut seen = 0;
     for rel in maps {
-        let Ok(data) = std::fs::read(root.join(rel)) else { continue; };
+        let Ok(data) = std::fs::read(root.join(rel)) else {
+            continue;
+        };
         for spawner in parse_omp_spawners(&data) {
             for tag in [spawner.tag22, spawner.tag23].into_iter().flatten() {
-                assert!(tag >> 8 <= 3, "{rel}: tag {tag:#x} has an unexpected high byte");
+                assert!(
+                    tag >> 8 <= 3,
+                    "{rel}: tag {tag:#x} has an unexpected high byte"
+                );
                 seen += 1;
             }
         }

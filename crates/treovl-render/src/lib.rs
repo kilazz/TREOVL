@@ -222,8 +222,12 @@ impl WgpuRenderer {
             return;
         }
         const CORNERS: [[f32; 2]; 6] = [
-            [-1.0, -1.0], [1.0, -1.0], [1.0, 1.0],
-            [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0],
+            [-1.0, -1.0],
+            [1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
         ];
         let mut vertices = Vec::with_capacity(particles.len() * 6);
         for particle in particles {

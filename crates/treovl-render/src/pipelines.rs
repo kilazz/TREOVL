@@ -834,12 +834,11 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         label: Some("TREOVL Particle Shader"),
         source: wgpu::ShaderSource::Wgsl(PARTICLE_SHADER_SRC.into()),
     });
-    let particle_pipeline_layout =
-        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Particle Pipeline Layout"),
-            bind_group_layouts: &[Some(&scene_bind_group_layout)],
-            immediate_size: 0,
-        });
+    let particle_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Particle Pipeline Layout"),
+        bind_group_layouts: &[Some(&scene_bind_group_layout)],
+        immediate_size: 0,
+    });
     let particle_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("TREOVL Additive Particle Pipeline"),
         layout: Some(&particle_pipeline_layout),

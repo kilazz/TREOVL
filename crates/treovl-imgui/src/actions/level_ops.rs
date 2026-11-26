@@ -303,12 +303,8 @@ fn vfx_parts(
             deform_centers: Vec::new(),
         };
         let bounds = submesh_bounds(&mesh);
-        let mut part = crate::scene::LevelPart::new(
-            format!("vfx:{label}/emitter{index}"),
-            mesh,
-            bounds,
-            0,
-        );
+        let mut part =
+            crate::scene::LevelPart::new(format!("vfx:{label}/emitter{index}"), mesh, bounds, 0);
         part.vfx = Some(crate::scene::VfxEmitterData {
             center,
             color: [
