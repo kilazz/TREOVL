@@ -363,6 +363,7 @@ pub(crate) struct App {
     pub(crate) library_filter: String,
     pub(crate) library_kind: treovl_core::engine::project::LibraryKind,
     pub(crate) selected_quest: Option<usize>,
+    pub(crate) selected_library_asset: Option<usize>,
     /// Draft fields for the selected quest in the library browser.
     pub(crate) quest_edit_fields: [String; 4],
     pub(crate) quest_edit_stage: String,
@@ -460,6 +461,7 @@ impl App {
             library_filter: String::new(),
             library_kind: treovl_core::engine::project::LibraryKind::Mesh,
             selected_quest: None,
+            selected_library_asset: None,
             quest_edit_fields: std::array::from_fn(|_| String::new()),
             quest_edit_stage: String::new(),
             quest_edit_loaded: None,

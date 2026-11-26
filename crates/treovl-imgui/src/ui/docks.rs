@@ -109,6 +109,7 @@ pub(crate) fn draw_docked_workspace(
     library_filter: &mut String,
     library_kind: &mut treovl_core::engine::project::LibraryKind,
     selected_quest: &mut Option<usize>,
+    selected_library_asset: &mut Option<usize>,
     quest_edit_fields: &mut [String; 4],
     quest_edit_stage: &mut String,
     quest_edit_loaded: &mut Option<usize>,
@@ -358,6 +359,7 @@ pub(crate) fn draw_docked_workspace(
                         library_filter,
                         library_kind,
                         selected_quest,
+                        selected_library_asset,
                         quest_edit_fields,
                         quest_edit_stage,
                         quest_edit_loaded,
@@ -378,6 +380,7 @@ fn draw_library_tab(
     filter: &mut String,
     kind: &mut treovl_core::engine::project::LibraryKind,
     selected_quest: &mut Option<usize>,
+    selected_asset: &mut Option<usize>,
     fields: &mut [String; 4],
     stage: &mut String,
     loaded: &mut Option<usize>,
@@ -442,19 +445,29 @@ fn draw_library_tab(
         .size([0.0, 170.0])
         .build(ui, || {
             let mut shown = 0usize;
-            for asset in library.of_kind(*kind) {
+            for (index, asset) in library.assets.iter().enumerate() {
+                if asset.kind != *kind {
+                    continue;
+                }
                 if !needle.is_empty()
                     && !asset.display_name.to_ascii_lowercase().contains(&needle)
                     && !asset.identity.to_ascii_lowercase().contains(&needle)
                 {
                     continue;
                 }
-                ui.text(format!(
+                let label = format!(
                     "{}  {}  [{}]",
                     asset.kind.label(),
                     asset.display_name,
                     asset.project
-                ));
+                );
+                if ui
+                    .selectable_config(label)
+                    .selected(*selected_asset == Some(index))
+                    .build()
+                {
+                    *selected_asset = Some(index);
+                }
                 shown += 1;
                 if shown >= 250 {
                     ui.text_disabled("... list truncated");
@@ -465,6 +478,24 @@ fn draw_library_tab(
                 ui.text_disabled("No matching assets");
             }
         });
+
+    if let Some(index) = *selected_asset
+        && let Some(asset) = library.assets.get(index)
+    {
+        ui.text_colored(theme::accent::MINT, asset.display_name.clone());
+        ui.text_disabled(format!("Identity: {}", asset.identity));
+        ui.text_disabled(format!(
+            "Chunk: {} ({})",
+            asset.chunk_path.display(),
+            asset.project
+        ));
+        if asset.kind == treovl_core::engine::project::LibraryKind::Font
+            && let Ok(bytes) = std::fs::read(&asset.chunk_path)
+            && let Ok(json) = treovl_core::engine::assets::font::export_font_to_json(&bytes)
+        {
+            ui.text_wrapped(json.lines().take(12).collect::<Vec<_>>().join("\n"));
+        }
+    }
 
     ui.separator();
     ui.text_colored(theme::accent::MINT, format!("Quests ({})", library.quests.len()));

@@ -2687,8 +2687,8 @@ that index first, then falls back to the open project's resources and the
 auto-unpacked `level_deps` chunks. `Tools -> 3D & Maps -> Scan Library...`
 (or the Library tab button) runs the scan; `inspect-library <Resources>`
 prints the resulting kind histogram. The Workbench gains a `Library` tab:
-kind chips, filter, asset list, quest list and editable quest fields with an
-`Apply Quest` + `Save SPF` pair.
+kind chips, filter, selectable asset list with a font JSON preview, quest list
+and editable quest fields with an `Apply Quest` + `Save SPF` pair.
 
 `engine/assets/logic/spf.rs` parses `.spf` into 82 quest containers
 (type id `0x0046005C`): name, category, stage, localization keys and embedded
