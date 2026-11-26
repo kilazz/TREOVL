@@ -12,7 +12,9 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
+use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
+use crate::engine::assets::vpk::{VoicePackageJson, parse_voice_package};
 use crate::engine::container::identity::IdentityMap;
 
 use super::normalize_asset_tag;
@@ -28,6 +30,7 @@ pub enum LibraryKind {
     Vfx,
     Font,
     Voice,
+    Localization,
     Quest,
     Level,
     System,
@@ -65,6 +68,7 @@ impl LibraryKind {
             Self::Vfx => "VFX",
             Self::Font => "Font",
             Self::Voice => "Voice",
+            Self::Localization => "L10n",
             Self::Quest => "Quest",
             Self::Level => "Level",
             Self::System => "System",
@@ -76,7 +80,7 @@ impl LibraryKind {
         match self {
             Self::Mesh => 5,
             Self::Animation | Self::Texture | Self::Shader | Self::Vfx => 4,
-            Self::Script | Self::Font | Self::Quest | Self::Level => 3,
+            Self::Script | Self::Font | Self::Quest | Self::Level | Self::Localization => 3,
             Self::Voice | Self::System => 2,
             Self::Other => 1,
         }
@@ -111,6 +115,10 @@ pub struct AssetLibrary {
     pub quests: Vec<SpfQuest>,
     /// Source archive of each entry in `quests`.
     pub quest_sources: Vec<PathBuf>,
+    /// Voice packages: (language, source path, parsed package).
+    pub voice_packages: Vec<(String, PathBuf, VoicePackageJson)>,
+    /// Localized lines from all unpacked development workbooks.
+    pub localization: Vec<LocalizationEntry>,
     by_name: HashMap<String, usize>,
     by_chunk: HashMap<u32, usize>,
 }
@@ -194,6 +202,42 @@ impl AssetLibrary {
                     chunk_id,
                 });
             }
+
+            // Development localization workbooks live beside the chunks.
+            let xml_dir = project_dir.join("edit").join("xml");
+            if let Ok(files) = std::fs::read_dir(&xml_dir) {
+                for file in files.flatten() {
+                    let path = file.path();
+                    let file_name = path
+                        .file_name()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if !file_name.to_ascii_lowercase().contains("language")
+                        || path.extension().and_then(|e| e.to_str()) != Some("xml")
+                    {
+                        continue;
+                    }
+                    if let Ok(xml) = std::fs::read_to_string(&path)
+                        && let Ok(rows) = parse_localization_workbook(&xml, &file_name)
+                    {
+                        lib.insert(LibraryAsset {
+                            identity: format!("l10n/{file_name}"),
+                            display_name: file_name.clone(),
+                            kind: LibraryKind::Localization,
+                            project: project.clone(),
+                            chunk: file_name,
+                            chunk_path: path,
+                            leaf_path: String::new(),
+                            key: String::new(),
+                            category: String::new(),
+                            source: "workbook".into(),
+                            chunk_index: None,
+                            chunk_id: None,
+                        });
+                        lib.localization.extend(rows);
+                    }
+                }
+            }
         }
 
         if let Ok(files) = std::fs::read_dir(root.join("Fonts")) {
@@ -239,7 +283,7 @@ impl AssetLibrary {
                 let path = file.path();
                 let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
                 let (kind, display_name) = match ext {
-                    "pvp" => {
+                    "pvp" | "debug-vpk" => {
                         let stem = path
                             .file_stem()
                             .map(|s| s.to_string_lossy().into_owned())
@@ -247,7 +291,14 @@ impl AssetLibrary {
                         let language = stem
                             .strip_prefix("MinionVoiceData_")
                             .unwrap_or(&stem)
+                            .trim_end_matches(".debug")
                             .to_string();
+                        if let Ok(bytes) = std::fs::read(&path)
+                            && let Ok(package) = parse_voice_package(&bytes)
+                        {
+                            lib.voice_packages
+                                .push((language.clone(), path.clone(), package));
+                        }
                         (LibraryKind::Voice, language)
                     }
                     "spf" => {

@@ -36,7 +36,8 @@ pub struct VoiceCueJson {
     pub flags: String,
 }
 
-pub fn export_vpk_to_json(data: &[u8]) -> Result<String> {
+/// Parse a voice package archive into its editable data model.
+pub fn parse_voice_package(data: &[u8]) -> Result<VoicePackageJson> {
     let (payload, header_opt, footer_opt) = if data.len() >= HEADER_SIZE + FOOTER_SIZE
         && (data.starts_with(b"RPK\0") || data.starts_with(b"PRP\0"))
     {
@@ -128,15 +129,18 @@ pub fn export_vpk_to_json(data: &[u8]) -> Result<String> {
             .unwrap_or_else(|| "0xFFFFFFFF".into()),
     };
 
-    let vpk_json = VoicePackageJson {
+    Ok(VoicePackageJson {
         _engine_metadata: metadata,
         package_name,
         voice_bank_id,
         base_voice_clb,
         voice_cues,
-    };
+    })
+}
 
-    serde_json::to_string_pretty(&vpk_json).context("Failed to serialize Voice Package JSON")
+pub fn export_vpk_to_json(data: &[u8]) -> Result<String> {
+    let package = parse_voice_package(data)?;
+    serde_json::to_string_pretty(&package).context("Failed to serialize Voice Package JSON")
 }
 
 pub fn import_vpk_from_json(json_str: &str, baseline: &[u8]) -> Result<Vec<u8>> {

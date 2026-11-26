@@ -107,6 +107,7 @@ pub(crate) fn draw_docked_workspace(
     asset_library: &treovl_core::engine::project::AssetLibrary,
     library_root: Option<&PathBuf>,
     library_filter: &mut String,
+    localization_filter: &mut String,
     library_kind: &mut treovl_core::engine::project::LibraryKind,
     selected_quest: &mut Option<usize>,
     selected_library_asset: &mut Option<usize>,
@@ -357,6 +358,7 @@ pub(crate) fn draw_docked_workspace(
                         asset_library,
                         library_root,
                         library_filter,
+                        localization_filter,
                         library_kind,
                         selected_quest,
                         selected_library_asset,
@@ -378,6 +380,7 @@ fn draw_library_tab(
     library: &treovl_core::engine::project::AssetLibrary,
     library_root: Option<&PathBuf>,
     filter: &mut String,
+    l10n_filter: &mut String,
     kind: &mut treovl_core::engine::project::LibraryKind,
     selected_quest: &mut Option<usize>,
     selected_asset: &mut Option<usize>,
@@ -424,6 +427,7 @@ fn draw_library_tab(
         LibraryKind::Vfx,
         LibraryKind::Font,
         LibraryKind::Voice,
+        LibraryKind::Localization,
         LibraryKind::Quest,
         LibraryKind::Level,
         LibraryKind::System,
@@ -554,4 +558,63 @@ fn draw_library_tab(
             });
         }
     }
+
+    ui.separator();
+    ui.text_colored(
+        theme::accent::GOLD,
+        format!("Voice packages ({})", library.voice_packages.len()),
+    );
+    if library.voice_packages.is_empty() {
+        ui.text_disabled("No voice packages found");
+    }
+    for (language, path, package) in library.voice_packages.iter().take(10) {
+        let file_name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        ui.text(format!(
+            "{} | bank {} | {} cues | {}",
+            language,
+            package.voice_bank_id,
+            package.voice_cues.len(),
+            file_name
+        ));
+        ui.text_disabled(format!("CLB: {}", package.base_voice_clb));
+    }
+
+    ui.separator();
+    ui.text_colored(
+        theme::accent::GOLD,
+        format!("Localization ({} lines)", library.localization.len()),
+    );
+    ui.input_text("##l10n_filter", l10n_filter)
+        .hint("(?) Filter by text id or line...")
+        .build();
+    ui.child_window("##l10n_list")
+        .size([0.0, 110.0])
+        .build(ui, || {
+            let needle = l10n_filter.to_ascii_lowercase();
+            let mut shown = 0usize;
+            for entry in library.localization.iter() {
+                if !needle.is_empty()
+                    && !entry.text_id.to_ascii_lowercase().contains(&needle)
+                    && !entry.english.to_ascii_lowercase().contains(&needle)
+                {
+                    continue;
+                }
+                ui.text(format!("{} | {}", entry.text_id, entry.english));
+                ui.text_disabled(format!(
+                    "  FR {} | DE {} | ES {} | IT {}",
+                    entry.french, entry.german, entry.spanish, entry.italian
+                ));
+                shown += 1;
+                if shown >= 30 {
+                    ui.text_disabled("... list truncated");
+                    break;
+                }
+            }
+            if shown == 0 {
+                ui.text_disabled("No matching lines");
+            }
+        });
 }

@@ -183,6 +183,25 @@ pub enum Commands {
         /// Input map package (.omp)
         level: PathBuf,
     },
+    /// Inspect a voice package (.pvp / .debug-vpk / .vpk)
+    InspectVoice {
+        /// Input voice package
+        voice: PathBuf,
+    },
+    /// Export a voice package to JSON
+    ExportVoice {
+        /// Input voice package
+        voice: PathBuf,
+        /// Output .json file
+        output: PathBuf,
+    },
+    /// Export all localized lines found in unpacked workbooks to JSON
+    ExportLocalization {
+        /// Game Resources directory
+        resources: PathBuf,
+        /// Output .json file
+        output: PathBuf,
+    },
     /// Scan the whole game's Resources folder into a typed asset library
     InspectLibrary {
         /// Game Resources directory
@@ -572,12 +591,54 @@ pub fn handle_cli() -> Result<()> {
                 );
             }
         }
+        Commands::InspectVoice { voice } => {
+            use treovl_core::engine::assets::vpk::parse_voice_package;
+            let data = fs::read(&voice).with_context(|| format!("Failed to read {:?}", voice))?;
+            let package = parse_voice_package(&data)?;
+            println!("--- VOICE PACKAGE ---");
+            println!("File:        {}", voice.display());
+            println!("Language:    {}", package._engine_metadata.magic);
+            println!("Package:     {}", package.package_name);
+            println!("Bank id:     {}", package.voice_bank_id);
+            println!("Base CLB:    {}", package.base_voice_clb);
+            println!("Cues:        {}", package.voice_cues.len());
+            for cue in package.voice_cues.iter().take(12) {
+                println!("  {:>5} | {}", cue.cue_id, cue.sample_id);
+            }
+        }
+        Commands::ExportVoice { voice, output } => {
+            use treovl_core::engine::assets::vpk::export_vpk_to_json;
+            let data = fs::read(&voice).with_context(|| format!("Failed to read {:?}", voice))?;
+            let json = export_vpk_to_json(&data)?;
+            fs::write(&output, json.as_bytes())?;
+            println!("[+] Voice package exported to JSON: {:?}", output);
+        }
+        Commands::ExportLocalization { resources, output } => {
+            use treovl_core::engine::assets::localization::export_localization_to_json;
+            let lib = AssetLibrary::scan(&resources)?;
+            let json = export_localization_to_json(&lib.localization)?;
+            fs::write(&output, json.as_bytes())?;
+            println!(
+                "[+] Exported {} localized lines: {:?}",
+                lib.localization.len(),
+                output
+            );
+        }
         Commands::InspectLibrary { resources } => {
             let lib = AssetLibrary::scan(&resources)?;
             println!("--- ASSET LIBRARY ---");
             println!("Root:     {}", resources.display());
             println!("Assets:   {}", lib.assets.len());
             println!("Quests:   {}", lib.quests.len());
+            println!("Voice:    {} packages", lib.voice_packages.len());
+            for (language, path, _) in lib.voice_packages.iter().take(12) {
+                println!(
+                    "  {:<8} {}",
+                    language,
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                );
+            }
+            println!("L10n:     {} lines", lib.localization.len());
             for kind in [
                 treovl_core::engine::project::LibraryKind::Mesh,
                 treovl_core::engine::project::LibraryKind::Animation,
@@ -587,6 +648,7 @@ pub fn handle_cli() -> Result<()> {
                 treovl_core::engine::project::LibraryKind::Vfx,
                 treovl_core::engine::project::LibraryKind::Font,
                 treovl_core::engine::project::LibraryKind::Voice,
+                treovl_core::engine::project::LibraryKind::Localization,
                 treovl_core::engine::project::LibraryKind::Quest,
                 treovl_core::engine::project::LibraryKind::Level,
                 treovl_core::engine::project::LibraryKind::System,

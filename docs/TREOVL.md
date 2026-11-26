@@ -392,7 +392,8 @@ Related maintenance commands: `clean-rebuild`, `revert`, `export-assets`. Asset
 conversion commands include `export-glb`/`import-glb`, `export-obj`/`import-obj`,
 `export-terrain-glb`/`import-terrain-glb`, `export-collision-glb`/`import-collision-glb`,
 `export-level-glb`/`assemble-level`, `export-anim`/`export-anim-json`/`inspect-anim`,
-`inspect-map`, `inspect-library`, `inspect-spf`/`export-spf`/`import-spf`,
+`inspect-map`, `inspect-library`, `inspect-voice`/`export-voice`,
+`export-localization`, `inspect-spf`/`export-spf`/`import-spf`,
 `export-dta`/`import-dta`/`inspect-dta`,
 `inspect-lua`/`disasm-lua`, `export-dds`/`import-dds`, `export-shader`,
 `create-patch`/`apply-patch`.
@@ -2699,6 +2700,14 @@ Lua 5.0 scripts (element 21 source lines, 22 length, 23 bytecode).
 `import-spf <json> <baseline> <out>` rebuilds it byte-exactly for unchanged
 records and structurally for edited ones. `SpfArchive::rebuild()` and
 `rebuild_spf_with_quests()` both preserve the original index and preamble.
+
+**2026-11-26 localization and voice.** `AssetLibrary::scan()` also reads all
+ten voice packages (`MinionVoiceData_<LANG>.pvp` plus the small `.debug-vpk`
+metadata twins) via `vpk::parse_voice_package()`, and every unpacked
+`edit/xml/*Language*.xml` workbook via `localization::parse_localization_workbook()`
+(1 710 rows with EN/FR/DE/ES/IT columns). The Library tab lists voice packages
+with language, bank id, cue count and base CLB, and offers a searchable locale
+line view. CLI: `inspect-voice`, `export-voice`, `export-localization`.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

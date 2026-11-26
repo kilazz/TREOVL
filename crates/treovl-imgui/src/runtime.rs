@@ -577,6 +577,7 @@ impl AppHandler {
             asset_library: &app.asset_library,
             library_root: app.library_root.as_ref(),
             library_filter: &mut app.library_filter,
+            localization_filter: &mut app.localization_filter,
             library_kind: &mut app.library_kind,
             selected_quest: &mut app.selected_quest,
             selected_library_asset: &mut app.selected_library_asset,

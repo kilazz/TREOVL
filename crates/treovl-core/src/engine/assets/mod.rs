@@ -32,7 +32,7 @@ pub mod xml;
 // Flat re-exports: every parser stays reachable as `assets::<name>` regardless of
 // the group it lives in.
 pub use handle::*;
-pub use logic::{event, lua, m8ld, parameter, spf, vfx};
+pub use logic::{event, localization, lua, m8ld, parameter, spf, vfx};
 pub use media::{audio, facefx, facefx_animation, facefx_archive, material, texture, vpk};
 pub use socket::*;
 pub use ui::{cptx, font, ui_sprite};
