@@ -1,15 +1,50 @@
 //! Level loading and OMP dependency commands.
 use super::*;
 
+pub(crate) fn level_log(text: &str) {
+    let path = std::env::temp_dir().join("treovl_level_load.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{text}");
+    }
+}
+
 impl App {
     pub(crate) fn handle_level_action(&mut self, action: GuiAction) {
+        // A panic while parsing/assembling a level must not take the whole
+        // editor down. Log the stage reached so the crash is reproducible.
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.handle_level_action_inner(action);
+        }));
+        if let Err(payload) = outcome {
+            let text = if let Some(s) = payload.downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = payload.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "unknown panic".to_string()
+            };
+            level_log(&format!("PANIC: {text}"));
+            self.log(format!(
+                "[!] Level load panicked: {text} (see %TEMP%\\treovl_level_load.log)"
+            ));
+        }
+    }
+
+    fn handle_level_action_inner(&mut self, action: GuiAction) {
         match action {
             GuiAction::LoadLevel { path } => {
                 use treovl_core::engine::assets::world::map::extract_map_instances;
                 use treovl_core::engine::project::load_mesh_with_smart_texture;
                 use treovl_core::engine::project::normalize_asset_tag;
+                level_log(&format!("START {}", path.display()));
                 let Ok(bytes) = std::fs::read(&path) else {
                     self.log("[!] Cannot read level file");
+                    level_log("FAIL read level file");
                     return;
                 };
                 let waypoints: Vec<[f32; 3]> =
@@ -50,6 +85,10 @@ impl App {
                     .map(|i| i.position)
                     .collect();
                 let light_count = lights.len();
+                level_log(&format!(
+                    "PARSED instances={} waypoints={} cutscenes={} quests={}",
+                    instances.len(), waypoint_count, logic_counts.0, logic_counts.1
+                ));
                 // A level next to `Resources` can build the whole-game index
                 // automatically, so the first Load Level works without a scan.
                 if self.asset_library.assets.is_empty() {
@@ -89,13 +128,29 @@ impl App {
                         self.unpack_deps_into(&path, &out_root);
                     }
                 }
+                level_log(&format!(
+                    "LIBRARY assets={} characters={} deps_chunks={}",
+                    self.asset_library.assets.len(),
+                    self.asset_library.characters.len(),
+                    self.level_chunk_index.len()
+                ));
+                level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
+                let mut processed = 0usize;
                 let mut missing = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
                 let mut missing_details: Vec<String> = Vec::new();
                 for inst in &instances {
+                    processed += 1;
+                    if processed.is_multiple_of(50) {
+                        level_log(&format!(
+                            "PROGRESS {processed}/{} parts={}",
+                            instances.len(),
+                            parts.len()
+                        ));
+                    }
                     let key = normalize_asset_tag(&inst.mesh_ref);
                     let resource = self.resources.iter().find(|r| {
                         if !r.kind_name.to_lowercase().contains("mesh") {
@@ -215,6 +270,9 @@ impl App {
                     ));
                 }
                 let count = parts.len();
+                level_log(&format!(
+                    "DONE parts={count} missing={missing} actors={actors_assembled} posed={animated_parts}"
+                ));
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
