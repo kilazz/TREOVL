@@ -2959,6 +2959,11 @@ to `current_exe()/..`. GUI logs: `treovl_level_load.log` (OMP open; full stage
 trace + `OMP_FULL` + `ENV` + `DEPENDENCY` + complete `MISSING_DETAILS`),
 `treovl_mass_unpack.log`, `treovl_app.log`. Nothing is written to `%TEMP%`.
 
+**2026-11-26 logs next to the executable.** `treovl-imgui/src/logs.rs` writes
+to `current_exe()/..`. GUI logs: `treovl_level_load.log` (OMP open; full stage
+trace + `OMP_FULL` + `ENV` + `DEPENDENCY` + complete `MISSING_DETAILS`),
+`treovl_mass_unpack.log`, `treovl_app.log`. Nothing is written to `%TEMP%`.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
