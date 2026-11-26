@@ -24,6 +24,7 @@ pub(super) struct FrameSetup {
     pub surface_wire: bool,
     pub gizmo_count: u32,
     /// First point light position, used for the cube shadow pass.
+    #[allow(dead_code)]
     pub point_light: Option<[f32; 3]>,
 }
 

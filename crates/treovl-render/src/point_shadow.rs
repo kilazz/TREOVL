@@ -8,6 +8,7 @@ use super::pipelines::{Pipelines, SceneUniform};
 
 const SIZE: u32 = 512;
 
+#[allow(dead_code)]
 pub(crate) struct PointShadow {
     _texture: wgpu::Texture,
     face_views: Vec<wgpu::TextureView>,
@@ -81,11 +82,13 @@ impl PointShadow {
         })
     }
 
+    #[allow(dead_code)]
     pub(crate) fn cube_view(&self) -> &wgpu::TextureView {
         &self.cube_view
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(crate) fn dispatch(
         &self,
         device: &wgpu::Device,

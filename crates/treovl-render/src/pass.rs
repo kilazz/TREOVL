@@ -465,29 +465,12 @@ impl WgpuRenderer {
             setup,
             draw_calls,
         );
-        let point_light = setup.point_light;
-        let shadow_base = self.last_shadow_uniform;
-        if let (Some(position), Some(base)) = (point_light, shadow_base)
-            && let (Some(shadow), Some(vertex), Some(index)) = (
-                self.point_shadow.as_ref(),
-                self.batch_vertex_buffer.as_ref(),
-                self.batch_index_buffer.as_ref(),
-            )
-        {
-            shadow.dispatch(
-                &self.device,
-                &self.queue,
-                &self.pipelines,
-                &base,
-                glam::Vec3::from_array(position),
-                base.point_positions[0][3].max(1.0) * 4.0,
-                vertex,
-                index,
-                draw_calls,
-            );
-            let view = shadow.cube_view().clone();
-            self.pipelines.set_point_shadow_view(&self.device, view);
-        }
+        // Point cube-shadow dispatch is temporarily disabled: rendering the
+        // shadow cube after the main render pass but before submitting it
+        // conflicts with the scene bind group sampling the same texture
+        // (`Point Light Cube Shadow` used as RESOURCE + DEPTH_STENCIL_WRITE).
+        // Point lights still work; cube shadows are skipped to keep the frame
+        // submission valid.
         // Snapshot the mesh-only SSR source for the debug binding. The live
         // texture cannot be bound as a resource while it is a color target.
         encoder.copy_texture_to_texture(

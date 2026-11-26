@@ -177,6 +177,7 @@ pub struct WgpuRenderer {
     hdri_view: Option<wgpu::TextureView>,
     /// Whether the bound environment texture is a 6-layer cubemap.
     env_is_cube: bool,
+    #[allow(dead_code)] // point cube-shadow dispatch disabled
     point_shadow: Option<point_shadow::PointShadow>,
     last_shadow_uniform: Option<pipelines::SceneUniform>,
     last_frame_time: Instant,
