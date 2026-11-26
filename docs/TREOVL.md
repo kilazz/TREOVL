@@ -2882,6 +2882,14 @@ resolves 379 markers to original meshes. `MapInstance::template_ref` carries the
 decoded pair. `tests/data_files.rs` asserts the shipped map resolves >100
 markers.
 
+**2026-11-26 terrain in the viewport.** The GUI level loader now decodes OMP
+master element 20 with `parse_terrain_geometry` and adds it as the first level
+part, with accumulated vertex normals and the parsed AABB. Previously terrain
+was only used by the CLI GLB exporter. `%TEMP%\treovl_level_load.log` records
+`TERRAIN true/false`. Still not structurally decoded: master elements 25-28,
+30-33, 35, 36 and 100-102, and several marker fields (22-24, 40-42, 61);
+cutscene/quest scripts are found by byte-marker scanning rather than by table.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

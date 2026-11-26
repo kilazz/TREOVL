@@ -126,6 +126,120 @@ fn marker_placeholder(
     crate::scene::LevelPart::new(format!("locator:{}", inst.name), mesh, bounds, 0)
 }
 
+/// Decode the terrain chunk of an OMP into a renderable submesh.
+fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
+    use treovl_core::engine::assets::parse_chunk_elements;
+    use treovl_core::engine::assets::world::map::find_omp_master_table_offset;
+    use treovl_core::engine::assets::world::terrain::parse_terrain_geometry;
+    use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+    use treovl_core::engine::project::types::RenderSubmesh;
+
+    let offset = find_omp_master_table_offset(omp_bytes);
+    let (_, elements) = parse_chunk_elements(&omp_bytes[offset..]).ok()?;
+    let (_, terrain) = elements.iter().find(|(id, _)| *id == 20)?;
+    let geom = parse_terrain_geometry(terrain).ok()?;
+    let mut normals = vec![[0.0f32; 3]; geom.positions.len()];
+    for tri in geom.indices.as_chunks::<3>().0 {
+        let (Some(&a), Some(&b), Some(&c)) = (
+            geom.positions.get(tri[0] as usize),
+            geom.positions.get(tri[1] as usize),
+            geom.positions.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        let ux = b[0] - a[0];
+        let uy = b[1] - a[1];
+        let uz = b[2] - a[2];
+        let vx = c[0] - a[0];
+        let vy = c[1] - a[1];
+        let vz = c[2] - a[2];
+        let n = [
+            uy * vz - uz * vy,
+            uz * vx - ux * vz,
+            ux * vy - uy * vx,
+        ];
+        for idx in tri {
+            if let Some(out) = normals.get_mut(*idx as usize) {
+                out[0] += n[0];
+                out[1] += n[1];
+                out[2] += n[2];
+            }
+        }
+    }
+    let count = geom.positions.len();
+    let rest_positions = geom
+        .positions
+        .iter()
+        .map(|p| Vector3 {
+            x: p[0],
+            y: p[1],
+            z: p[2],
+        })
+        .collect();
+    let rest_normals = normals
+        .iter()
+        .map(|n| {
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            if len > 1e-6 {
+                Vector3 {
+                    x: n[0] / len,
+                    y: n[1] / len,
+                    z: n[2] / len,
+                }
+            } else {
+                Vector3 {
+                    x: 0.0,
+                    y: 1.0,
+                    z: 0.0,
+                }
+            }
+        })
+        .collect();
+    let mesh = RenderSubmesh {
+        name: "Terrain".into(),
+        rest_positions,
+        rest_normals,
+        rest_tangents: vec![
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            };
+            count
+        ],
+        joints: vec![[0; 4]; count],
+        weights: vec![
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            };
+            count
+        ],
+        bones: Vec::new(),
+        indices: geom.indices,
+        uvs: vec![Vector2 { x: 0.0, y: 0.0 }; count],
+        texture: None,
+        normal_texture: None,
+        mask_texture: None,
+        has_skin_data: false,
+        stride: 24,
+        attribute_names: vec!["Position".into(), "Normal".into()],
+        palette_names: Vec::new(),
+        aux_block_ids: Vec::new(),
+        auxiliary_matrix_count: 0,
+        deform_centers: Vec::new(),
+    };
+    Some(crate::scene::LevelPart::new(
+        "Terrain".into(),
+        mesh,
+        [geom.min_pos, geom.max_pos],
+        0,
+    ))
+}
+
 pub(crate) fn level_log(text: &str) {
     let path = std::env::temp_dir().join("treovl_level_load.log");
     if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -274,6 +388,11 @@ impl App {
                 level_log(&format!("TEMPLATES {}", template_lookup.len()));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
+                let terrain_loaded = terrain_part(&bytes).is_some_and(|part| {
+                    parts.push(part);
+                    true
+                });
+                level_log(&format!("TERRAIN {terrain_loaded}"));
                 let mut processed = 0usize;
                 let mut missing = 0usize;
                 let mut placeholders = 0usize;
