@@ -114,6 +114,19 @@ pub fn leaf_rel_path(leaf_path: &str, chunk_file_name: &str) -> String {
     format!("data/{leaf_path}/{chunk_file_name}")
 }
 
+/// Absolute path of a chunk described by `named_map.json`.
+///
+/// `named_map.json` stores the chunk filename and its structural leaf path as
+/// two separate fields. Every consumer must use this helper instead of
+/// joining `data/` with the filename directly, otherwise the chunk is missing.
+pub fn chunk_path(project_dir: &Path, chunk_file_name: &str, leaf_path: &str) -> PathBuf {
+    if leaf_path.is_empty() {
+        project_dir.join("data").join(chunk_file_name)
+    } else {
+        project_dir.join(leaf_rel_path(leaf_path, chunk_file_name))
+    }
+}
+
 /// All leaf files under `data/`, recursively. The directory tree mirrors the
 /// archive tree, so the old flat `read_dir("data")` scans no longer apply.
 pub fn data_chunk_files(project_dir: &Path) -> Vec<PathBuf> {

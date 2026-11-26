@@ -2782,6 +2782,14 @@ bar. Main-menu items are grouped and alphabetically sorted inside each group
 `Mods`: patch workflow, installed mods, distribution; `Tools`: inspection,
 FaceFX generation, reset, validation).
 
+**2026-11-26 structural refactor.** `App::perform_action` now delegates level
+commands to `actions/level_ops.rs` and library/quest/voice commands to
+`actions/library_ops.rs`. `UiContext` is split into `ShellUi`, `AssetUi`,
+`SceneUi` and `LibraryUi`, so `draw_ui` works with four focused groups instead
+of ~80 flat fields. Chunk paths from `named_map.json` are resolved in one place,
+`engine::container::baseline::chunk_path()`, used by both the library scan and
+OMP dependency unpacking.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
