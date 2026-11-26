@@ -49,6 +49,12 @@ impl SceneRenderer {
 
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
         self.level_parts = parts;
+        // A freshly opened level starts its NLA timeline at 0 with a stable
+        // duration; previous scrub position and stale duration are discarded.
+        self.time = 0.0;
+        self.duration = 0.1;
+        self.playing = false;
+        self.refresh_actor_animations();
         self.dirty = true;
         self.renderer.invalidate_temporal();
     }
@@ -79,7 +85,7 @@ impl SceneRenderer {
             .map(|clip| clip.duration_seconds)
             .reduce(f32::max)
         {
-            self.duration = self.duration.max(duration.max(0.1));
+            self.duration = duration.max(0.1);
         }
         for part in &mut self.level_parts {
             if part.clip.is_some() {
