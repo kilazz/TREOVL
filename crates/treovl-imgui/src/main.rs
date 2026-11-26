@@ -5,6 +5,7 @@ mod actions;
 mod dialogs;
 mod i18n;
 mod icons;
+mod logs;
 mod png_decode;
 mod runtime;
 mod scene;

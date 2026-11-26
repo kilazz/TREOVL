@@ -2834,21 +2834,21 @@ and type-ID labels. Optional game-data tests use `TREOVL_TEST_GAME` via
 single implementation used by both `TREOVL.exe mass-unpack <src> <dst> [--log]` and
 the GUI button. It preflights the destination (writable probe), skips projects
 with `state.json`, isolates each archive with `catch_unwind`, and appends a
-timestamped text log (`%TEMP%\treovl_mass_unpack.log` from the GUI). Failures
+timestamped text log (`treovl_mass_unpack.log` next to `TREOVL-ImGui.exe`). Failures
 are reported through `WorkerMsg::Error` instead of silently aborting the worker.
 
 **2026-11-26 level-load diagnostics.** winit requires the event loop on the
 main thread on Windows, so the GUI stack is widened via `/STACK:16777216` in
 `treovl-imgui/build.rs` (verified in the PE header). `handle_level_action` is
 wrapped in `catch_unwind`; load stages are appended to
-`%TEMP%\treovl_level_load.log` (START, PARSED, LIBRARY, BUILD, PROGRESS every
+`treovl_level_load.log next to TREOVL-ImGui.exe` (START, PARSED, LIBRARY, BUILD, PROGRESS every
 50 instances, DONE or PANIC).
 
 **2026-11-26 dependency package resolution.** OMP dependencies are named
 `*.rpk`, but shipped archives are `*.prp`; `unpack_deps_into` now searches all
 three extensions in the map folder, game root, `Resources`, `Resources/zzzzzzzz/game`
 and the open project, reuses already unpacked projects, and indexes their chunks.
-`%TEMP%\treovl_level_load.log` now records `DEPS`, `DEP_INDEX` and the first
+`treovl_level_load.log next to TREOVL-ImGui.exe` now records `DEPS`, `DEP_INDEX` and the first
 missing mesh references.
 
 **2026-11-26 character hint data.** `AssetLibrary::resolve_character` no longer
@@ -2869,7 +2869,7 @@ resolution now ignores id `0` in OMP resource triples: it collides with
 the GUI builds a small cube locator at each original position/rotation, sized
 per category from `crates/treovl-imgui/assets/marker_visuals.json` (overridable
 through `TREOVL_DATA_DIR`). Real meshes and actor assemblies are still preferred;
-`DONE ... locators=N` in `%TEMP%\treovl_level_load.log` reports the fallback
+`DONE ... locators=N` in `treovl_level_load.log next to TREOVL-ImGui.exe` reports the fallback
 count, and the ImGui log shows unresolved meshes plus shown locators.
 
 **2026-11-26 OMP object template resolution.** Marker field 11 encodes a
@@ -2885,7 +2885,7 @@ markers.
 **2026-11-26 terrain in the viewport.** The GUI level loader now decodes OMP
 master element 20 with `parse_terrain_geometry` and adds it as the first level
 part, with accumulated vertex normals and the parsed AABB. Previously terrain
-was only used by the CLI GLB exporter. `%TEMP%\treovl_level_load.log` records
+was only used by the CLI GLB exporter. `treovl_level_load.log next to TREOVL-ImGui.exe` records
 `TERRAIN true/false`. Still not structurally decoded: master elements 25-28,
 30-33, 35, 36 and 100-102, and several marker fields (22-24, 40-42, 61);
 cutscene/quest scripts are found by byte-marker scanning rather than by table.
@@ -2953,6 +2953,11 @@ the tag-unanimous fallback applies; entity-link inheritance is checked next.
 `DONE ... entity_links=N` logs it. Runtime confirmation against the original
 game is not possible when that game does not render/load a level, but we do not
 need it: we control the renderer.
+
+**2026-11-26 logs next to the executable.** `treovl-imgui/src/logs.rs` writes
+to `current_exe()/..`. GUI logs: `treovl_level_load.log` (OMP open; full stage
+trace + `OMP_FULL` + `ENV` + `DEPENDENCY` + complete `MISSING_DETAILS`),
+`treovl_mass_unpack.log`, `treovl_app.log`. Nothing is written to `%TEMP%`.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

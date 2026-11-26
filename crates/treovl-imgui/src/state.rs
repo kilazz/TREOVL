@@ -468,7 +468,18 @@ impl App {
         }
     }
     pub(crate) fn log(&self, s: impl Into<String>) {
-        self.log.borrow_mut().push(s);
+        let text = s.into();
+        // Keep a persistent copy next to the executable.
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(crate::logs::app_log_file())
+        {
+            use std::io::Write;
+            let _ = writeln!(file, "{text}");
+            let _ = file.flush();
+        }
+        self.log.borrow_mut().push(text);
     }
 
     /// Persist modified chunk bytes through the native-edit write path so that

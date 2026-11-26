@@ -433,14 +433,19 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
 }
 
 pub(crate) fn level_log(text: &str) {
-    let path = std::env::temp_dir().join("treovl_level_load.log");
+    let path = crate::logs::level_log_file();
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
     {
         use std::io::Write;
-        let _ = writeln!(file, "{text}");
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(file, "{seconds} {text}");
+        let _ = file.flush();
     }
 }
 
@@ -461,7 +466,7 @@ impl App {
             };
             level_log(&format!("PANIC: {text}"));
             self.log(format!(
-                "[!] Level load panicked: {text} (see %TEMP%\\treovl_level_load.log)"
+                "[!] Level load panicked: {text} (see treovl_level_load.log next to TREOVL-ImGui.exe)"
             ));
         }
     }
@@ -474,6 +479,7 @@ impl App {
                 };
                 use treovl_core::engine::project::load_mesh_with_smart_texture;
                 use treovl_core::engine::project::normalize_asset_tag;
+                level_log("=== OMP OPEN ===");
                 level_log(&format!("START {}", path.display()));
                 let Ok(bytes) = std::fs::read(&path) else {
                     self.log("[!] Cannot read level file");
@@ -730,7 +736,7 @@ impl App {
                                 missing += 1;
                                 placeholders += 1;
                                 parts.push(marker_placeholder(inst, template_label, template_kind));
-                                if missing_details.len() < 12 {
+                                if true {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
                                 }
@@ -751,7 +757,7 @@ impl App {
                                 missing += 1;
                                 placeholders += 1;
                                 parts.push(marker_placeholder(inst, template_label, template_kind));
-                                if missing_details.len() < 12 {
+                                if true {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
                                 }
@@ -843,7 +849,7 @@ impl App {
                         missing += 1;
                         placeholders += 1;
                         parts.push(marker_placeholder(inst, template_label, template_kind));
-                        if missing_details.len() < 12 {
+                        if true {
                             missing_details.push(format!(
                                 "{} [{}] cat={} group={:?} ids={:?}",
                                 inst.name,
@@ -863,7 +869,7 @@ impl App {
                         missing += 1;
                         placeholders += 1;
                         parts.push(marker_placeholder(inst, template_label, template_kind));
-                        if missing_details.len() < 12 {
+                        if true {
                             missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
                         }
                         continue;
@@ -893,6 +899,34 @@ impl App {
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
+                }
+                if let Ok(pkg) = treovl_core::engine::assets::world::map::parse_omp_package(&bytes) {
+                    level_log(&format!(
+                        "OMP_FULL map={} size={}x{} header={} type={} root_chunk={} spawner_count={} waypoint_count={} dependencies={} cutscenes={} quests={} raw_bytes={}",
+                        pkg.manifest.map_name,
+                        pkg.header.map_width,
+                        pkg.header.map_height,
+                        pkg.header.header_size,
+                        pkg.header.type_id_hex,
+                        pkg.header.root_chunk_id,
+                        pkg.manifest.spawner_count,
+                        pkg.manifest.waypoint_count,
+                        pkg.manifest.dependency_count,
+                        pkg.manifest.cutscene_count,
+                        pkg.manifest.extracted_script_count,
+                        pkg.raw_payload.len(),
+                    ));
+                    let env = &pkg.environment;
+                    level_log(&format!(
+                        "ENV terrain_textures={:?} day={:?} night={:?} preset={:?} dependency_table={}",
+                        env.terrain_textures, env.day_preset, env.night_preset, env.global_preset, env.dependency_table.len()
+                    ));
+                    for dep in &pkg.dependencies {
+                        level_log(&format!(
+                            "DEPENDENCY index={} name={} rpk={}",
+                            dep.index, dep.display_name, dep.rpk_filename
+                        ));
+                    }
                 }
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);

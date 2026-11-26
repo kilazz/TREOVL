@@ -419,7 +419,7 @@ impl App {
                 self.is_busy = true;
                 self.progress_value = 0.0;
                 self.progress_label = "Mass unpack".into();
-                let log_path = std::env::temp_dir().join("treovl_mass_unpack.log");
+                let log_path = crate::logs::mass_unpack_log_file();
                 if let Err(e) = std::thread::Builder::new()
                     .name("treovl-mass-unpack".into())
                     .stack_size(16 * 1024 * 1024)
