@@ -2928,6 +2928,13 @@ data. `LevelPart::vfx` carries those emitter parameters. Raw fields 22/23 are
 exposed as `tag22`/`tag23`; a test checks across four shipped maps that their
 high bytes stay in 0..=3 (pool-tag encoding pattern, pool table still unknown).
 
+**2026-11-26 tag fallback.** Empirical check across five maps showed fields
+22/23 are not a global pool table: the same tag maps to different assets
+between maps and is ambiguous within a map in ~40% of cases. The GUI therefore
+builds a *per-map* tag lookup from unanimous template resolutions only and uses
+it as a fallback for unresolved markers (`DONE ... tag_fallback=N`). No global
+pool->asset table is fabricated.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

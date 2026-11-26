@@ -603,6 +603,33 @@ impl App {
                     template_kinds.len(),
                     lights.len().min(8)
                 ));
+                // Fields 22/23 are not a global pool table, but within one map
+                // a tag that always resolves to the same template mesh can be
+                // used as a local fallback for otherwise unresolved markers.
+                let mut tag_votes: std::collections::HashMap<u32, std::collections::HashMap<PathBuf, usize>> =
+                    std::collections::HashMap::new();
+                for inst in &instances {
+                    let Some((dep, object)) = inst.template_ref else {
+                        continue;
+                    };
+                    let Some(path) = template_lookup.get(&(dep, object)) else {
+                        continue;
+                    };
+                    for tag in [inst.tag22, inst.tag23].into_iter().flatten() {
+                        *tag_votes
+                            .entry(tag)
+                            .or_default()
+                            .entry(path.clone())
+                            .or_default() += 1;
+                    }
+                }
+                let tag_lookup: std::collections::HashMap<u32, PathBuf> = tag_votes
+                    .into_iter()
+                    .filter_map(|(tag, votes)| {
+                        (votes.len() == 1).then(|| (tag, votes.into_keys().next().unwrap()))
+                    })
+                    .collect();
+                level_log(&format!("TAG_FALLBACK {}", tag_lookup.len()));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
                 let terrain_loaded = terrain_part(&bytes).is_some_and(|part| {
@@ -615,6 +642,7 @@ impl App {
                 let mut placeholders = 0usize;
                 let mut templates = 0usize;
                 let mut vfx_parts_count = 0usize;
+                let mut tag_fallbacks = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
@@ -730,6 +758,25 @@ impl App {
                                 continue;
                             }
                         }
+                    } else if let Some(tag) = inst.tag22.or(inst.tag23)
+                        && let Some(path) = tag_lookup.get(&tag)
+                    {
+                        match std::fs::read(path) {
+                            Ok(b) => {
+                                tag_fallbacks += 1;
+                                (
+                                    b,
+                                    path.file_stem()
+                                        .map(|s| s.to_string_lossy().into_owned())
+                                        .unwrap_or_else(|| inst.mesh_ref.clone()),
+                                )
+                            }
+                            Err(_) => {
+                                placeholders += 1;
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
+                                continue;
+                            }
+                        }
                     } else if template_kind == Some("Vfx")
                         && let Some((dep, object)) = inst.template_ref
                         && let Some(path) = template_asset_paths.get(&(dep, object))
@@ -801,7 +848,7 @@ impl App {
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} missing={missing} templates={templates} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} missing={missing} templates={templates} tag_fallback={tag_fallbacks} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
@@ -815,7 +862,7 @@ impl App {
                     }
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes, {vfx_parts_count} VFX quads), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
+                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes, {tag_fallbacks} tag matches, {vfx_parts_count} VFX quads), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
                     logic_counts.0, logic_counts.1
                 ));
                 if missing > 0 {

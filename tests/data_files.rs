@@ -223,3 +223,4 @@ fn omp_tags_22_23_use_small_pool_bytes_across_maps() {
     }
     assert!(seen > 100, "only {seen} tag observations");
 }
+
