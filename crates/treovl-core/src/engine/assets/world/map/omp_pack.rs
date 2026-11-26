@@ -16,10 +16,7 @@ use crate::engine::format::{extract_slices_from_table, parse_raw_container_table
 /// Rebuild an OMP with new positions for the given entity indices.
 ///
 /// Returns a byte-exact copy when `positions` is empty.
-pub fn pack_omp_with_positions(
-    data: &[u8],
-    positions: &HashMap<u32, [f32; 3]>,
-) -> Result<Vec<u8>> {
+pub fn pack_omp_with_positions(data: &[u8], positions: &HashMap<u32, [f32; 3]>) -> Result<Vec<u8>> {
     if positions.is_empty() {
         return Ok(data.to_vec());
     }
@@ -74,8 +71,7 @@ pub fn pack_omp_with_positions(
             .ok_or_else(|| anyhow::anyhow!("entity {id}: field 20 not found in chunk"))?;
         let start = entity_abs + offset_in(chunk, entity_blob) + rel_in_chunk;
         for (axis, value) in position.iter().enumerate() {
-            output[start + axis * 4..start + axis * 4 + 4]
-                .copy_from_slice(&value.to_le_bytes());
+            output[start + axis * 4..start + axis * 4 + 4].copy_from_slice(&value.to_le_bytes());
         }
     }
     Ok(output)
@@ -107,7 +103,11 @@ mod tests {
             return;
         };
         let before = parse_omp_spawners(&data);
-        let id = before.iter().find(|s| s.position != [0.0; 3]).map(|s| s.id).unwrap_or_default();
+        let id = before
+            .iter()
+            .find(|s| s.position != [0.0; 3])
+            .map(|s| s.id)
+            .unwrap_or_default();
         let mut edits = HashMap::new();
         edits.insert(id, [1.0, 2.0, 3.0]);
         let packed = pack_omp_with_positions(&data, &edits).expect("position pack");
@@ -119,6 +119,10 @@ mod tests {
             .count();
         assert!(differences > 0 && differences <= 12);
         let after = parse_omp_spawners(&packed);
-        assert!(after.iter().any(|s| s.id == id && s.position == [1.0, 2.0, 3.0]));
+        assert!(
+            after
+                .iter()
+                .any(|s| s.id == id && s.position == [1.0, 2.0, 3.0])
+        );
     }
 }

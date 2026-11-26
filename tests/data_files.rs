@@ -94,7 +94,9 @@ fn marker_visual_categories_are_present() {
 fn object_template_index_resolves_shipped_markers() {
     let root = std::env::var("TREOVL_TEST_GAME")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
     if !root.join("Resources/zzzzzzzz/game").is_dir() {
         return;
     }
@@ -114,13 +116,18 @@ fn object_template_index_resolves_shipped_markers() {
                 .is_some_and(|key| index.contains_key(&key))
         })
         .count();
-    assert!(hits > 100, "only {hits} markers resolved to template meshes");
+    assert!(
+        hits > 100,
+        "only {hits} markers resolved to template meshes"
+    );
 }
 #[test]
 fn omp_environment_tables_parse() {
     let root = std::env::var("TREOVL_TEST_GAME")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
     let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
         return;
     };
@@ -147,21 +154,65 @@ fn marker_visual_shapes_are_configured() {
     let json: serde_json::Value = serde_json::from_str(text).expect("marker visuals JSON");
     for kind in ["Vfx", "Light", "Other"] {
         let shape = json["shapes"][kind].as_str().unwrap_or_default();
-        assert!(matches!(shape, "box" | "octa" | "tetra"), "bad shape for {kind}");
+        assert!(
+            matches!(shape, "box" | "octa" | "tetra"),
+            "bad shape for {kind}"
+        );
     }
 }
 #[test]
 fn vfx_graphs_export_emitters() {
     let root = std::env::var("TREOVL_TEST_GAME")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
-    if !root.join("Resources/zzzzzzzz/game").is_dir() { return; }
-    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root.join("Resources")) else { return; };
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
+    if !root.join("Resources/zzzzzzzz/game").is_dir() {
+        return;
+    }
+    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root.join("Resources")) else {
+        return;
+    };
     use TREOVL::engine::assets::vfx::export_vfx_to_json;
     use TREOVL::engine::project::LibraryKind;
-    let Some(vfx) = lib.assets.iter().find(|a| a.kind == LibraryKind::Vfx) else { return; };
-    let Ok(bytes) = std::fs::read(&vfx.chunk_path) else { return; };
-    let Ok(text) = export_vfx_to_json(&bytes) else { return; };
+    let Some(vfx) = lib.assets.iter().find(|a| a.kind == LibraryKind::Vfx) else {
+        return;
+    };
+    let Ok(bytes) = std::fs::read(&vfx.chunk_path) else {
+        return;
+    };
+    let Ok(text) = export_vfx_to_json(&bytes) else {
+        return;
+    };
     let json: serde_json::Value = serde_json::from_str(&text).expect("VFX graph JSON");
-    assert!(json["emitters"].as_array().is_some_and(|list| !list.is_empty()));
+    assert!(
+        json["emitters"]
+            .as_array()
+            .is_some_and(|list| !list.is_empty())
+    );
+}
+
+#[test]
+fn omp_tags_22_23_use_small_pool_bytes_across_maps() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+    use TREOVL::engine::assets::world::map::parse_omp_spawners;
+    let maps = [
+        "Maps/PlayerMap.omp",
+        "Maps/domain_01/Sub 01 - Slave Camp/SlaveCamp.omp",
+        "Maps/domain_01/Sub 03 - Hell's Kitchen/HellsKitchen.omp",
+        "Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp",
+    ];
+    let mut seen = 0;
+    for rel in maps {
+        let Ok(data) = std::fs::read(root.join(rel)) else { continue; };
+        for spawner in parse_omp_spawners(&data) {
+            for tag in [spawner.tag22, spawner.tag23].into_iter().flatten() {
+                assert!(tag >> 8 <= 3, "{rel}: tag {tag:#x} has an unexpected high byte");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 100, "only {seen} tag observations");
 }

@@ -4,6 +4,7 @@ use bytemuck::{Pod, Zeroable};
 use treovl_core::engine::math::MAX_SKIN_BONES;
 
 const SHADER_SRC: &str = include_str!("../shaders/mesh.wgsl");
+const PARTICLE_SHADER_SRC: &str = include_str!("../shaders/particles.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -42,9 +43,20 @@ pub struct BonesUniform {
     pub matrices: [[f32; 16]; MAX_SKIN_BONES],
 }
 
+/// One billboard particle vertex: corner, world centre, RGBA and (size, aspect).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct ParticleVertex {
+    pub corner: [f32; 2],
+    pub center: [f32; 3],
+    pub color: [f32; 4],
+    pub params: [f32; 2],
+}
+
 pub struct Pipelines {
     pub mesh_pipeline: wgpu::RenderPipeline,
     pub grid_pipeline: wgpu::RenderPipeline,
+    pub particle_pipeline: wgpu::RenderPipeline,
     /// Wire overlay drawn on the solid surface (no depth write + depth bias).
     pub surface_wire_pipeline: wgpu::RenderPipeline,
     pub skeleton_xray_pipeline: wgpu::RenderPipeline,
@@ -818,6 +830,80 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         cache: None,
     });
 
+    let particle_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Particle Shader"),
+        source: wgpu::ShaderSource::Wgsl(PARTICLE_SHADER_SRC.into()),
+    });
+    let particle_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Particle Pipeline Layout"),
+            bind_group_layouts: &[Some(&scene_bind_group_layout)],
+            immediate_size: 0,
+        });
+    let particle_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Additive Particle Pipeline"),
+        layout: Some(&particle_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &particle_shader,
+            entry_point: Some("vs_particle"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<ParticleVertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x2,
+                    1 => Float32x3,
+                    2 => Float32x4,
+                    3 => Float32x2,
+                ],
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &particle_shader,
+            entry_point: Some("fs_particle"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::SrcAlpha,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent::REPLACE,
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::empty(),
+                }),
+            ],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+
     // Surface wire overlay: line-list, alpha blended, but it does not write
     // depth and uses a negative bias so the coincident mesh does not occlude it.
     let surface_wire_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1044,6 +1130,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     Ok(Pipelines {
         mesh_pipeline,
         grid_pipeline,
+        particle_pipeline,
         surface_wire_pipeline,
         skeleton_xray_pipeline,
         skeleton_depth_pipeline,

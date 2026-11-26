@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 use texture::RgbaBuffer;
 
-use pipelines::{Pipelines, create_pipelines};
+use pipelines::{ParticleVertex, Pipelines, create_pipelines};
 use targets::RenderTargetManager;
 use treovl_core::engine::math::{GridVertex, Vector2, Vector3, Vector4};
 
@@ -71,6 +71,15 @@ pub struct PointLight {
     pub color: [f32; 3],
     pub radius: f32,
     pub intensity: f32,
+}
+
+/// One animated billboard particle, uploaded as six vertices by `set_particles`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ParticleData {
+    pub position: [f32; 3],
+    pub color: [f32; 4],
+    /// World-space half-size.
+    pub size: f32,
 }
 
 pub struct SubmeshDrawData<'a> {
@@ -136,6 +145,8 @@ struct RenderStateKey {
     is_skinning_enabled: bool,
     debug_lines_len: usize,
     submesh_count: usize,
+    /// Changes whenever `set_particles` uploads a new animation frame.
+    particle_epoch: u64,
     matrix_hash: u64,
     bounds_min_bits: [u32; 3],
     bounds_max_bits: [u32; 3],
@@ -173,6 +184,11 @@ pub struct WgpuRenderer {
 
     grid_buffer: Option<(wgpu::Buffer, usize)>,
     gizmo_buffer: Option<(wgpu::Buffer, usize)>,
+    /// Six billboard vertices per particle, rebuilt by `set_particles`.
+    particle_buffer: Option<(wgpu::Buffer, usize)>,
+    /// Number of particles, tracked separately from the six-vertex count.
+    particle_count: usize,
+    particle_epoch: u64,
     submesh_buffers: Vec<CachedSubmeshBuffers>,
     /// One shared vertex/index buffer pair for all submeshes of a frame.
     batch_vertex_buffer: Option<wgpu::Buffer>,
@@ -194,6 +210,50 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
+    /// Upload one frame of animated VFX particles.
+    ///
+    /// Empty input clears the pass. Each particle becomes six billboard
+    /// vertices; the caller supplies world positions/colours/sizes per frame.
+    pub fn set_particles(&mut self, particles: &[ParticleData]) {
+        self.particle_count = particles.len();
+        self.particle_epoch = self.particle_epoch.wrapping_add(1);
+        if particles.is_empty() {
+            self.particle_buffer = None;
+            return;
+        }
+        const CORNERS: [[f32; 2]; 6] = [
+            [-1.0, -1.0], [1.0, -1.0], [1.0, 1.0],
+            [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0],
+        ];
+        let mut vertices = Vec::with_capacity(particles.len() * 6);
+        for particle in particles {
+            for corner in CORNERS {
+                vertices.push(ParticleVertex {
+                    corner,
+                    center: particle.position,
+                    color: particle.color,
+                    params: [particle.size, 1.0],
+                });
+            }
+        }
+        let bytes = bytemuck::cast_slice(&vertices);
+        match &self.particle_buffer {
+            Some((buffer, capacity)) if *capacity >= bytes.len() => {
+                self.queue.write_buffer(buffer, 0, bytes);
+            }
+            _ => {
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("TREOVL Particle Buffer"),
+                    size: bytes.len() as wgpu::BufferAddress,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.queue.write_buffer(&buffer, 0, bytes);
+                self.particle_buffer = Some((buffer, bytes.len()));
+            }
+        }
+    }
+
     /// Drop temporal histories after a render-mode change.
     pub fn invalidate_temporal(&mut self) {
         self.ssr.reset_history();
@@ -232,6 +292,9 @@ impl WgpuRenderer {
             last_pixel_buffer: None,
             grid_buffer: None,
             gizmo_buffer: None,
+            particle_buffer: None,
+            particle_count: 0,
+            particle_epoch: 0,
             submesh_buffers: Vec::new(),
             batch_vertex_buffer: None,
             batch_index_buffer: None,
@@ -379,6 +442,9 @@ impl WgpuRenderer {
             last_pixel_buffer: None,
             grid_buffer: None,
             gizmo_buffer: None,
+            particle_buffer: None,
+            particle_count: 0,
+            particle_epoch: 0,
             submesh_buffers: Vec::new(),
             batch_vertex_buffer: None,
             batch_index_buffer: None,

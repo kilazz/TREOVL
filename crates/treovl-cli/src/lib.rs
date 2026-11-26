@@ -662,11 +662,14 @@ pub fn handle_cli() -> Result<()> {
             let data = fs::read(&input)?;
             let mut edits = std::collections::HashMap::new();
             if let Some(path) = positions {
-                let json: serde_json::Value =
-                    serde_json::from_str(&fs::read_to_string(path)?)?;
-                let object = json.as_object().context("positions must be a JSON object")?;
+                let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)?;
+                let object = json
+                    .as_object()
+                    .context("positions must be a JSON object")?;
                 for (key, value) in object {
-                    let id: u32 = key.parse().context("position key must be an entity index")?;
+                    let id: u32 = key
+                        .parse()
+                        .context("position key must be an entity index")?;
                     let array = value
                         .as_array()
                         .context("each position must be [x, y, z]")?;

@@ -42,6 +42,10 @@ pub struct OmpSpawner {
     /// Template reference encoded in field 11: (dependency index, object index).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template_ref: Option<(u32, u32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag22: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag23: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -71,6 +75,12 @@ pub struct MapInstance {
     /// Field 11 template reference: (dependency index, object index).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template_ref: Option<(u32, u32)>,
+    /// Raw field 22/23 tags. High bytes are observed in 0..=3 across maps;
+    /// their pool semantics are not yet proven.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag22: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag23: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -159,6 +159,7 @@ impl WgpuRenderer {
             is_skinning_enabled,
             debug_lines_len: debug_lines.len(),
             submesh_count: submeshes.len(),
+            particle_epoch: self.particle_epoch,
             matrix_hash,
             bounds_min_bits: [
                 options.bounds_min[0].to_bits(),

@@ -227,6 +227,37 @@ impl SceneRenderer {
             Vec::new()
         };
         self.bone_labels_world = frame.bone_world;
+        // Animate the real VFX emitters on the GPU billboard pass. Each emitter
+        // contributes six particles with deterministic radial drift and fade.
+        let particle_time = self.time;
+        let particles: Vec<treovl_render::ParticleData> = self
+            .level_parts
+            .iter()
+            .filter_map(|part| part.vfx)
+            .flat_map(|emitter| {
+                (0..6).map(move |index| {
+                    let phase = (particle_time / emitter.lifetime + index as f32 / 6.0) % 1.0;
+                    let angle = index as f32 * std::f32::consts::TAU / 6.0;
+                    let drift = phase * emitter.speed * emitter.lifetime;
+                    let fade = 1.0 - phase;
+                    treovl_render::ParticleData {
+                        position: [
+                            emitter.center[0] + angle.cos() * drift,
+                            emitter.center[1] + angle.sin() * drift,
+                            emitter.center[2] + phase * emitter.speed * 0.5,
+                        ],
+                        color: [
+                            emitter.color[0],
+                            emitter.color[1],
+                            emitter.color[2],
+                            emitter.color[3] * fade,
+                        ],
+                        size: emitter.size * (0.4 + 0.6 * phase),
+                    }
+                })
+            })
+            .collect();
+        self.renderer.set_particles(&particles);
         let opts = self.render_options(w, h);
         // Direct GPU path: the renderer draws straight into the offscreen
         // texture that ImGui displays. No staging buffer / CPU readback.

@@ -2920,6 +2920,14 @@ static stand-in, not an animated particle simulation. Field 22/23 pool-byte
 hypothesis was checked on five shipped maps: high bytes stay in 0-3 (f22) and
 0-3 (f23), consistent with a pool tag, but no pool table exists in the data.
 
+**2026-11-26 GPU particle pass.** `treovl-render` now has a dedicated additive
+billboard pipeline (`shaders/particles.wgsl`, `ParticleData`, `set_particles`).
+GUI feeds it six animated particles per real VFX emitter, using the emitter's
+size, RGBA, speed and lifetime; `DONE ... vfx=N` counts the quads from graph
+data. `LevelPart::vfx` carries those emitter parameters. Raw fields 22/23 are
+exposed as `tag22`/`tag23`; a test checks across four shipped maps that their
+high bytes stay in 0..=3 (pool-tag encoding pattern, pool table still unknown).
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

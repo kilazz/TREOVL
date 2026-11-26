@@ -206,7 +206,9 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
                         for (fid, data) in fields {
                             match fid {
                                 23 if data.len() >= 4 => {
-                                    index = u32::from_le_bytes(data[0..4].try_into().unwrap_or_default());
+                                    index = u32::from_le_bytes(
+                                        data[0..4].try_into().unwrap_or_default(),
+                                    );
                                 }
                                 31 => {
                                     if let Some(s) = read_length_prefixed_string(&data) {
@@ -300,6 +302,8 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             mesh_ref_ids: s.mesh_ref_ids,
             group_name: s.group_name,
             template_ref: s.template_ref,
+            tag22: s.tag22,
+            tag23: s.tag23,
         })
         .collect())
 }
@@ -352,5 +356,3 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps.dedup_by(|a, b| a.rpk_filename == b.rpk_filename);
     deps
 }
-
-

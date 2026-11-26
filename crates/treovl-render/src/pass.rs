@@ -217,6 +217,15 @@ impl WgpuRenderer {
             render_pass.set_vertex_buffer(0, gz_buf.slice(..));
             render_pass.draw(0..gizmo_count, 0..1);
         }
+
+        if self.particle_count > 0
+            && let Some((ref particle_buf, _)) = self.particle_buffer
+        {
+            render_pass.set_pipeline(&self.pipelines.particle_pipeline);
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            render_pass.set_vertex_buffer(0, particle_buf.slice(..));
+            render_pass.draw(0..(self.particle_count as u32 * 6), 0..1);
+        }
     }
 
     /// Records the pass, submits it and maps the resulting pixels back (reference path).

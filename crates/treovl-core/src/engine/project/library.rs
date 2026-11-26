@@ -39,12 +39,12 @@ static CHARACTER_HINTS: LazyLock<&'static CharacterHintData> = LazyLock::new(|| 
 });
 
 use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
-use crate::engine::assets::world::map::OmpDependency;
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
 use crate::engine::assets::vpk::{
     VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
     parse_voice_sample_records,
 };
+use crate::engine::assets::world::map::OmpDependency;
 use crate::engine::container::identity::IdentityMap;
 use crate::engine::project::characters::CharacterInfo;
 

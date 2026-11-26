@@ -67,8 +67,14 @@ fn marker_placeholder(
                 [0.0, 0.0, -1.0],
             ],
             vec![
-                vec![0, 2, 4], vec![2, 1, 4], vec![1, 3, 4], vec![3, 0, 4],
-                vec![2, 0, 5], vec![1, 2, 5], vec![3, 1, 5], vec![0, 3, 5],
+                vec![0, 2, 4],
+                vec![2, 1, 4],
+                vec![1, 3, 4],
+                vec![3, 0, 4],
+                vec![2, 0, 5],
+                vec![1, 2, 5],
+                vec![3, 1, 5],
+                vec![0, 3, 5],
             ],
         ),
         "tetra" => (
@@ -117,7 +123,9 @@ fn marker_placeholder(
         let vy = c[1] - a[1];
         let vz = c[2] - a[2];
         let raw = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-        let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).sqrt().max(1e-6);
+        let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2])
+            .sqrt()
+            .max(1e-6);
         let normal = [raw[0] / len, raw[1] / len, raw[2] / len];
         for (slot, corner) in face.iter().enumerate() {
             let p = corners[*corner];
@@ -196,10 +204,10 @@ fn vfx_parts(
     path: &std::path::Path,
     label: &str,
 ) -> Vec<crate::scene::LevelPart> {
+    use std::sync::Arc;
     use treovl_core::engine::assets::vfx::export_vfx_to_json;
     use treovl_core::engine::math::{Vector2, Vector3, Vector4};
     use treovl_core::engine::project::types::RenderSubmesh;
-    use std::sync::Arc;
 
     let Ok(bytes) = std::fs::read(path) else {
         return Vec::new();
@@ -216,9 +224,16 @@ fn vfx_parts(
     let mut parts = Vec::new();
     for (index, emitter) in emitters.iter().take(4).enumerate() {
         let size = emitter["size"].as_f64().unwrap_or(0.5).max(0.05) as f32;
+        let speed = emitter["speed"].as_f64().unwrap_or(1.5).max(0.0) as f32;
+        let lifetime = emitter["lifetime"].as_f64().unwrap_or(1.2).max(0.1) as f32;
         let rgba = emitter["color_rgba"].as_str().unwrap_or("1,1,1,1");
         let mut channels = [255u8; 4];
-        for (slot, raw) in rgba.split([',', ' ']).filter(|s| !s.is_empty()).take(4).enumerate() {
+        for (slot, raw) in rgba
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .take(4)
+            .enumerate()
+        {
             if let Ok(value) = raw.parse::<f32>() {
                 channels[slot] = (value.clamp(0.0, 1.0) * 255.0) as u8;
             }
@@ -229,12 +244,7 @@ fn vfx_parts(
             inst.position[1],
             inst.position[2] + offset * 0.3,
         ];
-        let corners = [
-            [-size, -size],
-            [size, -size],
-            [size, size],
-            [-size, size],
-        ];
+        let corners = [[-size, -size], [size, -size], [size, size], [-size, size]];
         let positions = corners
             .iter()
             .map(|[x, y]| Vector3 {
@@ -293,12 +303,25 @@ fn vfx_parts(
             deform_centers: Vec::new(),
         };
         let bounds = submesh_bounds(&mesh);
-        parts.push(crate::scene::LevelPart::new(
+        let mut part = crate::scene::LevelPart::new(
             format!("vfx:{label}/emitter{index}"),
             mesh,
             bounds,
             0,
-        ));
+        );
+        part.vfx = Some(crate::scene::VfxEmitterData {
+            center,
+            color: [
+                channels[0] as f32 / 255.0,
+                channels[1] as f32 / 255.0,
+                channels[2] as f32 / 255.0,
+                channels[3] as f32 / 255.0,
+            ],
+            size,
+            speed,
+            lifetime,
+        });
+        parts.push(part);
     }
     parts
 }
@@ -330,11 +353,7 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         let vx = c[0] - a[0];
         let vy = c[1] - a[1];
         let vz = c[2] - a[2];
-        let n = [
-            uy * vz - uz * vy,
-            uz * vx - ux * vz,
-            ux * vy - uy * vx,
-        ];
+        let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
         for idx in tri {
             if let Some(out) = normals.get_mut(*idx as usize) {
                 out[0] += n[0];
@@ -795,7 +814,7 @@ impl App {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
                     s.set_level_lights(lights);
-                    if animated_parts > 0 {
+                    if animated_parts > 0 || vfx_parts_count > 0 {
                         s.play();
                     }
                 }

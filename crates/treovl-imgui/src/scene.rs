@@ -27,6 +27,16 @@ use treovl_core::engine::project::resolve_smart_textures_for_mesh;
 use treovl_core::engine::project::types::{RenderSubmesh, ResolvedTexture};
 use treovl_render::{RenderOptions, SubmeshDrawData, ViewportCamera, WgpuRenderer};
 
+/// Emitter parameters recovered from a real VFX graph.
+#[derive(Clone, Copy, Debug)]
+pub struct VfxEmitterData {
+    pub center: [f32; 3],
+    pub color: [f32; 4],
+    pub size: f32,
+    pub speed: f32,
+    pub lifetime: f32,
+}
+
 /// A placed level instance with its geometry already baked into world space.
 #[allow(dead_code)] // name/material_id feed the future material table
 pub struct LevelPart {
@@ -42,6 +52,8 @@ pub struct LevelPart {
     pub instance: glam::Mat4,
     /// World-space skin matrices regenerated every frame from the clips.
     pub world_matrices: Vec<glam::Mat4>,
+    /// VFX emitters are animated by the renderer's particle pass.
+    pub vfx: Option<VfxEmitterData>,
 }
 
 impl LevelPart {
@@ -60,6 +72,7 @@ impl LevelPart {
             face_clip: None,
             instance: glam::Mat4::IDENTITY,
             world_matrices: Vec::new(),
+            vfx: None,
         }
     }
 }
