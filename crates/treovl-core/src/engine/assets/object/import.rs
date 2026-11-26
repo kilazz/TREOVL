@@ -493,8 +493,7 @@ pub fn import_object_from_json_with_baseline(
     // the same as id order (300/301 can precede 31, sentinels come last).
     // Preserving the baseline order keeps unmodified chunks byte identical.
     if let Some(baseline) = baseline
-        && let Ok((_, baseline_elements)) =
-            crate::engine::assets::parse_typed_container(baseline)
+        && let Ok((_, baseline_elements)) = crate::engine::assets::parse_typed_container(baseline)
     {
         let order: Vec<u32> = baseline_elements.iter().map(|(id, _)| *id).collect();
         elements.sort_by_key(|(id, _)| {

@@ -19,8 +19,8 @@ use crate::engine::assets::vpk::{
     VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
     parse_voice_sample_records,
 };
-use crate::engine::project::characters::CharacterInfo;
 use crate::engine::container::identity::IdentityMap;
+use crate::engine::project::characters::CharacterInfo;
 
 use super::normalize_asset_tag;
 
@@ -257,7 +257,6 @@ impl AssetLibrary {
                     }
                 }
             }
-
         }
 
         // Character projects carry the explicit mesh bindings needed to
@@ -489,7 +488,10 @@ impl AssetLibrary {
         category: &str,
         group_name: Option<&str>,
     ) -> Option<&CharacterInfo> {
-        if let Some(index) = self.characters.iter().position(|character| character.matches(name))
+        if let Some(index) = self
+            .characters
+            .iter()
+            .position(|character| character.matches(name))
             && !self.characters[index].mesh_parts.is_empty()
         {
             return Some(&self.characters[index]);
@@ -528,8 +530,7 @@ impl AssetLibrary {
         eligible()
             .find(|character| normalize_asset_tag(&character.name) == hint)
             .or_else(|| {
-                eligible()
-                    .find(|character| normalize_asset_tag(&character.name).contains(&hint))
+                eligible().find(|character| normalize_asset_tag(&character.name).contains(&hint))
             })
     }
 
@@ -552,32 +553,49 @@ mod tests {
 
     #[test]
     fn kind_names_map_to_browser_classes() {
-        assert_eq!(LibraryKind::from_kind_name("Static Mesh"), LibraryKind::Mesh);
-        assert_eq!(LibraryKind::from_kind_name("Animation Clip"), LibraryKind::Animation);
-        assert_eq!(LibraryKind::from_kind_name("Particle System / VFX"), LibraryKind::Vfx);
+        assert_eq!(
+            LibraryKind::from_kind_name("Static Mesh"),
+            LibraryKind::Mesh
+        );
+        assert_eq!(
+            LibraryKind::from_kind_name("Animation Clip"),
+            LibraryKind::Animation
+        );
+        assert_eq!(
+            LibraryKind::from_kind_name("Particle System / VFX"),
+            LibraryKind::Vfx
+        );
         assert_eq!(LibraryKind::from_kind_name("unknown"), LibraryKind::Other);
     }
 
     #[test]
     fn shipped_characters_are_indexed() {
-        let resources = std::path::Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
-        );
+        let resources =
+            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
+        if !resources.join("zzzzzzzz/game").is_dir() {
+            return;
+        }
         let Ok(lib) = AssetLibrary::scan(resources) else {
             return;
         };
-        assert!(lib.characters.len() > 100, "only {} characters", lib.characters.len());
+        assert!(
+            lib.characters.len() > 100,
+            "only {} characters",
+            lib.characters.len()
+        );
         assert!(lib.characters.iter().any(|c| !c.mesh_parts.is_empty()));
     }
 
     #[test]
     fn actor_markers_resolve_to_characters() {
-        let resources = std::path::Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
-        );
+        let resources =
+            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
         let level = std::path::Path::new(
             "E:/Games/SteamLibrary/steamapps/common/Overlord/Maps/PlayerMap.omp",
         );
+        if !resources.join("zzzzzzzz/game").is_dir() || !level.is_file() {
+            return;
+        }
         let (Ok(bytes), Ok(lib)) = (std::fs::read(level), AssetLibrary::scan(resources)) else {
             return;
         };
@@ -641,12 +659,14 @@ mod tests {
 
     #[test]
     fn shipped_level_meshes_resolve_through_library() {
-        let resources = std::path::Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
-        );
+        let resources =
+            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
         let level = std::path::Path::new(
             "E:/Games/SteamLibrary/steamapps/common/Overlord/Maps/PlayerMap.omp",
         );
+        if !resources.join("zzzzzzzz/game").is_dir() || !level.is_file() {
+            return;
+        }
         let (Ok(bytes), Ok(lib)) = (std::fs::read(level), AssetLibrary::scan(resources)) else {
             return;
         };
@@ -658,7 +678,11 @@ mod tests {
             .filter(|inst| lib.resolve(&inst.mesh_ref, inst.mesh_ref_ids).is_some())
             .count();
         assert!(instances.len() > 100);
-        assert!(resolved > 0, "library resolved no meshes out of {}", instances.len());
+        assert!(
+            resolved > 0,
+            "library resolved no meshes out of {}",
+            instances.len()
+        );
         println!("library resolved {resolved}/{} instances", instances.len());
         for inst in instances
             .iter()
@@ -689,7 +713,14 @@ mod tests {
             chunk_index: Some(5),
             chunk_id: Some(10),
         });
-        assert_eq!(lib.resolve("foo bar", None).map(|a| a.project.as_str()), Some("Test"));
-        assert_eq!(lib.resolve("missing", Some([99, 10, 0])).map(|a| a.project.as_str()), Some("Test"));
+        assert_eq!(
+            lib.resolve("foo bar", None).map(|a| a.project.as_str()),
+            Some("Test")
+        );
+        assert_eq!(
+            lib.resolve("missing", Some([99, 10, 0]))
+                .map(|a| a.project.as_str()),
+            Some("Test")
+        );
     }
 }

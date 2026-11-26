@@ -62,14 +62,8 @@ impl SceneRenderer {
                 let mut b = *p;
                 a[axis] -= D;
                 b[axis] += D;
-                lines.push(GridVertex {
-                    position: a,
-                    color,
-                });
-                lines.push(GridVertex {
-                    position: b,
-                    color,
-                });
+                lines.push(GridVertex { position: a, color });
+                lines.push(GridVertex { position: b, color });
             }
         }
         let light_color = [1.0, 0.78, 0.20, 0.95];

@@ -115,7 +115,10 @@ mod tests {
         let bindings = collect_actor_clip_bindings(&[sequence]);
         let entry = bindings.get("minionmaster").expect("binding");
         assert_eq!(entry.body.as_deref(), Some("d1_main@100@10"));
-        assert_eq!(entry.body_identity.as_deref(), Some("[MINION_MASTER]ANIM\\1"));
+        assert_eq!(
+            entry.body_identity.as_deref(),
+            Some("[MINION_MASTER]ANIM\\1")
+        );
         assert_eq!(entry.face.as_deref(), Some("d1_main@100@10"));
     }
 }

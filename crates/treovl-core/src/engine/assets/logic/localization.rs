@@ -178,7 +178,8 @@ mod tests {
         let Ok(xml) = std::fs::read_to_string(path) else {
             return;
         };
-        let entries = parse_localization_workbook(&xml, "system.xml").expect("parse shipped workbook");
+        let entries =
+            parse_localization_workbook(&xml, "system.xml").expect("parse shipped workbook");
         assert!(entries.len() > 100, "only {} rows", entries.len());
         for entry in entries.iter().take(5) {
             println!(

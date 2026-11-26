@@ -116,11 +116,9 @@ fn read_u32(data: &[u8], pos: usize) -> Result<u32> {
     let bytes = data
         .get(pos..pos + 4)
         .ok_or_else(|| anyhow::anyhow!("SPF value at {pos} is truncated"))?;
-    Ok(u32::from_le_bytes(
-        bytes
-            .try_into()
-            .map_err(|_| anyhow::anyhow!("SPF value at {pos} is truncated"))?,
-    ))
+    Ok(u32::from_le_bytes(bytes.try_into().map_err(|_| {
+        anyhow::anyhow!("SPF value at {pos} is truncated")
+    })?))
 }
 
 fn decode_string(payload: &[u8], pos: usize) -> Result<(String, usize)> {
@@ -323,14 +321,14 @@ pub fn parse_spf(data: &[u8]) -> Result<SpfArchive> {
     }
 
     let index_slots = index
-            .iter()
-            .map(|(_, offset)| {
-                starts
-                    .iter()
-                    .position(|start| *start == index_end + *offset as usize)
-                    .unwrap_or(usize::MAX)
-            })
-            .collect();
+        .iter()
+        .map(|(_, offset)| {
+            starts
+                .iter()
+                .position(|start| *start == index_end + *offset as usize)
+                .unwrap_or(usize::MAX)
+        })
+        .collect();
 
     Ok(SpfArchive {
         quests,
@@ -622,8 +620,9 @@ mod tests {
 
     #[test]
     fn shipped_archive_roundtrips_when_available() {
-        let path = std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources")
-            .join("System_Quests.spf");
+        let path =
+            std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources")
+                .join("System_Quests.spf");
         let Ok(data) = std::fs::read(&path) else {
             return;
         };
@@ -645,6 +644,9 @@ mod tests {
         let parsed = parse_spf(&bytes).expect("parse edited SPF");
         assert_eq!(parsed.quests[0].description, "CHANGED@DESC");
         assert_eq!(parsed.quests[0].name, archive.quests[0].name);
-        assert_eq!(parsed.quests[0].scripts[&48].bytecode, archive.quests[0].scripts[&48].bytecode);
+        assert_eq!(
+            parsed.quests[0].scripts[&48].bytecode,
+            archive.quests[0].scripts[&48].bytecode
+        );
     }
 }

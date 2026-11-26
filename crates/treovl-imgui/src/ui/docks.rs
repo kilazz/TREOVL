@@ -410,7 +410,9 @@ fn draw_library_tab(
     } else if wide_button(ui, "Scan Resources...")
         && let Some(root) = crate::dialogs::pick_folder()
     {
-        actions.borrow_mut().push(GuiAction::ScanAssetLibrary { root });
+        actions
+            .borrow_mut()
+            .push(GuiAction::ScanAssetLibrary { root });
     }
 
     ui.input_text("##library_filter", filter)
@@ -502,7 +504,10 @@ fn draw_library_tab(
     }
 
     ui.separator();
-    ui.text_colored(theme::accent::MINT, format!("Quests ({})", library.quests.len()));
+    ui.text_colored(
+        theme::accent::MINT,
+        format!("Quests ({})", library.quests.len()),
+    );
     ui.child_window("##library_quests")
         .size([0.0, 120.0])
         .build(ui, || {

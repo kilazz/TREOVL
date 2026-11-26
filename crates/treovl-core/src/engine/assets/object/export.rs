@@ -231,7 +231,10 @@ mod tests {
                 continue;
             };
             let sniffed = crate::engine::assets::sniffer::sniff_asset(&data, "chunk");
-            assert_eq!(sniffed.kind, crate::engine::assets::sniffer::AssetKind::Object);
+            assert_eq!(
+                sniffed.kind,
+                crate::engine::assets::sniffer::AssetKind::Object
+            );
             let json = export_object_to_json(&data).expect(path);
             let rebuilt =
                 crate::engine::assets::object::import::import_object_from_json_with_baseline(

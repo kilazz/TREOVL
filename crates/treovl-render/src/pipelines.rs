@@ -1179,7 +1179,8 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
-                },            ],
+                },
+            ],
         });
     }
 
@@ -1263,7 +1264,8 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
-                },            ],
+                },
+            ],
         });
     }
 
@@ -1356,7 +1358,8 @@ impl Pipelines {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
-                },            ],
+                },
+            ],
         });
     }
 }

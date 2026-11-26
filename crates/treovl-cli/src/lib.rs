@@ -15,8 +15,8 @@ use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
-use treovl_core::engine::assets::spf::{export_spf_to_json, import_spf_from_json, parse_spf};
 use treovl_core::engine::assets::sniffer::AssetKind;
+use treovl_core::engine::assets::spf::{export_spf_to_json, import_spf_from_json, parse_spf};
 use treovl_core::engine::container::identity::IdentityMap;
 use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
 use treovl_core::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
@@ -378,7 +378,10 @@ fn cli_inspect_voice(voice: &std::path::Path) -> Result<()> {
     for sample in samples.iter().take(8) {
         println!(
             "  slot {:>3} | {} -> {}",
-            sample.slot.map(|s| s.to_string()).unwrap_or_else(|| "-".into()),
+            sample
+                .slot
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "-".into()),
             sample.cue_name,
             sample.wav_name
         );
@@ -389,11 +392,7 @@ fn cli_inspect_voice(voice: &std::path::Path) -> Result<()> {
         for mapping in map_cues_to_samples(&package, &records) {
             println!(
                 "  cue {:>3} | {} -> slot {:>3} | {} -> {}",
-                mapping.cue_id,
-                mapping.sample_id,
-                mapping.slot,
-                mapping.cue_name,
-                mapping.wav_name
+                mapping.cue_id, mapping.sample_id, mapping.slot, mapping.cue_name, mapping.wav_name
             );
         }
     }
@@ -409,7 +408,11 @@ fn cli_extract_voice(voice: &std::path::Path, out_dir: &std::path::Path) -> Resu
         let path = out_dir.join(sample.file_name());
         fs::write(path, &sample.wav)?;
     }
-    println!("[+] Extracted {} WAV samples into {:?}", samples.len(), out_dir);
+    println!(
+        "[+] Extracted {} WAV samples into {:?}",
+        samples.len(),
+        out_dir
+    );
     if let Some(first) = samples.first() {
         println!(
             "    First: {} Hz, {} channel(s), {} bit",
@@ -424,7 +427,11 @@ fn cli_export_localization(resources: &std::path::Path, output: &std::path::Path
     let lib = AssetLibrary::scan(resources)?;
     let json = export_localization_to_json(&lib.localization)?;
     fs::write(output, json.as_bytes())?;
-    println!("[+] Exported {} localized lines: {:?}", lib.localization.len(), output);
+    println!(
+        "[+] Exported {} localized lines: {:?}",
+        lib.localization.len(),
+        output
+    );
     Ok(())
 }
 
@@ -724,7 +731,11 @@ pub fn handle_cli() -> Result<()> {
                     .scripts
                     .iter()
                     .map(|(id, script)| {
-                        format!("e{id}:{}b/{}lines", script.bytecode.len(), script.source_lines.len())
+                        format!(
+                            "e{id}:{}b/{}lines",
+                            script.bytecode.len(),
+                            script.source_lines.len()
+                        )
                     })
                     .collect();
                 let script_list = if scripts.is_empty() {
@@ -749,10 +760,10 @@ pub fn handle_cli() -> Result<()> {
             baseline,
             output,
         } => {
-            let json_str = fs::read_to_string(&json)
-                .with_context(|| format!("Failed to read {:?}", json))?;
-            let base = fs::read(&baseline)
-                .with_context(|| format!("Failed to read {:?}", baseline))?;
+            let json_str =
+                fs::read_to_string(&json).with_context(|| format!("Failed to read {:?}", json))?;
+            let base =
+                fs::read(&baseline).with_context(|| format!("Failed to read {:?}", baseline))?;
             let bytes = import_spf_from_json(&json_str, &base)?;
             fs::write(&output, bytes)?;
             println!("[+] Quest archive (.spf) compiled: {:?}", output);

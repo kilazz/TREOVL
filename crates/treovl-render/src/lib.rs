@@ -7,8 +7,8 @@ pub mod gizmo;
 pub mod grid;
 pub mod hdri;
 mod pass;
-mod point_shadow;
 pub mod pipelines;
+mod point_shadow;
 mod ssr;
 pub mod targets;
 pub mod texture;
@@ -209,7 +209,8 @@ impl WgpuRenderer {
         let pipelines = create_pipelines(&device, &queue)?;
         let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
         let ao_temporal = ao_temporal::AoTemporal::new(&device).expect("Temporal AO pipeline");
-        let point_shadow = point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
+        let point_shadow =
+            point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,
@@ -355,7 +356,8 @@ impl WgpuRenderer {
         let cortao = cortao::Cortao::new(&device, &queue).expect("CORTAO compute pipelines");
         let ao_temporal = ao_temporal::AoTemporal::new(&device).expect("Temporal AO pipeline");
 
-        let point_shadow = point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
+        let point_shadow =
+            point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
         Ok(Self {
             device,

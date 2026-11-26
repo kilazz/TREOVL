@@ -59,7 +59,9 @@ pub(crate) fn draw_menu_bar(
             if ui.menu_item("Scan Asset Library...")
                 && let Some(root) = crate::dialogs::pick_folder()
             {
-                actions.borrow_mut().push(GuiAction::ScanAssetLibrary { root });
+                actions
+                    .borrow_mut()
+                    .push(GuiAction::ScanAssetLibrary { root });
             }
             ui.separator();
             if ui.menu_item(catalog.tr("menu.add_leaf")) {
@@ -128,24 +130,6 @@ pub(crate) fn draw_menu_bar(
                 vp.flags.show_grid = true;
                 vp.flags.show_axes = true;
                 vp.flags.show_gizmos = true;
-                vp.flags.show_stats = false;
-                *left_panel_visible = false;
-                *right_panel_visible = false;
-            }
-            if ui.menu_item("Preset: Studio") {
-                vp.flags.docks = false;
-                vp.flags.show_grid = true;
-                vp.flags.show_axes = true;
-                vp.flags.show_gizmos = true;
-                vp.flags.show_stats = true;
-                *left_panel_visible = true;
-                *right_panel_visible = true;
-            }
-            if ui.menu_item("Preset: Minimal") {
-                vp.flags.docks = false;
-                vp.flags.show_grid = false;
-                vp.flags.show_axes = false;
-                vp.flags.show_gizmos = false;
                 vp.flags.show_stats = false;
                 *left_panel_visible = false;
                 *right_panel_visible = false;

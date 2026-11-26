@@ -37,7 +37,12 @@ pub struct LevelPart {
 }
 
 impl LevelPart {
-    pub fn new(name: String, mesh: RenderSubmesh, bounds: [[f32; 3]; 2], material_id: usize) -> Self {
+    pub fn new(
+        name: String,
+        mesh: RenderSubmesh,
+        bounds: [[f32; 3]; 2],
+        material_id: usize,
+    ) -> Self {
         Self {
             name,
             mesh,
@@ -70,7 +75,8 @@ fn actor_world_matrices(part: &LevelPart, time: f32) -> Vec<glam::Mat4> {
     let local =
         compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, clip, time, false).matrices;
     let face = part.face_clip.as_ref().map(|face_clip| {
-        compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, face_clip, time, false).matrices
+        compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, face_clip, time, false)
+            .matrices
     });
     let animated_face: std::collections::HashSet<String> = part
         .face_clip
@@ -83,15 +89,15 @@ fn actor_world_matrices(part: &LevelPart, time: f32) -> Vec<glam::Mat4> {
         .iter()
         .enumerate()
         .map(|(index, matrix)| {
-            let face_matrix = face
-                .as_ref()
-                .and_then(|matrices| matrices.get(index))
-                .filter(|_| {
-                    part.mesh.bones.get(index).is_some_and(|bone| {
-                        animated_face.contains(&bone.name.to_ascii_lowercase())
+            let face_matrix =
+                face.as_ref()
+                    .and_then(|matrices| matrices.get(index))
+                    .filter(|_| {
+                        part.mesh.bones.get(index).is_some_and(|bone| {
+                            animated_face.contains(&bone.name.to_ascii_lowercase())
+                        })
                     })
-                })
-                .copied();
+                    .copied();
             part.instance * face_matrix.unwrap_or(*matrix) * inverse
         })
         .collect()
@@ -1316,8 +1322,8 @@ mod tests {
         use treovl_core::engine::assets::animation::{
             AnimationClip, BoneTrack, KeyframeRotation, ObjectBone,
         };
-        use treovl_core::engine::project::types::RenderSubmesh;
         use treovl_core::engine::math::{BoneRotation, Vector3, Vector4};
+        use treovl_core::engine::project::types::RenderSubmesh;
 
         let bone = ObjectBone {
             name: "Root".into(),

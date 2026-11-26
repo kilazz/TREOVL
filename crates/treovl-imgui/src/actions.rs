@@ -84,17 +84,19 @@ fn actor_clips(
         .and_then(|bytes| parse_animation_clip(&bytes).ok())
         .or_else(|| {
             library
-        .of_kind(LibraryKind::Animation)
-        .filter(|asset| {
-            let name = normalize_asset_tag(&asset.display_name);
-            !body_key.is_empty()
-                && (name == body_key || name.contains(&body_key) || body_key.contains(&name))
-        })
-        .take(12)
-        .find_map(|asset| {
-            let bytes = std::fs::read(&asset.chunk_path).ok()?;
-            parse_animation_clip(&bytes).ok()
-        })
+                .of_kind(LibraryKind::Animation)
+                .filter(|asset| {
+                    let name = normalize_asset_tag(&asset.display_name);
+                    !body_key.is_empty()
+                        && (name == body_key
+                            || name.contains(&body_key)
+                            || body_key.contains(&name))
+                })
+                .take(12)
+                .find_map(|asset| {
+                    let bytes = std::fs::read(&asset.chunk_path).ok()?;
+                    parse_animation_clip(&bytes).ok()
+                })
         });
 
     let project_dir = std::path::Path::new(&character.source_file)
@@ -122,10 +124,8 @@ fn actor_clips(
                 })
                 .filter(|path| {
                     face_key.as_ref().is_none_or(|key| {
-                        normalize_asset_tag(
-                            &path.file_name().unwrap_or_default().to_string_lossy(),
-                        )
-                        .contains(key)
+                        normalize_asset_tag(&path.file_name().unwrap_or_default().to_string_lossy())
+                            .contains(key)
                     })
                 })
                 .find_map(|path| {
@@ -162,9 +162,9 @@ fn assemble_actor_parts(
     use treovl_core::engine::project::load_mesh_with_smart_texture;
     use treovl_core::engine::project::normalize_asset_tag;
 
-    let Some(character) = app
-        .asset_library
-        .resolve_character(&inst.name, &inst.category, inst.group_name.as_deref())
+    let Some(character) =
+        app.asset_library
+            .resolve_character(&inst.name, &inst.category, inst.group_name.as_deref())
     else {
         return Vec::new();
     };
@@ -186,11 +186,9 @@ fn assemble_actor_parts(
         let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
             continue;
         };
-        let Some(mut mesh) = load_mesh_with_smart_texture(
-            &bytes,
-            &binding.part_name,
-            app.project_dir.as_deref(),
-        ) else {
+        let Some(mut mesh) =
+            load_mesh_with_smart_texture(&bytes, &binding.part_name, app.project_dir.as_deref())
+        else {
             continue;
         };
         bake_level_transform(&mut mesh, inst);
@@ -656,7 +654,9 @@ impl App {
                 };
                 match rebuild_spf_with_quests(&baseline, &quests) {
                     Ok(bytes) => match std::fs::write(&source, bytes) {
-                        Ok(()) => self.log(format!("[+] Saved quest archive: {}", source.display())),
+                        Ok(()) => {
+                            self.log(format!("[+] Saved quest archive: {}", source.display()))
+                        }
                         Err(e) => self.log(format!("[!] Quest save failed: {e}")),
                     },
                     Err(e) => self.log(format!("[!] Quest rebuild failed: {e}")),
@@ -703,15 +703,17 @@ impl App {
                         })
                         .unwrap_or_default();
                 let (cutscenes, quests) = {
-                    use treovl_core::engine::assets::world::map::{extract_all_cutscenes, extract_quest_logic};
+                    use treovl_core::engine::assets::world::map::{
+                        extract_all_cutscenes, extract_quest_logic,
+                    };
                     (extract_all_cutscenes(&bytes), extract_quest_logic(&bytes))
                 };
                 let logic_counts = (cutscenes.len(), quests.len());
-                let clip_bindings = treovl_core::engine::assets::world::map::collect_actor_clip_bindings(&cutscenes);
-                self.level_logic = Some(crate::state::LevelLogic {
-                    cutscenes,
-                    quests,
-                });
+                let clip_bindings =
+                    treovl_core::engine::assets::world::map::collect_actor_clip_bindings(
+                        &cutscenes,
+                    );
+                self.level_logic = Some(crate::state::LevelLogic { cutscenes, quests });
                 let waypoint_count = waypoints.len();
                 let instances = match extract_map_instances(&bytes) {
                     Ok(v) => v,
@@ -757,12 +759,11 @@ impl App {
                                 .join("level_deps")
                                 .join(&stem)
                         });
-                    let already_unpacked = std::fs::read_dir(&out_root)
-                        .ok()
-                        .is_some_and(|entries| {
-                            entries.flatten().any(|e| {
-                                e.path().join("named_map.json").is_file()
-                            })
+                    let already_unpacked =
+                        std::fs::read_dir(&out_root).ok().is_some_and(|entries| {
+                            entries
+                                .flatten()
+                                .any(|e| e.path().join("named_map.json").is_file())
                         });
                     if !already_unpacked {
                         self.log("[*] Auto-unpacking level dependencies...");
@@ -821,7 +822,8 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 if missing_details.len() < 12 {
-                                    missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
+                                    missing_details
+                                        .push(format!("{} [{}]", inst.name, inst.mesh_ref));
                                 }
                                 continue;
                             }
@@ -839,7 +841,8 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 if missing_details.len() < 12 {
-                                    missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
+                                    missing_details
+                                        .push(format!("{} [{}]", inst.name, inst.mesh_ref));
                                 }
                                 continue;
                             }
@@ -984,15 +987,15 @@ mod tests {
 
     #[test]
     fn named_cutscene_clip_overrides_default_selection() {
-        use treovl_core::engine::assets::world::map::{collect_actor_clip_bindings, extract_all_cutscenes};
+        use treovl_core::engine::assets::world::map::{
+            collect_actor_clip_bindings, extract_all_cutscenes,
+        };
         use treovl_core::engine::project::{AssetLibrary, normalize_asset_tag};
 
         let omp = Path::new(
             "E:/Games/SteamLibrary/steamapps/common/Overlord/Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp",
         );
-        let resources = Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
-        );
+        let resources = Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
         let (Ok(bytes), Ok(library)) = (std::fs::read(omp), AssetLibrary::scan(resources)) else {
             return;
         };
@@ -1018,14 +1021,15 @@ mod tests {
         }
         // The `ActorAnimation` label is the engine identity `[MINION_MASTER]ANIM\1`,
         // which resolves to the clip named `Point`, not the FaceFX cue in `animation`.
-        assert_eq!(normalize_asset_tag(&body.name), normalize_asset_tag("Point"));
+        assert_eq!(
+            normalize_asset_tag(&body.name),
+            normalize_asset_tag("Point")
+        );
     }
 
     #[test]
     fn actor_clips_are_discovered_for_authored_characters() {
-        let resources = Path::new(
-            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
-        );
+        let resources = Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources");
         let Ok(library) = treovl_core::engine::project::AssetLibrary::scan(resources) else {
             return;
         };

@@ -2786,7 +2786,7 @@ clip sample with `sample % duration` instead of stopping at the end, so body
 and FaceFX strips can loop independently.
 
 **2026-11-25 CE-style modular UI.** The main menu gained `Layout` with panel
-toggles and `CE / Studio / Minimal` presets. The toolbar gained a dense `CMD`
+toggles and a single `CE` preset. The toolbar gained a dense `CMD`
 row (`Assets / Rebuild / Unpack`, grid/axis/wire/xray/shadow/AO toggles, `CE`
 and `Min` shortcuts), all wired to real actions. When Docks is enabled, a
 `Workbench` window hosts the CE-style tabs `Create Object / Properties /

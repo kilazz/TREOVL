@@ -380,13 +380,22 @@ impl WgpuRenderer {
             ],
             point_meta: [
                 options.point_light_count.min(8) as f32,
-                if options.point_light_count > 0 { 1.0 } else { 0.0 },
+                if options.point_light_count > 0 {
+                    1.0
+                } else {
+                    0.0
+                },
                 0.0,
                 0.0,
             ],
             point_positions: {
                 let mut values = [[0.0f32; 4]; 8];
-                for (slot, light) in options.point_lights.iter().take(options.point_light_count.min(8)).enumerate() {
+                for (slot, light) in options
+                    .point_lights
+                    .iter()
+                    .take(options.point_light_count.min(8))
+                    .enumerate()
+                {
                     values[slot] = [
                         light.position[0],
                         light.position[1],
@@ -398,7 +407,12 @@ impl WgpuRenderer {
             },
             point_colors: {
                 let mut values = [[0.0f32; 4]; 8];
-                for (slot, light) in options.point_lights.iter().take(options.point_light_count.min(8)).enumerate() {
+                for (slot, light) in options
+                    .point_lights
+                    .iter()
+                    .take(options.point_light_count.min(8))
+                    .enumerate()
+                {
                     values[slot] = [
                         light.color[0],
                         light.color[1],

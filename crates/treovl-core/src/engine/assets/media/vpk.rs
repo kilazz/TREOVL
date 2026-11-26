@@ -148,7 +148,13 @@ fn length_prefixed_ascii(data: &[u8], pos: usize) -> Option<String> {
     let bytes = data.get(pos + 4..pos + 4 + len)?;
     let text = bytes
         .iter()
-        .map(|&b| if (0x20..=0x7E).contains(&b) { b as char } else { ' ' })
+        .map(|&b| {
+            if (0x20..=0x7E).contains(&b) {
+                b as char
+            } else {
+                ' '
+            }
+        })
         .collect::<String>();
     let trimmed = text.trim_matches(' ').trim_end_matches('\0').trim();
     if trimmed.is_empty() {
@@ -259,11 +265,8 @@ pub fn extract_voice_samples(data: &[u8]) -> Vec<VoiceSample> {
             pos = start + 4;
             continue;
         }
-        let size = u32::from_le_bytes(
-            data[start + 4..start + 8]
-                .try_into()
-                .unwrap_or_default(),
-        ) as usize;
+        let size =
+            u32::from_le_bytes(data[start + 4..start + 8].try_into().unwrap_or_default()) as usize;
         let end = start + 8 + size;
         if size < 16 || end > data.len() {
             pos = start + 4;
@@ -274,11 +277,7 @@ pub fn extract_voice_samples(data: &[u8]) -> Vec<VoiceSample> {
         let mut bits_per_sample = 16;
         if &data[start + 12..start + 16] == b"fmt "
             && start + 24 <= end
-            && u32::from_le_bytes(
-                data[start + 16..start + 20]
-                    .try_into()
-                    .unwrap_or_default(),
-            ) >= 16
+            && u32::from_le_bytes(data[start + 16..start + 20].try_into().unwrap_or_default()) >= 16
         {
             let fmt = start + 20;
             channels = u16::from_le_bytes(data[fmt + 2..fmt + 4].try_into().unwrap_or_default());
@@ -505,7 +504,11 @@ mod tests {
         };
         let samples = extract_voice_samples(&data);
         assert!(samples.len() > 100, "only {} samples", samples.len());
-        println!("{} samples, first {} Hz", samples.len(), samples[0].sample_rate);
+        println!(
+            "{} samples, first {} Hz",
+            samples.len(),
+            samples[0].sample_rate
+        );
     }
 
     #[test]
