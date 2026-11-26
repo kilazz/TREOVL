@@ -2773,7 +2773,11 @@ to assembled actors; unnamed actors keep the previous heuristic. Base-game
 **2026-11-26 menu entry points.** `File → Open Level...` and
 `Project → Scan Asset Library...` are now available directly from the main
 menu (the same commands also live in the Tools dock and Workbench tabs).
-The `Layout` menu was reduced to a single `Docks` toggle.
+The `Layout` menu and the non-docked Studio Workspace style were removed:
+the CE dock layout is now the only workspace style. Its toolbar carries all
+former style options (View/OBJ/SKIN/LIGHT toggles, camera presets, object add/
+duplicate/delete/reset, load animation/texture) plus the background-progress
+bar.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

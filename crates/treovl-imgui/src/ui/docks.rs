@@ -71,6 +71,17 @@ pub(crate) fn draw_docked_workspace(
     viewport_settings: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     project: Option<&PathBuf>,
+    is_busy: bool,
+    progress_value: f32,
+    progress_label: &str,
+    on_view: &dyn Fn(u8),
+    on_frame: &dyn Fn(),
+    on_add: &dyn Fn(u8),
+    on_reset_transform: &dyn Fn(),
+    on_dup: &dyn Fn(),
+    on_del: &dyn Fn(),
+    on_load_anim: &dyn Fn(),
+    on_load_texture: &dyn Fn(),
     on_load_mesh: &dyn Fn(),
     scene: Option<&scene::SceneRenderer>,
     scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
@@ -124,11 +135,20 @@ pub(crate) fn draw_docked_workspace(
     ui.window(k.studio.label("Studio Workspace"))
         .size([960.0, 118.0], dear_imgui_rs::Condition::FirstUseEver)
         .build(|| {
+            super::workspace::draw_workspace_progress(ui, is_busy, progress_value, progress_label);
             draw_object_toolbar(
                 ui,
                 viewport_settings,
                 actions,
                 scene.and_then(|s| s.hdri_name()),
+                on_view,
+                on_frame,
+                on_add,
+                on_reset_transform,
+                on_dup,
+                on_del,
+                on_load_anim,
+                on_load_texture,
             );
         });
 

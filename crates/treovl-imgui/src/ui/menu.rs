@@ -20,7 +20,6 @@ pub(crate) fn draw_menu_bar(
     catalog: &i18n::Catalog,
     project: Option<&PathBuf>,
     item_count: usize,
-    vp: &mut ViewportSettings,
 ) {
     if let Some(_bar) = ui.begin_main_menu_bar() {
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.file")) {
@@ -109,12 +108,6 @@ pub(crate) fn draw_menu_bar(
             }
             if ui.menu_item(catalog.tr("menu.reset_vanilla")) {
                 actions.borrow_mut().push(GuiAction::ResetVanilla);
-            }
-            menu.end();
-        }
-        if let Some(menu) = ui.begin_menu("Layout") {
-            if ui.menu_item("Docks") {
-                vp.flags.docks = !vp.flags.docks;
             }
             menu.end();
         }

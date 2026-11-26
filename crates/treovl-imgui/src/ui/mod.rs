@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use dear_imgui_rs::{Condition, DockLayoutApply, Ui};
+use dear_imgui_rs::{DockLayoutApply, Ui};
 
 use crate::{i18n, icons, scene, state::*, theme};
 
@@ -23,7 +23,6 @@ pub(crate) use native_editor::draw_native_editor;
 pub(crate) use nla::draw_nla_editor;
 pub(crate) use resources::*;
 pub(crate) use viewport::*;
-pub(crate) use workspace::draw_studio_workspace;
 
 /// Everything the ImGui drawing layer needs, grouped to avoid 60+ parameters.
 #[allow(clippy::too_many_arguments)]
@@ -43,12 +42,7 @@ pub(crate) struct UiContext<'a> {
     pub(crate) mod_id: &'a mut String,
     pub(crate) new_project_dir: &'a mut String,
     pub(crate) new_project_name: &'a mut String,
-    pub(crate) left_panel_visible: &'a mut bool,
-    pub(crate) right_panel_visible: &'a mut bool,
     pub(crate) active_toolbox_tab: &'a mut usize,
-    pub(crate) sidebar_width: &'a mut f32,
-    pub(crate) inspector_width: &'a mut f32,
-    pub(crate) log_height: &'a mut f32,
     pub(crate) is_busy: bool,
     pub(crate) progress_value: f32,
     pub(crate) progress_label: &'a str,
@@ -126,122 +120,20 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         ctx.catalog,
         ctx.project,
         ctx.resources.len(),
-        ctx.viewport_settings,
     );
 
     // Docking must be submitted before any window that can be hosted by it,
     // but after the menu bar (which repositions its cursor for the right-side
     // summary). Hosting it inside a tab item made every panel immovable.
-    if ctx.viewport_settings.flags.docks {
-        let _ = ui
-            .dockspace()
-            .main_viewport()
-            .layout(&docks::default_layout(), DockLayoutApply::IfMissing)
-            .build();
-    }
+    // CE dock layout is the only workspace style. The dockspace is submitted
+    // before any panel so every panel can be docked into it.
+    let _ = ui
+        .dockspace()
+        .main_viewport()
+        .layout(&docks::default_layout(), DockLayoutApply::IfMissing)
+        .build();
 
-    let avail = ui.io().display_size();
-    // Leave room for the main menu bar drawn before this window.
-    let menu_h = 20.0;
-    let root_flags = dear_imgui_rs::WindowFlags::NO_TITLE_BAR
-        | dear_imgui_rs::WindowFlags::NO_RESIZE
-        | dear_imgui_rs::WindowFlags::NO_MOVE
-        | dear_imgui_rs::WindowFlags::NO_COLLAPSE
-        | dear_imgui_rs::WindowFlags::NO_SCROLLBAR
-        | dear_imgui_rs::WindowFlags::NO_SCROLL_WITH_MOUSE;
-    if !ctx.viewport_settings.flags.docks {
-        ui.window("##workspace_root")
-            .position([0.0, menu_h], Condition::Always)
-            // In dock mode the root window is only the top toolbar strip; the
-            // dockspace underneath must stay visible for the docked panels.
-            .size(
-                [
-                    avail[0],
-                    if ctx.viewport_settings.flags.docks {
-                        116.0
-                    } else {
-                        avail[1] - menu_h
-                    },
-                ],
-                Condition::Always,
-            )
-            .flags(root_flags)
-            .build(|| {
-                if let Some(_bar) = ui.tab_bar("##workspace_tabs") {
-                    if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.studio_workspace")) {
-                        draw_studio_workspace(
-                            ui,
-                            ctx.resources,
-                            ctx.selected,
-                            ctx.filter,
-                            ctx.scene_tex,
-                            ctx.scene_info,
-                            ctx.on_orbit,
-                            ctx.on_zoom,
-                            ctx.on_load_anim,
-                            ctx.on_load_texture,
-                            ctx.on_toggle_play,
-                            ctx.on_set_time,
-                            ctx.project,
-                            ctx.on_load_mesh,
-                            ctx.on_pack,
-                            ctx.status,
-                            ctx.bold_font,
-                            ctx.left_panel_visible,
-                            ctx.right_panel_visible,
-                            ctx.active_toolbox_tab,
-                            ctx.sidebar_width,
-                            ctx.inspector_width,
-                            ctx.log_height,
-                            ctx.is_busy,
-                            ctx.progress_value,
-                            ctx.progress_label,
-                            ctx.log,
-                            ctx.mono_font,
-                            ctx.viewport_settings,
-                            ctx.on_view,
-                            ctx.on_frame,
-                            ctx.on_add,
-                            ctx.on_reset_transform,
-                            ctx.on_dup,
-                            ctx.on_del,
-                            ctx.on_select_object,
-                            ctx.scene,
-                            ctx.actions,
-                            ctx.tex_preview,
-                            ctx.mesh_stats,
-                            ctx.rig_cache,
-                            ctx.facefx_cache,
-                            ctx.character_index,
-                            ctx.selected_character,
-                            ctx.transform,
-                            ctx.on_update_transform,
-                            ctx.entities,
-                            ctx.active_entity,
-                            ctx.catalog,
-                        );
-                    }
-                    if let Some(_tab) = ui.tab_item(ctx.catalog.tr("ui.imgui.native_editor")) {
-                        draw_native_editor(
-                            ui,
-                            ctx.native_leaves,
-                            ctx.native_filter,
-                            ctx.native_leaf,
-                            ctx.selected_native,
-                            ctx.element_hex,
-                            ctx.element_msg,
-                            ctx.mono_font,
-                            ctx.on_open_leaf,
-                            ctx.on_apply_element,
-                            ctx.on_restore_element,
-                        );
-                    }
-                }
-            });
-    }
-
-    if ctx.viewport_settings.flags.docks {
-        docks::draw_docked_workspace(
+    docks::draw_docked_workspace(
             ui,
             ctx.resources,
             ctx.selected,
@@ -251,6 +143,17 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
             ctx.viewport_settings,
             ctx.actions,
             ctx.project,
+            ctx.is_busy,
+            ctx.progress_value,
+            ctx.progress_label,
+            ctx.on_view,
+            ctx.on_frame,
+            ctx.on_add,
+            ctx.on_reset_transform,
+            ctx.on_dup,
+            ctx.on_del,
+            ctx.on_load_anim,
+            ctx.on_load_texture,
             ctx.on_load_mesh,
             ctx.scene,
             ctx.scene_tex,
@@ -295,7 +198,6 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
             ctx.quest_edit_stage,
             ctx.quest_edit_loaded,
         );
-    }
 
     // Authoring popup: real Add Leaf / Add Container operations.
     if *ctx.show_authoring {
@@ -586,213 +488,6 @@ pub(crate) fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
 /// 8px wide strip with a 2x24px grip (#808080), hover #3e3e42.
 /// Uses an invisible button only for hit-testing; the visuals are drawn
 /// directly with the window draw list so it looks like a real divider.
-pub(crate) fn splitter_bar(
-    ui: &Ui,
-    id: &str,
-    width: &mut f32,
-    min: f32,
-    max: f32,
-    invert: bool,
-    visible: &mut bool,
-) {
-    let h = ui.content_region_avail()[1].max(24.0);
-    let p = ui.cursor_screen_pos();
-
-    // Hit area first (so `is_item_hovered` refers to the splitter).
-    ui.invisible_button(id, [14.0, h]);
-    let hovered = ui.is_item_hovered();
-    let active = ui.is_item_active();
-
-    // Draw the divider visuals on the foreground draw list.
-    let dl = ui.get_window_draw_list();
-    let bg = if hovered || active {
-        [
-            0x3e as f32 / 255.0,
-            0x3e as f32 / 255.0,
-            0x42 as f32 / 255.0,
-            1.0,
-        ]
-    } else {
-        [
-            0x14 as f32 / 255.0,
-            0x14 as f32 / 255.0,
-            0x14 as f32 / 255.0,
-            1.0,
-        ]
-    };
-    dl.add_rect([p[0] + 2.0, p[1]], [p[0] + 12.0, p[1] + h], bg)
-        .filled(true)
-        .build();
-    let gx = p[0] + 5.0;
-    let gy = p[1] + (h - 30.0) * 0.5;
-    let grip = if hovered || active {
-        [0.90, 0.72, 0.25, 1.0]
-    } else {
-        [0.62, 0.62, 0.66, 1.0]
-    };
-    dl.add_rect([gx, gy], [gx + 3.0, gy + 30.0], grip)
-        .filled(true)
-        .build();
-
-    if hovered && ui.is_mouse_double_clicked(dear_imgui_rs::MouseButton::Left) {
-        *visible = !*visible;
-        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-    }
-    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
-        let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-        let delta = if invert { -d[0] } else { d[0] };
-        let next = *width + delta;
-        // Dragging past the minimum collapses the panel (Blender-style),
-        // matching how the toggle buttons hide/show panels in Slint.
-        if next < min * 0.6 {
-            *visible = false;
-        } else {
-            *width = next.clamp(min, max);
-        }
-        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-    }
-}
-
-/// Horizontal splitter for stacking panels vertically. Double-click toggles
-/// the panel; dragging below `min * 0.6` collapses it, dragging up restores.
-pub(crate) fn hsplitter_bar(
-    ui: &Ui,
-    id: &str,
-    height: &mut f32,
-    min: f32,
-    max: f32,
-    visible: &mut bool,
-    default_height: f32,
-) {
-    let w = ui.content_region_avail()[0].max(24.0);
-    let p = ui.cursor_screen_pos();
-    ui.invisible_button(id, [w, 8.0]);
-    let hovered = ui.is_item_hovered();
-    let active = ui.is_item_active();
-    let dl = ui.get_window_draw_list();
-    let col = if hovered || active {
-        [
-            0x4a as f32 / 255.0,
-            0x4a as f32 / 255.0,
-            0x52 as f32 / 255.0,
-            1.0,
-        ]
-    } else if *visible {
-        [
-            0x14 as f32 / 255.0,
-            0x14 as f32 / 255.0,
-            0x14 as f32 / 255.0,
-            1.0,
-        ]
-    } else {
-        [
-            0x2b as f32 / 255.0,
-            0x2d as f32 / 255.0,
-            0x31 as f32 / 255.0,
-            1.0,
-        ]
-    };
-    dl.add_rect([p[0], p[1]], [p[0] + w, p[1] + 8.0], col)
-        .filled(true)
-        .build();
-    // Grip: brighter when collapsed so it can be found and clicked.
-    let gx = p[0] + (w - 32.0) * 0.5;
-    let grip = if hovered || active || !*visible {
-        [0.90, 0.72, 0.25, 1.0]
-    } else {
-        [0.55, 0.55, 0.60, 1.0]
-    };
-    dl.add_rect([gx, p[1] + 2.0], [gx + 32.0, p[1] + 6.0], grip)
-        .filled(true)
-        .build();
-
-    if hovered && ui.is_mouse_double_clicked(dear_imgui_rs::MouseButton::Left) {
-        *visible = !*visible;
-        *height = if *visible { default_height } else { 0.0 };
-        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-    }
-    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
-        let dy = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left)[1];
-        if !*visible {
-            if dy < -4.0 {
-                *visible = true;
-                *height = min;
-            }
-        } else {
-            let next = *height - dy;
-            if next < min * 0.6 {
-                *visible = false;
-                *height = 0.0;
-            } else {
-                *height = next.clamp(min, max);
-            }
-        }
-        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-    }
-}
-
-/// Thin edge handle shown when a panel is collapsed; dragging it inward
-/// restores the panel (Blender-style). `from_left` = handle on the left edge.
-pub(crate) fn restore_splitter(
-    ui: &Ui,
-    id: &str,
-    width: &mut f32,
-    default: f32,
-    from_left: bool,
-    visible: &mut bool,
-) {
-    let h = ui.content_region_avail()[1].max(24.0);
-    let p = ui.cursor_screen_pos();
-    const HANDLE_W: f32 = 14.0;
-    ui.invisible_button(id, [HANDLE_W, h]);
-    let hovered = ui.is_item_hovered();
-    let active = ui.is_item_active();
-    let clicked = ui.is_item_clicked();
-    let dl = ui.get_window_draw_list();
-    let col = if hovered || active {
-        [
-            0x4a as f32 / 255.0,
-            0x4a as f32 / 255.0,
-            0x52 as f32 / 255.0,
-            1.0,
-        ]
-    } else {
-        [
-            0x2b as f32 / 255.0,
-            0x2d as f32 / 255.0,
-            0x31 as f32 / 255.0,
-            1.0,
-        ]
-    };
-    dl.add_rect([p[0], p[1]], [p[0] + HANDLE_W, p[1] + h], col)
-        .filled(true)
-        .build();
-    let gy = p[1] + (h - 24.0) * 0.5;
-    dl.add_rect(
-        [p[0] + 6.0, gy],
-        [p[0] + 8.0, gy + 24.0],
-        [0xa0 as f32 / 255.0; 4],
-    )
-    .filled(true)
-    .build();
-
-    // A click always restores the panel; dragging inward works as before.
-    let mut restore = clicked;
-    if active && ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
-        let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-        let inward = if from_left { d[0] > 4.0 } else { d[0] < -4.0 };
-        if inward {
-            restore = true;
-        }
-        ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-    }
-    if restore {
-        *width = default;
-        *visible = true;
-    }
-}
-
-/// Docked terminal log.
 pub(crate) fn draw_log(
     ui: &Ui,
     log: &Rc<RefCell<LogBuffer>>,

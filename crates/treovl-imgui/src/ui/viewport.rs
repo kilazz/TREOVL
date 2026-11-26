@@ -128,19 +128,66 @@ pub(crate) fn styled_toggle(ui: &Ui, label: &str, value: &mut bool) {
 
 /// Blender-style Viewport Overlays popup (full settings).
 /// Blender-style object toolbar: small toggles in a row above the 3D view.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_object_toolbar(
     ui: &Ui,
     vp: &mut ViewportSettings,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
     hdri: Option<&str>,
+    on_view: &dyn Fn(u8),
+    on_frame: &dyn Fn(),
+    on_add: &dyn Fn(u8),
+    on_reset_transform: &dyn Fn(),
+    on_dup: &dyn Fn(),
+    on_del: &dyn Fn(),
+    on_load_anim: &dyn Fn(),
+    on_load_texture: &dyn Fn(),
 ) {
+    // ---- OBJECT: the old viewport-header actions, now in the CE toolbar --
+    ui.text_colored(theme::accent::GOLD, "OBJ");
+    ui.same_line();
+    for (label, view) in [("Persp", 0u8), ("Front", 1), ("Top", 2), ("Side", 3)] {
+        if wide_button(ui, label) {
+            on_view(view);
+        }
+        ui.same_line();
+    }
+    if wide_button(ui, "Frame") {
+        on_frame();
+    }
+    ui.same_line();
+    if wide_button(ui, "Add Cube") {
+        on_add(0);
+    }
+    ui.same_line();
+    if wide_button(ui, "Dup") {
+        on_dup();
+    }
+    ui.same_line();
+    if wide_button(ui, "Del") {
+        on_del();
+    }
+    ui.same_line();
+    if wide_button(ui, "Reset") {
+        on_reset_transform();
+    }
+    ui.same_line();
+    if wide_button(ui, "Anim...") {
+        on_load_anim();
+    }
+    ui.same_line();
+    if wide_button(ui, "Texture...") {
+        on_load_texture();
+    }
+    ui.separator();
+
     // ---- VIEW: overlays and camera -------------------------------------
     ui.text_colored(theme::accent::GOLD, "VIEW");
     ui.same_line();
     let was_wireframe = vp.wireframe;
     let was_surface_wire = vp.surface_wire;
     let flags = &mut vp.flags;
-    let view_toggles: [(&str, &mut bool); 10] = [
+    let view_toggles: [(&str, &mut bool); 9] = [
         ("Grid", &mut flags.show_grid),
         ("Axes", &mut flags.show_axes),
         ("Gizmo", &mut flags.show_gizmos),
@@ -150,7 +197,6 @@ pub(crate) fn draw_object_toolbar(
         ("SurfW", &mut flags.surface_wire),
         ("Names", &mut flags.names),
         ("NLA", &mut flags.nla),
-        ("Docks", &mut flags.docks),
     ];
     for (label, value) in view_toggles {
         styled_toggle(ui, label, value);

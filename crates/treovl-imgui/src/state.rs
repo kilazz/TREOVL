@@ -317,14 +317,7 @@ pub(crate) struct App {
     pub(crate) new_project_dir: String,
     pub(crate) new_project_name: String,
     pub(crate) show_new_project: bool,
-    // Slint workspace panel state
-    pub(crate) left_panel_visible: bool,
-    pub(crate) right_panel_visible: bool,
     pub(crate) active_toolbox_tab: usize,
-    // Slint layout: draggable panel widths
-    pub(crate) sidebar_width: f32,
-    pub(crate) inspector_width: f32,
-    pub(crate) log_height: f32,
     // Slint async progress state
     pub(crate) is_busy: bool,
     pub(crate) progress_value: f32,
@@ -427,12 +420,7 @@ impl App {
             new_project_dir: String::new(),
             new_project_name: "NewPackage".into(),
             show_new_project: false,
-            left_panel_visible: true,
-            right_panel_visible: true,
             active_toolbox_tab: 0,
-            sidebar_width: 300.0,
-            inspector_width: 260.0,
-            log_height: 120.0,
             is_busy: false,
             progress_value: 0.0,
             progress_label: String::new(),

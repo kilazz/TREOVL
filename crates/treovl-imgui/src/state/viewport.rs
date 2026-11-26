@@ -39,8 +39,6 @@ pub struct ViewportFlags {
     pub anim_visible: bool,
     /// Terminal log visibility (its splitter can collapse it).
     pub log_visible: bool,
-    /// Modular dockable panel layout (Blender-like drag/merge).
-    pub docks: bool,
 }
 
 impl Default for ViewportFlags {
@@ -72,8 +70,6 @@ impl Default for ViewportFlags {
             character_filter: false,
             anim_visible: true,
             log_visible: true,
-            // CE-style by default: every panel is a real dockable window.
-            docks: true,
         }
     }
 }

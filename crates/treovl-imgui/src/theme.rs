@@ -18,12 +18,6 @@ pub mod accent {
         0x50 as f32 / 255.0,
         1.0,
     ];
-    pub const RED: [f32; 4] = [
-        0xff as f32 / 255.0,
-        0x55 as f32 / 255.0,
-        0x55 as f32 / 255.0,
-        1.0,
-    ];
     #[allow(dead_code)]
     pub const MINT: [f32; 4] = [
         0x63 as f32 / 255.0,

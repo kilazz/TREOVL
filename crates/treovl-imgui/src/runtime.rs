@@ -361,12 +361,7 @@ impl AppHandler {
         let mut show_new_project = app.show_new_project;
         let mut np_dir = app.new_project_dir.clone();
         let mut np_name = app.new_project_name.clone();
-        let mut left_panel_visible = app.left_panel_visible;
-        let mut right_panel_visible = app.right_panel_visible;
         let mut active_toolbox_tab = app.active_toolbox_tab;
-        let mut sidebar_width = app.sidebar_width;
-        let mut inspector_width = app.inspector_width;
-        let mut log_height = app.log_height;
         let is_busy = app.is_busy;
         let progress_value = app.progress_value;
         let progress_label = app.progress_label.clone();
@@ -547,12 +542,7 @@ impl AppHandler {
             mod_id: &mut mod_id,
             new_project_dir: &mut np_dir,
             new_project_name: &mut np_name,
-            left_panel_visible: &mut left_panel_visible,
-            right_panel_visible: &mut right_panel_visible,
             active_toolbox_tab: &mut active_toolbox_tab,
-            sidebar_width: &mut sidebar_width,
-            inspector_width: &mut inspector_width,
-            log_height: &mut log_height,
             is_busy,
             progress_value,
             progress_label: &progress_label,
@@ -849,12 +839,7 @@ impl AppHandler {
         app.show_new_project = show_new_project;
         app.new_project_dir = np_dir;
         app.new_project_name = np_name;
-        app.left_panel_visible = left_panel_visible;
-        app.right_panel_visible = right_panel_visible;
         app.active_toolbox_tab = active_toolbox_tab;
-        app.sidebar_width = sidebar_width;
-        app.inspector_width = inspector_width;
-        app.log_height = log_height;
         app.pending_open = Some(*open_requested.borrow());
         app.pending_unpack = Some(*unpack_requested.borrow());
 
