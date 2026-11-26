@@ -722,7 +722,7 @@ fn native_facefx_clips_embedded(
     let rig_lower = group_name.to_lowercase();
     let rig_mapping = FACEFX_RIG_MAPPINGS
         .iter()
-        .find(|m| rig_lower.contains(m.rig))?;
+        .find(|m| rig_lower.contains(&m.rig))?;
     let mut duration = 0.0f32;
     for n in &named {
         for key in &n.block.keys {
@@ -749,7 +749,7 @@ fn native_facefx_clips_embedded(
                     else {
                         continue;
                     };
-                    for contribution in mapping.bones {
+                    for contribution in &mapping.bones {
                         if contribution.bone != rest.name {
                             continue;
                         }

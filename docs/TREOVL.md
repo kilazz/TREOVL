@@ -2803,6 +2803,17 @@ of ~80 flat fields. Chunk paths from `named_map.json` are resolved in one place,
 `engine::container::baseline::chunk_path()`, used by both the library scan and
 OMP dependency unpacking.
 
+**2026-11-26 FaceFX data, no embedded hardcode.** The 4,782-line Rust literal
+table in `facefx_mapping.rs` is now JSON at
+`crates/treovl-facefx/assets/facefx_rig_mappings.json`, loaded once through
+`include_str!` + serde into `LazyLock<Vec<FaceFxRigMapping>>`. The generator
+`python/gen_facefx_mapping_all.py` writes that JSON directly. The embedded
+`type → curve` fallback tables and `generate_embedded_type_maps()` were removed
+from `facefx_type_map.rs`; `curve_for_type()` now reads only discovered
+`<rig>.types.json` files, and shipped rigs are resolved by static FXE
+reconstruction against the JSON bone mappings. FaceFX 22/22 graph roundtrips
+remain byte identical.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
@@ -3194,8 +3205,7 @@ four strongest joints and renormalizes to 1; the resulting slices feed
 normalization, neighbor leakage and strength=0 no-op. This changes the actual
 skinning result (not just the debug view) and is intentionally opt-in.
 
-Remaining deliberate legacy (NOT removed): `facefx_mapping.rs` (4,800 lines)
-and `facefx_type_map.rs` are now only a fallback for rigs without a face graph;
+Remaining deliberate legacy (NOT removed): the DLL-linked helpers in root
 the four DLL-linked helpers in root `src/bin/` (`facefx_dump`, `graph_probe`,
 `curve_dump`, `fx_hook`) and the Python probe scripts are kept as ground-truth
 helpers. All of them are documented as optional. No unused Cargo dependencies
