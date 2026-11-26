@@ -2935,6 +2935,16 @@ builds a *per-map* tag lookup from unanimous template resolutions only and uses
 it as a fallback for unresolved markers (`DONE ... tag_fallback=N`). No global
 pool->asset table is fabricated.
 
+**2026-11-26 OMP link fields (static RE).** `Overlord.exe.unpacked.exe` has a
+much fuller Ghidra inventory (~21k procedures). The base entity field
+registration chain (`FUN_004f8f40`) registers field IDs `0x16`, `0x17`, `0x18`
+as three links of the same type through one vtable slot, default `0xffffffff`,
+stored at object offsets `0xa4/0xa8/0xac`. Nearby editor metadata contains
+`Mesh Link`, `Walkplane Mesh Link`, `TCharacterSetLink`, `TItemSetLink`,
+`TGCTerrainSetResourceLink` and `TGCEnvironmentSetResourceLink`. Conclusion:
+fields 22-24 are typed **link IDs**, not a global pool->asset table; the local
+unanimous fallback remains the safe interpretation.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

@@ -75,8 +75,8 @@ pub struct MapInstance {
     /// Field 11 template reference: (dependency index, object index).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template_ref: Option<(u32, u32)>,
-    /// Raw field 22/23 tags. High bytes are observed in 0..=3 across maps;
-    /// their pool semantics are not yet proven.
+    /// Raw fields 22/23. The engine registers 0x16/0x17/0x18 as three links
+    /// of the same type (default -1), so these are link IDs, not a pool table.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag22: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
