@@ -2728,6 +2728,16 @@ baseline element order, so object roundtrips stay byte exact. `export-assets`
 now deletes stale `edit/raw_chunks/*.bin` for chunks that gained a smart
 asset; the three previously unparsed projects export cleanly (0 raw chunks).
 
+**2026-11-26 automatic actor assembly.** `AssetLibrary` now indexes 808
+authored characters (entity name + `mesh_bindings`) across all character
+projects, built in parallel during the scan. `Load Level...` resolves actor
+markers (`DwarfActor`, `EnemyActor`, `EnemyGroup`, group names) through
+`AssetLibrary::resolve_character()` and assembles their mesh parts at the
+marker transform, in addition to the direct mesh instances. The log reports
+`actors / parts` separately from plain instances and missing meshes. A related
+path bug was fixed: chunk paths are now built from `named_map.json`'s
+`leaf_path` (`data/0/26/71/chunk_....bin`) rather than flat `data/chunk`.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

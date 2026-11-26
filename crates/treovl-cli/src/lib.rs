@@ -694,6 +694,7 @@ pub fn handle_cli() -> Result<()> {
                 );
             }
             println!("L10n:     {} lines", lib.localization.len());
+            println!("Actors:   {} characters", lib.characters.len());
             for kind in [
                 treovl_core::engine::project::LibraryKind::Mesh,
                 treovl_core::engine::project::LibraryKind::Animation,

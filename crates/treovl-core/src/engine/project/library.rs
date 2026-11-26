@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
@@ -18,6 +19,7 @@ use crate::engine::assets::vpk::{
     VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
     parse_voice_sample_records,
 };
+use crate::engine::project::characters::CharacterInfo;
 use crate::engine::container::identity::IdentityMap;
 
 use super::normalize_asset_tag;
@@ -124,6 +126,8 @@ pub struct AssetLibrary {
     pub voice_mappings: Vec<Vec<VoiceCueMapping>>,
     /// Localized lines from all unpacked development workbooks.
     pub localization: Vec<LocalizationEntry>,
+    /// Characters discovered across all unpacked projects (parts + rig hints).
+    pub characters: Vec<CharacterInfo>,
     by_name: HashMap<String, usize>,
     by_chunk: HashMap<u32, usize>,
 }
@@ -145,6 +149,7 @@ impl AssetLibrary {
             root: root.to_path_buf(),
             ..Self::default()
         };
+        let mut project_dirs = Vec::new();
 
         for entry in WalkDir::new(root)
             .max_depth(5)
@@ -161,6 +166,7 @@ impl AssetLibrary {
             let Ok(identity) = IdentityMap::load(project_dir) else {
                 continue;
             };
+            project_dirs.push(project_dir.to_path_buf());
             let project = project_dir
                 .file_name()
                 .map(|s| s.to_string_lossy().into_owned())
@@ -177,7 +183,14 @@ impl AssetLibrary {
                 if chunk.is_empty() {
                     continue;
                 }
-                let chunk_path = project_dir.join("data").join(&chunk);
+                let leaf_path = string("leaf_path");
+                // Chunks live under their structural leaf path, not directly
+                // in `data/`. IdentityMap stores both pieces separately.
+                let chunk_path = if leaf_path.is_empty() {
+                    project_dir.join("data").join(&chunk)
+                } else {
+                    project_dir.join("data").join(&leaf_path).join(&chunk)
+                };
                 let (chunk_index, chunk_id) = chunk_numbers(&chunk)
                     .map(|(i, d)| (Some(i), Some(d)))
                     .unwrap_or((None, None));
@@ -199,7 +212,7 @@ impl AssetLibrary {
                     project: project.clone(),
                     chunk,
                     chunk_path,
-                    leaf_path: string("leaf_path"),
+                    leaf_path,
                     key: string("key"),
                     category: string("category"),
                     source: string("source"),
@@ -243,7 +256,24 @@ impl AssetLibrary {
                     }
                 }
             }
+
         }
+
+        // Character projects carry the explicit mesh bindings needed to
+        // assemble actors spawned by an OMP. Reading thousands of object JSONs
+        // is parallelised because it dominates library scan time.
+        lib.characters = project_dirs
+            .par_iter()
+            .filter(|dir| {
+                dir.file_name()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|name| {
+                        let lower = name.to_ascii_lowercase();
+                        lower.starts_with("character") || lower.starts_with("cs ")
+                    })
+            })
+            .flat_map(|dir| super::build_character_index(dir).characters)
+            .collect();
 
         if let Ok(files) = std::fs::read_dir(root.join("Fonts")) {
             for file in files.flatten() {
@@ -442,6 +472,48 @@ impl AssetLibrary {
         self.by_name.get(&key).and_then(|i| self.assets.get(*i))
     }
 
+    /// Pick the character that should be spawned for an OMP actor marker.
+    ///
+    /// Spawner instances carry their group name (`Female_01`, `Sheep`,
+    /// `Melee01`) and a coarse category rather than a mesh id. Exact character
+    /// ids win; otherwise a small category hint table maps the marker to the
+    /// closest authored character with mesh parts.
+    pub fn resolve_character(&self, name: &str, category: &str) -> Option<&CharacterInfo> {
+        if let Some(index) = self.characters.iter().position(|character| character.matches(name))
+            && !self.characters[index].mesh_parts.is_empty()
+        {
+            return Some(&self.characters[index]);
+        }
+        let name_key = normalize_asset_tag(name);
+        let category_key = normalize_asset_tag(category);
+        let hint = if name_key.contains("sheep") {
+            "sheep"
+        } else if name_key.contains("slug") {
+            "slug"
+        } else if name_key.contains("melee") || name_key.contains("ranged") {
+            "fallen knight"
+        } else if category_key.contains("dwarf") {
+            "dwarf"
+        } else if category_key.contains("enemy") {
+            "fallen knight"
+        } else {
+            ""
+        };
+        if hint.is_empty() {
+            return None;
+        }
+        let eligible = || {
+            self.characters
+                .iter()
+                .filter(|character| !character.mesh_parts.is_empty())
+        };
+        eligible()
+            .find(|character| normalize_asset_tag(&character.name) == hint)
+            .or_else(|| {
+                eligible().find(|character| normalize_asset_tag(&character.name).contains(hint))
+            })
+    }
+
     /// Assets of one class, in scan order.
     pub fn of_kind(&self, kind: LibraryKind) -> impl Iterator<Item = &LibraryAsset> {
         self.assets.iter().filter(move |a| a.kind == kind)
@@ -458,6 +530,82 @@ mod tests {
         assert_eq!(LibraryKind::from_kind_name("Animation Clip"), LibraryKind::Animation);
         assert_eq!(LibraryKind::from_kind_name("Particle System / VFX"), LibraryKind::Vfx);
         assert_eq!(LibraryKind::from_kind_name("unknown"), LibraryKind::Other);
+    }
+
+    #[test]
+    fn shipped_characters_are_indexed() {
+        let resources = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
+        );
+        let Ok(lib) = AssetLibrary::scan(resources) else {
+            return;
+        };
+        assert!(lib.characters.len() > 100, "only {} characters", lib.characters.len());
+        assert!(lib.characters.iter().any(|c| !c.mesh_parts.is_empty()));
+    }
+
+    #[test]
+    fn actor_markers_resolve_to_characters() {
+        let resources = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
+        );
+        let level = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Maps/PlayerMap.omp",
+        );
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(level), AssetLibrary::scan(resources)) else {
+            return;
+        };
+        let Ok(instances) = crate::engine::assets::world::map::extract_map_instances(&bytes) else {
+            return;
+        };
+        let markers: Vec<_> = instances
+            .iter()
+            .filter(|inst| {
+                let category = inst.category.to_ascii_lowercase();
+                category.contains("actor")
+                    || category.contains("enemy")
+                    || category.contains("dwarf")
+                    || category.contains("player")
+            })
+            .collect();
+        let resolved = markers
+            .iter()
+            .filter(|inst| lib.resolve_character(&inst.name, &inst.category).is_some())
+            .count();
+        assert!(!markers.is_empty());
+        assert!(resolved > 0, "no actor markers resolved");
+        let mut loaded_parts = 0usize;
+        for inst in markers.iter().take(20) {
+            let Some(character) = lib.resolve_character(&inst.name, &inst.category) else {
+                continue;
+            };
+            let project_dir = std::path::Path::new(&character.source_file)
+                .parent()
+                .and_then(Path::parent)
+                .and_then(Path::parent);
+            for binding in &character.mesh_parts {
+                let Some(asset) = lib.resolve(&binding.part_name, None) else {
+                    continue;
+                };
+                let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+                    continue;
+                };
+                if crate::engine::project::load_mesh_with_smart_texture(
+                    &bytes,
+                    &binding.part_name,
+                    project_dir,
+                )
+                .is_some()
+                {
+                    loaded_parts += 1;
+                }
+            }
+        }
+        assert!(loaded_parts > 0, "no character mesh parts loaded");
+        println!(
+            "resolved {resolved}/{} actor markers, {loaded_parts} mesh parts loadable",
+            markers.len()
+        );
     }
 
     #[test]

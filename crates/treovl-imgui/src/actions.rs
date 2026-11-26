@@ -54,6 +54,57 @@ fn submesh_bounds(mesh: &treovl_core::engine::project::types::RenderSubmesh) -> 
     [min, max]
 }
 
+/// Assemble an OMP actor marker from the mesh bindings of its authored
+/// character. Every part is baked into the marker's transform so the renderer
+/// can draw it like any other level instance.
+fn assemble_actor_parts(
+    app: &App,
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+) -> Vec<crate::scene::LevelPart> {
+    use treovl_core::engine::project::load_mesh_with_smart_texture;
+    use treovl_core::engine::project::normalize_asset_tag;
+
+    let Some(character) = app
+        .asset_library
+        .resolve_character(&inst.name, &inst.category)
+    else {
+        return Vec::new();
+    };
+    let mut parts = Vec::with_capacity(character.mesh_parts.len());
+    for binding in &character.mesh_parts {
+        let Some(asset) = app.asset_library.resolve(&binding.part_name, None) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+            continue;
+        };
+        let Some(mut mesh) = load_mesh_with_smart_texture(
+            &bytes,
+            &binding.part_name,
+            app.project_dir.as_deref(),
+        ) else {
+            continue;
+        };
+        bake_level_transform(&mut mesh, inst);
+        let key = normalize_asset_tag(&binding.mesh_path);
+        let material_id = app
+            .material_table
+            .iter()
+            .position(|m| {
+                let n = normalize_asset_tag(m);
+                key.contains(&n) || n.contains(&key)
+            })
+            .unwrap_or(0);
+        parts.push(crate::scene::LevelPart {
+            name: format!("{}/{}", inst.name, binding.part_name),
+            bounds: submesh_bounds(&mesh),
+            mesh,
+            material_id,
+        });
+    }
+    parts
+}
+
 mod character_ops;
 mod collision_ops;
 mod conversions;
@@ -152,9 +203,17 @@ impl App {
                             continue;
                         };
                         if let Some((index, id)) = chunk_numbers(chunk) {
-                            self.level_chunk_index
-                                .insert(index, entry.path().join(chunk));
-                            self.level_chunk_index.insert(id, entry.path().join(chunk));
+                            let leaf = asset
+                                .get("leaf_path")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default();
+                            let path = if leaf.is_empty() {
+                                entry.path().join("data").join(chunk)
+                            } else {
+                                entry.path().join("data").join(leaf).join(chunk)
+                            };
+                            self.level_chunk_index.insert(index, path.clone());
+                            self.level_chunk_index.insert(id, path);
                         }
                     }
                 }
@@ -592,6 +651,8 @@ impl App {
                 }
                 let mut parts = Vec::new();
                 let mut missing = 0usize;
+                let mut actors_assembled = 0usize;
+                let mut actor_parts = 0usize;
                 let mut missing_details: Vec<String> = Vec::new();
                 for inst in &instances {
                     let key = normalize_asset_tag(&inst.mesh_ref);
@@ -663,6 +724,13 @@ impl App {
                             }
                         }
                     } else {
+                        let assembled = assemble_actor_parts(self, inst);
+                        if !assembled.is_empty() {
+                            actors_assembled += 1;
+                            actor_parts += assembled.len();
+                            parts.extend(assembled);
+                            continue;
+                        }
                         missing += 1;
                         if missing_details.len() < 12 {
                             missing_details.push(format!(
@@ -708,7 +776,7 @@ impl App {
                     s.set_level_lights(lights);
                 }
                 self.log(format!(
-                    "[+] Level instances: {count} loaded, {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
+                    "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts), {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
                     logic_counts.0, logic_counts.1
                 ));
                 if missing > 0 {

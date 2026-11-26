@@ -287,3 +287,4 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps.dedup_by(|a, b| a.rpk_filename == b.rpk_filename);
     deps
 }
+
