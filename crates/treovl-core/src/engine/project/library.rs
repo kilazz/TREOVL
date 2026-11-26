@@ -636,6 +636,45 @@ impl AssetLibrary {
         index
     }
 
+    /// Names of template assets (mesh, VFX, light, parameter, ...) reachable
+    /// from an OMP marker. Used to label locators that cannot be drawn as a
+    /// mesh.
+    pub fn build_object_template_labels(
+        &self,
+        dependencies: &[OmpDependency],
+    ) -> HashMap<(u32, u32), String> {
+        let projects: HashMap<String, u32> = dependencies
+            .iter()
+            .filter_map(|dep| {
+                Path::new(&dep.rpk_filename)
+                    .file_stem()
+                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+            })
+            .collect();
+        let mut labels = HashMap::new();
+        for asset in &self.assets {
+            let Some(dep) = projects.get(&asset.project) else {
+                continue;
+            };
+            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
+                continue;
+            };
+            let Ok(object) = object.parse::<u32>() else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+                continue;
+            };
+            for key in mesh_identity_keys(&bytes) {
+                if let Some(resolved) = self.resolve_identity(&key) {
+                    labels.insert((*dep, object), resolved.display_name.clone());
+                    break;
+                }
+            }
+        }
+        labels
+    }
+
     /// Assets of one class, in scan order.
     pub fn of_kind(&self, kind: LibraryKind) -> impl Iterator<Item = &LibraryAsset> {
         self.assets.iter().filter(move |a| a.kind == kind)

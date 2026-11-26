@@ -28,8 +28,10 @@ static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
 /// Every original marker stays visible, sized by its category from JSON data.
 fn marker_placeholder(
     inst: &treovl_core::engine::assets::world::map::MapInstance,
+    label: Option<&str>,
 ) -> crate::scene::LevelPart {
     use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+    let display = label.unwrap_or(&inst.category);
     use treovl_core::engine::project::types::RenderSubmesh;
 
     let size = MARKER_VISUALS
@@ -85,7 +87,7 @@ fn marker_placeholder(
         indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
     let mut mesh = RenderSubmesh {
-        name: format!("locator:{}", inst.name),
+        name: format!("locator:{} [{display}]", inst.name),
         rest_positions: positions,
         rest_normals: normals,
         rest_tangents: vec![
@@ -123,7 +125,12 @@ fn marker_placeholder(
     };
     bake_level_transform(&mut mesh, inst);
     let bounds = submesh_bounds(&mesh);
-    crate::scene::LevelPart::new(format!("locator:{}", inst.name), mesh, bounds, 0)
+    crate::scene::LevelPart::new(
+        format!("locator:{} [{display}]", inst.name),
+        mesh,
+        bounds,
+        0,
+    )
 }
 
 /// Decode the terrain chunk of an OMP into a renderable submesh.
@@ -385,7 +392,14 @@ impl App {
                 let template_lookup = self
                     .asset_library
                     .build_object_template_index(&dependencies);
-                level_log(&format!("TEMPLATES {}", template_lookup.len()));
+                let template_labels = self
+                    .asset_library
+                    .build_object_template_labels(&dependencies);
+                level_log(&format!(
+                    "TEMPLATES meshes={} labels={}",
+                    template_lookup.len(),
+                    template_labels.len()
+                ));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
                 let terrain_loaded = terrain_part(&bytes).is_some_and(|part| {
@@ -403,6 +417,10 @@ impl App {
                 let mut missing_details: Vec<String> = Vec::new();
                 for inst in &instances {
                     processed += 1;
+                    let template_label = inst
+                        .template_ref
+                        .and_then(|key| template_labels.get(&key))
+                        .map(String::as_str);
                     if processed.is_multiple_of(50) {
                         level_log(&format!(
                             "PROGRESS {processed}/{} parts={}",
@@ -455,7 +473,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                parts.push(marker_placeholder(inst));
+                                parts.push(marker_placeholder(inst, template_label));
                                 if missing_details.len() < 12 {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -476,7 +494,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                parts.push(marker_placeholder(inst));
+                                parts.push(marker_placeholder(inst, template_label));
                                 if missing_details.len() < 12 {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -500,7 +518,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                parts.push(marker_placeholder(inst));
+                                parts.push(marker_placeholder(inst, template_label));
                                 continue;
                             }
                         }
@@ -515,7 +533,7 @@ impl App {
                         }
                         missing += 1;
                         placeholders += 1;
-                        parts.push(marker_placeholder(inst));
+                        parts.push(marker_placeholder(inst, template_label));
                         if missing_details.len() < 12 {
                             missing_details.push(format!(
                                 "{} [{}] cat={} group={:?} ids={:?}",
@@ -535,7 +553,7 @@ impl App {
                     ) else {
                         missing += 1;
                         placeholders += 1;
-                        parts.push(marker_placeholder(inst));
+                        parts.push(marker_placeholder(inst, template_label));
                         if missing_details.len() < 12 {
                             missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
                         }

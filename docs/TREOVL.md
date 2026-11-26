@@ -2897,6 +2897,14 @@ table (index in field `0x17`, display name `0x1F`, RPK name `0x20`). Elements
 25/30/35/100-102 are constant `01 01 00 00` flags and 33/36 are single zero
 bytes. `tests/data_files.rs` validates the shipped map's presets and 11 records.
 
+**2026-11-26 OMP write-back and template labels.** `omp_pack.rs` patches only
+the 12 position bytes of selected entity records in place; with no edits the
+output is byte-identical (`TREOVL.exe pack-omp <in> <out> [--positions file.json]`,
+verified byte-exact on `PlayerMap.omp`). `build_object_template_labels()` resolves
+template assets of any kind, and locators now carry the resolved asset name.
+Marker fields 22-24 remain unproven: field 24 is always 127, and 22/23 do not
+match the field-60 resource triple or entity indices, so no behavior was added.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

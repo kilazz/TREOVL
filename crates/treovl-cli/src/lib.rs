@@ -195,6 +195,16 @@ pub enum Commands {
         /// Input map package (.omp)
         level: PathBuf,
     },
+    /// Write an OMP back byte-exactly, optionally patching entity positions
+    PackOmp {
+        /// Input map package (.omp)
+        input: PathBuf,
+        /// Output map package (.omp)
+        output: PathBuf,
+        /// Optional JSON object mapping entity index to [x, y, z]
+        #[arg(long)]
+        positions: Option<PathBuf>,
+    },
     /// Inspect a voice package (.pvp / .debug-vpk / .vpk)
     InspectVoice {
         /// Input voice package
@@ -643,6 +653,41 @@ pub fn handle_cli() -> Result<()> {
                     track.rotations.len()
                 );
             }
+        }
+        Commands::PackOmp {
+            input,
+            output,
+            positions,
+        } => {
+            let data = fs::read(&input)?;
+            let mut edits = std::collections::HashMap::new();
+            if let Some(path) = positions {
+                let json: serde_json::Value =
+                    serde_json::from_str(&fs::read_to_string(path)?)?;
+                let object = json.as_object().context("positions must be a JSON object")?;
+                for (key, value) in object {
+                    let id: u32 = key.parse().context("position key must be an entity index")?;
+                    let array = value
+                        .as_array()
+                        .context("each position must be [x, y, z]")?;
+                    let get = |index: usize| -> Result<f32> {
+                        array
+                            .get(index)
+                            .and_then(|v| v.as_f64())
+                            .map(|v| v as f32)
+                            .context("position needs three numbers")
+                    };
+                    edits.insert(id, [get(0)?, get(1)?, get(2)?]);
+                }
+            }
+            let packed =
+                treovl_core::engine::assets::world::map::pack_omp_with_positions(&data, &edits)?;
+            fs::write(&output, &packed)?;
+            println!(
+                "[+] OMP written: {} bytes, {} position edits",
+                packed.len(),
+                edits.len()
+            );
         }
         Commands::InspectMap { level } => {
             let data = fs::read(&level)?;
