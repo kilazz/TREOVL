@@ -2749,6 +2749,17 @@ instances, so this is a pose rather than playback. The log reports the number
 of posed parts. FaceFX clips are still global to the editor viewport, not
 per-level-instance.
 
+**2026-11-26 dynamic level actors.** `LevelPart` now stores an authored body
+clip, an optional FaceFX clip, the instance transform and a per-frame
+world-space skin matrix buffer. Level vertices stay baked in world space, so
+the local pose is conjugated by the instance transform (`T*M*T^-1`) and fed
+through the existing `joint_remap` path — no renderer vertex-layout change was
+needed. `SceneRenderer::render()` samples every animated level actor at the
+master NLA time, blends FaceFX tracks over matching bone names and extends the
+shared palette with each actor's matrix range. `Load Level...` starts playback
+when at least one animated part exists. FaceFX dumps (`*.facefx.json`) are read
+as animation sets and their first clip is converted to `AnimationClip`.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

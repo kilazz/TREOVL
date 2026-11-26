@@ -54,92 +54,63 @@ fn submesh_bounds(mesh: &treovl_core::engine::project::types::RenderSubmesh) -> 
     [min, max]
 }
 
-/// Bake a static animation pose into a level part.
+/// Find the default body clip and one FaceFX clip for a character.
 ///
-/// Level instances are drawn from world-space vertices and have no per-instance
-/// skin buffer, so the default authored clip is sampled once at load time and
-/// applied to the vertices. The part stays static afterwards, but no longer
-/// appears in bind pose. `true` means a clip was found and applied.
-fn bake_actor_pose(
+/// Body clips are raw animation chunks indexed by name. FaceFX clips are the
+/// exported `*.facefx.json` dumps in the character project; both are kept as
+/// `AnimationClip`s so the scene can sample them at the master NLA time.
+fn actor_clips(
     library: &treovl_core::engine::project::AssetLibrary,
-    mesh: &mut treovl_core::engine::project::types::RenderSubmesh,
     character: &treovl_core::engine::project::CharacterInfo,
-) -> bool {
-    use treovl_core::engine::assets::animation::{
-        compute_skinning_matrices, parse_animation_clip,
-    };
-
+) -> (
+    Option<treovl_core::engine::assets::animation::AnimationClip>,
+    Option<treovl_core::engine::assets::animation::AnimationClip>,
+) {
+    use treovl_core::engine::assets::animation::parse_animation_clip;
     use treovl_core::engine::project::{LibraryKind, normalize_asset_tag};
 
     let key = normalize_asset_tag(&character.name);
-    let mut clip: Option<treovl_core::engine::assets::animation::AnimationClip> = None;
-    for asset in library
+    let body = library
         .of_kind(LibraryKind::Animation)
         .filter(|asset| {
             let name = normalize_asset_tag(&asset.display_name);
             !key.is_empty() && (name.contains(&key) || key.contains(&name))
         })
         .take(12)
-    {
-        let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
-            continue;
-        };
-        if let Ok(parsed) = parse_animation_clip(&bytes) {
-            clip = Some(parsed);
-            break;
-        }
-    }
-    let Some(clip) = clip else {
-        return false;
-    };
-    let out = compute_skinning_matrices(&mesh.bones, &mesh.bones, &clip, 0.0, false);
-    if out.matrices.len() != mesh.bones.len() {
-        return false;
-    }
+        .find_map(|asset| {
+            let bytes = std::fs::read(&asset.chunk_path).ok()?;
+            parse_animation_clip(&bytes).ok()
+        });
 
-    for index in 0..mesh.rest_positions.len() {
-        let joints = mesh.joints.get(index).copied().unwrap_or_default();
-        let weights = mesh.weights.get(index).copied().unwrap_or_default();
-        let mut position = glam::Vec3::ZERO;
-        let mut normal = glam::Vec3::ZERO;
-        let mut total = 0.0f32;
-        for (slot, joint) in joints.iter().enumerate() {
-            let weight = match slot {
-                0 => weights.x,
-                1 => weights.y,
-                2 => weights.z,
-                _ => weights.w,
-            };
-            if weight <= 0.0 {
-                continue;
-            }
-            let Some(matrix) = out.matrices.get(*joint as usize) else {
-                continue;
-            };
-            let point = mesh.rest_positions[index];
-            let norm = mesh.rest_normals[index];
-            position += matrix.transform_point3(glam::Vec3::new(point.x, point.y, point.z)) * weight;
-            normal +=
-                matrix.transform_vector3(glam::Vec3::new(norm.x, norm.y, norm.z)) * weight;
-            total += weight;
-        }
-        if total > 1e-6 {
-            position /= total;
-            normal /= total;
-            mesh.rest_positions[index] = treovl_core::engine::math::Vector3 {
-                x: position.x,
-                y: position.y,
-                z: position.z,
-            };
-            mesh.rest_normals[index] = treovl_core::engine::math::Vector3 {
-                x: normal.x,
-                y: normal.y,
-                z: normal.z,
-            };
-        }
-    }
-    mesh.has_skin_data = false;
-    true
+    let project_dir = std::path::Path::new(&character.source_file)
+        .parent()
+        .and_then(std::path::Path::parent)
+        .and_then(std::path::Path::parent);
+    let face = project_dir
+        .and_then(|dir| std::fs::read_dir(dir.join("edit/facefx")).ok())
+        .and_then(|entries| {
+            let mut files: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+            files.sort();
+            files
+                .into_iter()
+                .filter(|path| {
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.ends_with(".facefx.json"))
+                })
+                .find_map(|path| {
+                    use treovl_core::engine::assets::facefx_animation::{
+                        facefx_animation_set_to_clips, parse_facefx_animation_set,
+                    };
+                    let bytes = std::fs::read(&path).ok()?;
+                    if let Ok(set) = parse_facefx_animation_set(&bytes) {
+                        return facefx_animation_set_to_clips(&set).into_iter().next();
+                    }
+                    serde_json::from_slice(&bytes).ok()
+                })
+        });
+
+    (body, face)
 }
 
 /// Assemble an OMP actor marker from the mesh bindings of its authored
@@ -160,6 +131,14 @@ fn assemble_actor_parts(
         return Vec::new();
     };
 
+    let (body, face) = actor_clips(&app.asset_library, character);
+    let instance = {
+        let [qx, qy, qz, qw] = inst.rotation;
+        glam::Mat4::from_rotation_translation(
+            glam::Quat::from_xyzw(qx, qy, qz, qw),
+            glam::Vec3::from_array(inst.position),
+        )
+    };
     let mut parts = Vec::with_capacity(character.mesh_parts.len());
     for binding in &character.mesh_parts {
         let Some(asset) = app.asset_library.resolve(&binding.part_name, None) else {
@@ -175,10 +154,10 @@ fn assemble_actor_parts(
         ) else {
             continue;
         };
-        if bake_actor_pose(&app.asset_library, &mut mesh, character) {
+        bake_level_transform(&mut mesh, inst);
+        if body.is_some() || face.is_some() {
             *animated += 1;
         }
-        bake_level_transform(&mut mesh, inst);
         let key = normalize_asset_tag(&binding.mesh_path);
         let material_id = app
             .material_table
@@ -188,12 +167,20 @@ fn assemble_actor_parts(
                 key.contains(&n) || n.contains(&key)
             })
             .unwrap_or(0);
-        parts.push(crate::scene::LevelPart {
-            name: format!("{}/{}", inst.name, binding.part_name),
-            bounds: submesh_bounds(&mesh),
+        let bounds = submesh_bounds(&mesh);
+        let mut part = crate::scene::LevelPart::new(
+            format!("{}/{}", inst.name, binding.part_name),
             mesh,
+            bounds,
             material_id,
-        });
+        );
+        part.clip = body.clone();
+        part.face_clip = face.clone();
+        part.instance = instance;
+        if part.clip.is_some() {
+            part.world_matrices = vec![glam::Mat4::IDENTITY; part.mesh.bones.len()];
+        }
+        parts.push(part);
     }
     parts
 }
@@ -856,18 +843,22 @@ impl App {
                             material_key.contains(&n) || n.contains(&material_key)
                         })
                         .unwrap_or(0);
-                    parts.push(crate::scene::LevelPart {
-                        name: inst.name.clone(),
-                        bounds: submesh_bounds(&mesh),
+                    let bounds = submesh_bounds(&mesh);
+                    parts.push(crate::scene::LevelPart::new(
+                        inst.name.clone(),
                         mesh,
+                        bounds,
                         material_id,
-                    });
+                    ));
                 }
                 let count = parts.len();
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
                     s.set_level_lights(lights);
+                    if animated_parts > 0 {
+                        s.play();
+                    }
                 }
                 self.log(format!(
                     "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed), {missing} meshes missing, {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
@@ -951,7 +942,7 @@ mod tests {
     }
 
     #[test]
-    fn actor_clip_bakes_a_pose_into_a_mesh() {
+    fn actor_clips_are_discovered_for_authored_characters() {
         let resources = Path::new(
             "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
         );
@@ -965,40 +956,8 @@ mod tests {
         else {
             return;
         };
-        let Some(binding) = character.mesh_parts.first() else {
-            return;
-        };
-        let Some(asset) = library.resolve(&binding.part_name, None) else {
-            return;
-        };
-        let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
-            return;
-        };
-        let project_dir = Path::new(&character.source_file)
-            .parent()
-            .and_then(Path::parent)
-            .and_then(Path::parent);
-        let Some(mut mesh) = treovl_core::engine::project::load_mesh_with_smart_texture(
-            &bytes,
-            &binding.part_name,
-            project_dir,
-        ) else {
-            return;
-        };
-        let before = mesh.rest_positions.clone();
-        let posed = super::bake_actor_pose(&library, &mut mesh, character);
-        assert!(posed, "no authored clip could be applied");
-        assert!(!mesh.has_skin_data);
-        assert!(
-            mesh.rest_positions
-                .iter()
-                .zip(&before)
-                .any(|(after, original)| {
-                    (after.x - original.x).abs() > 1e-4
-                        || (after.y - original.y).abs() > 1e-4
-                        || (after.z - original.z).abs() > 1e-4
-                }),
-            "pose did not change any vertex"
-        );
+        let (body, face) = super::actor_clips(&library, character);
+        assert!(body.is_some(), "no body animation discovered");
+        assert!(face.is_some(), "no FaceFX clip discovered");
     }
 }

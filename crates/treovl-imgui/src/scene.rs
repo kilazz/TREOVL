@@ -8,7 +8,9 @@ mod skinning;
 use crate::state::NlaTrack;
 use anyhow::Result;
 
-use treovl_core::engine::assets::animation::{AnimationClip, ObjectBone};
+use treovl_core::engine::assets::animation::{
+    AnimationClip, ObjectBone, compute_skinning_matrices,
+};
 use treovl_core::engine::assets::collision::{OrientedBoundingBox, parse_collision_boxes};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::GridVertex;
@@ -24,6 +26,29 @@ pub struct LevelPart {
     pub mesh: RenderSubmesh,
     pub bounds: [[f32; 3]; 2],
     pub material_id: usize,
+    /// Authored body clip sampled at the master NLA time.
+    pub clip: Option<AnimationClip>,
+    /// FaceFX clip blended over the face bones, when one was discovered.
+    pub face_clip: Option<AnimationClip>,
+    /// Transform used to bake the mesh into world space.
+    pub instance: glam::Mat4,
+    /// World-space skin matrices regenerated every frame from the clips.
+    pub world_matrices: Vec<glam::Mat4>,
+}
+
+impl LevelPart {
+    pub fn new(name: String, mesh: RenderSubmesh, bounds: [[f32; 3]; 2], material_id: usize) -> Self {
+        Self {
+            name,
+            mesh,
+            bounds,
+            material_id,
+            clip: None,
+            face_clip: None,
+            instance: glam::Mat4::IDENTITY,
+            world_matrices: Vec::new(),
+        }
+    }
 }
 
 /// One mesh part of a character assembly. `rig` is an optional per-part
@@ -35,6 +60,41 @@ pub struct CharacterPart {
     pub rig: Option<Vec<ObjectBone>>,
     pub rig_name: String,
     pub enabled: bool,
+}
+
+/// World-space skin matrices for one animated level actor at `time`.
+fn actor_world_matrices(part: &LevelPart, time: f32) -> Vec<glam::Mat4> {
+    let Some(clip) = part.clip.as_ref() else {
+        return Vec::new();
+    };
+    let local =
+        compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, clip, time, false).matrices;
+    let face = part.face_clip.as_ref().map(|face_clip| {
+        compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, face_clip, time, false).matrices
+    });
+    let animated_face: std::collections::HashSet<String> = part
+        .face_clip
+        .iter()
+        .flat_map(|clip| clip.bone_tracks.iter())
+        .map(|track| track.bone_name.to_ascii_lowercase())
+        .collect();
+    let inverse = part.instance.inverse();
+    local
+        .iter()
+        .enumerate()
+        .map(|(index, matrix)| {
+            let face_matrix = face
+                .as_ref()
+                .and_then(|matrices| matrices.get(index))
+                .filter(|_| {
+                    part.mesh.bones.get(index).is_some_and(|bone| {
+                        animated_face.contains(&bone.name.to_ascii_lowercase())
+                    })
+                })
+                .copied();
+            part.instance * face_matrix.unwrap_or(*matrix) * inverse
+        })
+        .collect()
 }
 
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
@@ -421,6 +481,29 @@ impl SceneRenderer {
 
     pub fn level_part_count(&self) -> usize {
         self.level_parts.len()
+    }
+
+    /// Refresh the world-space skin matrices of animated level actors.
+    ///
+    /// Level vertices are already baked into world space, so a local pose
+    /// matrix is conjugated by the instance transform: `T * M * T^-1`.
+    /// Applying that to a baked vertex is equivalent to skinning the original
+    /// mesh and then baking it, without changing the renderer's vertex layout.
+    fn refresh_actor_animations(&mut self) {
+        if let Some(duration) = self
+            .level_parts
+            .iter()
+            .filter_map(|part| part.clip.as_ref().or(part.face_clip.as_ref()))
+            .map(|clip| clip.duration_seconds)
+            .reduce(f32::max)
+        {
+            self.duration = self.duration.max(duration.max(0.1));
+        }
+        for part in &mut self.level_parts {
+            if part.clip.is_some() {
+                part.world_matrices = actor_world_matrices(part, self.time);
+            }
+        }
     }
 
     /// Conservative frustum test using the instance AABB in NDC.
@@ -959,6 +1042,10 @@ impl SceneRenderer {
         self.playing = !self.playing;
         self.dirty = true;
     }
+    pub fn play(&mut self) {
+        self.playing = true;
+        self.dirty = true;
+    }
     pub fn is_playing(&self) -> bool {
         self.playing
     }
@@ -976,6 +1063,7 @@ impl SceneRenderer {
             self.time = (self.time + delta) % self.duration;
             self.dirty = true;
         }
+        self.refresh_actor_animations();
         // The original renderer reads every frame back to CPU (RgbaBuffer).
         // Idle frames reuse the previous GPU texture instead of paying that cost.
         if !self.dirty {
@@ -1080,7 +1168,11 @@ impl SceneRenderer {
             }
             for part in &visible_level {
                 let offset = mats.len() as u16;
-                mats.extend(vec![glam::Mat4::IDENTITY; part.mesh.bones.len()]);
+                if part.world_matrices.len() == part.mesh.bones.len() {
+                    mats.extend_from_slice(&part.world_matrices);
+                } else {
+                    mats.extend(vec![glam::Mat4::IDENTITY; part.mesh.bones.len()]);
+                }
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
             }
@@ -1218,6 +1310,120 @@ fn parse_face_clip(bytes: &[u8], json: bool) -> anyhow::Result<AnimationClip> {
 mod tests {
     use super::parse_face_clip;
     use treovl_core::engine::assets::animation::AnimationClip;
+
+    #[test]
+    fn level_actor_matrices_follow_clip_time_and_conjugation() {
+        use treovl_core::engine::assets::animation::{
+            AnimationClip, BoneTrack, KeyframeRotation, ObjectBone,
+        };
+        use treovl_core::engine::project::types::RenderSubmesh;
+        use treovl_core::engine::math::{BoneRotation, Vector3, Vector4};
+
+        let bone = ObjectBone {
+            name: "Root".into(),
+            matrix: glam::Mat4::IDENTITY.to_cols_array(),
+            rotation: Vector4 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            },
+            translation: Vector3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            bone_id: 0,
+            parent_index: -1,
+            next_sibling_index: -1,
+            first_child_index: -1,
+            aux_id: 0,
+        };
+        let mesh = RenderSubmesh {
+            name: "test".into(),
+            rest_positions: Vec::new(),
+            rest_normals: Vec::new(),
+            rest_tangents: Vec::new(),
+            joints: vec![[0; 4]],
+            weights: vec![Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            }],
+            bones: vec![bone],
+            indices: Vec::new(),
+            uvs: Vec::new(),
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+            has_skin_data: true,
+            stride: 53,
+            attribute_names: Vec::new(),
+            palette_names: Vec::new(),
+            aux_block_ids: Vec::new(),
+            auxiliary_matrix_count: 0,
+            deform_centers: Vec::new(),
+        };
+        let mut part = super::LevelPart::new("test".into(), mesh, [[0.0; 3]; 2], 0);
+        part.clip = Some(AnimationClip {
+            name: "idle".into(),
+            target_rig: String::new(),
+            frame_rate: 30.0,
+            duration_seconds: 2.0,
+            bone_tracks: vec![BoneTrack {
+                bone_name: "Root".into(),
+                translations: Vec::new(),
+                rotations: vec![
+                    KeyframeRotation {
+                        time_seconds: 0.0,
+                        rotation_euler: BoneRotation::default(),
+                        rotation_quat: Vector4 {
+                            x: 0.0,
+                            y: 0.0,
+                            z: 0.0,
+                            w: 1.0,
+                        },
+                    },
+                    KeyframeRotation {
+                        time_seconds: 1.0,
+                        rotation_euler: BoneRotation::default(),
+                        rotation_quat: {
+                            let q = glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+                            Vector4 {
+                                x: q.x,
+                                y: q.y,
+                                z: q.z,
+                                w: q.w,
+                            }
+                        },
+                    },
+                ],
+                offset_to_rest: false,
+            }],
+            offsets_to_rest_pose: false,
+        });
+        part.instance = glam::Mat4::from_translation(glam::Vec3::new(10.0, 0.0, 0.0));
+
+        let start = super::actor_world_matrices(&part, 0.0);
+        let later = super::actor_world_matrices(&part, 1.0);
+        assert_eq!(start.len(), 1);
+        assert!(
+            start[0].to_cols_array() != later[0].to_cols_array(),
+            "clip time did not change the pose"
+        );
+        // Conjugation cancels the instance translation for an identity pose:
+        // the baked vertex already carries it.
+        let identity = glam::Mat4::IDENTITY.to_cols_array();
+        assert!(
+            start[0]
+                .to_cols_array()
+                .iter()
+                .zip(&identity)
+                .all(|(a, b)| (a - b).abs() < 1e-3),
+            "bind pose should not move baked vertices"
+        );
+    }
 
     #[test]
     fn facefx_json_is_deserialized_directly() {
