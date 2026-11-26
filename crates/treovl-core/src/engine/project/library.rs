@@ -489,6 +489,11 @@ impl AssetLibrary {
     pub fn resolve(&self, name: &str, ids: Option<[u32; 3]>) -> Option<&LibraryAsset> {
         if let Some(ids) = ids {
             for id in ids {
+                // Zero is a marker/template slot in OMP id triples and maps to
+                // an arbitrary chunk_0000 in the library; never use it alone.
+                if id == 0 {
+                    continue;
+                }
                 if let Some(asset) = self.by_chunk.get(&id).and_then(|i| self.assets.get(*i)) {
                     return Some(asset);
                 }

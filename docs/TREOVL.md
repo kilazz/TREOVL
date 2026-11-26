@@ -2858,6 +2858,12 @@ contains a hardcoded marker/category chain. The rules live in
 order. The `fallen` hint now resolves the shipped `Fallen_kinight` spelling, so
 `EnemyActor`, `EnemyGroup`, `Melee*` and `Ranged*` markers get a body.
 
+**2026-11-26 OMP marker analysis.** Direct inspection of `PlayerMap.omp`
+shows 642 markers: 40 resolve by asset name/id, 59 by character hint, 543 carry
+no mesh reference (their names are generated from category + index). Level
+resolution now ignores id `0` in OMP resource triples: it collides with
+`chunk_0000` in unrelated packages and produced false mesh matches.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
