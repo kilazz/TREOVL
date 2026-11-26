@@ -2844,6 +2844,13 @@ wrapped in `catch_unwind`; load stages are appended to
 `%TEMP%\treovl_level_load.log` (START, PARSED, LIBRARY, BUILD, PROGRESS every
 50 instances, DONE or PANIC).
 
+**2026-11-26 dependency package resolution.** OMP dependencies are named
+`*.rpk`, but shipped archives are `*.prp`; `unpack_deps_into` now searches all
+three extensions in the map folder, game root, `Resources`, `Resources/zzzzzzzz/game`
+and the open project, reuses already unpacked projects, and indexes their chunks.
+`%TEMP%\treovl_level_load.log` now records `DEPS`, `DEP_INDEX` and the first
+missing mesh references.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

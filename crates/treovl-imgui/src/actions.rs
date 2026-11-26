@@ -286,62 +286,91 @@ impl App {
         let deps = parse_omp_dependencies(&bytes);
         let parent = omp_path.parent().unwrap_or(std::path::Path::new("."));
         let grandparent = parent.parent().unwrap_or(parent);
+        let resources = grandparent.join("Resources");
+        let whole_game = resources.join("zzzzzzzz").join("game");
         let _ = std::fs::create_dir_all(out_root);
+        crate::actions::level_ops::level_log(&format!("DEPS {}", deps.len()));
         let mut unpacked = 0usize;
+        let mut reused = 0usize;
+        let mut index_roots: Vec<PathBuf> = Vec::new();
         for dep in &deps {
-            let candidates = [
-                parent.join(&dep.rpk_filename),
-                grandparent.join(&dep.rpk_filename),
-                grandparent.join("Resources").join(&dep.rpk_filename),
-                self.project_dir
-                    .as_ref()
-                    .map(|p| p.join(&dep.rpk_filename))
-                    .unwrap_or_default(),
-            ];
-            let Some(source) = candidates.iter().find(|p| p.is_file()) else {
-                self.log(format!("[!] Missing RPK: {}", dep.rpk_filename));
-                continue;
-            };
-            let stem = source
+            // OMP dependency names carry an .rpk suffix, but the shipped
+            // archives are .prp (with .psp/.omp used in other packages).
+            let stem = std::path::Path::new(&dep.rpk_filename)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "dep".into());
-            let out = out_root.join(&stem);
-            match unpack_archive_with_options(source, &out, None, false) {
-                Ok(_) => unpacked += 1,
+                .unwrap_or_else(|| dep.rpk_filename.clone());
+            let names = [
+                dep.rpk_filename.as_str(),
+                &format!("{stem}.prp"),
+                &format!("{stem}.psp"),
+                &format!("{stem}.omp"),
+            ];
+            let dirs = [
+                parent.to_path_buf(),
+                grandparent.to_path_buf(),
+                resources.clone(),
+                whole_game.clone(),
+                self.project_dir.clone().unwrap_or_default(),
+            ];
+            let source = names.iter().flat_map(|name| {
+                dirs.iter()
+                    .map(move |dir| dir.join(name))
+            }).find(|path| path.is_file());
+
+            let cached = out_root.join(&stem);
+            let shipped = whole_game.join(&stem);
+            if cached.join("named_map.json").is_file() {
+                index_roots.push(cached);
+                continue;
+            }
+            if shipped.join("named_map.json").is_file() {
+                index_roots.push(shipped);
+                reused += 1;
+                continue;
+            }
+            let Some(source) = source else {
+                self.log(format!("[!] Missing package: {}", dep.rpk_filename));
+                crate::actions::level_ops::level_log(&format!(
+                    "MISSING {}",
+                    dep.rpk_filename
+                ));
+                continue;
+            };
+            match unpack_archive_with_options(&source, &cached, None, false) {
+                Ok(_) => {
+                    unpacked += 1;
+                    index_roots.push(cached);
+                }
                 Err(e) => self.log(format!("[!] Unpack {} failed: {e}", dep.rpk_filename)),
             }
         }
         self.level_chunk_index.clear();
-        if let Ok(entries) = std::fs::read_dir(out_root) {
-            for entry in entries.flatten() {
-                if !entry.path().join("named_map.json").is_file() {
-                    continue;
-                }
-                if let Ok(identity) = IdentityMap::load(&entry.path()) {
-                    for asset in identity.entries.values() {
-                        let Some(chunk) = asset.get("chunk").and_then(|v| v.as_str()) else {
-                            continue;
-                        };
-                        if let Some((index, id)) = chunk_numbers(chunk) {
-                            let leaf = asset
-                                .get("leaf_path")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or_default();
-                            let path = treovl_core::engine::container::baseline::chunk_path(
-                                &entry.path(),
-                                chunk,
-                                leaf,
-                            );
-                            self.level_chunk_index.insert(index, path.clone());
-                            self.level_chunk_index.insert(id, path);
-                        }
+        for dir in index_roots {
+            if let Ok(identity) = IdentityMap::load(&dir) {
+                for asset in identity.entries.values() {
+                    let Some(chunk) = asset.get("chunk").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+                    if let Some((index, id)) = chunk_numbers(chunk) {
+                        let leaf = asset
+                            .get("leaf_path")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default();
+                        let path =
+                            treovl_core::engine::container::baseline::chunk_path(&dir, chunk, leaf);
+                        self.level_chunk_index.insert(index, path.clone());
+                        self.level_chunk_index.insert(id, path);
                     }
                 }
             }
         }
+        crate::actions::level_ops::level_log(&format!(
+            "DEP_INDEX unpacked={unpacked} reused={reused} chunks={}",
+            self.level_chunk_index.len()
+        ));
         self.log(format!(
-            "[+] Level dependencies: {unpacked}/{} RPKs, {} chunks indexed",
+            "[+] Level dependencies: {unpacked} unpacked, {reused} reused of {} packages, {} chunks indexed",
             deps.len(),
             self.level_chunk_index.len()
         ));

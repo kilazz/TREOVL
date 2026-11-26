@@ -276,6 +276,9 @@ impl App {
                 level_log(&format!(
                     "DONE parts={count} missing={missing} actors={actors_assembled} posed={animated_parts}"
                 ));
+                if !missing_details.is_empty() {
+                    level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
+                }
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
