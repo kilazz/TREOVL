@@ -82,7 +82,9 @@ fn marker_visual_categories_are_present() {
     assert!(json["default"]["size"].as_f64().is_some_and(|v| v > 0.0));
     for name in ["Entity", "PlacementObject", "Mechanism", "PropObject"] {
         assert!(
-            json["categories"][name]["size"].as_f64().is_some_and(|v| v > 0.0),
+            json["categories"][name]["size"]
+                .as_f64()
+                .is_some_and(|v| v > 0.0),
             "missing visual for {name}"
         );
     }
