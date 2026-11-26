@@ -35,6 +35,11 @@ pub(crate) fn draw_menu_bar(
             if ui.menu_item(catalog.tr("menu.open_assets_folder")) {
                 actions.borrow_mut().push(GuiAction::OpenAssetsFolder);
             }
+            if ui.menu_item("Open Level...")
+                && let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"])
+            {
+                actions.borrow_mut().push(GuiAction::LoadLevel { path });
+            }
             ui.separator();
             if ui.menu_item(catalog.tr("menu.pack")) {
                 on_pack();
@@ -50,6 +55,11 @@ pub(crate) fn draw_menu_bar(
             }
             if ui.menu_item(catalog.tr("menu.mass_unpack")) {
                 actions.borrow_mut().push(GuiAction::MassUnpack);
+            }
+            if ui.menu_item("Scan Asset Library...")
+                && let Some(root) = crate::dialogs::pick_folder()
+            {
+                actions.borrow_mut().push(GuiAction::ScanAssetLibrary { root });
             }
             ui.separator();
             if ui.menu_item(catalog.tr("menu.add_leaf")) {
