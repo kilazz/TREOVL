@@ -50,8 +50,17 @@ impl App {
                     let stem = r.display_name.split('.').next().unwrap_or(&r.display_name);
                     normalize_asset_tag(stem) == key
                 });
+                // Fall back to the whole-game library when the open project
+                // does not contain the bound part, so assembly finds every
+                // shipped mesh, not just `edit/meshes`.
+                let library_hit = self
+                    .asset_library
+                    .resolve(&binding.part_name, None)
+                    .or_else(|| self.asset_library.resolve_identity(&binding.mesh_path))
+                    .map(|asset| asset.chunk_path.clone());
                 let bytes = resource
                     .and_then(|r| std::fs::read(&r.path).ok())
+                    .or_else(|| library_hit.and_then(|p| std::fs::read(p).ok()))
                     .or_else(|| {
                         std::fs::read(meshes_dir.join(format!("{}.glb", binding.part_name))).ok()
                     });

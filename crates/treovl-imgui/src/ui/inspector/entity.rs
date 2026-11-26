@@ -226,23 +226,22 @@ pub(crate) fn draw_object_editor(
         format!("Characters ({})", character_index.characters.len()),
     );
     if !character_index.characters.is_empty() {
+        // A scrollable list (not a combo) shows every character at once.
         // Several projects ship characters with the same name ("Dwarf"), so
-        // the visible label alone is not a unique ImGui ID. The `##` suffix is
-        // hidden in the UI but keeps each combo item distinct.
-        let labels: Vec<String> = character_index
-            .characters
-            .iter()
-            .enumerate()
-            .map(|(i, c)| format!("{} ({} parts)##char{i}", c.name, c.mesh_parts.len()))
-            .collect();
-        let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-        let mut chosen = selected_character.unwrap_or(0);
-        ui.set_next_item_width(200.0);
-        if ui.combo("##character_select", &mut chosen, &refs, |s| {
-            std::borrow::Cow::Borrowed(*s)
-        }) {
-            *selected_character = Some(chosen);
-        }
+        // the visible label is not a unique ImGui ID; `##charN` keeps each
+        // row distinct while showing the same readable text.
+        ui.child_window("##character_list")
+            .size([0.0, 220.0])
+            .border(true)
+            .build(ui, || {
+                for (i, c) in character_index.characters.iter().enumerate() {
+                    let label = format!("{} ({} parts)##char{i}", c.name, c.mesh_parts.len());
+                    let is_selected = selected_character.is_some_and(|sel| sel == i);
+                    if ui.selectable_config(&label).selected(is_selected).build() {
+                        *selected_character = Some(i);
+                    }
+                }
+            });
     }
     ui.text_colored(theme::accent::GOLD, "Character Assembly");
     let parts = scene.map(|s| s.character_parts()).unwrap_or_default();
