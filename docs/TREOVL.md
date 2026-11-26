@@ -2738,6 +2738,17 @@ marker transform, in addition to the direct mesh instances. The log reports
 path bug was fixed: chunk paths are now built from `named_map.json`'s
 `leaf_path` (`data/0/26/71/chunk_....bin`) rather than flat `data/chunk`.
 
+**2026-11-26 actor markers, continued.** `OmpSpawner`/`MapInstance` now carry
+`group_name` from the OMP spawner groups. `resolve_character()` uses it and
+maps `Player 1` and anonymous `ActorNode` markers to `Minion master` (the
+Overlord player character) as a documented default; 85 of 90 actor markers in
+`PlayerMap.omp` now resolve. Assembled parts get a **static pose** baked from
+the first authored body animation found in the library (mesh-space skinning at
+`t=0`, then world transform); the renderer cannot animate individual level
+instances, so this is a pose rather than playback. The log reports the number
+of posed parts. FaceFX clips are still global to the editor viewport, not
+per-level-instance.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

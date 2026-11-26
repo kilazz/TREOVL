@@ -224,6 +224,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                 radius,
                 group_id,
                 mesh_ref_ids,
+                group_name: group_id.and_then(|gid| spawner_groups.get(&gid).cloned()),
             });
         }
     }

@@ -235,6 +235,7 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             rotation: s.rotation_raw.unwrap_or([0.0, 0.0, 0.0, 1.0]),
             radius: s.radius,
             mesh_ref_ids: s.mesh_ref_ids,
+            group_name: s.group_name,
         })
         .collect())
 }
@@ -287,4 +288,5 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps.dedup_by(|a, b| a.rpk_filename == b.rpk_filename);
     deps
 }
+
 

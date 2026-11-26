@@ -36,6 +36,9 @@ pub struct OmpSpawner {
     /// Raw resource id triple from field 60 when it is not a name string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mesh_ref_ids: Option<[u32; 3]>,
+    /// Name of the spawner group (when the OMP declares one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -59,6 +62,9 @@ pub struct MapInstance {
     /// Raw resource id triple stored in field 60 for placed entities.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mesh_ref_ids: Option<[u32; 3]>,
+    /// Name of the spawner group, used to pick an actor character.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

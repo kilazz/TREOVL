@@ -478,7 +478,12 @@ impl AssetLibrary {
     /// `Melee01`) and a coarse category rather than a mesh id. Exact character
     /// ids win; otherwise a small category hint table maps the marker to the
     /// closest authored character with mesh parts.
-    pub fn resolve_character(&self, name: &str, category: &str) -> Option<&CharacterInfo> {
+    pub fn resolve_character(
+        &self,
+        name: &str,
+        category: &str,
+        group_name: Option<&str>,
+    ) -> Option<&CharacterInfo> {
         if let Some(index) = self.characters.iter().position(|character| character.matches(name))
             && !self.characters[index].mesh_parts.is_empty()
         {
@@ -486,22 +491,30 @@ impl AssetLibrary {
         }
         let name_key = normalize_asset_tag(name);
         let category_key = normalize_asset_tag(category);
-        let hint = if name_key.contains("sheep") {
+        let group_key = group_name.map(normalize_asset_tag).unwrap_or_default();
+        let search_key = format!("{name_key}{group_key}");
+        let hint = if search_key.contains("sheep") {
             "sheep"
-        } else if name_key.contains("slug") {
+        } else if search_key.contains("slug") {
             "slug"
-        } else if name_key.contains("melee") || name_key.contains("ranged") {
+        } else if search_key.contains("melee") || search_key.contains("ranged") {
             "fallen knight"
         } else if category_key.contains("dwarf") {
             "dwarf"
         } else if category_key.contains("enemy") {
             "fallen knight"
+        } else if category_key.contains("player") || category_key.contains("actor") {
+            // The player character and anonymous actor nodes have no explicit
+            // asset id. Overlord's player is the Minion Master; actor nodes
+            // use the same default body until a script binds another actor.
+            "minion master"
         } else {
             ""
         };
         if hint.is_empty() {
             return None;
         }
+        let hint = normalize_asset_tag(hint);
         let eligible = || {
             self.characters
                 .iter()
@@ -510,7 +523,8 @@ impl AssetLibrary {
         eligible()
             .find(|character| normalize_asset_tag(&character.name) == hint)
             .or_else(|| {
-                eligible().find(|character| normalize_asset_tag(&character.name).contains(hint))
+                eligible()
+                    .find(|character| normalize_asset_tag(&character.name).contains(&hint))
             })
     }
 
@@ -570,13 +584,18 @@ mod tests {
             .collect();
         let resolved = markers
             .iter()
-            .filter(|inst| lib.resolve_character(&inst.name, &inst.category).is_some())
+            .filter(|inst| {
+                lib.resolve_character(&inst.name, &inst.category, inst.group_name.as_deref())
+                    .is_some()
+            })
             .count();
         assert!(!markers.is_empty());
         assert!(resolved > 0, "no actor markers resolved");
         let mut loaded_parts = 0usize;
         for inst in markers.iter().take(20) {
-            let Some(character) = lib.resolve_character(&inst.name, &inst.category) else {
+            let Some(character) =
+                lib.resolve_character(&inst.name, &inst.category, inst.group_name.as_deref())
+            else {
                 continue;
             };
             let project_dir = std::path::Path::new(&character.source_file)
