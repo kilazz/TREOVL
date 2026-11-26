@@ -2782,6 +2782,10 @@ bar. Main-menu items are grouped and alphabetically sorted inside each group
 `Mods`: patch workflow, installed mods, distribution; `Tools`: inspection,
 FaceFX generation, reset, validation).
 
+**2026-11-26 inspector split.** `ui/inspector.rs` became a module directory:
+`inspector/mod.rs` dispatches, `inspector/texture.rs` owns the texture/mip
+preview and `inspector/entity.rs` owns the Object Entity editor.
+
 **2026-11-26 scene split.** `scene.rs` is down from 1384 to ~995 lines:
 level instances and actor matrices live in `scene/level.rs`, NLA/FaceFX clip
 handling in `scene/animation.rs`, and the GPU render path in `scene/render.rs`.
