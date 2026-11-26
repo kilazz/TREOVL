@@ -104,6 +104,14 @@ pub(crate) fn draw_docked_workspace(
     on_apply_element: &dyn Fn(usize, String),
     on_restore_element: &dyn Fn(usize),
     level_logic: Option<&crate::state::LevelLogic>,
+    asset_library: &treovl_core::engine::project::AssetLibrary,
+    library_root: Option<&PathBuf>,
+    library_filter: &mut String,
+    library_kind: &mut treovl_core::engine::project::LibraryKind,
+    selected_quest: &mut Option<usize>,
+    quest_edit_fields: &mut [String; 4],
+    quest_edit_stage: &mut String,
+    quest_edit_loaded: &mut Option<usize>,
 ) {
     // The dockspace is submitted once at frame start over the main viewport
     // (see draw_ui). Panels below are real dockable windows; no declarative
@@ -342,7 +350,177 @@ pub(crate) fn draw_docked_workspace(
                     }
                     tab.end();
                 }
+                if let Some(tab) = ui.tab_item("Library") {
+                    draw_library_tab(
+                        ui,
+                        asset_library,
+                        library_root,
+                        library_filter,
+                        library_kind,
+                        selected_quest,
+                        quest_edit_fields,
+                        quest_edit_stage,
+                        quest_edit_loaded,
+                        actions,
+                    );
+                    tab.end();
+                }
                 tabs.end();
             }
         });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_library_tab(
+    ui: &Ui,
+    library: &treovl_core::engine::project::AssetLibrary,
+    library_root: Option<&PathBuf>,
+    filter: &mut String,
+    kind: &mut treovl_core::engine::project::LibraryKind,
+    selected_quest: &mut Option<usize>,
+    fields: &mut [String; 4],
+    stage: &mut String,
+    loaded: &mut Option<usize>,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
+    use treovl_core::engine::project::LibraryKind;
+
+    ui.text_colored(
+        theme::accent::GOLD,
+        format!(
+            "Library: {} assets | {} quests",
+            library.assets.len(),
+            library.quests.len()
+        ),
+    );
+    if let Some(root) = library_root {
+        ui.text_disabled(format!("Root: {}", root.display()));
+        ui.same_line();
+        if wide_button(ui, "Rescan") {
+            actions
+                .borrow_mut()
+                .push(GuiAction::ScanAssetLibrary { root: root.clone() });
+        }
+    } else if wide_button(ui, "Scan Resources...")
+        && let Some(root) = crate::dialogs::pick_folder()
+    {
+        actions.borrow_mut().push(GuiAction::ScanAssetLibrary { root });
+    }
+
+    ui.input_text("##library_filter", filter)
+        .hint("(?) Filter by name or identity...")
+        .build();
+    ui.separator();
+
+    let kinds = [
+        LibraryKind::Mesh,
+        LibraryKind::Animation,
+        LibraryKind::Texture,
+        LibraryKind::Shader,
+        LibraryKind::Script,
+        LibraryKind::Vfx,
+        LibraryKind::Font,
+        LibraryKind::Voice,
+        LibraryKind::Quest,
+        LibraryKind::Level,
+        LibraryKind::System,
+        LibraryKind::Other,
+    ];
+    for chunk in kinds.chunks(6) {
+        for item in chunk {
+            if ui.button_with_size(item.label(), [74.0, 22.0]) {
+                *kind = *item;
+            }
+            ui.same_line();
+        }
+        ui.new_line();
+    }
+    ui.separator();
+
+    let needle = filter.to_ascii_lowercase();
+    ui.child_window("##library_assets")
+        .size([0.0, 170.0])
+        .build(ui, || {
+            let mut shown = 0usize;
+            for asset in library.of_kind(*kind) {
+                if !needle.is_empty()
+                    && !asset.display_name.to_ascii_lowercase().contains(&needle)
+                    && !asset.identity.to_ascii_lowercase().contains(&needle)
+                {
+                    continue;
+                }
+                ui.text(format!(
+                    "{}  {}  [{}]",
+                    asset.kind.label(),
+                    asset.display_name,
+                    asset.project
+                ));
+                shown += 1;
+                if shown >= 250 {
+                    ui.text_disabled("... list truncated");
+                    break;
+                }
+            }
+            if shown == 0 {
+                ui.text_disabled("No matching assets");
+            }
+        });
+
+    ui.separator();
+    ui.text_colored(theme::accent::MINT, format!("Quests ({})", library.quests.len()));
+    ui.child_window("##library_quests")
+        .size([0.0, 120.0])
+        .build(ui, || {
+            for (i, quest) in library.quests.iter().enumerate() {
+                let label = format!("{:>3} | {} | stage {}", i, quest.name, quest.stage);
+                if ui
+                    .selectable_config(label)
+                    .selected(*selected_quest == Some(i))
+                    .build()
+                {
+                    *selected_quest = Some(i);
+                }
+            }
+        });
+
+    if let Some(index) = *selected_quest
+        && let Some(quest) = library.quests.get(index)
+    {
+        if *loaded != Some(index) {
+            *loaded = Some(index);
+            fields[0] = quest.name.clone();
+            fields[1] = quest.description.clone();
+            fields[2] = quest.done.clone();
+            fields[3] = quest.done_event.clone();
+            *stage = quest.stage.to_string();
+        }
+        ui.input_text("##quest_name", &mut fields[0]).build();
+        ui.input_text("##quest_desc", &mut fields[1]).build();
+        ui.input_text("##quest_done", &mut fields[2]).build();
+        ui.input_text("##quest_event", &mut fields[3]).build();
+        ui.input_text("##quest_stage", stage).build();
+        if wide_button(ui, "Apply Quest") {
+            for (field, value) in [
+                (crate::state::QuestField::Name, fields[0].clone()),
+                (crate::state::QuestField::Description, fields[1].clone()),
+                (crate::state::QuestField::Done, fields[2].clone()),
+                (crate::state::QuestField::DoneEvent, fields[3].clone()),
+                (crate::state::QuestField::Stage, stage.clone()),
+            ] {
+                actions.borrow_mut().push(GuiAction::SetQuestField {
+                    index,
+                    field,
+                    value,
+                });
+            }
+        }
+        ui.same_line();
+        if let Some(source) = library.quest_sources.get(index)
+            && wide_button(ui, "Save SPF")
+        {
+            actions.borrow_mut().push(GuiAction::SaveQuestSpf {
+                source: source.clone(),
+            });
+        }
+    }
 }

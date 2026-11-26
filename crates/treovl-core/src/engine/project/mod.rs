@@ -8,6 +8,7 @@
 pub mod characters;
 pub mod clips;
 pub mod lights;
+pub mod library;
 pub mod mesh;
 pub mod rigs;
 pub mod scan;
@@ -20,6 +21,7 @@ pub use clips::{
     discover_facefx_animations, facefx_curve_name_for_type,
 };
 pub use lights::{LightIndex, LightInfo, LightKind, build_light_index};
+pub use library::{AssetLibrary, LibraryAsset, LibraryKind};
 pub use mesh::{build_composite_mesh_assembly, load_mesh_with_smart_texture, mesh_bounds};
 pub use rigs::{
     RigFit, describe_rig_fit, discover_all_project_rigs, find_master_skeleton,

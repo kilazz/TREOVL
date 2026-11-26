@@ -392,7 +392,8 @@ Related maintenance commands: `clean-rebuild`, `revert`, `export-assets`. Asset
 conversion commands include `export-glb`/`import-glb`, `export-obj`/`import-obj`,
 `export-terrain-glb`/`import-terrain-glb`, `export-collision-glb`/`import-collision-glb`,
 `export-level-glb`/`assemble-level`, `export-anim`/`export-anim-json`/`inspect-anim`,
-`inspect-map`, `inspect-spf`/`export-spf`, `export-dta`/`import-dta`/`inspect-dta`,
+`inspect-map`, `inspect-library`, `inspect-spf`/`export-spf`/`import-spf`,
+`export-dta`/`import-dta`/`inspect-dta`,
 `inspect-lua`/`disasm-lua`, `export-dds`/`import-dds`, `export-shader`,
 `create-patch`/`apply-patch`.
 
@@ -2676,6 +2677,26 @@ renders six faces with the existing shadow pipeline into a 6-layer
 `Depth32Float` texture, bound as `texture_depth_cube` in group 2. `fs_main`
 comparison-samples it with inverse-distance scaling and softens unshadowed
 contribution to 25%.
+
+**2026-11-26 asset library and quest archive.** `AssetLibrary::scan()` in
+`engine/project/library.rs` indexes every unpacked project under
+`<Resources>/zzzzzzzz/game/*` (identity, chunk, kind, chunk id/index) plus
+`Fonts/*.clb`, `MinionVoiceData_*.pvp`, `System_Quests.spf`, `System.psp` and
+`*.omp` maps next to `Resources`. `Load Level...` resolves instances through
+that index first, then falls back to the open project's resources and the
+auto-unpacked `level_deps` chunks. `Tools -> 3D & Maps -> Scan Library...`
+(or the Library tab button) runs the scan; `inspect-library <Resources>`
+prints the resulting kind histogram. The Workbench gains a `Library` tab:
+kind chips, filter, asset list, quest list and editable quest fields with an
+`Apply Quest` + `Save SPF` pair.
+
+`engine/assets/logic/spf.rs` parses `.spf` into 82 quest containers
+(type id `0x0046005C`): name, category, stage, localization keys and embedded
+Lua 5.0 scripts (element 21 source lines, 22 length, 23 bytecode).
+`inspect-spf` / `export-spf` report and dump the archive;
+`import-spf <json> <baseline> <out>` rebuilds it byte-exactly for unchanged
+records and structurally for edited ones. `SpfArchive::rebuild()` and
+`rebuild_spf_with_quests()` both preserve the original index and preamble.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

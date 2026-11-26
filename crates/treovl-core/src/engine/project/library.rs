@@ -1,0 +1,456 @@
+//! Whole-game asset library.
+//!
+//! A single PRP project only knows its own chunks. OMP instances, however,
+//! reference assets from many archives. This module builds a flat, typed index
+//! over every unpacked project under `Resources`, plus the root-level fonts,
+//! voice packs, quest archives, maps and `System.psp`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use walkdir::WalkDir;
+
+use crate::engine::assets::spf::{SpfQuest, parse_spf};
+use crate::engine::container::identity::IdentityMap;
+
+use super::normalize_asset_tag;
+
+/// Broad asset class used by the library browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LibraryKind {
+    Mesh,
+    Animation,
+    Texture,
+    Shader,
+    Script,
+    Vfx,
+    Font,
+    Voice,
+    Quest,
+    Level,
+    System,
+    Other,
+}
+
+impl LibraryKind {
+    /// Map the free-form `kind` string written into `named_map.json`.
+    pub fn from_kind_name(name: &str) -> Self {
+        let n = name.to_ascii_lowercase();
+        if n.contains("mesh") || n.contains("model") || n.contains("geometry") {
+            Self::Mesh
+        } else if n.contains("anim") || n.contains("skeleton") || n.contains("bone") {
+            Self::Animation
+        } else if n.contains("texture") || n.contains("image") || n.contains("dds") {
+            Self::Texture
+        } else if n.contains("shader") || n.contains("pixel") || n.contains("vertex") {
+            Self::Shader
+        } else if n.contains("script") || n.contains("lua") || n.contains("logic") {
+            Self::Script
+        } else if n.contains("vfx") || n.contains("particle") || n.contains("effect") {
+            Self::Vfx
+        } else {
+            Self::Other
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mesh => "Mesh",
+            Self::Animation => "Animation",
+            Self::Texture => "Texture",
+            Self::Shader => "Shader",
+            Self::Script => "Script",
+            Self::Vfx => "VFX",
+            Self::Font => "Font",
+            Self::Voice => "Voice",
+            Self::Quest => "Quest",
+            Self::Level => "Level",
+            Self::System => "System",
+            Self::Other => "Other",
+        }
+    }
+
+    fn priority(self) -> u8 {
+        match self {
+            Self::Mesh => 5,
+            Self::Animation | Self::Texture | Self::Shader | Self::Vfx => 4,
+            Self::Script | Self::Font | Self::Quest | Self::Level => 3,
+            Self::Voice | Self::System => 2,
+            Self::Other => 1,
+        }
+    }
+}
+
+/// One indexed asset. `chunk_path` is the file to read for this asset.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryAsset {
+    pub identity: String,
+    pub display_name: String,
+    pub kind: LibraryKind,
+    /// Unpacked archive folder (`Character Dwarf`, `Env Dwarf`, ...).
+    pub project: String,
+    /// Chunk file name inside the project's `data/` directory.
+    pub chunk: String,
+    pub chunk_path: PathBuf,
+    pub leaf_path: String,
+    pub key: String,
+    pub category: String,
+    pub source: String,
+    pub chunk_index: Option<u32>,
+    pub chunk_id: Option<u32>,
+}
+
+/// Typed index built from the whole game installation.
+#[derive(Debug, Clone, Default)]
+pub struct AssetLibrary {
+    pub root: PathBuf,
+    pub assets: Vec<LibraryAsset>,
+    /// Quest definitions from every discovered `.spf` archive.
+    pub quests: Vec<SpfQuest>,
+    /// Source archive of each entry in `quests`.
+    pub quest_sources: Vec<PathBuf>,
+    by_name: HashMap<String, usize>,
+    by_chunk: HashMap<u32, usize>,
+}
+
+fn chunk_numbers(name: &str) -> Option<(u32, u32)> {
+    let stem = Path::new(name).file_stem()?.to_string_lossy();
+    let rest = stem.strip_prefix("chunk_")?;
+    let mut parts = rest.split('_');
+    let index = parts.next()?.parse::<u32>().ok()?;
+    let hex = parts.next()?.strip_prefix("id0x")?;
+    let id = u32::from_str_radix(hex, 16).ok()?;
+    Some((index, id))
+}
+
+impl AssetLibrary {
+    /// Scan `root` (the game's `Resources` folder) and build the index.
+    pub fn scan(root: &Path) -> Result<Self> {
+        let mut lib = Self {
+            root: root.to_path_buf(),
+            ..Self::default()
+        };
+
+        for entry in WalkDir::new(root)
+            .max_depth(5)
+            .follow_links(false)
+            .into_iter()
+            .flatten()
+        {
+            if !entry.file_type().is_file()
+                || entry.file_name().to_string_lossy() != "named_map.json"
+            {
+                continue;
+            }
+            let project_dir = entry.path().parent().unwrap_or(root);
+            let Ok(identity) = IdentityMap::load(project_dir) else {
+                continue;
+            };
+            let project = project_dir
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            for (name, value) in &identity.entries {
+                let string = |key: &str| -> String {
+                    value
+                        .get(key)
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string()
+                };
+                let chunk = string("chunk");
+                if chunk.is_empty() {
+                    continue;
+                }
+                let chunk_path = project_dir.join("data").join(&chunk);
+                let (chunk_index, chunk_id) = chunk_numbers(&chunk)
+                    .map(|(i, d)| (Some(i), Some(d)))
+                    .unwrap_or((None, None));
+                let display_name = {
+                    let n = string("name");
+                    if n.is_empty() {
+                        Path::new(name)
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| name.clone())
+                    } else {
+                        n
+                    }
+                };
+                lib.insert(LibraryAsset {
+                    identity: name.clone(),
+                    display_name,
+                    kind: LibraryKind::from_kind_name(&string("kind")),
+                    project: project.clone(),
+                    chunk,
+                    chunk_path,
+                    leaf_path: string("leaf_path"),
+                    key: string("key"),
+                    category: string("category"),
+                    source: string("source"),
+                    chunk_index,
+                    chunk_id,
+                });
+            }
+        }
+
+        if let Ok(files) = std::fs::read_dir(root.join("Fonts")) {
+            for file in files.flatten() {
+                let path = file.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("clb") {
+                    continue;
+                }
+                let name = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                lib.insert(LibraryAsset {
+                    identity: format!("fonts/{name}"),
+                    display_name: name,
+                    kind: LibraryKind::Font,
+                    project: "Fonts".into(),
+                    chunk: path
+                        .file_name()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    chunk_path: path,
+                    leaf_path: String::new(),
+                    key: String::new(),
+                    category: String::new(),
+                    source: "root".into(),
+                    chunk_index: None,
+                    chunk_id: None,
+                });
+            }
+        }
+
+        let mut map_dirs = vec![root.to_path_buf()];
+        let maps = root.join("Maps");
+        if maps.is_dir() {
+            map_dirs.push(maps);
+        }
+        for dir in map_dirs {
+            let Ok(files) = std::fs::read_dir(dir) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let path = file.path();
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                let (kind, display_name) = match ext {
+                    "pvp" => {
+                        let stem = path
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        let language = stem
+                            .strip_prefix("MinionVoiceData_")
+                            .unwrap_or(&stem)
+                            .to_string();
+                        (LibraryKind::Voice, language)
+                    }
+                    "spf" => {
+                        if let Ok(bytes) = std::fs::read(&path)
+                            && let Ok(archive) = parse_spf(&bytes)
+                        {
+                            for quest in archive.quests {
+                                lib.quest_sources.push(path.clone());
+                                lib.quests.push(quest);
+                            }
+                        }
+                        (LibraryKind::Quest, "Quests".to_string())
+                    }
+                    "omp" => {
+                        let stem = path
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        (LibraryKind::Level, stem)
+                    }
+                    "psp" => (LibraryKind::System, "System".to_string()),
+                    _ => continue,
+                };
+                let name = path
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                lib.insert(LibraryAsset {
+                    identity: format!("{}/{}", kind.label().to_ascii_lowercase(), display_name),
+                    display_name,
+                    kind,
+                    project: "Resources".into(),
+                    chunk: name,
+                    chunk_path: path,
+                    leaf_path: String::new(),
+                    key: String::new(),
+                    category: String::new(),
+                    source: "root".into(),
+                    chunk_index: None,
+                    chunk_id: None,
+                });
+            }
+        }
+
+        // Maps live next to Resources (game/Maps/...), not inside it.
+        if let Some(parent) = root.parent() {
+            for entry in WalkDir::new(parent)
+                .max_depth(7)
+                .follow_links(false)
+                .into_iter()
+                .flatten()
+            {
+                if !entry.file_type().is_file()
+                    || entry.path().extension().and_then(|e| e.to_str()) != Some("omp")
+                {
+                    continue;
+                }
+                let path = entry.path();
+                let stem = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                lib.insert(LibraryAsset {
+                    identity: format!("levels/{stem}"),
+                    display_name: stem,
+                    kind: LibraryKind::Level,
+                    project: "Maps".into(),
+                    chunk: path
+                        .file_name()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    chunk_path: path.to_path_buf(),
+                    leaf_path: String::new(),
+                    key: String::new(),
+                    category: String::new(),
+                    source: "map".into(),
+                    chunk_index: None,
+                    chunk_id: None,
+                });
+            }
+        }
+
+        Ok(lib)
+    }
+
+    fn insert(&mut self, asset: LibraryAsset) {
+        let kind = asset.kind;
+        let name_key = normalize_asset_tag(&asset.display_name);
+        let leaf_key = normalize_asset_tag(
+            Path::new(&asset.identity)
+                .file_stem()
+                .map(|s| s.to_string_lossy())
+                .unwrap_or_default()
+                .as_ref(),
+        );
+        for key in [name_key, leaf_key] {
+            if key.is_empty() {
+                continue;
+            }
+            let replace = self
+                .by_name
+                .get(&key)
+                .and_then(|i| self.assets.get(*i))
+                .is_some_and(|existing| kind.priority() > existing.kind.priority());
+            if !self.by_name.contains_key(&key) || replace {
+                self.by_name.insert(key, self.assets.len());
+            }
+        }
+        for id in [asset.chunk_index, asset.chunk_id].into_iter().flatten() {
+            let replace = self
+                .by_chunk
+                .get(&id)
+                .and_then(|i| self.assets.get(*i))
+                .is_some_and(|existing| kind.priority() > existing.kind.priority());
+            if !self.by_chunk.contains_key(&id) || replace {
+                self.by_chunk.insert(id, self.assets.len());
+            }
+        }
+        self.assets.push(asset);
+    }
+
+    /// Resolve a mesh reference by name or by the chunk ids decoded from OMP.
+    pub fn resolve(&self, name: &str, ids: Option<[u32; 3]>) -> Option<&LibraryAsset> {
+        if let Some(ids) = ids {
+            for id in ids {
+                if let Some(asset) = self.by_chunk.get(&id).and_then(|i| self.assets.get(*i)) {
+                    return Some(asset);
+                }
+            }
+        }
+        let key = normalize_asset_tag(name);
+        self.by_name.get(&key).and_then(|i| self.assets.get(*i))
+    }
+
+    /// Assets of one class, in scan order.
+    pub fn of_kind(&self, kind: LibraryKind) -> impl Iterator<Item = &LibraryAsset> {
+        self.assets.iter().filter(move |a| a.kind == kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kind_names_map_to_browser_classes() {
+        assert_eq!(LibraryKind::from_kind_name("Static Mesh"), LibraryKind::Mesh);
+        assert_eq!(LibraryKind::from_kind_name("Animation Clip"), LibraryKind::Animation);
+        assert_eq!(LibraryKind::from_kind_name("Particle System / VFX"), LibraryKind::Vfx);
+        assert_eq!(LibraryKind::from_kind_name("unknown"), LibraryKind::Other);
+    }
+
+    #[test]
+    fn shipped_level_meshes_resolve_through_library() {
+        let resources = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources",
+        );
+        let level = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Maps/PlayerMap.omp",
+        );
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(level), AssetLibrary::scan(resources)) else {
+            return;
+        };
+        let Ok(instances) = crate::engine::assets::world::map::extract_map_instances(&bytes) else {
+            return;
+        };
+        let resolved = instances
+            .iter()
+            .filter(|inst| lib.resolve(&inst.mesh_ref, inst.mesh_ref_ids).is_some())
+            .count();
+        assert!(instances.len() > 100);
+        assert!(resolved > 0, "library resolved no meshes out of {}", instances.len());
+        println!("library resolved {resolved}/{} instances", instances.len());
+        for inst in instances
+            .iter()
+            .filter(|inst| lib.resolve(&inst.mesh_ref, inst.mesh_ref_ids).is_none())
+            .take(5)
+        {
+            println!(
+                "  unresolved: {} [{}] ids={:?}",
+                inst.name, inst.mesh_ref, inst.mesh_ref_ids
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_by_name_and_chunk_id() {
+        let mut lib = AssetLibrary::default();
+        lib.insert(LibraryAsset {
+            identity: "meshes/foo".into(),
+            display_name: "Foo_Bar".into(),
+            kind: LibraryKind::Mesh,
+            project: "Test".into(),
+            chunk: "chunk_0005_id0xA.bin".into(),
+            chunk_path: PathBuf::from("chunk_0005_id0xA.bin"),
+            leaf_path: String::new(),
+            key: String::new(),
+            category: String::new(),
+            source: String::new(),
+            chunk_index: Some(5),
+            chunk_id: Some(10),
+        });
+        assert_eq!(lib.resolve("foo bar", None).map(|a| a.project.as_str()), Some("Test"));
+        assert_eq!(lib.resolve("missing", Some([99, 10, 0])).map(|a| a.project.as_str()), Some("Test"));
+    }
+}

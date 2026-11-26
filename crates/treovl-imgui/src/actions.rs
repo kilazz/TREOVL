@@ -427,6 +427,63 @@ impl App {
                     self.log("[*] Transform stored as default scene transform");
                 }
             }
+            GuiAction::ScanAssetLibrary { root } => {
+                use treovl_core::engine::project::AssetLibrary;
+                match AssetLibrary::scan(&root) {
+                    Ok(lib) => {
+                        let count = lib.assets.len();
+                        let quests = lib.quests.len();
+                        self.library_root = Some(root.clone());
+                        self.asset_library = lib;
+                        self.log(format!(
+                            "[+] Asset library: {count} assets, {quests} quests from {}",
+                            root.display()
+                        ));
+                    }
+                    Err(e) => self.log(format!("[!] Library scan failed: {e}")),
+                }
+            }
+            GuiAction::SetQuestField {
+                index,
+                field,
+                value,
+            } => {
+                if let Some(quest) = self.asset_library.quests.get_mut(index) {
+                    match field {
+                        QuestField::Name => quest.name = value,
+                        QuestField::Description => quest.description = value,
+                        QuestField::Done => quest.done = value,
+                        QuestField::DoneEvent => quest.done_event = value,
+                        QuestField::Stage => {
+                            if let Ok(stage) = value.parse::<u32>() {
+                                quest.stage = stage;
+                            }
+                        }
+                    }
+                }
+            }
+            GuiAction::SaveQuestSpf { source } => {
+                use treovl_core::engine::assets::spf::rebuild_spf_with_quests;
+                let quests: Vec<_> = self
+                    .asset_library
+                    .quests
+                    .iter()
+                    .zip(&self.asset_library.quest_sources)
+                    .filter(|(_, path)| *path == &source)
+                    .map(|(quest, _)| quest.clone())
+                    .collect();
+                let Ok(baseline) = std::fs::read(&source) else {
+                    self.log("[!] Cannot read quest archive for save");
+                    return;
+                };
+                match rebuild_spf_with_quests(&baseline, &quests) {
+                    Ok(bytes) => match std::fs::write(&source, bytes) {
+                        Ok(()) => self.log(format!("[+] Saved quest archive: {}", source.display())),
+                        Err(e) => self.log(format!("[!] Quest save failed: {e}")),
+                    },
+                    Err(e) => self.log(format!("[!] Quest rebuild failed: {e}")),
+                }
+            }
             GuiAction::LoadLevel { path } => {
                 use treovl_core::engine::assets::world::map::extract_map_instances;
                 use treovl_core::engine::project::load_mesh_with_smart_texture;
@@ -522,26 +579,29 @@ impl App {
                         }
                         false
                     });
-                    let mut direct_path: Option<PathBuf> = None;
-                    if resource.is_none()
+                    // The whole-game library is the primary resolver: an OMP
+                    // instance can point at any archive, not just the open one.
+                    let mut resolved_path: Option<PathBuf> = self
+                        .asset_library
+                        .resolve(&inst.mesh_ref, inst.mesh_ref_ids)
+                        .map(|asset| asset.chunk_path.clone());
+                    if resolved_path.is_none()
                         && let Some(ids) = inst.mesh_ref_ids
                     {
                         for id in ids {
                             if let Some(path) = self.level_chunk_index.get(&id) {
-                                direct_path = Some(path.clone());
+                                resolved_path = Some(path.clone());
                                 break;
                             }
                         }
                     }
-                    let (mesh_bytes, stem) = if let Some(r) = resource {
-                        match std::fs::read(&r.path) {
+                    let (mesh_bytes, stem) = if let Some(path) = resolved_path {
+                        match std::fs::read(&path) {
                             Ok(b) => (
                                 b,
-                                r.display_name
-                                    .split('.')
-                                    .next()
-                                    .unwrap_or(&r.display_name)
-                                    .to_owned(),
+                                path.file_stem()
+                                    .map(|s| s.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| inst.mesh_ref.clone()),
                             ),
                             Err(_) => {
                                 missing += 1;
@@ -551,13 +611,15 @@ impl App {
                                 continue;
                             }
                         }
-                    } else if let Some(path) = direct_path {
-                        match std::fs::read(&path) {
+                    } else if let Some(r) = resource {
+                        match std::fs::read(&r.path) {
                             Ok(b) => (
                                 b,
-                                path.file_stem()
-                                    .map(|s| s.to_string_lossy().into_owned())
-                                    .unwrap_or_else(|| inst.mesh_ref.clone()),
+                                r.display_name
+                                    .split('.')
+                                    .next()
+                                    .unwrap_or(&r.display_name)
+                                    .to_owned(),
                             ),
                             Err(_) => {
                                 missing += 1;
@@ -622,7 +684,9 @@ impl App {
                         missing_details.len(),
                         missing_details.join(", ")
                     ));
-                    if self.level_chunk_index.is_empty() {
+                    if self.asset_library.assets.is_empty() {
+                        self.log("[!] Asset library is empty - run Scan Asset Library on the game Resources folder");
+                    } else if self.level_chunk_index.is_empty() {
                         self.log("[!] No dependency chunks indexed - run Unpack Deps... with this .omp, then Load Level again");
                     }
                 }

@@ -14,7 +14,7 @@ use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
 mod actions;
 mod viewport;
 
-pub(crate) use actions::GuiAction;
+pub(crate) use actions::{GuiAction, QuestField};
 pub(crate) use viewport::*;
 #[derive(Default)]
 pub(crate) struct LogBuffer {
@@ -357,6 +357,16 @@ pub(crate) struct App {
     pub(crate) material_table: Vec<String>,
     /// chunk index / hex id -> chunk path from unpacked level dependencies.
     pub(crate) level_chunk_index: std::collections::HashMap<u32, PathBuf>,
+    /// Whole-game typed asset index (PRP projects, fonts, voice packs, quests, maps).
+    pub(crate) asset_library: treovl_core::engine::project::AssetLibrary,
+    pub(crate) library_root: Option<PathBuf>,
+    pub(crate) library_filter: String,
+    pub(crate) library_kind: treovl_core::engine::project::LibraryKind,
+    pub(crate) selected_quest: Option<usize>,
+    /// Draft fields for the selected quest in the library browser.
+    pub(crate) quest_edit_fields: [String; 4],
+    pub(crate) quest_edit_stage: String,
+    pub(crate) quest_edit_loaded: Option<usize>,
     /// Apply the chosen rig to the scene once, not every frame.
     pub(crate) rig_dirty: bool,
     /// Scene graph entities created through the viewport Add menu.
@@ -445,6 +455,14 @@ impl App {
             light_index: treovl_core::engine::project::LightIndex::default(),
             material_table: Vec::new(),
             level_chunk_index: std::collections::HashMap::new(),
+            asset_library: treovl_core::engine::project::AssetLibrary::default(),
+            library_root: None,
+            library_filter: String::new(),
+            library_kind: treovl_core::engine::project::LibraryKind::Mesh,
+            selected_quest: None,
+            quest_edit_fields: std::array::from_fn(|_| String::new()),
+            quest_edit_stage: String::new(),
+            quest_edit_loaded: None,
             rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,

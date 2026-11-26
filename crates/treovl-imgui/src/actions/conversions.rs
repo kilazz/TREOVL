@@ -26,6 +26,7 @@ impl App {
             (2, 5) => "mesh_import",
             (2, 6) => "terrain_glb",
             (2, 7) => "load_level",
+            (2, 8) => "scan_library",
             (3, 0) => "collision_export",
             (3, 1) => "collision_import",
             (3, 2) => "font_export",
@@ -67,6 +68,11 @@ impl App {
             "load_level" => {
                 if let Some(path) = crate::dialogs::pick_file("Overlord Map", &["omp"]) {
                     self.perform_action(GuiAction::LoadLevel { path });
+                }
+            }
+            "scan_library" => {
+                if let Some(root) = crate::dialogs::pick_folder() {
+                    self.perform_action(GuiAction::ScanAssetLibrary { root });
                 }
             }
             "unpack" => {

@@ -18,8 +18,8 @@ const TAB_ICONS: [&str; 5] = [
     icons::TEXTURES,
 ];
 
-const ACTIONS: [[(&str, u32); 8]; 5] = [
-    [
+const ACTIONS: [&[(&str, u32)]; 5] = [
+    &[
         ("8LD -> XML", 0xd28e1b),
         ("8LD -> XML (Batch)", 0xd28e1b),
         ("XML -> 8LD", 0x23a55a),
@@ -29,7 +29,7 @@ const ACTIONS: [[(&str, u32); 8]; 5] = [
         ("", 0),
         ("", 0),
     ],
-    [
+    &[
         ("DTA -> JSON", 0xd28e1b),
         ("JSON -> DTA", 0x23a55a),
         ("ENV -> JSON", 0x3e6a90),
@@ -39,7 +39,7 @@ const ACTIONS: [[(&str, u32); 8]; 5] = [
         ("", 0),
         ("", 0),
     ],
-    [
+    &[
         ("Unpack (PRP / OMP)...", 0x3e6a90),
         ("Pack Project", 0x23a55a),
         ("Pack Map (.omp)", 0xd28e1b),
@@ -48,8 +48,9 @@ const ACTIONS: [[(&str, u32); 8]; 5] = [
         ("Inject 3D", 0x9b59b6),
         ("Terrain 3D", 0x7f8c8d),
         ("Load Level...", 0x9b59b6),
+        ("Scan Library...", 0x9b59b6),
     ],
-    [
+    &[
         ("Collision -> 3D GLB", 0xd28e1b),
         ("Inject GLB into Collision", 0x23a55a),
         ("Font CLB -> JSON", 0x3e6a90),
@@ -59,7 +60,7 @@ const ACTIONS: [[(&str, u32); 8]; 5] = [
         ("", 0),
         ("", 0),
     ],
-    [
+    &[
         ("Texture -> DDS/TGA", 0xd28e1b),
         ("Inject DDS into Texture", 0x23a55a),
         ("Audio -> WAV", 0x3e6a90),

@@ -3,6 +3,16 @@ use std::path::PathBuf;
 
 use crate::state::NlaBlend;
 
+/// Editable text/numeric fields of a quest in the library browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum QuestField {
+    Name,
+    Description,
+    Done,
+    DoneEvent,
+    Stage,
+}
+
 /// Real commands queued from menus/toolbox and executed at frame start.
 /// Every variant performs actual work (or opens a native file dialog), unlike
 /// the old log-only placeholders.
@@ -131,6 +141,17 @@ pub(crate) enum GuiAction {
         omp_path: PathBuf,
     },
     ClearLevel,
+    ScanAssetLibrary {
+        root: std::path::PathBuf,
+    },
+    SetQuestField {
+        index: usize,
+        field: QuestField,
+        value: String,
+    },
+    SaveQuestSpf {
+        source: std::path::PathBuf,
+    },
     SelectRig(usize),
     LoadCollision {
         path: PathBuf,

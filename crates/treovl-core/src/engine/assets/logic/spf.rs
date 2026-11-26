@@ -28,8 +28,6 @@ use std::collections::BTreeMap;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use treovl_base::format::{extract_slices_from_table, parse_raw_container_table};
-
-#[cfg(test)]
 use treovl_base::{build_chunk_from_elements, build_typed_container};
 
 use super::lua::extract_lua_bytecode;
@@ -62,8 +60,15 @@ pub struct SpfScript {
     pub bytecode: Vec<u8>,
 }
 
+/// Bytecode is skipped by serde, so JSON roundtrips compare the hex form.
+impl PartialEq for SpfScript {
+    fn eq(&self, other: &Self) -> bool {
+        self.source_lines == other.source_lines && self.bytecode_hex == other.bytecode_hex
+    }
+}
+
 /// A single quest record.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpfQuest {
     /// Sequential record index, also used as the quest id.
     pub id: u32,
@@ -87,6 +92,9 @@ pub struct SpfQuest {
     pub scripts: BTreeMap<u32, SpfScript>,
     /// Remaining element payloads kept verbatim so edits can preserve them.
     pub raw_elements: BTreeMap<u32, Vec<u8>>,
+    /// Original element order, needed to rebuild a container byte for byte.
+    #[serde(default)]
+    pub element_order: Vec<u32>,
 }
 
 /// Parsed quest archive.
@@ -97,6 +105,9 @@ pub struct SpfArchive {
     preamble: Vec<u8>,
     #[serde(skip)]
     index: Vec<(u32, u32)>,
+    /// Record slot addressed by each index entry.
+    #[serde(skip)]
+    index_slots: Vec<usize>,
     #[serde(skip)]
     records: Vec<Vec<u8>>,
 }
@@ -283,7 +294,9 @@ pub fn parse_spf(data: &[u8]) -> Result<SpfArchive> {
 
         let mut scripts = BTreeMap::new();
         let mut raw_elements = BTreeMap::new();
-        for (id, payload) in &map {
+        let mut element_order = Vec::with_capacity(elements.len());
+        for (id, payload) in &elements {
+            element_order.push(*id);
             if let Some(script) = decode_script(payload) {
                 scripts.insert(*id, script);
             } else {
@@ -304,14 +317,26 @@ pub fn parse_spf(data: &[u8]) -> Result<SpfArchive> {
             done_event,
             scripts,
             raw_elements,
+            element_order,
         });
         records.push(data[start..end].to_vec());
     }
+
+    let index_slots = index
+            .iter()
+            .map(|(_, offset)| {
+                starts
+                    .iter()
+                    .position(|start| *start == index_end + *offset as usize)
+                    .unwrap_or(usize::MAX)
+            })
+            .collect();
 
     Ok(SpfArchive {
         quests,
         preamble: data[..SPF_INDEX_OFFSET].to_vec(),
         index,
+        index_slots,
         records,
     })
 }
@@ -342,6 +367,161 @@ impl SpfArchive {
 pub fn export_spf_to_json(data: &[u8]) -> Result<String> {
     let archive = parse_spf(data)?;
     serde_json::to_string_pretty(&archive).map_err(|e| anyhow::anyhow!(e))
+}
+
+fn encode_string(value: &str) -> Vec<u8> {
+    let mut out = (value.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(value.as_bytes());
+    out
+}
+
+fn encode_tag20_string(value: &str) -> Vec<u8> {
+    let mut out = TAG20.to_vec();
+    out.extend_from_slice(&encode_string(value));
+    out
+}
+
+fn encode_tag20_u32(value: u32) -> Vec<u8> {
+    let mut out = TAG20.to_vec();
+    out.extend_from_slice(&value.to_le_bytes());
+    out
+}
+
+fn encode_script(script: &SpfScript) -> Result<Vec<u8>> {
+    let bytecode = if script.bytecode.is_empty() {
+        hex::decode(&script.bytecode_hex)?
+    } else {
+        script.bytecode.clone()
+    };
+    let mut source = (script.source_lines.len() as u32).to_le_bytes().to_vec();
+    for line in &script.source_lines {
+        source.extend_from_slice(&encode_string(line));
+    }
+    Ok(build_chunk_from_elements(
+        false,
+        &[
+            (21, source),
+            (22, (bytecode.len() as u32).to_le_bytes().to_vec()),
+            (23, bytecode),
+        ],
+    ))
+}
+
+/// Rebuild one quest container from its editable fields. Unknown elements are
+/// carried over verbatim and their original order is preserved.
+pub fn rebuild_quest_record(quest: &SpfQuest) -> Result<Vec<u8>> {
+    let order = if quest.element_order.is_empty() {
+        let mut ids: Vec<u32> = quest
+            .raw_elements
+            .keys()
+            .copied()
+            .chain(quest.scripts.keys().copied())
+            .collect();
+        ids.sort_unstable();
+        ids
+    } else {
+        quest.element_order.clone()
+    };
+
+    let mut elements = Vec::with_capacity(order.len());
+    for id in order {
+        let payload = match id {
+            ELEMENT_CATEGORY => quest.category.to_le_bytes().to_vec(),
+            ELEMENT_NAME => encode_string(&quest.name),
+            ELEMENT_DESCRIPTION => encode_tag20_string(&quest.description),
+            ELEMENT_DONE => encode_tag20_string(&quest.done),
+            ELEMENT_STAGE => encode_tag20_u32(quest.stage),
+            ELEMENT_DONE_EVENT => encode_tag20_string(&quest.done_event),
+            _ => {
+                if let Some(script) = quest.scripts.get(&id) {
+                    encode_script(script)?
+                } else if let Some(raw) = quest.raw_elements.get(&id) {
+                    raw.clone()
+                } else {
+                    continue;
+                }
+            }
+        };
+        elements.push((id, payload));
+    }
+    Ok(build_typed_container(SPF_TYPE_ID, &elements))
+}
+
+/// Write an archive back from edited quests. Unchanged records are copied
+/// byte for byte; index offsets are recomputed after any size change.
+pub fn rebuild_spf_with_quests(baseline: &[u8], quests: &[SpfQuest]) -> Result<Vec<u8>> {
+    let archive = parse_spf(baseline)?;
+    if archive.quests.len() != quests.len() {
+        bail!(
+            "Quest count mismatch: archive has {}, JSON has {}",
+            archive.quests.len(),
+            quests.len()
+        );
+    }
+
+    let mut records = Vec::with_capacity(quests.len());
+    for (edited, original) in quests.iter().zip(&archive.quests) {
+        if edited == original {
+            records.push(
+                archive
+                    .records
+                    .get(original.id as usize)
+                    .ok_or_else(|| anyhow::anyhow!("Missing original SPF record {}", original.id))?
+                    .clone(),
+            );
+        } else {
+            records.push(rebuild_quest_record(edited)?);
+        }
+    }
+
+    let base_offset = SPF_INDEX_OFFSET + archive.index.len() * 8;
+    let mut starts = Vec::with_capacity(records.len());
+    let mut cursor = base_offset;
+    for record in &records {
+        starts.push(cursor);
+        cursor = cursor
+            .checked_add(record.len())
+            .ok_or_else(|| anyhow::anyhow!("SPF record size overflow"))?;
+    }
+
+    let mut index = archive.index.clone();
+    for (slot, (_, offset)) in index.iter_mut().enumerate() {
+        let record = archive
+            .index_slots
+            .get(slot)
+            .copied()
+            .ok_or_else(|| anyhow::anyhow!("SPF index slot {slot} has no record"))?;
+        if record == usize::MAX {
+            continue;
+        }
+        let start = starts
+            .get(record)
+            .ok_or_else(|| anyhow::anyhow!("SPF index slot {slot} has no record"))?;
+        *offset = u32::try_from(start - base_offset)
+            .map_err(|_| anyhow::anyhow!("SPF record offset exceeds u32"))?;
+    }
+
+    let mut out = Vec::with_capacity(cursor);
+    out.extend_from_slice(&archive.preamble);
+    for (id, offset) in index {
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&offset.to_le_bytes());
+    }
+    for record in records {
+        out.extend_from_slice(&record);
+    }
+    Ok(out)
+}
+
+/// Apply quest edits from an exported JSON document to the original archive.
+pub fn import_spf_from_json(json: &str, baseline: &[u8]) -> Result<Vec<u8>> {
+    #[derive(Deserialize)]
+    struct EditedArchive {
+        quests: Vec<SpfQuest>,
+    }
+    let edited: EditedArchive =
+        serde_json::from_str(json).map_err(|e| anyhow::anyhow!("Invalid SPF JSON: {e}"))?;
+    rebuild_spf_with_quests(baseline, &edited.quests)
 }
 
 #[cfg(test)]
@@ -430,5 +610,41 @@ mod tests {
     #[test]
     fn rejects_truncated_archive() {
         assert!(parse_spf(&[0u8; 4]).is_err());
+    }
+
+    #[test]
+    fn unchanged_quests_rebuild_byte_exact() {
+        let data = build_spf();
+        let archive = parse_spf(&data).expect("parse synthetic SPF");
+        let rebuilt = rebuild_spf_with_quests(&data, &archive.quests).expect("rebuild");
+        assert_eq!(rebuilt, data);
+    }
+
+    #[test]
+    fn shipped_archive_roundtrips_when_available() {
+        let path = std::path::Path::new("E:/Games/SteamLibrary/steamapps/common/Overlord/Resources")
+            .join("System_Quests.spf");
+        let Ok(data) = std::fs::read(&path) else {
+            return;
+        };
+        let archive = parse_spf(&data).expect("parse shipped SPF");
+        assert_eq!(archive.quests.len(), 82);
+        assert_eq!(archive.index_len(), 80);
+        let rebuilt = rebuild_spf_with_quests(&data, &archive.quests).expect("rebuild shipped SPF");
+        assert_eq!(rebuilt, data);
+    }
+
+    #[test]
+    fn edits_survive_json_roundtrip() {
+        let data = build_spf();
+        let archive = parse_spf(&data).expect("parse synthetic SPF");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&export_spf_to_json(&data).expect("export")).expect("json");
+        json["quests"][0]["description"] = serde_json::json!("CHANGED@DESC");
+        let bytes = import_spf_from_json(&json.to_string(), &data).expect("import");
+        let parsed = parse_spf(&bytes).expect("parse edited SPF");
+        assert_eq!(parsed.quests[0].description, "CHANGED@DESC");
+        assert_eq!(parsed.quests[0].name, archive.quests[0].name);
+        assert_eq!(parsed.quests[0].scripts[&48].bytecode, archive.quests[0].scripts[&48].bytecode);
     }
 }

@@ -15,7 +15,7 @@ use treovl_core::engine::assets::media::facefx_animation::{
     parse_facefx_animation_set, split_animation_set,
 };
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
-use treovl_core::engine::assets::spf::{export_spf_to_json, parse_spf};
+use treovl_core::engine::assets::spf::{export_spf_to_json, import_spf_from_json, parse_spf};
 use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::container::identity::IdentityMap;
 use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
@@ -26,6 +26,7 @@ use treovl_core::engine::container::sync::{
 use treovl_core::engine::container::validator::{
     build_tag_tree, cross_validate, format_report, tag_tree_dump, validate_container,
 };
+use treovl_core::engine::project::library::AssetLibrary;
 use treovl_core::engine::project::scan::scan_project_assets;
 use treovl_core::engine::service;
 use treovl_core::utils::diff::{apply_patch, create_diff};
@@ -182,6 +183,11 @@ pub enum Commands {
         /// Input map package (.omp)
         level: PathBuf,
     },
+    /// Scan the whole game's Resources folder into a typed asset library
+    InspectLibrary {
+        /// Game Resources directory
+        resources: PathBuf,
+    },
     /// Inspect quest archive (.spf), its records and embedded Lua scripts
     InspectSpf {
         /// Input quest archive (.spf)
@@ -192,6 +198,15 @@ pub enum Commands {
         /// Input quest archive (.spf)
         spf: PathBuf,
         /// Output .json file
+        output: PathBuf,
+    },
+    /// Compile edited quest JSON back into a .spf archive
+    ImportSpf {
+        /// Edited quest JSON
+        json: PathBuf,
+        /// Original .spf used as baseline
+        baseline: PathBuf,
+        /// Output .spf file
         output: PathBuf,
     },
     /// Export Lighting Set (.dta) to structured JSON
@@ -557,6 +572,29 @@ pub fn handle_cli() -> Result<()> {
                 );
             }
         }
+        Commands::InspectLibrary { resources } => {
+            let lib = AssetLibrary::scan(&resources)?;
+            println!("--- ASSET LIBRARY ---");
+            println!("Root:     {}", resources.display());
+            println!("Assets:   {}", lib.assets.len());
+            println!("Quests:   {}", lib.quests.len());
+            for kind in [
+                treovl_core::engine::project::LibraryKind::Mesh,
+                treovl_core::engine::project::LibraryKind::Animation,
+                treovl_core::engine::project::LibraryKind::Texture,
+                treovl_core::engine::project::LibraryKind::Shader,
+                treovl_core::engine::project::LibraryKind::Script,
+                treovl_core::engine::project::LibraryKind::Vfx,
+                treovl_core::engine::project::LibraryKind::Font,
+                treovl_core::engine::project::LibraryKind::Voice,
+                treovl_core::engine::project::LibraryKind::Quest,
+                treovl_core::engine::project::LibraryKind::Level,
+                treovl_core::engine::project::LibraryKind::System,
+                treovl_core::engine::project::LibraryKind::Other,
+            ] {
+                println!("  {:<10} {}", kind.label(), lib.of_kind(kind).count());
+            }
+        }
         Commands::InspectSpf { spf } => {
             let data = fs::read(&spf).with_context(|| format!("Failed to read {:?}", spf))?;
             let archive = parse_spf(&data)?;
@@ -587,6 +625,19 @@ pub fn handle_cli() -> Result<()> {
             let json = export_spf_to_json(&data)?;
             fs::write(&output, json.as_bytes())?;
             println!("[+] Quest archive (.spf) exported to JSON: {:?}", output);
+        }
+        Commands::ImportSpf {
+            json,
+            baseline,
+            output,
+        } => {
+            let json_str = fs::read_to_string(&json)
+                .with_context(|| format!("Failed to read {:?}", json))?;
+            let base = fs::read(&baseline)
+                .with_context(|| format!("Failed to read {:?}", baseline))?;
+            let bytes = import_spf_from_json(&json_str, &base)?;
+            fs::write(&output, bytes)?;
+            println!("[+] Quest archive (.spf) compiled: {:?}", output);
         }
         Commands::ExportDta { input, output } => {
             let data = fs::read(&input).with_context(|| format!("Failed to read {:?}", input))?;
