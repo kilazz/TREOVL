@@ -2837,7 +2837,14 @@ with `state.json`, isolates each archive with `catch_unwind`, and appends a
 timestamped text log (`%TEMP%\treovl_mass_unpack.log` from the GUI). Failures
 are reported through `WorkerMsg::Error` instead of silently aborting the worker.
 
-**2026-11-26 level-load diagnostics.** The GUI event loop now runs on a 16 MiB\nworker thread (`treovl-imgui/src/main.rs`) so heavy debug-build level assembly\ncannot overflow the stack. `handle_level_action` is wrapped in `catch_unwind`;\nload stages are appended to `%TEMP%\\treovl_level_load.log` (START, PARSED,\nLIBRARY, BUILD, PROGRESS every 50 instances, DONE or PANIC).\n\n**2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
+**2026-11-26 level-load diagnostics.** winit requires the event loop on the
+main thread on Windows, so the GUI stack is widened via `/STACK:16777216` in
+`treovl-imgui/build.rs` (verified in the PE header). `handle_level_action` is
+wrapped in `catch_unwind`; load stages are appended to
+`%TEMP%\treovl_level_load.log` (START, PARSED, LIBRARY, BUILD, PROGRESS every
+50 instances, DONE or PANIC).
+
+**2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
 `state/actions.rs` and is re-exported from `state`. The inspector's bone

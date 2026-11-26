@@ -87,7 +87,10 @@ impl App {
                 let light_count = lights.len();
                 level_log(&format!(
                     "PARSED instances={} waypoints={} cutscenes={} quests={}",
-                    instances.len(), waypoint_count, logic_counts.0, logic_counts.1
+                    instances.len(),
+                    waypoint_count,
+                    logic_counts.0,
+                    logic_counts.1
                 ));
                 // A level next to `Resources` can build the whole-game index
                 // automatically, so the first Load Level works without a scan.
