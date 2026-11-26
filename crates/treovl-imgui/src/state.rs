@@ -257,7 +257,6 @@ pub(crate) struct SceneEntity {
 pub(crate) enum WorkerMsg {
     Progress(f32, String),
     Done(String),
-    OpenProject(PathBuf),
     Error(String),
 }
 
@@ -518,12 +517,6 @@ impl App {
                     self.progress_label.clear();
                     self.worker_rx = None;
                     self.refresh_after_edit();
-                }
-                WorkerMsg::OpenProject(path) => {
-                    self.is_busy = false;
-                    self.progress_label.clear();
-                    self.worker_rx = None;
-                    self.open_project(path);
                 }
                 WorkerMsg::Error(msg) => {
                     self.log(format!("[!] {msg}"));

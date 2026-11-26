@@ -167,4 +167,3 @@ pub(crate) fn draw_texture_inspector(
         ui.text("Preview unavailable");
     }
 }
-

@@ -107,7 +107,6 @@ impl SceneRenderer {
         self.time = t.clamp(0.0, self.duration);
         self.dirty = true;
     }
-
 }
 
 /// FaceFX discovery yields a ready `AnimationClip` serialized as JSON. It is

@@ -19,7 +19,6 @@ pub struct FaceFxTypeBinding {
     pub curve: &'static str,
 }
 
-
 /// A type map discovered at runtime from a `<rig>.types.json` file.
 #[derive(Debug, Clone, Default)]
 pub struct DiscoveredTypeMap {
@@ -75,7 +74,6 @@ pub fn load_type_maps(facefx_dir: &Path) -> HashMap<String, DiscoveredTypeMap> {
     }
     out
 }
-
 
 /// Looks up a curve name for `type_id` in discovered `<rig>.types.json` maps.
 /// Shipped rigs without a map are resolved by static FXE reconstruction in
@@ -233,7 +231,6 @@ mod tests {
         assert_eq!(curve_for_type("minionmaster", 31, &maps), None);
     }
 
-
     #[test]
     fn malformed_json_is_rejected() {
         assert!(DiscoveredTypeMap::from_json(b"not json").is_none());
@@ -296,5 +293,4 @@ mod tests {
         let table = derive_type_curve_table_static(&data, &mapping);
         assert_eq!(table, vec![(99, "TestCurve".to_string())]);
     }
-
 }

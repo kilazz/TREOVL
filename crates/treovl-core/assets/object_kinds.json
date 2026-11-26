@@ -1,19 +1,70 @@
 {
-  "exact": [
-    { "type_id": "00462107", "label": "Point Light Object (TREPointLight)", "icon": "💡" },
-    { "type_id": "00462103", "label": "Logic/Environment Marker (TRELogicMarker)", "icon": "🧊" },
-    { "type_id": "00464661", "label": "Sound Marker Object (TRESoundMarker)", "icon": "🧊" },
-    { "type_id": "00464665", "label": "Pushable Wheel Mechanism (TREPushableWheel)", "icon": "⚙️" },
-    { "type_id": "00464669", "label": "Pushable Wheel Mechanism (TREPushableWheel)", "icon": "⚙️" },
-    { "type_id": "00464181", "label": "Minion Spawner Gate (TREMinionGate)", "icon": "🧊" },
-    { "type_id": "00464681", "label": "Upgrade Portal (TREUpgradePortal)", "icon": "🧊" },
-    { "type_id": "00464621", "label": "Placement Object (TREPlacementObject)", "icon": "🧊" },
-    { "type_id": "00464003", "label": "Actor Placement (TREActor)", "icon": "🧊" }
-  ],
-  "prefixes": [
-    { "high_byte": "004650", "label": "Interactive Mechanism / Door (TREDoorController)", "icon": "🚪" },
-    { "high_byte": "004621", "label": "World Marker / Light (TRELightMarker)", "icon": "🧊" },
-    { "high_byte": "004646", "label": "Scene Object / Mechanism (TREMechanism)", "icon": "🧊" }
-  ],
-  "default": { "label": "Model Resource (Entity/Prop)", "icon": "🧊" }
+    "exact": [
+        {
+            "type_id": "00462107",
+            "label": "Point Light Object (TREPointLight)",
+            "icon": "💡"
+        },
+        {
+            "type_id": "00462103",
+            "label": "Logic/Environment Marker (TRELogicMarker)",
+            "icon": "🧊"
+        },
+        {
+            "type_id": "00464661",
+            "label": "Sound Marker Object (TRESoundMarker)",
+            "icon": "🧊"
+        },
+        {
+            "type_id": "00464665",
+            "label": "Pushable Wheel Mechanism (TREPushableWheel)",
+            "icon": "⚙️"
+        },
+        {
+            "type_id": "00464669",
+            "label": "Pushable Wheel Mechanism (TREPushableWheel)",
+            "icon": "⚙️"
+        },
+        {
+            "type_id": "00464181",
+            "label": "Minion Spawner Gate (TREMinionGate)",
+            "icon": "🧊"
+        },
+        {
+            "type_id": "00464681",
+            "label": "Upgrade Portal (TREUpgradePortal)",
+            "icon": "🧊"
+        },
+        {
+            "type_id": "00464621",
+            "label": "Placement Object (TREPlacementObject)",
+            "icon": "🧊"
+        },
+        {
+            "type_id": "00464003",
+            "label": "Actor Placement (TREActor)",
+            "icon": "🧊"
+        }
+    ],
+    "prefixes": [
+        {
+            "high_byte": "004650",
+            "label": "Interactive Mechanism / Door (TREDoorController)",
+            "icon": "🚪"
+        },
+        {
+            "high_byte": "004621",
+            "label": "World Marker / Light (TRELightMarker)",
+            "icon": "🧊"
+        },
+        {
+            "high_byte": "004646",
+            "label": "Scene Object / Mechanism (TREMechanism)",
+            "icon": "🧊"
+        }
+    ],
+    "default": {
+        "label": "Model Resource (Entity/Prop)",
+        "icon": "🧊"
+    }
 }

@@ -41,7 +41,9 @@ pub(crate) fn chunk_numbers(path: &str) -> Option<(u32, u32)> {
     Some((index, id))
 }
 
-pub(crate) fn submesh_bounds(mesh: &treovl_core::engine::project::types::RenderSubmesh) -> [[f32; 3]; 2] {
+pub(crate) fn submesh_bounds(
+    mesh: &treovl_core::engine::project::types::RenderSubmesh,
+) -> [[f32; 3]; 2] {
     let mut min = [f32::INFINITY; 3];
     let mut max = [f32::NEG_INFINITY; 3];
     for p in &mesh.rest_positions {
@@ -226,8 +228,8 @@ mod character_ops;
 mod collision_ops;
 mod conversions;
 mod facefx_ops;
-mod library_ops;
 mod level_ops;
+mod library_ops;
 mod mods_ops;
 mod nla_ops;
 mod texture_ops;
@@ -392,7 +394,10 @@ impl App {
                 self.is_busy = true;
                 self.progress_value = 0.0;
                 self.progress_label = "Mass unpack".into();
-                std::thread::spawn(move || {
+                if let Err(e) = std::thread::Builder::new()
+                    .name("treovl-mass-unpack".into())
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn(move || {
                     let archives: Vec<PathBuf> = std::fs::read_dir(&src)
                         .into_iter()
                         .flatten()
@@ -454,15 +459,11 @@ impl App {
                     let _ = tx.send(WorkerMsg::Done(format!(
                         "[+] Mass unpack done: {chunks} chunks, {failed} failed"
                     )));
-                    if let Some(first) = std::fs::read_dir(&dst)
-                        .ok()
-                        .and_then(|mut it| it.next())
-                        .and_then(|e| e.ok())
-                        .map(|e| e.path())
-                    {
-                        let _ = tx.send(WorkerMsg::OpenProject(first));
-                    }
-                });
+                }) {
+                    self.log(format!("[!] Cannot start mass unpack: {e}"));
+                    self.is_busy = false;
+                    self.worker_rx = None;
+                }
             }
             GuiAction::AddLeaf { parent, id } => {
                 let Some(dir) = self.project_dir.clone() else {
@@ -671,9 +672,8 @@ mod tests {
         use treovl_core::engine::project::{AssetLibrary, normalize_asset_tag};
 
         let root = treovl_base::data::test_game_root();
-        let omp = root.join(
-            "Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp",
-        );
+        let omp = root
+            .join("Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp");
         let resources = root.join("Resources");
         let (Ok(bytes), Ok(library)) = (std::fs::read(&omp), AssetLibrary::scan(&resources)) else {
             return;

@@ -104,4 +104,3 @@ pub(crate) fn draw_inspector(
         ui.text("No editable asset (binary-only leaf)");
     }
 }
-

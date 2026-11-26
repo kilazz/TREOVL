@@ -620,8 +620,7 @@ mod tests {
 
     #[test]
     fn shipped_archive_roundtrips_when_available() {
-        let path = treovl_base::data::test_game_root()
-            .join("Resources/System_Quests.spf");
+        let path = treovl_base::data::test_game_root().join("Resources/System_Quests.spf");
         let Ok(data) = std::fs::read(&path) else {
             return;
         };

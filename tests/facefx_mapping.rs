@@ -2,10 +2,7 @@ use treovl_core::engine::assets::media::facefx_mapping::FACEFX_RIG_MAPPINGS;
 
 #[test]
 fn all_generated_facefx_rigs_are_embedded() {
-    let rigs: Vec<&str> = FACEFX_RIG_MAPPINGS
-        .iter()
-        .map(|m| m.rig.as_str())
-        .collect();
+    let rigs: Vec<&str> = FACEFX_RIG_MAPPINGS.iter().map(|m| m.rig.as_str()).collect();
     assert!(
         rigs.contains(&"minionmaster"),
         "minionmaster mapping is missing"

@@ -36,9 +36,10 @@ static OBJECT_KINDS: LazyLock<&'static ObjectKindData> = LazyLock::new(|| {
 });
 
 fn object_label_icon(type_id: u32) -> (&'static str, &'static str) {
-    let exact = OBJECT_KINDS.exact.iter().find(|entry| {
-        u32::from_str_radix(&entry.code, 16) == Ok(type_id)
-    });
+    let exact = OBJECT_KINDS
+        .exact
+        .iter()
+        .find(|entry| u32::from_str_radix(&entry.code, 16) == Ok(type_id));
     if let Some(entry) = exact {
         return (entry.label.as_str(), entry.icon.as_str());
     }

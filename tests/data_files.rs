@@ -21,7 +21,12 @@ fn facefx_rig_table_has_all_shipped_rigs() {
         assert!(!rig.rest_bones.is_empty(), "{} has no rest bones", rig.rig);
         assert!(!rig.mappings.is_empty(), "{} has no curves", rig.rig);
         for curve in &rig.mappings {
-            assert!(!curve.bones.is_empty(), "{} / {} has no bones", rig.rig, curve.curve);
+            assert!(
+                !curve.bones.is_empty(),
+                "{} / {} has no bones",
+                rig.rig,
+                curve.curve
+            );
         }
     }
 }

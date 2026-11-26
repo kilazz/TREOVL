@@ -187,11 +187,8 @@ impl AssetLibrary {
                 let leaf_path = string("leaf_path");
                 // Chunks live under their structural leaf path, not directly
                 // in `data/`. IdentityMap stores both pieces separately.
-                let chunk_path = crate::engine::container::baseline::chunk_path(
-                    project_dir,
-                    &chunk,
-                    &leaf_path,
-                );
+                let chunk_path =
+                    crate::engine::container::baseline::chunk_path(project_dir, &chunk, &leaf_path);
                 let (chunk_index, chunk_id) = chunk_numbers(&chunk)
                     .map(|(i, d)| (Some(i), Some(d)))
                     .unwrap_or((None, None));

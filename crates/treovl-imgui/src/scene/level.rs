@@ -36,8 +36,6 @@ pub(crate) fn actor_world_matrices(part: &LevelPart, time: f32) -> Vec<glam::Mat
         .collect()
 }
 
-
-
 impl SceneRenderer {
     pub fn set_level_waypoints(&mut self, points: Vec<[f32; 3]>) {
         self.level_waypoints = points;
@@ -111,5 +109,4 @@ impl SceneRenderer {
         // Reject only when the whole AABB is outside one frustum plane.
         !(max[0] < -1.0 || min[0] > 1.0 || max[1] < -1.0 || min[1] > 1.0)
     }
-
 }

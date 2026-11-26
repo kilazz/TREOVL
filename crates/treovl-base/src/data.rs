@@ -15,9 +15,7 @@ use std::path::{Path, PathBuf};
 pub fn test_game_root() -> PathBuf {
     std::env::var("TREOVL_TEST_GAME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
-        })
+        .unwrap_or_else(|_| PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"))
 }
 
 /// Returns the JSON/text for `name`, preferring `TREOVL_DATA_DIR/<name>`.
@@ -37,6 +35,9 @@ mod tests {
 
     #[test]
     fn embedded_fallback_for_unknown_name() {
-        assert_eq!(load_data("treovl_no_such_override.json", "embedded"), "embedded");
+        assert_eq!(
+            load_data("treovl_no_such_override.json", "embedded"),
+            "embedded"
+        );
     }
 }

@@ -224,7 +224,8 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
     }
     if let Some(_popup) = ui.begin_popup("Add Leaf / Container") {
         ui.text("Parent path (e.g. 0/23):");
-        ui.input_text("##author_parent", ctx.shell.author_parent).build();
+        ui.input_text("##author_parent", ctx.shell.author_parent)
+            .build();
         ui.text("Type ID (-1 = auto):");
         ui.input_int("##author_id", ctx.shell.author_id);
         let id = if *ctx.shell.author_id < 0 {
@@ -242,10 +243,13 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         }
         ui.same_line();
         if ui.button("Add Container") {
-            ctx.shell.actions.borrow_mut().push(GuiAction::AddContainer {
-                parent: ctx.shell.author_parent.clone(),
-                id,
-            });
+            ctx.shell
+                .actions
+                .borrow_mut()
+                .push(GuiAction::AddContainer {
+                    parent: ctx.shell.author_parent.clone(),
+                    id,
+                });
             *ctx.shell.show_authoring = false;
             ui.close_current_popup();
         }
@@ -310,7 +314,8 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         ui.text("Directory:");
         ui.input_text("##np_dir", ctx.shell.new_project_dir).build();
         ui.text("Package name:");
-        ui.input_text("##np_name", ctx.shell.new_project_name).build();
+        ui.input_text("##np_name", ctx.shell.new_project_name)
+            .build();
         if ui.button("Create") {
             (ctx.shell.on_new_project)();
             ui.close_current_popup();

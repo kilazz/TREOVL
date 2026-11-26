@@ -245,9 +245,10 @@ pub fn group_for(
         .iter()
         .find(|rule| rule.class == class && rule.template == template && rule.id == id)
         .or_else(|| {
-            SCHEMA.groups.iter().find(|rule| {
-                rule.class.is_empty() && rule.template == template && rule.id == id
-            })
+            SCHEMA
+                .groups
+                .iter()
+                .find(|rule| rule.class.is_empty() && rule.template == template && rule.id == id)
         })
         .map(|rule| rule.group.as_str())
 }
@@ -333,7 +334,6 @@ pub fn overlord1_material_field_offset(name: &str) -> Option<usize> {
         .map(|(_, offset)| *offset)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,7 +407,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod json_schema_tests {
     use super::*;
@@ -428,8 +427,14 @@ mod json_schema_tests {
         );
         assert_eq!(group_for(Some("TREActor"), None, 21), Some("identity"));
         assert_eq!(expected_blocks(Some("TREProjectile"), None), &[25]);
-        assert_eq!(projectile_template(Some(0x00463013)), ProjectileTemplate::Switch);
-        assert_eq!(material_template(Some(0x00410636)), MaterialTemplate::Helmet);
+        assert_eq!(
+            projectile_template(Some(0x00463013)),
+            ProjectileTemplate::Switch
+        );
+        assert_eq!(
+            material_template(Some(0x00410636)),
+            MaterialTemplate::Helmet
+        );
         assert_eq!(material_texture_slots(MaterialTemplate::Banner).len(), 4);
     }
 }

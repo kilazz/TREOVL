@@ -4,7 +4,11 @@ use treovl_core::engine::container::validator::cross_validate;
 
 pub(crate) fn unpack(command: Commands) -> Result<()> {
     match command {
-        Commands::Unpack { archive, out_dir, diagnostics } => {
+        Commands::Unpack {
+            archive,
+            out_dir,
+            diagnostics,
+        } => {
             let (count, log) = unpack_archive_with_options(&archive, &out_dir, None, diagnostics)?;
             print!("{}", log);
             println!("[+] Extracted {} chunks (baseline.prp preserved).", count);

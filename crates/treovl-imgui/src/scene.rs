@@ -3,10 +3,10 @@
 //! while delegating real GPU rendering to the original renderer pipeline.
 mod render_helpers;
 use render_helpers::remap_bones;
-mod skinning;
 mod animation;
 mod level;
 mod render;
+mod skinning;
 
 #[allow(unused_imports)]
 pub(crate) use animation::parse_face_clip;
@@ -856,7 +856,6 @@ impl SceneRenderer {
         self.refresh_master();
         self.dirty = true;
     }
-
 }
 
 #[cfg(test)]

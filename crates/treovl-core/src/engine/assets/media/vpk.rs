@@ -496,8 +496,8 @@ mod tests {
 
     #[test]
     fn shipped_voice_pack_samples_are_found() {
-        let path = treovl_base::data::test_game_root()
-            .join("Resources/MinionVoiceData_ENGLISH.pvp");
+        let path =
+            treovl_base::data::test_game_root().join("Resources/MinionVoiceData_ENGLISH.pvp");
         let Ok(data) = std::fs::read(path) else {
             return;
         };
@@ -512,8 +512,8 @@ mod tests {
 
     #[test]
     fn shipped_voice_pack_cue_names_are_recovered() {
-        let path = treovl_base::data::test_game_root()
-            .join("Resources/MinionVoiceData_ENGLISH.pvp");
+        let path =
+            treovl_base::data::test_game_root().join("Resources/MinionVoiceData_ENGLISH.pvp");
         let Ok(data) = std::fs::read(path) else {
             return;
         };
