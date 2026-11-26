@@ -21,8 +21,6 @@ pub(crate) fn draw_menu_bar(
     project: Option<&PathBuf>,
     item_count: usize,
     vp: &mut ViewportSettings,
-    left_panel_visible: &mut bool,
-    right_panel_visible: &mut bool,
 ) {
     if let Some(_bar) = ui.begin_main_menu_bar() {
         if let Some(menu) = ui.begin_menu(catalog.tr("menu.file")) {
@@ -117,22 +115,6 @@ pub(crate) fn draw_menu_bar(
         if let Some(menu) = ui.begin_menu("Layout") {
             if ui.menu_item("Docks") {
                 vp.flags.docks = !vp.flags.docks;
-            }
-            if ui.menu_item("Left Panel") {
-                *left_panel_visible = !*left_panel_visible;
-            }
-            if ui.menu_item("Right Panel") {
-                *right_panel_visible = !*right_panel_visible;
-            }
-            ui.separator();
-            if ui.menu_item("Preset: CE") {
-                vp.flags.docks = true;
-                vp.flags.show_grid = true;
-                vp.flags.show_axes = true;
-                vp.flags.show_gizmos = true;
-                vp.flags.show_stats = false;
-                *left_panel_visible = false;
-                *right_panel_visible = false;
             }
             menu.end();
         }

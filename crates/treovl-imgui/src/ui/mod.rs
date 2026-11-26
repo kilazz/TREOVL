@@ -127,8 +127,6 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         ctx.project,
         ctx.resources.len(),
         ctx.viewport_settings,
-        ctx.left_panel_visible,
-        ctx.right_panel_visible,
     );
 
     // Docking must be submitted before any window that can be hosted by it,

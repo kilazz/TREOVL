@@ -2773,6 +2773,7 @@ to assembled actors; unnamed actors keep the previous heuristic. Base-game
 **2026-11-26 menu entry points.** `File → Open Level...` and
 `Project → Scan Asset Library...` are now available directly from the main
 menu (the same commands also live in the Tools dock and Workbench tabs).
+The `Layout` menu was reduced to a single `Docks` toggle.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
