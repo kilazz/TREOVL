@@ -1,0 +1,115 @@
+//! Level instances and actor animation matrices.
+use super::*;
+
+pub(crate) fn actor_world_matrices(part: &LevelPart, time: f32) -> Vec<glam::Mat4> {
+    let Some(clip) = part.clip.as_ref() else {
+        return Vec::new();
+    };
+    let local =
+        compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, clip, time, false).matrices;
+    let face = part.face_clip.as_ref().map(|face_clip| {
+        compute_skinning_matrices(&part.mesh.bones, &part.mesh.bones, face_clip, time, false)
+            .matrices
+    });
+    let animated_face: std::collections::HashSet<String> = part
+        .face_clip
+        .iter()
+        .flat_map(|clip| clip.bone_tracks.iter())
+        .map(|track| track.bone_name.to_ascii_lowercase())
+        .collect();
+    let inverse = part.instance.inverse();
+    local
+        .iter()
+        .enumerate()
+        .map(|(index, matrix)| {
+            let face_matrix =
+                face.as_ref()
+                    .and_then(|matrices| matrices.get(index))
+                    .filter(|_| {
+                        part.mesh.bones.get(index).is_some_and(|bone| {
+                            animated_face.contains(&bone.name.to_ascii_lowercase())
+                        })
+                    })
+                    .copied();
+            part.instance * face_matrix.unwrap_or(*matrix) * inverse
+        })
+        .collect()
+}
+
+
+
+impl SceneRenderer {
+    pub fn set_level_waypoints(&mut self, points: Vec<[f32; 3]>) {
+        self.level_waypoints = points;
+        self.dirty = true;
+    }
+
+    pub fn set_level_lights(&mut self, points: Vec<[f32; 3]>) {
+        self.level_lights = points;
+        self.dirty = true;
+    }
+
+    pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
+        self.level_parts = parts;
+        self.dirty = true;
+        self.renderer.invalidate_temporal();
+    }
+
+    pub fn clear_level_parts(&mut self) {
+        self.level_parts.clear();
+        self.level_waypoints.clear();
+        self.level_lights.clear();
+        self.dirty = true;
+        self.renderer.invalidate_temporal();
+    }
+
+    pub fn level_part_count(&self) -> usize {
+        self.level_parts.len()
+    }
+
+    /// Refresh the world-space skin matrices of animated level actors.
+    ///
+    /// Level vertices are already baked into world space, so a local pose
+    /// matrix is conjugated by the instance transform: `T * M * T^-1`.
+    /// Applying that to a baked vertex is equivalent to skinning the original
+    /// mesh and then baking it, without changing the renderer's vertex layout.
+    pub(crate) fn refresh_actor_animations(&mut self) {
+        if let Some(duration) = self
+            .level_parts
+            .iter()
+            .filter_map(|part| part.clip.as_ref().or(part.face_clip.as_ref()))
+            .map(|clip| clip.duration_seconds)
+            .reduce(f32::max)
+        {
+            self.duration = self.duration.max(duration.max(0.1));
+        }
+        for part in &mut self.level_parts {
+            if part.clip.is_some() {
+                part.world_matrices = actor_world_matrices(part, self.time);
+            }
+        }
+    }
+
+    /// Conservative frustum test using the instance AABB in NDC.
+    pub(crate) fn level_part_visible(&self, bounds: &[[f32; 3]; 2]) -> bool {
+        let mut min = [f32::INFINITY; 2];
+        let mut max = [f32::NEG_INFINITY; 2];
+        for x in [bounds[0][0], bounds[1][0]] {
+            for y in [bounds[0][1], bounds[1][1]] {
+                for z in [bounds[0][2], bounds[1][2]] {
+                    let ndc = self.world_to_ndc([x, y, z]);
+                    if !ndc[0].is_finite() || !ndc[1].is_finite() {
+                        continue;
+                    }
+                    for k in 0..2 {
+                        min[k] = min[k].min(ndc[k]);
+                        max[k] = max[k].max(ndc[k]);
+                    }
+                }
+            }
+        }
+        // Reject only when the whole AABB is outside one frustum plane.
+        !(max[0] < -1.0 || min[0] > 1.0 || max[1] < -1.0 || min[1] > 1.0)
+    }
+
+}

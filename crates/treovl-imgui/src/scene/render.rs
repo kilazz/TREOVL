@@ -1,0 +1,241 @@
+//! GPU render path and texture presentation.
+use super::*;
+
+impl SceneRenderer {
+    pub fn render(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, delta: f32) {
+        if self.playing {
+            self.time = (self.time + delta) % self.duration;
+            self.dirty = true;
+        }
+        self.refresh_actor_animations();
+        // The original renderer reads every frame back to CPU (RgbaBuffer).
+        // Idle frames reuse the previous GPU texture instead of paying that cost.
+        if !self.dirty {
+            return;
+        }
+        self.dirty = false;
+        let (w, h) = (self.width, self.height);
+        self.ensure_texture();
+        // Skin matrices are stored in one shared palette buffer. For composite
+        // characters each part gets its own slot range, with its joints remapped
+        // by name into that range (the renderer only has one BonesUniform).
+        let anim_bones: &[ObjectBone] = if self.rig_bones.is_empty() {
+            &self.mesh_palette
+        } else {
+            &self.rig_bones
+        };
+        let single_remap = self
+            .mesh
+            .as_ref()
+            .and_then(|m| remap_bones(&self.mesh_palette, &m.bones, 0));
+
+        let visible_level: Vec<&LevelPart> = self
+            .level_parts
+            .iter()
+            .filter(|p| self.level_part_visible(&p.bounds))
+            .collect();
+        let has_parts = self.parts.iter().any(|p| p.enabled) || !visible_level.is_empty();
+        let mut part_mats: Option<Vec<glam::Mat4>> = None;
+        let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
+        let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
+        if has_parts && self.skinning && !anim_bones.is_empty() {
+            let mut mats = Vec::new();
+            // A part whose bones are not named by any active clip would stay
+            // in bind pose while the body animates (typical for a separate
+            // face mesh when no FaceFX track exists). Such parts follow the
+            // matching body bone rigidly instead.
+            let animated_names: std::collections::HashSet<String> = self
+                .tracks
+                .iter()
+                .filter(|t| !t.muted)
+                .flat_map(|t| t.clip.iter())
+                .flat_map(|c| {
+                    c.bone_tracks
+                        .iter()
+                        .map(|b| b.bone_name.to_ascii_lowercase())
+                })
+                .collect();
+            let mut part_slots: Vec<(usize, usize)> = Vec::new();
+            for part in self.parts.iter().filter(|p| p.enabled) {
+                let offset = mats.len() as u16;
+                let slot_start = mats.len();
+                // Clips are authored for the active character rig, so their
+                // rotations must be evaluated in that rig's bind space. The
+                // earlier switch to each part's own 45/56-bone rig made attach
+                // bones like Back_High_Attach swing the head away. The real
+                // assembly explosion was the double vertex offset in the
+                // batched draw, which is fixed separately.
+                let part_anim = part.rig.as_deref().unwrap_or(anim_bones);
+                let pose = skinning::sample_tracks(
+                    &part.mesh.bones,
+                    part_anim,
+                    &self.tracks,
+                    self.time,
+                    self.root_motion,
+                );
+                let slot_end = mats.len();
+                mats.extend(pose.matrices);
+                part_slots.push((slot_start, slot_end));
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
+                part_meshes.push(&part.mesh);
+            }
+            // Parts with no clip of their own (a face mesh while only the
+            // body clip is active) copy each bone matrix from the same-named
+            // bone of the body part. A single rigid attach used to grab the
+            // first matching bone, often Back_High_Attach instead of Head,
+            // which parked the face away from the body.
+            let body_mesh = self.parts.iter().find(|p| p.enabled).map(|p| &p.mesh);
+            if let (Some(body), Some(&(body_start, _))) = (body_mesh, part_slots.first()) {
+                for (index, part) in self.parts.iter().filter(|p| p.enabled).enumerate() {
+                    let has_own_anim = part
+                        .mesh
+                        .bones
+                        .iter()
+                        .any(|b| animated_names.contains(&b.name.to_ascii_lowercase()));
+                    if has_own_anim {
+                        continue;
+                    }
+                    let (start, _) = part_slots[index];
+                    for (bone_index, bone) in part.mesh.bones.iter().enumerate() {
+                        let key = bone.name.to_ascii_lowercase();
+                        if let Some(body_index) = body
+                            .bones
+                            .iter()
+                            .position(|b| b.name.to_ascii_lowercase() == key)
+                            && start + bone_index < mats.len()
+                            && body_start + body_index < mats.len()
+                        {
+                            mats[start + bone_index] = mats[body_start + body_index];
+                        }
+                    }
+                }
+            }
+            for part in &visible_level {
+                let offset = mats.len() as u16;
+                if part.world_matrices.len() == part.mesh.bones.len() {
+                    mats.extend_from_slice(&part.world_matrices);
+                } else {
+                    mats.extend(vec![glam::Mat4::IDENTITY; part.mesh.bones.len()]);
+                }
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
+                part_meshes.push(&part.mesh);
+            }
+            part_mats = Some(mats);
+        } else if has_parts {
+            for part in self.parts.iter().filter(|p| p.enabled) {
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
+                part_meshes.push(&part.mesh);
+            }
+            for part in &visible_level {
+                part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
+                part_meshes.push(&part.mesh);
+            }
+        }
+        // Build SubmeshDrawData from the character stack or the single mesh.
+        let sub: Vec<SubmeshDrawData> = if !self.show_mesh {
+            Vec::new()
+        } else if has_parts {
+            part_meshes
+                .iter()
+                .enumerate()
+                .map(|(idx, m)| SubmeshDrawData {
+                    positions: &m.rest_positions,
+                    indices: &m.indices,
+                    normals: &m.rest_normals,
+                    tangents: &m.rest_tangents,
+                    uvs: &m.uvs,
+                    joints: &m.joints,
+                    weights: &m.weights,
+                    has_skin_data: m.has_skin_data,
+                    joint_remap: part_remaps[idx].as_deref(),
+                    texture: m.texture.as_ref().map(|t| treovl_render::TextureData {
+                        width: t.0,
+                        height: t.1,
+                        rgba: &t.2,
+                    }),
+                    mask_texture: m.mask_texture.as_ref().map(|t| treovl_render::TextureData {
+                        width: t.0,
+                        height: t.1,
+                        rgba: &t.2,
+                    }),
+                    normal_texture: m
+                        .normal_texture
+                        .as_ref()
+                        .map(|t| treovl_render::TextureData {
+                            width: t.0,
+                            height: t.1,
+                            rgba: &t.2,
+                        }),
+                })
+                .collect()
+        } else if let Some(m) = &self.mesh {
+            vec![SubmeshDrawData {
+                positions: &m.positions,
+                indices: &m.indices,
+                normals: &m.normals,
+                tangents: &m.tangents,
+                uvs: &m.uvs,
+                joints: &m.joints,
+                weights: &m.weights,
+                has_skin_data: m.is_skinned,
+                joint_remap: single_remap.as_deref(),
+                texture: self
+                    .diffuse_tex
+                    .as_ref()
+                    .map(|t| treovl_render::TextureData {
+                        width: t.width,
+                        height: t.height,
+                        rgba: &t.rgba,
+                    }),
+                mask_texture: self.mask_tex.as_ref().map(|t| treovl_render::TextureData {
+                    width: t.width,
+                    height: t.height,
+                    rgba: &t.rgba,
+                }),
+                normal_texture: self
+                    .normal_tex
+                    .as_ref()
+                    .map(|t| treovl_render::TextureData {
+                        width: t.width,
+                        height: t.height,
+                        rgba: &t.rgba,
+                    }),
+            }]
+        } else {
+            Vec::new()
+        };
+
+        // Skin evaluation and skeleton overlay are handled by a pure module.
+        let frame = skinning::evaluate(
+            &self.mesh_palette,
+            &self.rig_bones,
+            &self.tracks,
+            self.time,
+            self.root_motion,
+            self.show_bones && self.show_skeleton,
+            self.skeleton_target,
+        );
+        let mut lines = frame.lines;
+        lines.extend(self.collision_overlay_lines());
+        lines.extend(self.level_overlay_lines());
+        // With Skin OFF the mesh must stay in its authored bind pose. Passing
+        // the clip matrices anyway (even with a "no remap" composite) explodes
+        // the parts, because their joints address a different palette.
+        let skin_matrices = if self.skinning {
+            part_mats.unwrap_or(frame.matrices)
+        } else {
+            Vec::new()
+        };
+        self.bone_labels_world = frame.bone_world;
+        let opts = self.render_options(w, h);
+        // Direct GPU path: the renderer draws straight into the offscreen
+        // texture that ImGui displays. No staging buffer / CPU readback.
+        let view = self.texture_view.clone();
+        self.renderer
+            .render_to_view(&sub, &lines, &skin_matrices, opts, &self.camera, &view);
+    }
+
+    pub fn color_view(&self) -> wgpu::TextureView {
+        self.texture_view.clone()
+    }
+}
