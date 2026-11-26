@@ -2782,6 +2782,11 @@ bar. Main-menu items are grouped and alphabetically sorted inside each group
 `Mods`: patch workflow, installed mods, distribution; `Tools`: inspection,
 FaceFX generation, reset, validation).
 
+**2026-11-26 CLI refactor.** The three largest command bodies
+(`unpack`, `coverage`, `cross-validate`) moved out of `handle_cli` into
+`treovl-cli/src/commands.rs`, which reduces the debug stack frame enough that
+`main.rs` no longer needs a 16 MiB worker thread for CLI execution.
+
 **2026-11-26 structural refactor.** `App::perform_action` now delegates level
 commands to `actions/level_ops.rs` and library/quest/voice commands to
 `actions/library_ops.rs`. `UiContext` is split into `ShellUi`, `AssetUi`,
