@@ -2684,7 +2684,9 @@ contribution to 25%.
 `Fonts/*.clb`, `MinionVoiceData_*.pvp`, `System_Quests.spf`, `System.psp` and
 `*.omp` maps next to `Resources`. `Load Level...` resolves instances through
 that index first, then falls back to the open project's resources and the
-auto-unpacked `level_deps` chunks. `Tools -> 3D & Maps -> Scan Library...`
+auto-unpacked `level_deps` chunks; the scan also runs automatically when a
+level next to `Resources` is loaded and the index is still empty.
+`Tools -> 3D & Maps -> Scan Library...`
 (or the Library tab button) runs the scan; `inspect-library <Resources>`
 prints the resulting kind histogram. The Workbench gains a `Library` tab:
 kind chips, filter, selectable asset list with a font JSON preview, quest list

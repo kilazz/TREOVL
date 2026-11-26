@@ -527,6 +527,16 @@ impl App {
                     .map(|i| i.position)
                     .collect();
                 let light_count = lights.len();
+                // A level next to `Resources` can build the whole-game index
+                // automatically, so the first Load Level works without a scan.
+                if self.asset_library.assets.is_empty() {
+                    let parent = path.parent().unwrap_or(std::path::Path::new("."));
+                    let game_dir = parent.parent().unwrap_or(parent);
+                    let resources = game_dir.join("Resources");
+                    if resources.is_dir() {
+                        self.perform_action(GuiAction::ScanAssetLibrary { root: resources });
+                    }
+                }
                 // Without the referenced RPKs most instances cannot resolve a
                 // mesh. Unpack them once into a per-map cache and index chunks
                 // before trying to build the parts.
