@@ -518,19 +518,11 @@ pub fn handle_cli() -> Result<()> {
         }
         c @ Commands::Unpack { .. } => commands::unpack(c)?,
         Commands::MassUnpack { src, dst, log } => {
-            let summary = treovl_core::engine::project::mass_unpack(
-                &src,
-                &dst,
-                None,
-                log.as_deref(),
-            )?;
+            let summary =
+                treovl_core::engine::project::mass_unpack(&src, &dst, None, log.as_deref())?;
             println!(
                 "[+] Mass unpack: {} archives, {} unpacked, {} skipped, {} failed, {} chunks",
-                summary.archives,
-                summary.unpacked,
-                summary.skipped,
-                summary.failed,
-                summary.chunks
+                summary.archives, summary.unpacked, summary.skipped, summary.failed, summary.chunks
             );
         }
         Commands::Pack {

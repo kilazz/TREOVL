@@ -35,11 +35,7 @@ impl Log {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-                .ok()
+            OpenOptions::new().create(true).append(true).open(path).ok()
         });
         Self { file }
     }
@@ -84,14 +80,22 @@ pub fn mass_unpack(
     std::fs::remove_file(&probe)?;
 
     let mut log = Log::open(log_path);
-    log.line(&format!("START src={} dst={}", src.display(), dst.display()));
+    log.line(&format!(
+        "START src={} dst={}",
+        src.display(),
+        dst.display()
+    ));
 
     let archives: Vec<_> = std::fs::read_dir(src)?
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
             matches!(
-                path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_lowercase().as_str(),
+                path.extension()
+                    .and_then(|ext| ext.to_str())
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .as_str(),
                 "prp" | "psp" | "omp"
             )
         })
@@ -114,14 +118,20 @@ pub fn mass_unpack(
             summary.skipped += 1;
             log.line(&format!("SKIP {name}"));
             if let Some(report) = progress {
-                report(index as f32 / archives.len().max(1) as f32, "Skipping unpacked");
+                report(
+                    index as f32 / archives.len().max(1) as f32,
+                    "Skipping unpacked",
+                );
             }
             continue;
         }
 
         log.line(&format!("BEGIN {name} -> {}", out.display()));
         if let Some(report) = progress {
-            report(index as f32 / archives.len().max(1) as f32, &format!("Unpacking {name}"));
+            report(
+                index as f32 / archives.len().max(1) as f32,
+                &format!("Unpacking {name}"),
+            );
         }
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             if let Err(error) = std::fs::create_dir_all(&out) {
@@ -129,10 +139,7 @@ pub fn mass_unpack(
             }
             let report = |value: f32, label: &str| {
                 if let Some(progress) = progress {
-                    progress(
-                        (index as f32 + value) / archives.len().max(1) as f32,
-                        label,
-                    );
+                    progress((index as f32 + value) / archives.len().max(1) as f32, label);
                 }
             };
             match unpack_archive_with_options(path, &out, Some(&report), false) {
@@ -150,14 +157,20 @@ pub fn mass_unpack(
                 summary.failed += 1;
                 log.line(&format!("FAIL {name}: {error}"));
                 if let Some(report) = progress {
-                    report((index + 1) as f32 / archives.len().max(1) as f32, "Archive failed");
+                    report(
+                        (index + 1) as f32 / archives.len().max(1) as f32,
+                        "Archive failed",
+                    );
                 }
             }
             Err(payload) => {
                 summary.failed += 1;
                 log.line(&format!("FAIL {name} (panic): {}", panic_text(&payload)));
                 if let Some(report) = progress {
-                    report((index + 1) as f32 / archives.len().max(1) as f32, "Archive panicked");
+                    report(
+                        (index + 1) as f32 / archives.len().max(1) as f32,
+                        "Archive panicked",
+                    );
                 }
             }
         }
@@ -191,7 +204,11 @@ mod tests {
         assert_eq!(summary.archives, 1);
         assert_eq!(summary.skipped, 1);
         assert_eq!(summary.unpacked, 0);
-        assert!(std::fs::read_to_string(&log).unwrap().contains("SKIP dummy.prp"));
+        assert!(
+            std::fs::read_to_string(&log)
+                .unwrap()
+                .contains("SKIP dummy.prp")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
