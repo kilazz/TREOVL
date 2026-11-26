@@ -173,6 +173,68 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
     let cutscenes = extract_all_cutscenes(payload);
     let quests = extract_quest_logic(payload);
 
+    // Small master-table elements carry the environment presets and a second,
+    // structured copy of the dependency list (field 0x17 is the index here).
+    let mut environment = OmpEnvironment::default();
+    for (id, chunk) in &elements {
+        match *id {
+            26 | 27 | 28 | 31 => {
+                if let Ok((_, subs)) = parse_chunk_elements(chunk)
+                    && let Some((_, data)) = subs.iter().find(|(fid, _)| *fid == 20)
+                    && let Some(value) = read_length_prefixed_string(data)
+                {
+                    match *id {
+                        26 => environment.terrain_textures = Some(value),
+                        27 => environment.day_preset = Some(value),
+                        28 => environment.night_preset = Some(value),
+                        _ => environment.global_preset = Some(value),
+                    }
+                }
+            }
+            32 => {
+                if let Ok((_, records)) = parse_chunk_elements(chunk) {
+                    for (_, record) in records {
+                        let Ok((type_id, fields)) = parse_typed_container(&record) else {
+                            continue;
+                        };
+                        if type_id != 0x0400001E {
+                            continue;
+                        }
+                        let mut index = 0;
+                        let mut display_name = String::new();
+                        let mut rpk_filename = String::new();
+                        for (fid, data) in fields {
+                            match fid {
+                                23 if data.len() >= 4 => {
+                                    index = u32::from_le_bytes(data[0..4].try_into().unwrap_or_default());
+                                }
+                                31 => {
+                                    if let Some(s) = read_length_prefixed_string(&data) {
+                                        display_name = s;
+                                    }
+                                }
+                                32 => {
+                                    if let Some(s) = read_length_prefixed_string(&data) {
+                                        rpk_filename = s;
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        if !rpk_filename.is_empty() {
+                            environment.dependency_table.push(OmpDependency {
+                                index,
+                                display_name,
+                                rpk_filename,
+                            });
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     let manifest = OmpLevelManifest {
         map_name,
         player_spawn,
@@ -191,6 +253,7 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
         waypoints,
         cutscenes,
         quests,
+        environment,
         raw_payload: payload.to_vec(),
     })
 }
@@ -289,4 +352,5 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps.dedup_by(|a, b| a.rpk_filename == b.rpk_filename);
     deps
 }
+
 

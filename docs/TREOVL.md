@@ -2890,6 +2890,13 @@ was only used by the CLI GLB exporter. `%TEMP%\treovl_level_load.log` records
 30-33, 35, 36 and 100-102, and several marker fields (22-24, 40-42, 61);
 cutscene/quest scripts are found by byte-marker scanning rather than by table.
 
+**2026-11-26 OMP environment tables.** Master elements 26/27/28/31 are now
+decoded into `OmpEnvironment`: terrain texture set, day/night lighting presets
+and the global preset. Element 32 is parsed structurally as a second dependency
+table (index in field `0x17`, display name `0x1F`, RPK name `0x20`). Elements
+25/30/35/100-102 are constant `01 01 00 00` flags and 33/36 are single zero
+bytes. `tests/data_files.rs` validates the shipped map's presets and 11 records.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into

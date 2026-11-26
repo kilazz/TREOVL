@@ -133,6 +133,21 @@ pub struct OmpLevelManifest {
     pub extracted_script_count: usize,
 }
 
+/// Environment settings stored in the small master-table elements.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct OmpEnvironment {
+    /// Element 26: terrain texture set name, e.g. `Terrain.Textures.Dwarf`.
+    pub terrain_textures: Option<String>,
+    /// Element 27: day lighting preset, e.g. `Default.Day`.
+    pub day_preset: Option<String>,
+    /// Element 28: night lighting preset.
+    pub night_preset: Option<String>,
+    /// Element 31: weather/global preset (`DEFAULT` on the shipped map).
+    pub global_preset: Option<String>,
+    /// Element 32: structured dependency records (index, display name, RPK).
+    pub dependency_table: Vec<OmpDependency>,
+}
+
 pub struct ParsedOmpPackage {
     pub header: OmpHeaderJson,
     pub manifest: OmpLevelManifest,
@@ -141,5 +156,6 @@ pub struct ParsedOmpPackage {
     pub waypoints: Vec<MapWaypoint>,
     pub cutscenes: Vec<CutsceneSequenceJson>,
     pub quests: Vec<QuestConditionJson>,
+    pub environment: OmpEnvironment,
     pub raw_payload: Vec<u8>,
 }

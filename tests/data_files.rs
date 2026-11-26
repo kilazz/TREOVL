@@ -116,3 +116,28 @@ fn object_template_index_resolves_shipped_markers() {
         .count();
     assert!(hits > 100, "only {hits} markers resolved to template meshes");
 }
+#[test]
+fn omp_environment_tables_parse() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord"));
+    let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        return;
+    };
+    let parsed = TREOVL::engine::assets::world::map::parse_omp_package(&data).expect("parse OMP");
+    assert!(
+        parsed
+            .environment
+            .terrain_textures
+            .as_deref()
+            .is_some_and(|s| s.contains("Terrain") && s.contains("Dwarf"))
+    );
+    assert!(
+        parsed
+            .environment
+            .day_preset
+            .as_deref()
+            .is_some_and(|s| s.contains("Default"))
+    );
+    assert_eq!(parsed.environment.dependency_table.len(), 11);
+}
