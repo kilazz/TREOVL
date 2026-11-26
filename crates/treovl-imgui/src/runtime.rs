@@ -339,7 +339,20 @@ impl AppHandler {
                     vp.view_size[0].max(64.0) as u32,
                     vp.view_size[1].max(64.0) as u32,
                 );
-                s.render(device, queue, frame_delta);
+                // A render panic must not abort the process: log it and keep
+                // the previous frame instead of crashing on level open.
+                if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    s.render(device, queue, frame_delta);
+                })) {
+                    let text = if let Some(s) = payload.downcast_ref::<&str>() {
+                        (*s).to_string()
+                    } else if let Some(s) = payload.downcast_ref::<String>() {
+                        s.clone()
+                    } else {
+                        "unknown panic".to_string()
+                    };
+                    crate::logs::append("treovl_app.log", &format!("RENDER_PANIC: {text}"));
+                }
                 s.color_view()
             });
             match (app.renderer.as_mut(), rendered_view) {

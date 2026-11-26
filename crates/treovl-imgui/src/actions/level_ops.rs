@@ -612,8 +612,10 @@ impl App {
                 // Fields 22/23 are not a global pool table, but within one map
                 // a tag that always resolves to the same template mesh can be
                 // used as a local fallback for otherwise unresolved markers.
-                let mut tag_votes: std::collections::HashMap<u32, std::collections::HashMap<PathBuf, usize>> =
-                    std::collections::HashMap::new();
+                let mut tag_votes: std::collections::HashMap<
+                    u32,
+                    std::collections::HashMap<PathBuf, usize>,
+                > = std::collections::HashMap::new();
                 for inst in &instances {
                     let Some((dep, object)) = inst.template_ref else {
                         continue;
@@ -900,7 +902,8 @@ impl App {
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
                 }
-                if let Ok(pkg) = treovl_core::engine::assets::world::map::parse_omp_package(&bytes) {
+                if let Ok(pkg) = treovl_core::engine::assets::world::map::parse_omp_package(&bytes)
+                {
                     level_log(&format!(
                         "OMP_FULL map={} size={}x{} header={} type={} root_chunk={} spawner_count={} waypoint_count={} dependencies={} cutscenes={} quests={} raw_bytes={}",
                         pkg.manifest.map_name,
@@ -919,7 +922,11 @@ impl App {
                     let env = &pkg.environment;
                     level_log(&format!(
                         "ENV terrain_textures={:?} day={:?} night={:?} preset={:?} dependency_table={}",
-                        env.terrain_textures, env.day_preset, env.night_preset, env.global_preset, env.dependency_table.len()
+                        env.terrain_textures,
+                        env.day_preset,
+                        env.night_preset,
+                        env.global_preset,
+                        env.dependency_table.len()
                     ));
                     for dep in &pkg.dependencies {
                         level_log(&format!(
