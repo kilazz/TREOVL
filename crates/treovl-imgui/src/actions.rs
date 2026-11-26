@@ -313,10 +313,10 @@ impl App {
                 whole_game.clone(),
                 self.project_dir.clone().unwrap_or_default(),
             ];
-            let source = names.iter().flat_map(|name| {
-                dirs.iter()
-                    .map(move |dir| dir.join(name))
-            }).find(|path| path.is_file());
+            let source = names
+                .iter()
+                .flat_map(|name| dirs.iter().map(move |dir| dir.join(name)))
+                .find(|path| path.is_file());
 
             let cached = out_root.join(&stem);
             let shipped = whole_game.join(&stem);
@@ -331,10 +331,7 @@ impl App {
             }
             let Some(source) = source else {
                 self.log(format!("[!] Missing package: {}", dep.rpk_filename));
-                crate::actions::level_ops::level_log(&format!(
-                    "MISSING {}",
-                    dep.rpk_filename
-                ));
+                crate::actions::level_ops::level_log(&format!("MISSING {}", dep.rpk_filename));
                 continue;
             };
             match unpack_archive_with_options(&source, &cached, None, false) {
