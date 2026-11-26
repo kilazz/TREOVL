@@ -8,7 +8,12 @@ use super::*;
 
 // ---- Extracted drawing helpers -------------------------------------------
 
-pub(crate) fn draw_workspace_progress(ui: &Ui, is_busy: bool, progress_value: f32, progress_label: &str) {
+pub(crate) fn draw_workspace_progress(
+    ui: &Ui,
+    is_busy: bool,
+    progress_value: f32,
+    progress_label: &str,
+) {
     if is_busy {
         let pct = progress_value.clamp(0.0, 1.0);
         let _bg = ui.push_style_color(
