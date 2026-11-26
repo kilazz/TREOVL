@@ -392,7 +392,7 @@ Related maintenance commands: `clean-rebuild`, `revert`, `export-assets`. Asset
 conversion commands include `export-glb`/`import-glb`, `export-obj`/`import-obj`,
 `export-terrain-glb`/`import-terrain-glb`, `export-collision-glb`/`import-collision-glb`,
 `export-level-glb`/`assemble-level`, `export-anim`/`export-anim-json`/`inspect-anim`,
-`inspect-map`, `inspect-library`, `inspect-voice`/`export-voice`,
+`inspect-map`, `inspect-library`, `inspect-voice`/`export-voice`/`extract-voice-samples`,
 `export-localization`, `inspect-spf`/`export-spf`/`import-spf`,
 `export-dta`/`import-dta`/`inspect-dta`,
 `inspect-lua`/`disasm-lua`, `export-dds`/`import-dds`, `export-shader`,
@@ -2707,7 +2707,10 @@ metadata twins) via `vpk::parse_voice_package()`, and every unpacked
 `edit/xml/*Language*.xml` workbook via `localization::parse_localization_workbook()`
 (1 710 rows with EN/FR/DE/ES/IT columns). The Library tab lists voice packages
 with language, bank id, cue count and base CLB, and offers a searchable locale
-line view. CLI: `inspect-voice`, `export-voice`, `export-localization`.
+line view. `extract_voice_samples()` finds complete RIFF/WAVE samples inside a
+`.pvp` (163 in the English pack) and writes them as `voice_NNN.wav`; the same
+`Extract WAVs` button is available in the Library tab. CLI: `inspect-voice`,
+`export-voice`, `extract-voice-samples`, `export-localization`.
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

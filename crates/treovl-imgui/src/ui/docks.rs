@@ -567,7 +567,8 @@ fn draw_library_tab(
     if library.voice_packages.is_empty() {
         ui.text_disabled("No voice packages found");
     }
-    for (language, path, package) in library.voice_packages.iter().take(10) {
+    for (index, (language, path, package)) in library.voice_packages.iter().take(10).enumerate() {
+        let _id = ui.push_id(index as i32);
         let file_name = path
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
@@ -580,6 +581,12 @@ fn draw_library_tab(
             file_name
         ));
         ui.text_disabled(format!("CLB: {}", package.base_voice_clb));
+        if wide_button(ui, "Extract WAVs") {
+            actions.borrow_mut().push(GuiAction::ExtractVoiceSamples {
+                source: path.clone(),
+            });
+        }
+        drop(_id);
     }
 
     ui.separator();

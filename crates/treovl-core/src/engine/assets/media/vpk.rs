@@ -36,6 +36,73 @@ pub struct VoiceCueJson {
     pub flags: String,
 }
 
+/// One embedded RIFF/WAVE sample inside a voice package.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VoiceSample {
+    pub index: usize,
+    pub offset: usize,
+    pub length: usize,
+    pub channels: u16,
+    pub sample_rate: u32,
+    pub bits_per_sample: u16,
+    pub wav: Vec<u8>,
+}
+
+/// Find every complete RIFF/WAVE sample in a voice package.
+pub fn extract_voice_samples(data: &[u8]) -> Vec<VoiceSample> {
+    let mut samples = Vec::new();
+    let mut pos = 0usize;
+    while pos + 44 <= data.len() {
+        let Some(found) = data[pos..].windows(4).position(|w| w == b"RIFF") else {
+            break;
+        };
+        let start = pos + found;
+        if start + 12 > data.len() || &data[start + 8..start + 12] != b"WAVE" {
+            pos = start + 4;
+            continue;
+        }
+        let size = u32::from_le_bytes(
+            data[start + 4..start + 8]
+                .try_into()
+                .unwrap_or_default(),
+        ) as usize;
+        let end = start + 8 + size;
+        if size < 16 || end > data.len() {
+            pos = start + 4;
+            continue;
+        }
+        let mut channels = 1;
+        let mut sample_rate = 0;
+        let mut bits_per_sample = 16;
+        if &data[start + 12..start + 16] == b"fmt "
+            && start + 24 <= end
+            && u32::from_le_bytes(
+                data[start + 16..start + 20]
+                    .try_into()
+                    .unwrap_or_default(),
+            ) >= 16
+        {
+            let fmt = start + 20;
+            channels = u16::from_le_bytes(data[fmt + 2..fmt + 4].try_into().unwrap_or_default());
+            sample_rate = u32::from_le_bytes(data[fmt + 4..fmt + 8].try_into().unwrap_or_default());
+            bits_per_sample =
+                u16::from_le_bytes(data[fmt + 14..fmt + 16].try_into().unwrap_or_default());
+        }
+        let index = samples.len();
+        samples.push(VoiceSample {
+            index,
+            offset: start,
+            length: end - start,
+            channels,
+            sample_rate,
+            bits_per_sample,
+            wav: data[start..end].to_vec(),
+        });
+        pos = end;
+    }
+    samples
+}
+
 /// Parse a voice package archive into its editable data model.
 pub fn parse_voice_package(data: &[u8]) -> Result<VoicePackageJson> {
     let (payload, header_opt, footer_opt) = if data.len() >= HEADER_SIZE + FOOTER_SIZE
@@ -204,4 +271,57 @@ pub fn import_vpk_from_json(json_str: &str, baseline: &[u8]) -> Result<Vec<u8>> 
     }
 
     Ok(payload_bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wav(channels: u16, rate: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&36u32.to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&channels.to_le_bytes());
+        out.extend_from_slice(&rate.to_le_bytes());
+        out.extend_from_slice(&(rate * channels as u32 * 2).to_le_bytes());
+        out.extend_from_slice(&(channels * 2).to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn shipped_voice_pack_samples_are_found() {
+        let path = std::path::Path::new(
+            "E:/Games/SteamLibrary/steamapps/common/Overlord/Resources/MinionVoiceData_ENGLISH.pvp",
+        );
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
+        let samples = extract_voice_samples(&data);
+        assert!(samples.len() > 100, "only {} samples", samples.len());
+        println!("{} samples, first {} Hz", samples.len(), samples[0].sample_rate);
+    }
+
+    #[test]
+    fn finds_embedded_wave_samples() {
+        let mut data = vec![0u8; 7];
+        let first = wav(1, 24_000);
+        let second = wav(2, 48_000);
+        data.extend_from_slice(&first);
+        data.extend_from_slice(&second);
+        data.extend_from_slice(&[0u8; 9]);
+
+        let samples = extract_voice_samples(&data);
+        assert_eq!(samples.len(), 2);
+        assert_eq!(samples[0].offset, 7);
+        assert_eq!(samples[0].wav, first);
+        assert_eq!(samples[0].sample_rate, 24_000);
+        assert_eq!(samples[1].channels, 2);
+        assert_eq!(samples[1].sample_rate, 48_000);
+    }
 }

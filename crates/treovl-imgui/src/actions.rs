@@ -484,6 +484,29 @@ impl App {
                     Err(e) => self.log(format!("[!] Quest rebuild failed: {e}")),
                 }
             }
+            GuiAction::ExtractVoiceSamples { source } => {
+                use treovl_core::engine::assets::vpk::extract_voice_samples;
+                let Some(out_dir) = crate::dialogs::pick_folder() else {
+                    return;
+                };
+                let Ok(bytes) = std::fs::read(&source) else {
+                    self.log("[!] Cannot read voice package");
+                    return;
+                };
+                let samples = extract_voice_samples(&bytes);
+                let mut written = 0usize;
+                for sample in &samples {
+                    let path = out_dir.join(format!("voice_{:03}.wav", sample.index));
+                    if std::fs::write(path, &sample.wav).is_ok() {
+                        written += 1;
+                    }
+                }
+                self.log(format!(
+                    "[+] Extracted {written}/{} WAV samples into {}",
+                    samples.len(),
+                    out_dir.display()
+                ));
+            }
             GuiAction::LoadLevel { path } => {
                 use treovl_core::engine::assets::world::map::extract_map_instances;
                 use treovl_core::engine::project::load_mesh_with_smart_texture;

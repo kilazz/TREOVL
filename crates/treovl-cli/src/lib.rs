@@ -188,6 +188,13 @@ pub enum Commands {
         /// Input voice package
         voice: PathBuf,
     },
+    /// Extract embedded RIFF/WAVE samples from a voice package
+    ExtractVoiceSamples {
+        /// Input voice package (.pvp)
+        voice: PathBuf,
+        /// Output directory for .wav files
+        out_dir: PathBuf,
+    },
     /// Export a voice package to JSON
     ExportVoice {
         /// Input voice package
@@ -350,6 +357,50 @@ pub enum Commands {
         /// Start offset in hex (0x...) or decimal; scans the whole file if omitted
         offset: Option<String>,
     },
+}
+
+fn cli_inspect_voice(voice: &std::path::Path) -> Result<()> {
+    use treovl_core::engine::assets::vpk::parse_voice_package;
+    let data = fs::read(voice)?;
+    let package = parse_voice_package(&data)?;
+    println!("--- VOICE PACKAGE ---");
+    println!("File:        {}", voice.display());
+    println!("Package:     {}", package.package_name);
+    println!("Bank id:     {}", package.voice_bank_id);
+    println!("Base CLB:    {}", package.base_voice_clb);
+    println!("Cues:        {}", package.voice_cues.len());
+    for cue in package.voice_cues.iter().take(12) {
+        println!("  {:>5} | {}", cue.cue_id, cue.sample_id);
+    }
+    Ok(())
+}
+
+fn cli_extract_voice(voice: &std::path::Path, out_dir: &std::path::Path) -> Result<()> {
+    use treovl_core::engine::assets::vpk::extract_voice_samples;
+    let data = fs::read(voice)?;
+    let samples = extract_voice_samples(&data);
+    fs::create_dir_all(out_dir)?;
+    for sample in &samples {
+        let path = out_dir.join(format!("voice_{:03}.wav", sample.index));
+        fs::write(path, &sample.wav)?;
+    }
+    println!("[+] Extracted {} WAV samples into {:?}", samples.len(), out_dir);
+    if let Some(first) = samples.first() {
+        println!(
+            "    First: {} Hz, {} channel(s), {} bit",
+            first.sample_rate, first.channels, first.bits_per_sample
+        );
+    }
+    Ok(())
+}
+
+fn cli_export_localization(resources: &std::path::Path, output: &std::path::Path) -> Result<()> {
+    use treovl_core::engine::assets::localization::export_localization_to_json;
+    let lib = AssetLibrary::scan(resources)?;
+    let json = export_localization_to_json(&lib.localization)?;
+    fs::write(output, json.as_bytes())?;
+    println!("[+] Exported {} localized lines: {:?}", lib.localization.len(), output);
+    Ok(())
 }
 
 pub fn handle_cli() -> Result<()> {
@@ -591,21 +642,8 @@ pub fn handle_cli() -> Result<()> {
                 );
             }
         }
-        Commands::InspectVoice { voice } => {
-            use treovl_core::engine::assets::vpk::parse_voice_package;
-            let data = fs::read(&voice).with_context(|| format!("Failed to read {:?}", voice))?;
-            let package = parse_voice_package(&data)?;
-            println!("--- VOICE PACKAGE ---");
-            println!("File:        {}", voice.display());
-            println!("Language:    {}", package._engine_metadata.magic);
-            println!("Package:     {}", package.package_name);
-            println!("Bank id:     {}", package.voice_bank_id);
-            println!("Base CLB:    {}", package.base_voice_clb);
-            println!("Cues:        {}", package.voice_cues.len());
-            for cue in package.voice_cues.iter().take(12) {
-                println!("  {:>5} | {}", cue.cue_id, cue.sample_id);
-            }
-        }
+        Commands::InspectVoice { voice } => cli_inspect_voice(&voice)?,
+        Commands::ExtractVoiceSamples { voice, out_dir } => cli_extract_voice(&voice, &out_dir)?,
         Commands::ExportVoice { voice, output } => {
             use treovl_core::engine::assets::vpk::export_vpk_to_json;
             let data = fs::read(&voice).with_context(|| format!("Failed to read {:?}", voice))?;
@@ -614,15 +652,7 @@ pub fn handle_cli() -> Result<()> {
             println!("[+] Voice package exported to JSON: {:?}", output);
         }
         Commands::ExportLocalization { resources, output } => {
-            use treovl_core::engine::assets::localization::export_localization_to_json;
-            let lib = AssetLibrary::scan(&resources)?;
-            let json = export_localization_to_json(&lib.localization)?;
-            fs::write(&output, json.as_bytes())?;
-            println!(
-                "[+] Exported {} localized lines: {:?}",
-                lib.localization.len(),
-                output
-            );
+            cli_export_localization(&resources, &output)?
         }
         Commands::InspectLibrary { resources } => {
             let lib = AssetLibrary::scan(&resources)?;

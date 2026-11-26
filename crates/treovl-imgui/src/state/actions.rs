@@ -152,6 +152,9 @@ pub(crate) enum GuiAction {
     SaveQuestSpf {
         source: std::path::PathBuf,
     },
+    ExtractVoiceSamples {
+        source: std::path::PathBuf,
+    },
     SelectRig(usize),
     LoadCollision {
         path: PathBuf,
