@@ -2652,8 +2652,23 @@ position because the terrain chunk does not contain the game's vertex
 engine type names with their string addresses into
 `crates/treovl-imgui/assets/engine_classes.json` (overridable through
 `TREOVL_DATA_DIR`). The Workbench `Class Browser` tab shows them grouped by
-family with a filter and an address toggle. Inheritance is **not** recovered —
-the panel is a type registry, not the CodeBrowser inheritance graph.
+family with a filter and an address toggle. Inheritance is **not** fully
+recovered — the panel is a type registry plus the vtable facts below, not the
+complete CodeBrowser inheritance graph.
+
+**2026-11-28 vtable links for terrain classes (static RE).** Following the
+name-string xrefs to the tiny `mov eax,<string>; ret` getters gave the vtable
+slots: `TGCEntity` 0x96c264, `TGCTerrain` 0x96e528, `TGCTerrainScene` 0x96e5e8,
+`TGCSoilCover` 0x96e658, `TGCTerrainSet` 0x96e564, `TGCResource` 0x968ecc.
+Their constructors (`FUN_004f6b70`, `FUN_005255d0`, `FUN_005184f0`,
+`FUN_0051e1b0`) first assign the common base vtable `0x95a4ec` and then the
+derived vtable, so that base is shared by Entity, Terrain, TerrainScene and
+SoilCover; its class name was not recovered. `TGCTerrain` and
+`TGCTerrainScene` share 7 of 13 vtable slots at identical indices, and
+`TGCSoilCover` shares 5 of 13 with them. `TGCTerrainSet` shares 21 of 32 slots
+at identical indices with `TGCResource`, strong evidence it derives from it.
+These facts are stored in `engine_classes.json` and shown in the Class Browser;
+they are static observations, not runtime-verified inheritance.
 
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
 name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but

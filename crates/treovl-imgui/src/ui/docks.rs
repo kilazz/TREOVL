@@ -238,6 +238,8 @@ fn draw_level_explorer(
 #[derive(Deserialize)]
 struct EngineClasses {
     classes: Vec<(String, String)>,
+    #[serde(default)]
+    vtables: std::collections::HashMap<String, serde_json::Value>,
 }
 
 fn engine_classes() -> &'static EngineClasses {
@@ -321,8 +323,28 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
         if let Some((name, address)) = data.classes.get(i) {
             ui.text_colored(theme::accent::GOLD, name.clone());
             ui.text(format!("String address: {address}"));
-            ui.text_disabled("Name recovered from Overlord.exe string inventory.");
-            ui.text_disabled("Inheritance is not recovered; this is a type registry.");
+            if let Some(vt) = data.vtables.get(name) {
+                ui.text_colored(
+                    theme::accent::MINT,
+                    format!(
+                        "vtable: {}  base: {}",
+                        vt.get("address").and_then(|v| v.as_str()).unwrap_or("?"),
+                        vt.get("base").and_then(|v| v.as_str()).unwrap_or("?")
+                    ),
+                );
+                if let Some(sib) = vt.get("sibling").and_then(|v| v.as_str()) {
+                    ui.text(format!(
+                        "Shares {} vtable slots with {sib}",
+                        vt.get("shared_slots").and_then(|v| v.as_u64()).unwrap_or(0)
+                    ));
+                }
+                if let Some(other) = vt.get("shared_with_TGCTerrain").and_then(|v| v.as_u64()) {
+                    ui.text(format!("Shares {other} vtable slots with TGCTerrain"));
+                }
+            } else {
+                ui.text_disabled("No vtable recovered for this type.");
+            }
+            ui.text_disabled("Base 0x95a4ec has no recovered class name.");
         }
     } else {
         ui.text_disabled("Select a type to inspect it.");
