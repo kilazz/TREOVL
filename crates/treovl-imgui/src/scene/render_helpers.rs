@@ -67,8 +67,18 @@ impl SceneRenderer {
             }
         }
         const EDGES: [(usize, usize); 12] = [
-            (0, 1), (0, 2), (0, 4), (1, 3), (1, 5), (2, 3),
-            (2, 6), (3, 7), (4, 5), (4, 6), (5, 7), (6, 7),
+            (0, 1),
+            (0, 2),
+            (0, 4),
+            (1, 3),
+            (1, 5),
+            (2, 3),
+            (2, 6),
+            (3, 7),
+            (4, 5),
+            (4, 6),
+            (5, 7),
+            (6, 7),
         ];
         if let Some(index) = self.selected_level_part
             && let Some(part) = self.level_parts.get(index)
@@ -77,9 +87,21 @@ impl SceneRenderer {
             let corners: Vec<[f32; 3]> = (0..8u32)
                 .map(|i| {
                     let raw = [
-                        if i & 1 == 0 { part.bounds[0][0] } else { part.bounds[1][0] },
-                        if i & 2 == 0 { part.bounds[0][1] } else { part.bounds[1][1] },
-                        if i & 4 == 0 { part.bounds[0][2] } else { part.bounds[1][2] },
+                        if i & 1 == 0 {
+                            part.bounds[0][0]
+                        } else {
+                            part.bounds[1][0]
+                        },
+                        if i & 2 == 0 {
+                            part.bounds[0][1]
+                        } else {
+                            part.bounds[1][1]
+                        },
+                        if i & 4 == 0 {
+                            part.bounds[0][2]
+                        } else {
+                            part.bounds[1][2]
+                        },
                     ];
                     if part.bounds_are_world {
                         raw
@@ -91,8 +113,14 @@ impl SceneRenderer {
                 })
                 .collect();
             for (a, b) in EDGES {
-                lines.push(GridVertex { position: corners[a], color });
-                lines.push(GridVertex { position: corners[b], color });
+                lines.push(GridVertex {
+                    position: corners[a],
+                    color,
+                });
+                lines.push(GridVertex {
+                    position: corners[b],
+                    color,
+                });
             }
         }
         let light_color = [1.0, 0.78, 0.20, 0.95];

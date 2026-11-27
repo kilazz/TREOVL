@@ -327,74 +327,107 @@ fn vfx_parts(
     parts
 }
 
+type AtlasTexture = (String, std::sync::Arc<(u32, u32, Vec<u8>)>);
+
 /// Find the soil atlas referenced by the map's terrain texture palette.
 fn terrain_atlas(
     library: &treovl_core::engine::project::AssetLibrary,
     palette_name: Option<&str>,
-) -> Option<std::sync::Arc<(u32, u32, Vec<u8>)>> {
+) -> Option<AtlasTexture> {
     use treovl_core::engine::project::normalize_asset_tag;
     let name = palette_name?;
-    let asset = library
+    let wanted = normalize_asset_tag(name);
+    // The palette asset is named after its BMP (`1048_map_dwarf.BMP`), not
+    // after `palette_name`. Collect every project that owns a terrain palette
+    // and match on the JSON's `palette_name` instead.
+    let mut projects: Vec<std::path::PathBuf> = library
         .assets
         .iter()
-        .find(|a| a.key.contains("TS") && a.display_name.eq_ignore_ascii_case(name))?;
-    let project = asset
-        .chunk_path
-        .ancestors()
-        .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())?;
-    let tag = normalize_asset_tag(&asset.key);
-    for entry in std::fs::read_dir(project.join("edit").join("terrain_palettes"))
-        .ok()?
-        .flatten()
-    {
-        let Ok(text) = std::fs::read_to_string(entry.path()) else {
+        .filter(|a| a.key.contains("TS"))
+        .filter_map(|a| {
+            a.chunk_path
+                .ancestors()
+                .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())
+                .map(|d| d.to_path_buf())
+        })
+        .collect();
+    projects.sort();
+    projects.dedup();
+    for project in projects {
+        let Ok(entries) = std::fs::read_dir(project.join("edit").join("terrain_palettes")) else {
             continue;
         };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-            continue;
-        };
-        let resource_tag = value
-            .get("_engine_metadata")
-            .and_then(|v| v.get("resource_tag"))
-            .and_then(|v| v.as_str())
-            .unwrap_or_default();
-        let palette = value
-            .get("palette_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or_default();
-        if normalize_asset_tag(resource_tag) != tag && !palette.eq_ignore_ascii_case(name) {
-            continue;
+        for entry in entries.flatten() {
+            let Ok(text) = std::fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            let palette = value
+                .get("palette_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let res_tag = value
+                .get("_engine_metadata")
+                .and_then(|v| v.get("resource_tag"))
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let palette_tag = normalize_asset_tag(palette);
+            if !palette_tag.contains(&wanted)
+                && !normalize_asset_tag(res_tag).contains(&wanted)
+            {
+                continue;
+            }
+            let soil = value
+                .get("environment")
+                .and_then(|v| v.get("soil_objects_texture"))
+                .or_else(|| value.get("soil_objects_texture"));
+            let texture_name = soil
+                .and_then(|v| v.get("filename"))
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            if texture_name.is_empty() {
+                continue;
+            }
+            let tex_tag = normalize_asset_tag(texture_name);
+            let Some(file) = std::fs::read_dir(project.join("edit").join("textures"))
+                .ok()
+                .and_then(|dir| {
+                    dir.flatten().find(|e| {
+                        e.path().is_file()
+                            && normalize_asset_tag(
+                                &e.path().file_name().unwrap_or_default().to_string_lossy(),
+                            )
+                            .contains(&tex_tag)
+                    })
+                })
+            else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(file.path()) else {
+                continue;
+            };
+            let Ok(parsed) =
+                treovl_core::engine::assets::texture::parse_texture_chunk(&bytes)
+            else {
+                continue;
+            };
+            let rgba = treovl_core::utils::dds_decoder::decode_to_rgba(
+                parsed.width,
+                parsed.height,
+                parsed.format,
+                &parsed.pixel_data,
+            );
+            return Some((
+                file.path()
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                std::sync::Arc::new((parsed.width, parsed.height, rgba)),
+            ));
         }
-        let texture_name = value
-            .get("soil_objects_texture")
-            .and_then(|v| v.get("filename"))
-            .and_then(|v| v.as_str())
-            .unwrap_or_default();
-        if texture_name.is_empty() {
-            continue;
-        }
-        let tex_tag = normalize_asset_tag(texture_name);
-        let Some(file) = std::fs::read_dir(project.join("edit").join("textures"))
-            .ok()?
-            .flatten()
-            .find(|e| {
-                e.path().is_file()
-                    && normalize_asset_tag(
-                        &e.path().file_name().unwrap_or_default().to_string_lossy(),
-                    ) == tex_tag
-            })
-        else {
-            continue;
-        };
-        let bytes = std::fs::read(file.path()).ok()?;
-        let parsed = treovl_core::engine::assets::texture::parse_texture_chunk(&bytes).ok()?;
-        let rgba = treovl_core::utils::dds_decoder::decode_to_rgba(
-            parsed.width,
-            parsed.height,
-            parsed.format,
-            &parsed.pixel_data,
-        );
-        return Some(std::sync::Arc::new((parsed.width, parsed.height, rgba)));
     }
     None
 }
@@ -441,6 +474,11 @@ fn terrain_part(
     }
     let count = geom.positions.len();
     let atlas = terrain_atlas(library, palette_name);
+    if let Some((file, tex)) = atlas.as_ref() {
+        level_log(&format!("TERRAIN_ATLAS_FILE {file} {}x{}", tex.0, tex.1));
+    } else {
+        level_log(&format!("TERRAIN_ATLAS_MISS palette={palette_name:?}"));
+    }
     // Each vertex carries a 4-bit tile index in its vertex color. The soil
     // atlas is a 4x4 grid; derive the in-tile coordinate from the horizontal
     // position so neighbouring vertices sample the same part of a tile.
@@ -551,7 +589,7 @@ fn terrain_part(
         bones: Vec::new(),
         indices: geom.indices,
         uvs,
-        texture: atlas.clone(),
+        texture: atlas.as_ref().map(|(_, tex)| tex.clone()),
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
@@ -563,12 +601,10 @@ fn terrain_part(
         deform_centers: Vec::new(),
     };
     let mut part = crate::scene::LevelPart::new("Terrain".into(), mesh, bounds, 0);
-    part.detail = if atlas.is_some() {
-        "Heightfield | soil atlas"
-    } else {
-        "Heightfield"
-    }
-    .into();
+    part.detail = match atlas.as_ref() {
+        Some((file, _)) => format!("Heightfield | soil atlas: {file}"),
+        None => "Heightfield | no atlas".into(),
+    };
     part.bounds_are_world = true;
     Some(part)
 }
@@ -771,6 +807,7 @@ impl App {
                 let mut missing = 0usize;
                 let mut placeholders = 0usize;
                 let mut textured = 0usize;
+                let mut untextured_details: Vec<String> = Vec::new();
                 let mut templates = 0usize;
                 let mut vfx_parts_count = 0usize;
                 let mut actors_assembled = 0usize;
@@ -952,6 +989,11 @@ impl App {
                     };
                     if mesh.texture.is_some() {
                         textured += 1;
+                    } else if untextured_details.len() < 40 {
+                        untextured_details.push(format!(
+                            "{} [{}] stem={}",
+                            inst.name, inst.mesh_ref, stem
+                        ));
                     }
                     bake_level_transform(&mut mesh, inst);
                     let material_key =
@@ -977,6 +1019,12 @@ impl App {
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
+                }
+                if !untextured_details.is_empty() {
+                    level_log(&format!(
+                        "UNTEXTURED_DETAILS {}",
+                        untextured_details.join(" | ")
+                    ));
                 }
                 if let Ok(pkg) = treovl_core::engine::assets::world::map::parse_omp_package(&bytes)
                 {
@@ -1052,3 +1100,4 @@ impl App {
         }
     }
 }
+
