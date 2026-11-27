@@ -211,7 +211,7 @@ pub(crate) fn draw_viewport_content(
                 on_pan(1.0, 0.0, 0.0);
             }
         }
-        if ui.get_mouse_wheel() != 0.0 {
+        if !viewport_settings.free_camera && ui.get_mouse_wheel() != 0.0 {
             on_zoom(ui.get_mouse_wheel());
         }
         // Exact triangle pick for loaded meshes; AABB fallback only

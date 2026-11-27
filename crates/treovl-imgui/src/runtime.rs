@@ -236,6 +236,7 @@ fn apply_free_camera(app: &mut App) {
     let Some(scene) = app.scene.as_mut() else {
         return;
     };
+    scene.ensure_free_camera();
     use winit::keyboard::KeyCode;
     let keys = &app.camera_input.keys;
     let down = |code: KeyCode| keys.contains(&code);

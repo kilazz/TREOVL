@@ -429,6 +429,23 @@ impl SceneRenderer {
         self.camera.distance
     }
 
+    /// Keep the free camera in a stable state: a unit orbit arm means the
+    /// target is effectively the eye, so turning cannot swing it by tens of
+    /// units. The visible eye position is preserved exactly.
+    pub fn ensure_free_camera(&mut self) {
+        if (self.camera.distance - 1.0).abs() < 0.001 {
+            return;
+        }
+        let eye = self.camera_eye();
+        self.camera.distance = 1.0;
+        let offset = self.camera_offset();
+        let target = eye - offset;
+        self.camera.target.x = target.x;
+        self.camera.target.y = target.y;
+        self.camera.target.z = target.z;
+        self.dirty = true;
+    }
+
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.camera.yaw += dx * 0.01;
         self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
@@ -483,9 +500,9 @@ impl SceneRenderer {
         let fwd = -eye.normalize_or_zero();
         let right_vec = fwd.cross(glam::Vec3::Y).normalize_or_zero();
         let up_vec = right_vec.cross(fwd).normalize_or_zero();
-        // Decouple fly speed from orbit distance: after auto-framing a large
-        // level distance can be thousands, which teleported the camera.
-        let step = (self.camera.distance.max(1.0) * 0.03).clamp(0.5, 150.0);
+        // Free camera speed is constant; the orbit arm is a unit vector in
+        // this mode, so movement does not scale with level bounds.
+        let step = 0.5;
         let delta = (right_vec * right + fwd * forward + up_vec * up) * step;
         self.camera.target.x += delta.x;
         self.camera.target.y += delta.y;
