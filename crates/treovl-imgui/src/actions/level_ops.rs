@@ -487,12 +487,19 @@ fn terrain_part(
             let tx = (tile % 4) as f32;
             let ty = (tile / 4) as f32;
             let cell = 64.0f32;
-            let lu = p[0].rem_euclid(cell) / cell;
-            let lv = p[2].rem_euclid(cell) / cell;
-            // Half-texel inset stops linear filtering bleeding into the next tile.
+            // Mirrored repeat: the source tiles are not seamless, so plain
+            // fract() leaves a visible line at every cell boundary. A triangle
+            // wave is continuous across the boundary (1 -> 1 instead of 1 -> 0).
+            let mirror = |v: f32| {
+                let t = v.rem_euclid(2.0 * cell) / cell;
+                if t <= 1.0 { t } else { 2.0 - t }
+            };
+            let lu = mirror(p[0]);
+            let lv = mirror(p[2]);
+            // Small inset stops linear filtering bleeding into the next atlas tile.
             Vector2 {
-                x: (tx + 0.002 + lu * 0.996) / 4.0,
-                y: (ty + 0.002 + lv * 0.996) / 4.0,
+                x: (tx + 0.004 + lu * 0.992) / 4.0,
+                y: (ty + 0.004 + lv * 0.992) / 4.0,
             }
         })
         .collect();
