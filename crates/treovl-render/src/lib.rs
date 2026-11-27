@@ -158,6 +158,8 @@ struct RenderStateKey {
 
 struct PreparedDrawCall {
     submesh_idx: usize,
+    /// false selects the flat pipeline without a texture bind group.
+    textured: bool,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,

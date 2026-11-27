@@ -150,9 +150,6 @@ impl WgpuRenderer {
 
         let surface_wire = setup.surface_wire;
         if (!show_wire || surface_wire) && !draw_calls.is_empty() {
-            render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
-            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-            render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
             let vb = self
                 .batch_vertex_buffer
                 .as_ref()
@@ -164,12 +161,18 @@ impl WgpuRenderer {
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             for dc in draw_calls {
-                render_pass.set_bind_group(1, &dc.bind_group, &[]);
+                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+                if dc.textured {
+                    render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
+                    render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+                    render_pass.set_bind_group(1, &dc.bind_group, &[]);
+                } else {
+                    // Flat pipeline declares only group(0); no neutral 1x1
+                    // textures are bound for untextured level parts.
+                    render_pass.set_pipeline(&self.pipelines.mesh_flat_pipeline);
+                }
                 render_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
-                    // Indices already carry the batch vertex offset in
-                    // upload_submeshes; passing it as baseVertex too would
-                    // shift every part after the first twice.
                     0,
                     0..1,
                 );
