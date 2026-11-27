@@ -2585,6 +2585,19 @@ view forces `params.x` to the lit path so the Flat preset cannot bypass it, and
 the renderer cache key includes the view id. This isolates shading artifacts
 without changing the underlying effect state.
 
+**2026-11-27 flat-pipeline buffer views.** The untextured mesh pipeline used
+by most level parts had its own tiny shader that ignored `Buf`, so selecting
+`MappedNormal` changed nothing for those parts. `mesh_flat.wgsl` now implements
+the same 12 debug ids, passes world tangent into the fragment stage, and writes
+all three render targets so CORTAO/SSR see untextured geometry too. The `Depth`
+view uses the real camera planes: `point_meta.zw` carries near/far and both
+mesh shaders linearise with `near*far/(far - d*(far-near))` instead of a fixed
+0.1/2000 pair. Both shaders are parsed and validated by a unit test in
+`pipelines.rs`. The `Shade -> Scene` preset is now a distinct environment-driven
+mode (id 3), `HDRI -> X` restores the neutral environment instead of only
+renaming the label, and `lightset` no longer offers an unreachable `Custom`
+entry.
+
 **2026-11-25 AO binding and SSR hit validation.** `cortao.ao_view()` is `None`
 until the first dispatch allocates the filtered texture, so binding it only in
 `WgpuRenderer::new()` left the mesh sampling the black placeholder permanently.

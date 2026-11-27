@@ -391,8 +391,9 @@ impl WgpuRenderer {
                 } else {
                     0.0
                 },
-                0.0,
-                0.0,
+                // Camera planes, used by the Buf depth view in both shaders.
+                near,
+                far,
             ],
             point_positions: {
                 let mut values = [[0.0f32; 4]; 8];

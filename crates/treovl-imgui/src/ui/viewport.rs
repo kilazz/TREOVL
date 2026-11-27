@@ -335,7 +335,7 @@ pub(crate) fn draw_object_toolbar(
     ui.slider("##camera_speed", 0.05, 50.0, &mut vp.camera_speed);
     ui.same_line();
     ui.set_next_item_width(120.0);
-    let sets = ["Ground", "Underground", "Town", "Sky", "Custom"];
+    let sets = ["Ground", "Underground", "Town", "Sky"];
     ui.combo("##lightset", &mut vp.light_set, &sets, |s| {
         std::borrow::Cow::Borrowed(*s)
     });

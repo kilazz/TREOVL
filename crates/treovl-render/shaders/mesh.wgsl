@@ -187,7 +187,9 @@ fn bone_color(bone: u32) -> vec3<f32> {
 }
 
 fn linearize_depth(d: f32) -> f32 {
-    return 0.1 * 2000.0 / max(2000.0 - d * (2000.0 - 0.1), 0.001);
+    let near = max(scene.point_meta.z, 0.0001);
+    let far = max(scene.point_meta.w, near + 0.001);
+    return near * far / max(far - d * (far - near), 0.0001);
 }
 
 /// 3x3 percentage-closer filtering for one cascade.
@@ -318,6 +320,9 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     var ambient = 0.35 * ao;
     if (mode == 1u) {
         ambient = 0.65 * ao;
+    } else if (mode == 3u) {
+        // Scene preset: rely more on the environment than on the key light.
+        ambient = 0.5 * ao;
     }
     // Lighting set tints the key light (Ground / Underground / Town / Sky).
     var key_tint = vec3<f32>(1.0, 1.0, 1.0);
@@ -357,7 +362,8 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
             }
         }
     }
-    let shadowed_key = key_diff * mix(0.18, 1.0, key_shadow);
+    let shadowed_key = key_diff * mix(0.18, 1.0, key_shadow)
+        * select(1.0, 0.7, mode == 3u);
 
     // Optional environment lighting. Equirectangular maps live in layer 0;
     // cubemaps use the six D3D faces +X -X +Y -Y +Z -Z in layers 0..5.
@@ -388,7 +394,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         );
         env_sample = textureSampleLevel(env_map, env_sampler, env_uv, 0u, 0.0).rgb;
     }
-    let env_base = env_sample * 0.75;
+    let env_base = env_sample * select(0.75, 1.25, mode == 3u);
     var env_light = env_base;
     // Screen-space reflections (FFX SSSR) replace the environment sample where
     // a valid screen-space hit was found. Alpha carries the hit confidence.

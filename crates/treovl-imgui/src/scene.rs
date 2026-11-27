@@ -308,11 +308,7 @@ impl SceneRenderer {
         self.shading = shading;
         // Shading presets map onto the original renderer's lighting modes:
         // Studio -> Lit, MatCap -> Bright Fill, Flat -> Unlit, Scene -> Lit.
-        self.camera.lighting_mode = match shading {
-            1 => 1,
-            2 => 2,
-            _ => 0,
-        };
+        self.camera.lighting_mode = shading.min(3) as u32;
         if changed {
             self.dirty = true;
             self.renderer.invalidate_temporal();
@@ -889,10 +885,11 @@ impl SceneRenderer {
         self.hdri_name.as_deref()
     }
 
-    #[allow(dead_code)]
     pub fn clear_hdri(&mut self) {
+        self.renderer.clear_hdri(&self.device);
         self.hdri_name = None;
         self.dirty = true;
+        self.renderer.invalidate_temporal();
     }
     /// Read-only view of the NLA stack.
     pub fn nla_tracks(&self) -> &[NlaTrack] {

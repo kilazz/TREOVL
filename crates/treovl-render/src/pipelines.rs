@@ -1521,3 +1521,24 @@ impl Pipelines {
         });
     }
 }
+#[cfg(test)]
+mod shader_tests {
+    use super::{FLAT_SHADER_SRC, SHADER_SRC};
+
+    fn validate(src: &str, name: &str) {
+        let module = wgpu::naga::front::wgsl::parse_str(src)
+            .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+        wgpu::naga::valid::Validator::new(
+            wgpu::naga::valid::ValidationFlags::all(),
+            wgpu::naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+
+    #[test]
+    fn mesh_shaders_are_valid_wgsl() {
+        validate(SHADER_SRC, "mesh.wgsl");
+        validate(FLAT_SHADER_SRC, "mesh_flat.wgsl");
+    }
+}

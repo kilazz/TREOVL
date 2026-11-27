@@ -329,6 +329,15 @@ impl WgpuRenderer {
         Ok(format!("HDRI {w}x{h}"))
     }
 
+    /// Restore the neutral environment after the user clears the loaded HDRI.
+    pub fn clear_hdri(&mut self, device: &wgpu::Device) {
+        self.hdri_texture = None;
+        self.hdri_view = None;
+        self.env_is_cube = false;
+        self.pipelines
+            .set_env_view(device, self.pipelines.env_placeholder_view.clone());
+    }
+
     /// Load a cubemap from a Radiance HDR cross or an uncompressed DDS cube.
     pub fn load_cubemap(&mut self, bytes: &[u8]) -> Result<String> {
         let (side, faces) = if let Some((side, faces)) = hdri::decode_hdr_cube(bytes)? {
