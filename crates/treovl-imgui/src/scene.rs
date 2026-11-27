@@ -54,6 +54,8 @@ pub struct LevelPart {
     pub world_matrices: Vec<glam::Mat4>,
     /// VFX emitters are animated by the renderer's particle pass.
     pub vfx: Option<VfxEmitterData>,
+    /// True when `bounds` are already in renderer Y-up space (terrain).
+    pub bounds_are_world: bool,
 }
 
 impl LevelPart {
@@ -73,6 +75,7 @@ impl LevelPart {
             instance: glam::Mat4::IDENTITY,
             world_matrices: Vec::new(),
             vfx: None,
+            bounds_are_world: false,
         }
     }
 }

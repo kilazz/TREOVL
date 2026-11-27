@@ -53,9 +53,19 @@ impl SceneRenderer {
         let mut min = [f32::INFINITY; 3];
         let mut max = [f32::NEG_INFINITY; 3];
         for part in &parts {
-            for axis in 0..3 {
-                min[axis] = min[axis].min(part.bounds[0][axis]);
-                max[axis] = max[axis].max(part.bounds[1][axis]);
+            // Part bounds are in the raw Z-up space that the vertex shader
+            // converts with (x, -z, y). The camera lives in Y-up, so convert
+            // before framing.
+            for corner in part.bounds {
+                let world = if part.bounds_are_world {
+                    corner
+                } else {
+                    [corner[0], -corner[2], corner[1]]
+                };
+                for axis in 0..3 {
+                    min[axis] = min[axis].min(world[axis]);
+                    max[axis] = max[axis].max(world[axis]);
+                }
             }
         }
         if min.iter().all(|v| v.is_finite()) && max.iter().all(|v| v.is_finite()) {

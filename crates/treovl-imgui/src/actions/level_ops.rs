@@ -384,16 +384,8 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         })
         .collect();
     let bounds = [
-        [
-            geom.min_pos[0],
-            -geom.max_pos[2],
-            geom.min_pos[1],
-        ],
-        [
-            geom.max_pos[0],
-            -geom.min_pos[2],
-            geom.max_pos[1],
-        ],
+        [geom.min_pos[0], -geom.max_pos[2], geom.min_pos[1]],
+        [geom.max_pos[0], -geom.min_pos[2], geom.max_pos[1]],
     ];
     let mesh = RenderSubmesh {
         name: "Terrain".into(),
@@ -432,12 +424,9 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         auxiliary_matrix_count: 0,
         deform_centers: Vec::new(),
     };
-    Some(crate::scene::LevelPart::new(
-        "Terrain".into(),
-        mesh,
-        bounds,
-        0,
-    ))
+    let mut part = crate::scene::LevelPart::new("Terrain".into(), mesh, bounds, 0);
+    part.bounds_are_world = true;
+    Some(part)
 }
 
 pub(crate) fn level_log(text: &str) {
