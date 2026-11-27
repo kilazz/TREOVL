@@ -197,7 +197,10 @@ impl WgpuRenderer {
         let aspect = width as f32 / height as f32;
         let fov_rad = cam.fov_degrees.to_radians().clamp(0.4, 2.0);
         let far = options.far_plane.clamp(100.0, 500_000.0);
-        let proj = perspective_rh_zo(fov_rad, aspect, 0.1, far);
+        // Keep a sane near/far ratio: a huge far plane with a fixed 0.1 near
+        // plane destroys depth precision and causes z-fighting on levels.
+        let near = (cam.distance * 0.01).clamp(0.01, 10.0).min(far * 0.1);
+        let proj = perspective_rh_zo(fov_rad, aspect, near, far);
 
         let eye = center
             + Vec3::new(

@@ -437,6 +437,7 @@ impl SceneRenderer {
         if (self.far_plane - value).abs() > 0.1 {
             self.far_plane = value;
             self.dirty = true;
+            crate::logs::append("treovl_app.log", &format!("CAMERA_FAR {value}"));
         }
     }
 
