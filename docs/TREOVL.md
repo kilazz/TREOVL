@@ -2712,6 +2712,14 @@ contains 20 vtable records, including `TGCResource` 0x968ecc,
 base `0x95a4ec`. `TGCResourcePackSelection` 0x968fdc has base vtable 0x96b69c,
 identified as `TGCResourceManager` by its name getter at 0x96b6c8.
 
+**2026-11-28 Class Browser inheritance view.** The `Class Browser` tab now
+has a `Tree` toggle: it renders a parent/child tree built only from
+`engine_classes.json` (`vtables` base links), with an explicit
+`base 0x95a4ec (unnamed)` root for the shared unnamed base. The flat family
+grouping remains available. All graph data is file-backed and
+`TREOVL_DATA_DIR`-overridable, so later sessions do not need Ghidra to browse
+the recovered vtables; only new research questions require a fresh binary pass.
+
 **2026-11-28 terrain vertex streams (static RE, partial).** `vs_Soil` consumes
 `POSITION/NORMAL/COLOR/TEXCOORD/TEXCOORD1`; `ps_PrimarySoil` samples the base
 diffuse at `TEXCOORD`, a projected lightmap via

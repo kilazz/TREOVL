@@ -278,6 +278,8 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
     ui.text(format!("{} engine types", data.classes.len()));
     ui.same_line();
     ascii_toggle(ui, "Addresses", &mut state.show_addresses);
+    ui.same_line();
+    ascii_toggle(ui, "Tree", &mut state.tree_view);
     ui.input_text("##class_filter", &mut state.filter)
         .hint("Filter by type name...")
         .build();
@@ -297,29 +299,66 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
             if groups.is_empty() {
                 ui.text_disabled("No matching engine types.");
             }
-            for (group, indices) in groups {
-                if ui
-                    .tree_node(format!("{group} ({})", indices.len()))
-                    .is_none()
-                {
-                    continue;
-                }
-                for i in indices {
-                    let (name, address) = &data.classes[i];
-                    let label = if state.show_addresses {
-                        format!("{name}  @ {address}")
-                    } else {
-                        name.clone()
-                    };
-                    let _id = ui.push_id(i as i32);
-                    if ui
-                        .selectable_config(&label)
-                        .selected(state.selected == Some(i))
-                        .build()
-                    {
-                        state.selected = Some(i);
+            if state.tree_view {
+                // Inheritance view built entirely from engine_classes.json.
+                let mut children: std::collections::BTreeMap<String, Vec<String>> =
+                    std::collections::BTreeMap::new();
+                for (name, info) in &data.vtables {
+                    if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
+                        continue;
                     }
-                    drop(_id);
+                    let parent = info
+                        .get("base")
+                        .and_then(|v| v.as_str())
+                        .filter(|b| data.vtables.contains_key(*b))
+                        .unwrap_or("base 0x95a4ec (unnamed)");
+                    children.entry(parent.to_string()).or_default().push(name.clone());
+                }
+                if ui.tree_node(format!("base 0x95a4ec (unnamed) ({})",
+                    children.get("base 0x95a4ec (unnamed)").map_or(0, Vec::len))).is_some() {
+                    let nodes = children.remove("base 0x95a4ec (unnamed)").unwrap_or_default();
+                    for name in nodes {
+                        if let Some(i) = data.classes.iter().position(|(n, _)| n == &name) {
+                            let _id = ui.push_id(i as i32);
+                            if ui.selectable_config(&name).selected(state.selected == Some(i)).build() {
+                                state.selected = Some(i);
+                            }
+                            drop(_id);
+                        }
+                    }
+                }
+                for (parent, nodes) in children {
+                    if ui.tree_node(format!("{parent} ({})", nodes.len())).is_none() {
+                        continue;
+                    }
+                    for name in nodes {
+                        if let Some(i) = data.classes.iter().position(|(n, _)| n == &name) {
+                            let _id = ui.push_id(5000 + i as i32);
+                            if ui.selectable_config(&name).selected(state.selected == Some(i)).build() {
+                                state.selected = Some(i);
+                            }
+                            drop(_id);
+                        }
+                    }
+                }
+            } else {
+                for (group, indices) in groups {
+                    if ui.tree_node(format!("{group} ({})", indices.len())).is_none() {
+                        continue;
+                    }
+                    for i in indices {
+                        let (name, address) = &data.classes[i];
+                        let label = if state.show_addresses {
+                            format!("{name}  @ {address}")
+                        } else {
+                            name.clone()
+                        };
+                        let _id = ui.push_id(i as i32);
+                        if ui.selectable_config(&label).selected(state.selected == Some(i)).build() {
+                            state.selected = Some(i);
+                        }
+                        drop(_id);
+                    }
                 }
             }
             let doc_matches: Vec<usize> = data

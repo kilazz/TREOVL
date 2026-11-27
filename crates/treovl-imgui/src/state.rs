@@ -311,6 +311,7 @@ pub(crate) struct ClassBrowserState {
     pub(crate) selected: Option<usize>,
     pub(crate) doc_selected: Option<usize>,
     pub(crate) show_addresses: bool,
+    pub(crate) tree_view: bool,
 }
 
 /// Editor state for the CE-style Material Editor panel.
