@@ -7,7 +7,12 @@ pub use treovl_core::engine::math::GridVertex;
 /// The grid lives in world space at `y = 0`, is centred on the camera target
 /// snapped to the current step, and uses an adaptive step so it stays useful
 /// from close-up mesh editing to whole-level overviews.
-pub fn build_gpu_grid_vertices(center: Vec3, floor_y: f32, view_radius: f32) -> Vec<GridVertex> {
+pub fn build_gpu_grid_vertices(
+    center: Vec3,
+    floor_y: f32,
+    view_radius: f32,
+    far_plane: f32,
+) -> Vec<GridVertex> {
     let step = if view_radius > 800.0 {
         100.0
     } else if view_radius > 80.0 {
@@ -15,7 +20,11 @@ pub fn build_gpu_grid_vertices(center: Vec3, floor_y: f32, view_radius: f32) -> 
     } else {
         1.0
     };
-    let half_count = 20i32;
+    // The Far slider controls how far the grid extends: more visible range
+    // means more lines, while the step stays tied to the current zoom.
+    let half_count = (far_plane.max(1.0) / (step * view_radius.max(1.0)))
+        .round()
+        .clamp(10.0, 20_000.0) as i32;
     let center_x = (center.x / step).round() * step;
     let center_z = (center.z / step).round() * step;
     let radius = step * half_count as f32;

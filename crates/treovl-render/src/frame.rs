@@ -475,7 +475,7 @@ impl WgpuRenderer {
         if show_grid {
             // Blender-style global grid: world ground plane at y=0, centred on
             // the camera target with an adaptive step for the current zoom.
-            grid_vertices = build_gpu_grid_vertices(center, 0.0, cam.distance * 2.0);
+            grid_vertices = build_gpu_grid_vertices(center, 0.0, cam.distance * 2.0, far);
         }
 
         let grid_count = grid_vertices.len() as u32;
