@@ -2712,6 +2712,20 @@ contains 20 vtable records, including `TGCResource` 0x968ecc,
 base `0x95a4ec`. `TGCResourcePackSelection` 0x968fdc has base vtable 0x96b69c,
 identified as `TGCResourceManager` by its name getter at 0x96b6c8.
 
+**2026-11-28 terrain vertex streams (static RE, partial).** `vs_Soil` consumes
+`POSITION/NORMAL/COLOR/TEXCOORD/TEXCOORD1`; `ps_PrimarySoil` samples the base
+diffuse at `TEXCOORD`, a projected lightmap via
+`tex2Dproj(Texels1, i.texcoord1)` and a normal map from `Texels2`, multiplying
+by `4 * COLOR.w`. `FUN_0051cff0` registers the `TerrainLightMap` and
+`TerrainShadow` shader constants, so the lightmap is a runtime render target,
+not an unpacked asset — there is no lightmap file in `Extract`. The terrain
+palette JSON contains no authored `Terrain Texture Scale` value, so the UV
+scale is a runtime constant. The terrain class vtable (0x96e528) exposes only
+name getters/destructors; the code that writes the vertex streams was not
+located in this bounded pass. Our CPU-baked atlas remains a practical
+approximation, not the original game pipeline. These facts are also in the
+Class Browser `doc_facts` entry "Terrain shader streams".
+
 **2026-11-28 full vtable index persisted.** A single static pass scanned the
 executable's `.text` for `mov eax,<class-name>; ret` getters (200 found) and
 the vtable region for pointers to those getters, recovering exact vtable starts
