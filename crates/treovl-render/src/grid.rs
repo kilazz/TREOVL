@@ -20,9 +20,9 @@ pub fn build_gpu_grid_vertices(
     } else {
         1.0
     };
-    // The Far slider controls how far the grid extends: more visible range
-    // means more lines, while the step stays tied to the current zoom.
-    let half_count = (far_plane.max(1.0) / (step * view_radius.max(1.0)))
+    // The Far slider controls the grid's world-space extent directly, not
+    // relative to zoom: grid_radius = Far / 2. Step still follows zoom.
+    let half_count = (far_plane.max(1.0) * 0.5 / step)
         .round()
         .clamp(10.0, 20_000.0) as i32;
     let center_x = (center.x / step).round() * step;
