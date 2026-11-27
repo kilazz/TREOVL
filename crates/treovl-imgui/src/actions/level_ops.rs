@@ -329,17 +329,16 @@ fn vfx_parts(
 
 type AtlasTexture = (String, std::sync::Arc<(u32, u32, Vec<u8>)>);
 
-/// Find the soil atlas referenced by the map's terrain texture palette.
-fn terrain_atlas(
+/// Find the base ground diffuse referenced by the map's terrain palette.
+/// The soil multi-texture is a decal atlas with transparent pixels and must
+/// not be used as the terrain surface.
+fn terrain_ground_texture(
     library: &treovl_core::engine::project::AssetLibrary,
     palette_name: Option<&str>,
 ) -> Option<AtlasTexture> {
     use treovl_core::engine::project::normalize_asset_tag;
     let name = palette_name?;
     let wanted = normalize_asset_tag(name);
-    // The palette asset is named after its BMP (`1048_map_dwarf.BMP`), not
-    // after `palette_name`. Collect every project that owns a terrain palette
-    // and match on the JSON's `palette_name` instead.
     let mut projects: Vec<std::path::PathBuf> = library
         .assets
         .iter()
@@ -368,23 +367,21 @@ fn terrain_atlas(
                 .get("palette_name")
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
-            let res_tag = value
-                .get("_engine_metadata")
-                .and_then(|v| v.get("resource_tag"))
-                .and_then(|v| v.as_str())
-                .unwrap_or_default();
-            let palette_tag = normalize_asset_tag(palette);
-            if !palette_tag.contains(&wanted)
-                && !normalize_asset_tag(res_tag).contains(&wanted)
-            {
+            if !normalize_asset_tag(palette).contains(&wanted) {
                 continue;
             }
-            let soil = value
-                .get("environment")
-                .and_then(|v| v.get("soil_objects_texture"))
-                .or_else(|| value.get("soil_objects_texture"));
-            let texture_name = soil
-                .and_then(|v| v.get("filename"))
+            let Some(textures) = value.get("textures").and_then(|v| v.as_array()) else {
+                continue;
+            };
+            let Some(base) = textures.iter().find(|t| {
+                t.get("role")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|r| r.eq_ignore_ascii_case("Base Diffuse"))
+            }) else {
+                continue;
+            };
+            let texture_name = base
+                .get("filename")
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
             if texture_name.is_empty() {
@@ -408,8 +405,7 @@ fn terrain_atlas(
             let Ok(bytes) = std::fs::read(file.path()) else {
                 continue;
             };
-            let Ok(parsed) =
-                treovl_core::engine::assets::texture::parse_texture_chunk(&bytes)
+            let Ok(parsed) = treovl_core::engine::assets::texture::parse_texture_chunk(&bytes)
             else {
                 continue;
             };
@@ -431,7 +427,6 @@ fn terrain_atlas(
     }
     None
 }
-
 /// Decode the terrain chunk of an OMP into a renderable submesh.
 fn terrain_part(
     omp_bytes: &[u8],
@@ -473,30 +468,22 @@ fn terrain_part(
         }
     }
     let count = geom.positions.len();
-    let atlas = terrain_atlas(library, palette_name);
-    if let Some((file, tex)) = atlas.as_ref() {
-        level_log(&format!("TERRAIN_ATLAS_FILE {file} {}x{}", tex.0, tex.1));
+    let ground = terrain_ground_texture(library, palette_name);
+    if let Some((file, tex)) = ground.as_ref() {
+        level_log(&format!("TERRAIN_GROUND_FILE {file} {}x{}", tex.0, tex.1));
     } else {
-        level_log(&format!("TERRAIN_ATLAS_MISS palette={palette_name:?}"));
+        level_log(&format!("TERRAIN_GROUND_MISS palette={palette_name:?}"));
     }
-    // Each vertex carries a 4-bit tile index in its vertex color. The soil
-    // atlas is a 4x4 grid; derive the in-tile coordinate from the horizontal
-    // position so neighbouring vertices sample the same part of a tile.
+    // The base diffuse is a full-map image (2048x2048 on PlayerMap), so map
+    // the horizontal extent once instead of repeating a decal atlas per cell.
+    let span_x = (geom.max_pos[0] - geom.min_pos[0]).max(1e-3);
+    let span_z = (geom.max_pos[2] - geom.min_pos[2]).max(1e-3);
     let uvs: Vec<Vector2> = geom
         .positions
         .iter()
-        .zip(geom.colors.iter())
-        .map(|(p, c)| {
-            let tile = ((c[0] * 15.0).round() as usize).clamp(0, 15);
-            let tx = (tile % 4) as f32;
-            let ty = (tile / 4) as f32;
-            let cell = 8.0f32;
-            let lu = p[0].rem_euclid(cell) / cell;
-            let lv = p[2].rem_euclid(cell) / cell;
-            Vector2 {
-                x: (tx + lu) / 4.0,
-                y: (ty + lv) / 4.0,
-            }
+        .map(|p| Vector2 {
+            x: (p[0] - geom.min_pos[0]) / span_x,
+            y: (p[2] - geom.min_pos[2]) / span_z,
         })
         .collect();
     // Terrain geometry is already Y-up (x/z horizontal, y = elevation 12..27).
@@ -589,7 +576,7 @@ fn terrain_part(
         bones: Vec::new(),
         indices: geom.indices,
         uvs,
-        texture: atlas.as_ref().map(|(_, tex)| tex.clone()),
+        texture: ground.as_ref().map(|(_, tex)| tex.clone()),
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
@@ -601,9 +588,9 @@ fn terrain_part(
         deform_centers: Vec::new(),
     };
     let mut part = crate::scene::LevelPart::new("Terrain".into(), mesh, bounds, 0);
-    part.detail = match atlas.as_ref() {
-        Some((file, _)) => format!("Heightfield | soil atlas: {file}"),
-        None => "Heightfield | no atlas".into(),
+    part.detail = match ground.as_ref() {
+        Some((file, _)) => format!("Heightfield | ground: {file}"),
+        None => "Heightfield | no ground texture".into(),
     };
     part.bounds_are_world = true;
     Some(part)
@@ -797,7 +784,7 @@ impl App {
                 let terrain_loaded =
                     terrain_part(&bytes, &self.asset_library, palette_name.as_deref()).is_some_and(
                         |part| {
-                            level_log(&format!("TERRAIN_ATLAS {}", part.detail));
+                            level_log(&format!("TERRAIN_GROUND {}", part.detail));
                             parts.push(part);
                             true
                         },
@@ -990,10 +977,8 @@ impl App {
                     if mesh.texture.is_some() {
                         textured += 1;
                     } else if untextured_details.len() < 40 {
-                        untextured_details.push(format!(
-                            "{} [{}] stem={}",
-                            inst.name, inst.mesh_ref, stem
-                        ));
+                        untextured_details
+                            .push(format!("{} [{}] stem={}", inst.name, inst.mesh_ref, stem));
                     }
                     bake_level_transform(&mut mesh, inst);
                     let material_key =

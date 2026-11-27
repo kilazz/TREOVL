@@ -2607,18 +2607,20 @@ objects rendered black. Normal maps and the flat-normal fallback are now
 and the studio ambient/key/fill terms were raised slightly so dark Overlord
 albedos remain readable.
 
-**2026-11-27 terrain soil atlas.** The heightfield used to be drawn with the
-flat pipeline because it had no UVs. The map's terrain texture palette
-(`[142]TS\0`, `Terrain Textures Dwarf`) resolves through the library to a
-`terrain_palettes/*.json` whose `soil_objects_texture` names the 512x512 soil
-atlas. Terrain vertices encode a 4-bit tile index in their color; the loader
-now builds 4x4 atlas UVs from that index plus the horizontal position, so the
-terrain uses the normal textured pipeline. `TERRAIN_ATLAS` in the level log
-reports whether the atlas was found. The palette asset is named after its BMP,
-not after `palette_name`, so the lookup scans every terrain-palette project and
-matches the JSON's `palette_name`; the texture file gains a second `.dds`, so
-file matching is by normalized substring. The level log also writes
-`TERRAIN_ATLAS_FILE` and `UNTEXTURED_DETAILS` (first 40 meshes) to separate
+**2026-11-27 terrain ground texture.** The heightfield used to be drawn with
+the flat pipeline because it had no UVs. The map's terrain palette
+(`Terrain Textures Dwarf`) resolves through the library to a
+`terrain_palettes/*.json` whose `textures` array contains a `Base Diffuse`
+entry — `terrain_dwarf.dds`, a full-map 2048x2048 ground image. The earlier
+attempt used `environment.soil_objects_texture` instead: that 512x512 image is
+a decal atlas of transparent soil objects (its first pixels are white with
+alpha 0), so tiling it produced the white holes seen in the viewport. Terrain
+UVs now map the horizontal extent once over the base diffuse instead of
+repeating a 4x4 atlas every eight world units. The palette asset is named after
+its BMP, not after `palette_name`, so the lookup scans every terrain-palette
+project and matches the JSON's `palette_name`; file matching is by normalized
+substring because the on-disk name gains a second `.dds`. The level log writes
+`TERRAIN_GROUND_FILE` plus `UNTEXTURED_DETAILS` (first 40 meshes) to separate
 missing material bindings from intentionally untextured locators.
 
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
