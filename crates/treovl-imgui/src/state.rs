@@ -289,6 +289,21 @@ pub(crate) struct TexturePreview {
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
 }
 
+/// Editor state for the CE-style Material Editor panel.
+#[derive(Default)]
+pub(crate) struct MaterialEditorState {
+    pub(crate) filter: String,
+    /// Discovered `edit/materials/*.json` files, cached until restart.
+    pub(crate) paths: Vec<PathBuf>,
+    pub(crate) selected: Option<usize>,
+    /// Open document: material path plus its parsed JSON.
+    pub(crate) doc: Option<(PathBuf, serde_json::Value)>,
+    pub(crate) dirty: bool,
+    pub(crate) message: String,
+    /// Diffuse / normal / mask previews, uploaded by the runtime.
+    pub(crate) previews: [TexturePreview; 3],
+}
+
 #[derive(Default)]
 pub(crate) struct CameraInput {
     pub keys: std::collections::HashSet<winit::keyboard::KeyCode>,
@@ -352,6 +367,7 @@ pub(crate) struct App {
     pub(crate) show_mods: bool,
     /// Texture inspector state.
     pub(crate) tex_preview: TexturePreview,
+    pub(crate) material_editor: MaterialEditorState,
     pub(crate) mesh_stats: MeshStatsCache,
     pub(crate) rig_cache: RigCache,
     pub(crate) facefx_cache: FaceFxCache,
@@ -455,6 +471,7 @@ impl App {
             mod_id: String::new(),
             show_mods: false,
             tex_preview: TexturePreview::default(),
+            material_editor: MaterialEditorState::default(),
             mesh_stats: MeshStatsCache::default(),
             rig_cache: RigCache::default(),
             facefx_cache: FaceFxCache::default(),

@@ -747,6 +747,7 @@ impl AppHandler {
                 scene_info,
                 scene: app.scene.as_ref(),
                 tex_preview: &mut app.tex_preview,
+                material_editor: &mut app.material_editor,
                 mesh_stats: &mut app.mesh_stats,
                 rig_cache: &mut app.rig_cache,
                 facefx_cache: &mut app.facefx_cache,
@@ -796,48 +797,56 @@ impl AppHandler {
         app.show_mods = show_mods;
         app.mod_id = mod_id;
 
-        // Upload a decoded texture preview once per newly selected texture.
-        if let Some((rgba, tw, th)) = app.tex_preview.pending.take() {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("texture-preview"),
-                size: wgpu::Extent3d {
-                    width: tw.max(1),
-                    height: th.max(1),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &rgba,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(tw * 4),
-                    rows_per_image: Some(th),
-                },
-                wgpu::Extent3d {
-                    width: tw.max(1),
-                    height: th.max(1),
-                    depth_or_array_layers: 1,
-                },
-            );
-            let view = texture.create_view(&Default::default());
-            let id = app
-                .renderer
-                .as_mut()
-                .and_then(|r| r.register_external_texture(&view).ok());
-            app.tex_preview.texture = Some(texture);
-            app.tex_preview.id = id;
+        // Upload decoded texture previews once per newly selected texture.
+        // The inspector and the three Material Editor slots share this path.
+        let mut pending_previews: Vec<&mut crate::state::TexturePreview> =
+            vec![&mut app.tex_preview];
+        for slot in app.material_editor.previews.iter_mut() {
+            pending_previews.push(slot);
+        }
+        for preview in pending_previews {
+            if let Some((rgba, tw, th)) = preview.pending.take() {
+                let texture = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("texture-preview"),
+                    size: wgpu::Extent3d {
+                        width: tw.max(1),
+                        height: th.max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &rgba,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(tw * 4),
+                        rows_per_image: Some(th),
+                    },
+                    wgpu::Extent3d {
+                        width: tw.max(1),
+                        height: th.max(1),
+                        depth_or_array_layers: 1,
+                    },
+                );
+                let view = texture.create_view(&Default::default());
+                let id = app
+                    .renderer
+                    .as_mut()
+                    .and_then(|r| r.register_external_texture(&view).ok());
+                preview.texture = Some(texture);
+                preview.id = id;
+            }
         }
         // Apply View / Add / Object menu actions from the viewport header.
         if let Some(v) = pending_view.borrow_mut().take() {

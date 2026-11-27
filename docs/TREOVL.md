@@ -3017,7 +3017,12 @@ name, total object count, a name/source/kind filter, grouped trees
 (`Terrain / Objects / Actors / Effects / Locators / Scene entities`) and a
 `Clear Scene` button that empties the level parts. Selecting a row inspects its
 source, original instance position, vertex/triangle counts, material id and
-texture state. `CVars` exposes real render variables
+texture state. The `Material Editor` tab is a CE-style JSON-only inspector:
+it discovers `edit/materials/*.json` in the open project and in the whole-game
+library, shows the Diffuse/Normal/Mask slots with decoded texture previews, lets
+the operator replace a slot with a DDS from that project's `edit/textures`,
+clear it, save the JSON back (updating `state.json` through `mark_leaf_custom`)
+and reload the level. Binary chunks are never written. `CVars` exposes real render variables
 (shadows, AO, wire, xray, brightness, SSR strength, light set, shading preset)
 bound to `ViewportSettings`. Window positions and dock splits persist through
 `imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,
