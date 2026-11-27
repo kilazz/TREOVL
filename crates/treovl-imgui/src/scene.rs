@@ -440,21 +440,6 @@ impl SceneRenderer {
         }
     }
 
-    /// Keep the free camera in a stable state: a unit orbit arm means the
-    /// target is effectively the eye, so turning cannot swing it by tens of
-    /// units. The visible eye position is preserved exactly.
-    pub fn ensure_free_camera(&mut self) {
-        // Do NOT preserve the eye here: classic zoom/view buttons change the
-        // orbit distance, and re-centering the target by that delta produced
-        // multi-frame target jumps of tens of units. Keep the target and just
-        // collapse the arm; the eye follows the target smoothly afterwards.
-        if (self.camera.distance - 1.0).abs() < 0.001 {
-            return;
-        }
-        self.camera.distance = 1.0;
-        self.dirty = true;
-    }
-
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.camera.yaw += dx * 0.01;
         self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
@@ -463,38 +448,6 @@ impl SceneRenderer {
     pub fn zoom(&mut self, delta: f32) {
         self.camera.zoom(1.0 + delta * 0.01);
         self.dirty = true;
-    }
-    /// Free-camera look: rotate around the eye, not the orbit target.
-    /// The orbit model stores target+distance, so the previous target has to
-    /// be moved as well to keep the camera eye fixed while turning.
-    pub fn fly_look(&mut self, dx: f32, dy: f32) {
-        let eye = self.camera_eye();
-        self.camera.yaw += dx * 0.01;
-        self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
-        let offset = self.camera_offset();
-        let target = eye - offset;
-        self.camera.target.x = target.x;
-        self.camera.target.y = target.y;
-        self.camera.target.z = target.z;
-        self.dirty = true;
-    }
-
-    fn camera_offset(&self) -> glam::Vec3 {
-        let yaw = self.camera.yaw;
-        let pitch = self.camera.pitch;
-        glam::Vec3::new(
-            yaw.sin() * pitch.cos(),
-            pitch.sin(),
-            yaw.cos() * pitch.cos(),
-        ) * self.camera.distance
-    }
-
-    fn camera_eye(&self) -> glam::Vec3 {
-        glam::Vec3::new(
-            self.camera.target.x,
-            self.camera.target.y,
-            self.camera.target.z,
-        ) + self.camera_offset()
     }
 
     /// Free-camera fly: move along the full camera basis including pitch.

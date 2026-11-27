@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, WindowEvent};
-use winit::window::CursorGrabMode;
 use winit::event_loop::ActiveEventLoop;
+use winit::window::CursorGrabMode;
 use winit::window::{Window, WindowId};
 
 use crate::{
@@ -255,7 +255,6 @@ fn apply_free_camera(app: &mut App) {
     let Some(scene) = app.scene.as_mut() else {
         return;
     };
-    scene.ensure_free_camera();
     use winit::keyboard::KeyCode;
     let keys = &app.camera_input.keys;
     let down = |code: KeyCode| keys.contains(&code);
@@ -282,7 +281,7 @@ fn apply_free_camera(app: &mut App) {
     let dx = app.camera_input.mouse_dx;
     let dy = app.camera_input.mouse_dy;
     if dx.abs() > 0.01 || dy.abs() > 0.01 {
-        scene.fly_look(dx, dy);
+        scene.orbit(dx, dy);
     }
     if right != 0.0 || forward != 0.0 || up != 0.0 {
         scene.fly(right * boost, forward * boost, up * boost);
