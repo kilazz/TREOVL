@@ -16,6 +16,129 @@ use crate::{
     state::*,
     ui::{UiContext, draw_ui},
 };
+/// Render the Material Editor sphere with the shipped mesh pipeline.
+fn update_material_sphere(
+    ed: &mut MaterialEditorState,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    imgui_renderer: &mut Option<dear_imgui_wgpu::WgpuRenderer>,
+) {
+    let Some((path, doc)) = ed.doc.as_ref() else {
+        ed.sphere = None;
+        return;
+    };
+    let Some(project_dir) = path.ancestors().nth(3).map(|p| p.to_path_buf()) else {
+        return;
+    };
+    let (stamp_time, stamp_size) = file_stamp(path);
+    let stamp = (path.to_string_lossy().into_owned(), stamp_time, stamp_size);
+
+    if ed.sphere.is_none() {
+        let Ok(renderer) = treovl_render::WgpuRenderer::new_with_device(device.clone(), queue.clone())
+        else {
+            return;
+        };
+        let size = (192u32, 192u32);
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("material-preview-sphere"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let id = imgui_renderer
+            .as_mut()
+            .and_then(|r| r.register_external_texture(&view).ok());
+        let camera = treovl_render::ViewportCamera {
+            yaw: 0.785,
+            pitch: 0.35,
+            distance: 3.2,
+            target: treovl_core::engine::math::Vector3::default(),
+            fov_degrees: 45.0,
+            lighting_mode: 0,
+            up_axis: 0,
+        };
+        ed.sphere = Some(MaterialSpherePreview {
+            renderer,
+            texture,
+            view,
+            id,
+            camera,
+            mesh: crate::material_sphere::sphere_mesh(),
+            stamp: (String::new(), 0, 0),
+            size,
+        });
+    }
+
+    let Some(sphere) = ed.sphere.as_mut() else {
+        return;
+    };
+    if sphere.stamp != stamp {
+        crate::material_sphere::apply_material_textures(&mut sphere.mesh, doc, &project_dir);
+        sphere.stamp = stamp;
+    }
+    fn tex<'a>(
+        t: &'a Option<Arc<(u32, u32, Vec<u8>)>>,
+    ) -> Option<treovl_render::TextureData<'a>> {
+        t.as_ref().map(|v| treovl_render::TextureData {
+            width: v.0,
+            height: v.1,
+            rgba: &v.2,
+        })
+    }
+    let mesh = &sphere.mesh;
+    let draw = treovl_render::SubmeshDrawData {
+        positions: &mesh.rest_positions,
+        indices: &mesh.indices,
+        normals: &mesh.rest_normals,
+        tangents: &mesh.rest_tangents,
+        uvs: &mesh.uvs,
+        joints: &mesh.joints,
+        weights: &mesh.weights,
+        has_skin_data: false,
+        joint_remap: None,
+        texture: tex(&mesh.texture),
+        normal_texture: tex(&mesh.normal_texture),
+        mask_texture: tex(&mesh.mask_texture),
+    };
+    let options = treovl_render::RenderOptions {
+        is_skinning_enabled: false,
+        show_grid: false,
+        show_axes: false,
+        show_wire: false,
+        show_xray: false,
+        skin_debug: false,
+        smooth_weights: false,
+        shadows: true,
+        ao: false,
+        ssr_strength: 0.0,
+        far_plane: 100.0,
+        skin_debug_bone: None,
+        surface_wire: false,
+        wire_opacity: 1.0,
+        brightness: 1.0,
+        light_set: 0,
+        point_lights: [treovl_render::PointLight::default(); 8],
+        point_light_count: 0,
+        debug_view: 0,
+        size: sphere.size,
+        bounds_min: [-1.0, -1.0, -1.0],
+        bounds_max: [1.0, 1.0, 1.0],
+    };
+    let view = sphere.view.clone();
+    sphere
+        .renderer
+        .render_to_view(&[draw], &[], &[], options, &sphere.camera, &view);
+}
+
 pub(crate) struct AppHandler {
     pub(crate) app: App,
 }
@@ -848,6 +971,12 @@ impl AppHandler {
                 preview.id = id;
             }
         }
+        update_material_sphere(
+            &mut app.material_editor,
+            device,
+            queue,
+            &mut app.renderer,
+        );
         // Apply View / Add / Object menu actions from the viewport header.
         if let Some(v) = pending_view.borrow_mut().take() {
             if let Some(s) = app.scene.as_mut() {

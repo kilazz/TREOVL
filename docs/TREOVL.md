@@ -3040,7 +3040,12 @@ it discovers `edit/materials/*.json` in the open project and in the whole-game
 library, shows the Diffuse/Normal/Mask slots with decoded texture previews, lets
 the operator replace a slot with a DDS from that project's `edit/textures`,
 clear it, save the JSON back (updating `state.json` through `mark_leaf_custom`)
-and reload the level. Binary chunks are never written. `CVars` exposes real render variables
+and reload the level. A 192x192 shaded sphere is rendered offscreen through the
+same `treovl-render` mesh pipeline (with the material's diffuse, normal and
+mask rebound) and shown next to the slots; editable scalar properties are the
+real Overlord blocks 45 (mask opacity), 46 (normal strength) and 47 (specular
+power). Binary chunks are never written. The mask texture is block 44, not 41;
+the texture resolver was corrected to match. `CVars` exposes real render variables
 (shadows, AO, wire, xray, brightness, SSR strength, light set, shading preset)
 bound to `ViewportSettings`. Window positions and dock splits persist through
 `imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,

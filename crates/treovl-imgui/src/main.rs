@@ -6,6 +6,7 @@ mod dialogs;
 mod i18n;
 mod icons;
 mod logs;
+mod material_sphere;
 mod png_decode;
 mod runtime;
 mod scene;

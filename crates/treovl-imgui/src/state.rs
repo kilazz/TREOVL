@@ -289,6 +289,21 @@ pub(crate) struct TexturePreview {
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
 }
 
+/// Offscreen sphere rendered with the real Overlord mesh pipeline.
+pub(crate) struct MaterialSpherePreview {
+    pub(crate) renderer: treovl_render::WgpuRenderer,
+    /// Kept alive as the GPU backing store for `view`.
+    #[allow(dead_code)]
+    pub(crate) texture: wgpu::Texture,
+    pub(crate) view: wgpu::TextureView,
+    pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
+    pub(crate) camera: treovl_render::ViewportCamera,
+    pub(crate) mesh: treovl_core::engine::project::types::RenderSubmesh,
+    /// Material path + stamp of the last decoded texture set.
+    pub(crate) stamp: (String, u128, u64),
+    pub(crate) size: (u32, u32),
+}
+
 /// Editor state for the CE-style Material Editor panel.
 #[derive(Default)]
 pub(crate) struct MaterialEditorState {
@@ -302,6 +317,8 @@ pub(crate) struct MaterialEditorState {
     pub(crate) message: String,
     /// Diffuse / normal / mask previews, uploaded by the runtime.
     pub(crate) previews: [TexturePreview; 3],
+    /// Shaded sphere preview using the shipped mesh shader.
+    pub(crate) sphere: Option<MaterialSpherePreview>,
 }
 
 #[derive(Default)]

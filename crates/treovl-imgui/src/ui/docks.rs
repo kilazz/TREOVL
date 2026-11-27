@@ -416,12 +416,24 @@ fn draw_material_editor(
         .map(|p| p.display().to_string())
         .unwrap_or_default();
     ui.text(format!("Project: {owner}"));
+    if let Some(sphere) = ed.sphere.as_ref() {
+        if let Some(id) = sphere.id {
+            ui.image(id.texture_id(), [192.0, 192.0]);
+            ui.same_line();
+            ui.text("Sphere preview\nOverlord mesh pipeline\nStudio lighting");
+        } else {
+            ui.text_disabled("Sphere preview unavailable");
+        }
+    } else {
+        ui.text_disabled("Sphere preview initializing...");
+    }
+    ui.separator();
 
     let project_dir = path.ancestors().nth(3).map(|p| p.to_path_buf());
     for (slot, (label, id, role)) in [
         ("Diffuse", 30u64, "diffuse"),
         ("Normal", 42, "normal"),
-        ("Mask", 41, "mask"),
+        ("Mask", 44, "mask"),
     ]
     .into_iter()
     .enumerate()
@@ -495,6 +507,36 @@ fn draw_material_editor(
             ed.dirty = true;
             ed.message = format!("{label} cleared (not saved)");
         }
+    }
+
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "BASE PROPERTIES");
+    for (label, id) in [
+        ("Mask Opacity / Threshold", 45u64),
+        ("Normal Strength", 46),
+        ("Specular Power", 47),
+    ] {
+        let Some(block) = doc
+            .get_mut("blocks")
+            .and_then(|b| b.as_array_mut())
+            .and_then(|blocks| {
+                blocks
+                    .iter_mut()
+                    .find(|b| b.get("id").and_then(|v| v.as_u64()) == Some(id))
+            })
+        else {
+            continue;
+        };
+        let mut value = block
+            .get("float_value")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0) as f32;
+        if ui.slider(format!("##mat_scalar_{id}"), 0.0, 10.0, &mut value) {
+            block["float_value"] = serde_json::json!(value);
+            ed.dirty = true;
+        }
+        ui.same_line();
+        ui.text(format!("{label}: {value:.2}"));
     }
 
     ui.separator();

@@ -177,7 +177,8 @@ pub fn resolve_smart_textures_for_mesh(
                             } else if (role.contains("Mask")
                                 || role.contains("Specular")
                                 || role.contains("Gloss")
-                                || b_id == 41)
+                                || b_id == 41
+                                || b_id == 44)
                                 && mask_filename.is_none()
                             {
                                 mask_filename = Some(tex_name.to_string());
