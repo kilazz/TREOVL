@@ -72,6 +72,14 @@ impl SceneRenderer {
             self.camera.target.z = center[2];
             self.camera.distance = (radius * 1.6).clamp(3.5, 20000.0);
         }
+        crate::logs::append(
+            "treovl_app.log",
+            &format!(
+                "CAMERA_FRAMED target={:?} dist={}",
+                self.camera_target(),
+                self.camera.distance
+            ),
+        );
         self.level_parts = parts;
         // A freshly opened level starts its NLA timeline at 0 with a stable
         // duration; previous scrub position and stale duration are discarded.

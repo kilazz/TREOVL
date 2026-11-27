@@ -108,6 +108,10 @@ impl ApplicationHandler for AppHandler {
         self.app.queue = Some(queue);
         self.app.renderer = Some(renderer);
         self.app.log("[+] WGPU renderer initialized.");
+        crate::logs::append(
+            "treovl_app.log",
+            &format!("FREE_CAM_MODE {}", self.app.viewport.free_camera),
+        );
     }
 
     #[allow(clippy::collapsible_match)]
@@ -141,7 +145,8 @@ impl ApplicationHandler for AppHandler {
                         }
                     }
                     static KEY_LOG: AtomicU32 = AtomicU32::new(0);
-                    if KEY_LOG.fetch_add(1, Ordering::Relaxed).is_multiple_of(60) {
+                    let n = KEY_LOG.fetch_add(1, Ordering::Relaxed);
+                    if n == 0 || n.is_multiple_of(60) {
                         crate::logs::append(
                             "treovl_app.log",
                             &format!("KEY_EVENT {code:?} {:?}", key.state),
@@ -263,15 +268,18 @@ fn apply_free_camera(app: &mut App) {
         scene.fly(right * boost, forward * boost, up * boost);
     }
     static LOG: AtomicU32 = AtomicU32::new(0);
+    let log_n = LOG.fetch_add(1, Ordering::Relaxed);
     if (right != 0.0 || forward != 0.0 || up != 0.0 || dx.abs() > 0.01 || dy.abs() > 0.01)
-        && LOG.fetch_add(1, Ordering::Relaxed).is_multiple_of(120)
+        && (log_n == 0 || log_n.is_multiple_of(120))
     {
         crate::logs::append(
             "treovl_app.log",
             &format!(
-                "FREE_CAM keys={} rmb={} dx={dx} dy={dy}",
+                "FREE_CAM keys={} rmb={} dx={dx} dy={dy} target={:?} dist={}",
                 keys.len(),
-                app.camera_input.right_down
+                app.camera_input.right_down,
+                scene.camera_target(),
+                scene.camera_distance()
             ),
         );
     }

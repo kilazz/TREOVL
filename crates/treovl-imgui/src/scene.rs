@@ -417,6 +417,18 @@ impl SceneRenderer {
         }
         self.dirty = true;
     }
+    pub fn camera_target(&self) -> [f32; 3] {
+        [
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        ]
+    }
+
+    pub fn camera_distance(&self) -> f32 {
+        self.camera.distance
+    }
+
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.camera.yaw += dx * 0.01;
         self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
@@ -473,7 +485,7 @@ impl SceneRenderer {
         let up_vec = right_vec.cross(fwd).normalize_or_zero();
         // Decouple fly speed from orbit distance: after auto-framing a large
         // level distance can be thousands, which teleported the camera.
-        let step = (self.camera.distance.max(1.0) * 0.01).clamp(0.2, 20.0);
+        let step = (self.camera.distance.max(1.0) * 0.03).clamp(0.5, 150.0);
         let delta = (right_vec * right + fwd * forward + up_vec * up) * step;
         self.camera.target.x += delta.x;
         self.camera.target.y += delta.y;
