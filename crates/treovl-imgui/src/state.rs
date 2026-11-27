@@ -291,7 +291,7 @@ pub(crate) struct TexturePreview {
 
 #[derive(Default)]
 pub(crate) struct CameraInput {
-    pub keys: std::collections::HashSet<winit::keyboard::PhysicalKey>,
+    pub keys: std::collections::HashSet<winit::keyboard::KeyCode>,
     pub right_down: bool,
     pub mouse_dx: f32,
     pub mouse_dy: f32,

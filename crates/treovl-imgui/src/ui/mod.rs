@@ -195,7 +195,6 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         ctx.scene.on_orbit,
         ctx.scene.on_zoom,
         ctx.scene.on_pan,
-
         ctx.scene.on_select_object,
         ctx.scene.on_toggle_play,
         ctx.scene.on_set_time,

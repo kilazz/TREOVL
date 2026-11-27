@@ -209,7 +209,6 @@ pub(crate) fn draw_docked_workspace(
             on_orbit,
             on_zoom,
             on_pan,
-
             on_select_object,
         );
     });

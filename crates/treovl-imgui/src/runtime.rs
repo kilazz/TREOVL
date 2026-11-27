@@ -131,14 +131,27 @@ impl ApplicationHandler for AppHandler {
         match &event {
             WindowEvent::KeyboardInput { event: key, .. } => {
                 use winit::event::ElementState;
-                match key.state {
-                    ElementState::Pressed => {
-                        self.app.camera_input.keys.insert(key.physical_key);
+                if let Some(code) = camera_key_code(key) {
+                    match key.state {
+                        ElementState::Pressed => {
+                            self.app.camera_input.keys.insert(code);
+                        }
+                        ElementState::Released => {
+                            self.app.camera_input.keys.remove(&code);
+                        }
                     }
-                    ElementState::Released => {
-                        self.app.camera_input.keys.remove(&key.physical_key);
+                    static KEY_LOG: AtomicU32 = AtomicU32::new(0);
+                    if KEY_LOG.fetch_add(1, Ordering::Relaxed).is_multiple_of(60) {
+                        crate::logs::append(
+                            "treovl_app.log",
+                            &format!("KEY_EVENT {code:?} {:?}", key.state),
+                        );
                     }
                 }
+            }
+            WindowEvent::Focused(false) => {
+                self.app.camera_input.keys.clear();
+                self.app.camera_input.right_down = false;
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if *button == winit::event::MouseButton::Right {
@@ -191,6 +204,25 @@ impl ApplicationHandler for AppHandler {
     }
 }
 
+/// Accept both physical keys and logical characters/layouts.
+fn camera_key_code(key: &winit::event::KeyEvent) -> Option<winit::keyboard::KeyCode> {
+    use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    if let PhysicalKey::Code(code) = key.physical_key {
+        return Some(code);
+    }
+    match &key.logical_key {
+        Key::Character(text) => match text.to_ascii_lowercase().as_str() {
+            "w" => Some(KeyCode::KeyW),
+            "a" => Some(KeyCode::KeyA),
+            "s" => Some(KeyCode::KeyS),
+            "d" => Some(KeyCode::KeyD),
+            _ => None,
+        },
+        Key::Named(NamedKey::Shift) => Some(KeyCode::ShiftLeft),
+        _ => None,
+    }
+}
+
 /// Apply raw winit input to the Free Camera once per frame.
 fn apply_free_camera(app: &mut App) {
     if !app.viewport.free_camera {
@@ -199,9 +231,9 @@ fn apply_free_camera(app: &mut App) {
     let Some(scene) = app.scene.as_mut() else {
         return;
     };
-    use winit::keyboard::{KeyCode, PhysicalKey};
+    use winit::keyboard::KeyCode;
     let keys = &app.camera_input.keys;
-    let down = |code: KeyCode| keys.contains(&PhysicalKey::Code(code));
+    let down = |code: KeyCode| keys.contains(&code);
     let boost = if down(KeyCode::ShiftLeft) || down(KeyCode::ShiftRight) {
         3.0
     } else {
@@ -209,7 +241,7 @@ fn apply_free_camera(app: &mut App) {
     };
     let mut right = 0.0;
     let mut forward = 0.0;
-    let mut up = 0.0;
+    let up = 0.0;
     if down(KeyCode::KeyW) {
         forward += 1.0;
     }
@@ -221,12 +253,6 @@ fn apply_free_camera(app: &mut App) {
     }
     if down(KeyCode::KeyA) {
         right -= 1.0;
-    }
-    if down(KeyCode::KeyE) {
-        up += 1.0;
-    }
-    if down(KeyCode::KeyQ) {
-        up -= 1.0;
     }
     let dx = app.camera_input.mouse_dx;
     let dy = app.camera_input.mouse_dy;
@@ -242,7 +268,11 @@ fn apply_free_camera(app: &mut App) {
     {
         crate::logs::append(
             "treovl_app.log",
-            &format!("FREE_CAM keys={} rmb={} dx={dx} dy={dy}", keys.len(), app.camera_input.right_down),
+            &format!(
+                "FREE_CAM keys={} rmb={} dx={dx} dy={dy}",
+                keys.len(),
+                app.camera_input.right_down
+            ),
         );
     }
     app.camera_input.mouse_dx = 0.0;

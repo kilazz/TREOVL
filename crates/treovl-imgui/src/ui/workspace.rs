@@ -210,12 +210,6 @@ pub(crate) fn draw_viewport_content(
             if ui.is_key_down(dear_imgui_rs::Key::D) {
                 on_pan(1.0, 0.0, 0.0);
             }
-            if ui.is_key_down(dear_imgui_rs::Key::Q) {
-                on_pan(0.0, 0.0, -1.0);
-            }
-            if ui.is_key_down(dear_imgui_rs::Key::E) {
-                on_pan(0.0, 0.0, 1.0);
-            }
         }
         if ui.get_mouse_wheel() != 0.0 {
             on_zoom(ui.get_mouse_wheel());
