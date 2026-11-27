@@ -365,6 +365,9 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
             if let Some(v) = fact.get("vtable").and_then(|v| v.as_str()) {
                 ui.text(format!("Vtable: {v}"));
             }
+            if let Some(v) = fact.get("verified").and_then(|v| v.as_str()) {
+                ui.text_colored(theme::accent::MINT, format!("Verified: {v}"));
+            }
             if let Some(n) = fact.get("note").and_then(|v| v.as_str()) {
                 ui.text_wrapped(n);
             }

@@ -2674,6 +2674,23 @@ added `TGCSoilCoverManager` (0x96e690), `TGCTerrainTypeList` (0x96e814) and
 `TGCFlatBottomPlacerResource` (0x96de48) points at base `0x9ac3ec`, whose
 region contains the name `TPushableOR` (candidate, not confirmed).
 
+**2026-11-28 verification of the docs-fed facts (fresh Ghidra pass).** The
+four RTTI strings were confirmed at their exact addresses: `TAttachPointList`
+0x974C98, `TAttachPoint` 0x9B2364, `.?AVTAttachPointList@@` 0xA6D2A8,
+`.?AVTAttachPoint@@` 0xA73EF0. `FUN_00582350` disassembly contains
+`MOV ESI,0x46105A` at 0x582946 and `MOV ESI,0x46105B` at 0x58295A, each
+followed by a call to dispatcher `FUN_00443AF0`; the immediate bytes
+`5A 10 46 00` start at 0x582947, one byte later than the old note claimed.
+`FUN_00587710` is `mov eax,0x46105B; ret`, confirmed. `FUN_00587720` compares
+`TAttachPointList` **and also** `TEObjectList`/`TEObject`, so the IsKindOf set
+is wider than the earlier note. The three material vtable pairs were confirmed
+byte-for-byte: 0x964784 (0x486500 + 0x486330), 0x9648F4 (0x488290 + 0x487FE0),
+0x964F54 (0x48FC00 + 0x48F990). For the actor pair both functions occur in
+both vtable regions, but at 0x98C1AC/0x98C1B4 and 0x993B74/0x993B7C — the old
+note gave one slot address from each region. `TAttachPointList`'s constructor
+`FUN_00587640` assigns base 0x95a4ec then 0x9752a4, confirming the generic
+vtable claim.
+
 **2026-11-28 terrain tile baking.** Flat per-triangle tile indices left
 triangular staircases at material borders (visible as dark triangular trails).
 The loader now bakes one diffuse texel per terrain grid cell: for each vertex
