@@ -2964,6 +2964,11 @@ next to `Resources`. `AssetLibrary::scan(game_root)` walks that folder directly;
 there is no fallback to `Resources\zzzzzzzz\game` anywhere. The 174 PRPs + 2 PSP
 were unpacked there (176 projects, 71163 chunks).
 
+**2026-11-27 no marker heuristics.** The tag-unanimous fallback and entity-link
+mesh inheritance were removed. Unresolved markers are plain locators again;
+`DONE ... locators=N` is authoritative. Infrastructure fallbacks (GPU textures,
+`TREOVL_DATA_DIR`, i18n keys) are intentional and kept.
+
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay
 readable. `GuiAction` moved out of the monolithic `state.rs` into
