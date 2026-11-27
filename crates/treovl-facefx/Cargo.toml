@@ -2,6 +2,9 @@
 name = "treovl-facefx"
 version = "1.0.0"
 edition = "2024"
+# FaceFX research binaries are optional ground truth; keep sources, do not
+# build them during a normal workspace build.
+autobins = false
 
 [dependencies]
 treovl-base = { path = "../treovl-base" }

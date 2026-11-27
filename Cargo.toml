@@ -6,6 +6,9 @@ resolver = "2"
 name = "TREOVL"
 version = "1.0.0"
 edition = "2024"
+# src/bin/ contains one-off R&D helpers. They are kept as source but must not
+# be produced by a normal workspace build; only TREOVL.exe is needed.
+autobins = false
 
 [lib]
 name = "TREOVL"
