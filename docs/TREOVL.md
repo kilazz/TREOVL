@@ -2615,8 +2615,11 @@ entry — `terrain_dwarf.dds`, a full-map 2048x2048 ground image. The earlier
 attempt used `environment.soil_objects_texture` instead: that 512x512 image is
 a decal atlas of transparent soil objects (its first pixels are white with
 alpha 0), so tiling it produced the white holes seen in the viewport. Terrain
-UVs now map the horizontal extent once over the base diffuse instead of
-repeating a 4x4 atlas every eight world units. The palette asset is named after
+UVs now select one of the 16 tiles in that image using the vertex's 4-bit
+material index and repeat the tile every 64 world units; a half-texel inset
+keeps linear filtering from bleeding into the neighbouring tile. Mapping the
+whole image once produced large rectangular patches instead of blended
+terrain. The palette asset is named after
 its BMP, not after `palette_name`, so the lookup scans every terrain-palette
 project and matches the JSON's `palette_name`; file matching is by normalized
 substring because the on-disk name gains a second `.dds`. The level log writes

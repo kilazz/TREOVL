@@ -474,16 +474,26 @@ fn terrain_part(
     } else {
         level_log(&format!("TERRAIN_GROUND_MISS palette={palette_name:?}"));
     }
-    // The base diffuse is a full-map image (2048x2048 on PlayerMap), so map
-    // the horizontal extent once instead of repeating a decal atlas per cell.
-    let span_x = (geom.max_pos[0] - geom.min_pos[0]).max(1e-3);
-    let span_z = (geom.max_pos[2] - geom.min_pos[2]).max(1e-3);
+    // `terrain_dwarf.dds` is an atlas of 16 terrain tiles (4x4), selected by
+    // the 4-bit material index stored in each vertex color. The in-tile
+    // coordinate repeats with world position so one tile covers many terrain
+    // cells instead of a single giant quadrant of the map.
     let uvs: Vec<Vector2> = geom
         .positions
         .iter()
-        .map(|p| Vector2 {
-            x: (p[0] - geom.min_pos[0]) / span_x,
-            y: (p[2] - geom.min_pos[2]) / span_z,
+        .zip(geom.colors.iter())
+        .map(|(p, c)| {
+            let tile = ((c[0] * 15.0).round() as usize).clamp(0, 15);
+            let tx = (tile % 4) as f32;
+            let ty = (tile / 4) as f32;
+            let cell = 64.0f32;
+            let lu = p[0].rem_euclid(cell) / cell;
+            let lv = p[2].rem_euclid(cell) / cell;
+            // Half-texel inset stops linear filtering bleeding into the next tile.
+            Vector2 {
+                x: (tx + 0.002 + lu * 0.996) / 4.0,
+                y: (ty + 0.002 + lv * 0.996) / 4.0,
+            }
         })
         .collect();
     // Terrain geometry is already Y-up (x/z horizontal, y = elevation 12..27).
@@ -1085,4 +1095,3 @@ impl App {
         }
     }
 }
-
