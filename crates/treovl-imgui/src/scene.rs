@@ -157,6 +157,8 @@ pub struct SceneRenderer {
     bounds_max: [f32; 3],
     /// Shared camera far plane, independent of mesh vs level.
     far_plane: f32,
+    /// Free Camera movement speed.
+    fly_speed: f32,
     has_custom_mesh: bool,
     // Animation state (kept for API compatibility)
     time: f32,
@@ -248,6 +250,7 @@ impl SceneRenderer {
             bounds_min: [-1.0; 3],
             bounds_max: [1.0; 3],
             far_plane: 20_000.0,
+            fly_speed: 2.5,
             has_custom_mesh: false,
             time: 0.0,
             playing: false,
@@ -432,6 +435,14 @@ impl SceneRenderer {
         self.camera.distance
     }
 
+    pub fn set_fly_speed(&mut self, value: f32) {
+        let value = value.clamp(0.05, 50.0);
+        if (self.fly_speed - value).abs() > 0.001 {
+            self.fly_speed = value;
+            crate::logs::append("treovl_app.log", &format!("CAMERA_SPEED {value}"));
+        }
+    }
+
     pub fn set_far_plane(&mut self, value: f32) {
         let value = value.clamp(100.0, 500_000.0);
         if (self.far_plane - value).abs() > 0.1 {
@@ -465,7 +476,7 @@ impl SceneRenderer {
         let up_vec = right_vec.cross(fwd).normalize_or_zero();
         // Free camera speed is constant; the orbit arm is a unit vector in
         // this mode, so movement does not scale with level bounds.
-        let step = 0.5;
+        let step = self.fly_speed;
         let delta = (right_vec * right + fwd * forward + up_vec * up) * step;
         self.camera.target.x += delta.x;
         self.camera.target.y += delta.y;

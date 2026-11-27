@@ -106,6 +106,8 @@ pub struct ViewportSettings {
     pub ssr_strength: f32,
     /// Shared camera far plane for meshes and whole levels.
     pub far_plane: f32,
+    /// Free Camera movement speed (world units per frame).
+    pub camera_speed: f32,
     pub light_set: usize,
     pub body_anim: usize,
     pub facefx_anim: usize,
@@ -137,6 +139,7 @@ impl Default for ViewportSettings {
             brightness: 0.7,
             ssr_strength: 0.35,
             far_plane: 20_000.0,
+            camera_speed: 2.5,
             light_set: 0,
             body_anim: 0,
             facefx_anim: 0,

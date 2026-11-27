@@ -401,4 +401,3 @@ mod face_blob_tests {
         assert_eq!(bones.len(), names.len());
     }
 }
-

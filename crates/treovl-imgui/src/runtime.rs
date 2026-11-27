@@ -482,6 +482,7 @@ impl AppHandler {
                 }
                 s.set_selected(vp.selected_object);
                 s.set_far_plane(vp.far_plane);
+                s.set_fly_speed(vp.camera_speed);
                 // Keep the offscreen texture (and thus camera aspect ratio) in
                 // sync with the actual ImGui viewport rectangle.
                 s.resize(
