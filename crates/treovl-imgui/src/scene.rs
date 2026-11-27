@@ -433,16 +433,14 @@ impl SceneRenderer {
     /// target is effectively the eye, so turning cannot swing it by tens of
     /// units. The visible eye position is preserved exactly.
     pub fn ensure_free_camera(&mut self) {
+        // Do NOT preserve the eye here: classic zoom/view buttons change the
+        // orbit distance, and re-centering the target by that delta produced
+        // multi-frame target jumps of tens of units. Keep the target and just
+        // collapse the arm; the eye follows the target smoothly afterwards.
         if (self.camera.distance - 1.0).abs() < 0.001 {
             return;
         }
-        let eye = self.camera_eye();
         self.camera.distance = 1.0;
-        let offset = self.camera_offset();
-        let target = eye - offset;
-        self.camera.target.x = target.x;
-        self.camera.target.y = target.y;
-        self.camera.target.z = target.z;
         self.dirty = true;
     }
 
