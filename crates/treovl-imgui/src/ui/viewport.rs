@@ -333,12 +333,9 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     ui.set_next_item_width(70.0);
     ui.slider("##camera_speed", 0.05, 50.0, &mut vp.camera_speed);
-    // Manual orientation: [Terr/Obj] [X/Y/Z] [-] angle [+], step 15 degrees.
+    // One shared orientation for terrain AND all placed objects: [X/Y/Z] [-] angle [+].
     ui.same_line();
-    let target_label = if vp.rot_target == 0 { "Terr" } else { "Obj" };
-    if wide_button(ui, target_label) {
-        vp.rot_target = 1 - vp.rot_target;
-    }
+    ui.text("World");
     ui.same_line();
     for (i, axis) in ["X", "Y", "Z"].iter().enumerate() {
         if i > 0 {
@@ -354,11 +351,7 @@ pub(crate) fn draw_object_toolbar(
         }
     }
     let axis = vp.rot_axis as usize;
-    let current = if vp.rot_target == 0 {
-        vp.terrain_rot[axis]
-    } else {
-        vp.object_rot[axis]
-    };
+    let current = vp.world_rot[axis];
     ui.same_line();
     ui.text(format!("{:+.0}", current));
     ui.same_line();
@@ -367,11 +360,7 @@ pub(crate) fn draw_object_toolbar(
     let plus = wide_button(ui, "+");
     if minus || plus {
         let delta = if minus { -15.0 } else { 15.0 };
-        if vp.rot_target == 0 {
-            vp.terrain_rot[axis] = (vp.terrain_rot[axis] + delta).clamp(-180.0, 180.0);
-        } else {
-            vp.object_rot[axis] = (vp.object_rot[axis] + delta).clamp(-180.0, 180.0);
-        }
+        vp.world_rot[axis] = (vp.world_rot[axis] + delta).clamp(-180.0, 180.0);
         actions.borrow_mut().push(GuiAction::ReloadLevel);
     }
     ui.same_line();

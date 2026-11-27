@@ -389,7 +389,7 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         })
         .collect();
     let mut bounds = [geom.min_pos, geom.max_pos];
-    let a = crate::state::tuning::terrain();
+    let a = crate::state::tuning::world();
     let correction = glam::Mat4::from_euler(
         glam::EulerRot::XYZ,
         a[0].to_radians(),

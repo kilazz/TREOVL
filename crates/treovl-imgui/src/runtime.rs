@@ -310,8 +310,7 @@ impl AppHandler {
     #[allow(clippy::collapsible_if)]
     fn render(&mut self) {
         let app = &mut self.app;
-        tuning::set_terrain(app.viewport.terrain_rot);
-        tuning::set_objects(app.viewport.object_rot);
+        tuning::set_world(app.viewport.world_rot);
         apply_free_camera(app);
         app.poll_worker();
         // Execute commands queued by menus/toolbox in the previous frame.

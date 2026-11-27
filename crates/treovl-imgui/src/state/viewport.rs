@@ -108,11 +108,9 @@ pub struct ViewportSettings {
     pub far_plane: f32,
     /// Free Camera movement speed (world units per frame).
     pub camera_speed: f32,
-    /// Manual orientation corrections (degrees, XYZ) for terrain and objects.
-    pub terrain_rot: [f32; 3],
-    pub object_rot: [f32; 3],
-    /// 0 = Terrain, 1 = Objects; axis 0 = X, 1 = Y, 2 = Z.
-    pub rot_target: u8,
+    /// Shared orientation of the whole level (terrain + objects), XYZ degrees.
+    pub world_rot: [f32; 3],
+    /// Active axis: 0 = X, 1 = Y, 2 = Z.
     pub rot_axis: u8,
     pub light_set: usize,
     pub body_anim: usize,
@@ -146,9 +144,7 @@ impl Default for ViewportSettings {
             ssr_strength: 0.35,
             far_plane: 20_000.0,
             camera_speed: 2.5,
-            terrain_rot: [0.0; 3],
-            object_rot: [0.0; 3],
-            rot_target: 0,
+            world_rot: [0.0; 3],
             rot_axis: 0,
             light_set: 0,
             body_anim: 0,
