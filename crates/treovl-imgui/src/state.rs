@@ -294,8 +294,16 @@ pub(crate) struct TexturePreview {
 pub(crate) mod tuning {
     use std::sync::atomic::{AtomicI32, Ordering};
 
-    static TERRAIN_X: AtomicI32 = AtomicI32::new(0);
-    static OBJECTS_X: AtomicI32 = AtomicI32::new(0);
+    static TERRAIN: [AtomicI32; 3] = [
+        AtomicI32::new(0),
+        AtomicI32::new(0),
+        AtomicI32::new(0),
+    ];
+    static OBJECTS: [AtomicI32; 3] = [
+        AtomicI32::new(0),
+        AtomicI32::new(0),
+        AtomicI32::new(0),
+    ];
 
     fn encode(deg: f32) -> i32 {
         (deg * 100.0).round() as i32
@@ -304,17 +312,21 @@ pub(crate) mod tuning {
         value as f32 / 100.0
     }
 
-    pub fn set_terrain_x(deg: f32) {
-        TERRAIN_X.store(encode(deg), Ordering::Relaxed);
+    pub fn set_terrain(angles: [f32; 3]) {
+        for i in 0..3 {
+            TERRAIN[i].store(encode(angles[i]), Ordering::Relaxed);
+        }
     }
-    pub fn terrain_x() -> f32 {
-        decode(TERRAIN_X.load(Ordering::Relaxed))
+    pub fn terrain() -> [f32; 3] {
+        std::array::from_fn(|i| decode(TERRAIN[i].load(Ordering::Relaxed)))
     }
-    pub fn set_objects_x(deg: f32) {
-        OBJECTS_X.store(encode(deg), Ordering::Relaxed);
+    pub fn set_objects(angles: [f32; 3]) {
+        for i in 0..3 {
+            OBJECTS[i].store(encode(angles[i]), Ordering::Relaxed);
+        }
     }
-    pub fn objects_x() -> f32 {
-        decode(OBJECTS_X.load(Ordering::Relaxed))
+    pub fn objects() -> [f32; 3] {
+        std::array::from_fn(|i| decode(OBJECTS[i].load(Ordering::Relaxed)))
     }
 }
 

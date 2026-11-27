@@ -14,7 +14,13 @@ pub(crate) fn bake_level_transform(
     // OMP instances and terrain are already Y-up (terrain y = 12..27 is the
     // elevation). No basis conversion is needed for placed objects.
     let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
-    let correction = glam::Mat4::from_rotation_x(tuning::objects_x().to_radians());
+    let a = tuning::objects();
+    let correction = glam::Mat4::from_euler(
+        glam::EulerRot::XYZ,
+        a[0].to_radians(),
+        a[1].to_radians(),
+        a[2].to_radians(),
+    );
     for p in &mut mesh.rest_positions {
         let local = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
         let v = matrix.transform_point3(local);

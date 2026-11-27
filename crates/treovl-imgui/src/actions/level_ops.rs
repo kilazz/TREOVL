@@ -389,16 +389,30 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         })
         .collect();
     let mut bounds = [geom.min_pos, geom.max_pos];
-    let correction = glam::Mat4::from_rotation_x(crate::state::tuning::terrain_x().to_radians());
+    let a = crate::state::tuning::terrain();
+    let correction = glam::Mat4::from_euler(
+        glam::EulerRot::XYZ,
+        a[0].to_radians(),
+        a[1].to_radians(),
+        a[2].to_radians(),
+    );
     let mut positions: Vec<Vector3> = rest_positions;
     let mut norm_out: Vec<Vector3> = rest_normals;
     for p in &mut positions {
         let v = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        *p = Vector3 { x: v.x, y: v.y, z: v.z };
+        *p = Vector3 {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        };
     }
     for n in &mut norm_out {
         let v = correction.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
-        *n = Vector3 { x: v.x, y: v.y, z: v.z };
+        *n = Vector3 {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        };
     }
     if correction != glam::Mat4::IDENTITY {
         let mut min = [f32::INFINITY; 3];

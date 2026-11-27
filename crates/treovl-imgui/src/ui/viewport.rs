@@ -333,22 +333,45 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     ui.set_next_item_width(70.0);
     ui.slider("##camera_speed", 0.05, 50.0, &mut vp.camera_speed);
+    // Manual orientation: [Terr/Obj] [X/Y/Z] [-] angle [+], step 15 degrees.
     ui.same_line();
-    ui.text("TerrRot");
-    ui.same_line();
-    ui.set_next_item_width(70.0);
-    if ui.slider("##terrain_rot_x", -180.0, 180.0, &mut vp.terrain_rot_x)
-        && !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left)
-    {
-        actions.borrow_mut().push(GuiAction::ReloadLevel);
+    let target_label = if vp.rot_target == 0 { "Terr" } else { "Obj" };
+    if wide_button(ui, target_label) {
+        vp.rot_target = 1 - vp.rot_target;
     }
     ui.same_line();
-    ui.text("ObjRot");
+    for (i, axis) in ["X", "Y", "Z"].iter().enumerate() {
+        if i > 0 {
+            ui.same_line();
+        }
+        let label = if vp.rot_axis as usize == i {
+            format!("[{axis}]")
+        } else {
+            axis.to_string()
+        };
+        if wide_button(ui, label) {
+            vp.rot_axis = i as u8;
+        }
+    }
+    let axis = vp.rot_axis as usize;
+    let current = if vp.rot_target == 0 {
+        vp.terrain_rot[axis]
+    } else {
+        vp.object_rot[axis]
+    };
     ui.same_line();
-    ui.set_next_item_width(70.0);
-    if ui.slider("##object_rot_x", -180.0, 180.0, &mut vp.object_rot_x)
-        && !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left)
-    {
+    ui.text(format!("{:+.0}", current));
+    ui.same_line();
+    let minus = wide_button(ui, "-");
+    ui.same_line();
+    let plus = wide_button(ui, "+");
+    if minus || plus {
+        let delta = if minus { -15.0 } else { 15.0 };
+        if vp.rot_target == 0 {
+            vp.terrain_rot[axis] = (vp.terrain_rot[axis] + delta).clamp(-180.0, 180.0);
+        } else {
+            vp.object_rot[axis] = (vp.object_rot[axis] + delta).clamp(-180.0, 180.0);
+        }
         actions.borrow_mut().push(GuiAction::ReloadLevel);
     }
     ui.same_line();
