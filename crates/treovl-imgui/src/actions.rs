@@ -21,9 +21,11 @@ pub(crate) fn bake_level_transform(
         a[1].to_radians(),
         a[2].to_radians(),
     );
+    let off = tuning::world_offset();
+    let offset = glam::Vec3::new(off[0], off[1], off[2]);
     for p in &mut mesh.rest_positions {
         let local = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        let v = matrix.transform_point3(local);
+        let v = matrix.transform_point3(local) + offset;
         *p = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,

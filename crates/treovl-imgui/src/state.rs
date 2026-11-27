@@ -312,6 +312,17 @@ pub(crate) mod tuning {
     pub fn world() -> [f32; 3] {
         std::array::from_fn(|i| decode(WORLD[i].load(Ordering::Relaxed)))
     }
+
+    static OFFSET: [AtomicI32; 3] = [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
+
+    pub fn set_world_offset(v: [f32; 3]) {
+        for i in 0..3 {
+            OFFSET[i].store(encode(v[i]), Ordering::Relaxed);
+        }
+    }
+    pub fn world_offset() -> [f32; 3] {
+        std::array::from_fn(|i| decode(OFFSET[i].load(Ordering::Relaxed)))
+    }
 }
 
 #[derive(Default)]

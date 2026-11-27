@@ -396,10 +396,12 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         a[1].to_radians(),
         a[2].to_radians(),
     );
+    let o = crate::state::tuning::world_offset();
+    let offset = glam::Vec3::new(o[0], o[1], o[2]);
     let mut positions: Vec<Vector3> = rest_positions;
     let mut norm_out: Vec<Vector3> = rest_normals;
     for p in &mut positions {
-        let v = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
+        let v = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z)) + offset;
         *p = Vector3 {
             x: v.x,
             y: v.y,
@@ -414,7 +416,7 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
             z: v.z,
         };
     }
-    if correction != glam::Mat4::IDENTITY {
+    if correction != glam::Mat4::IDENTITY || offset.length_squared() > 0.0 {
         let mut min = [f32::INFINITY; 3];
         let mut max = [f32::NEG_INFINITY; 3];
         for p in &positions {
