@@ -157,6 +157,9 @@ pub struct AssetLibrary {
     by_name: HashMap<String, usize>,
     by_key: HashMap<String, usize>,
     by_chunk: HashMap<u32, usize>,
+    /// Exact chunk path -> asset index, for recovering an engine tag from a
+    /// chunk file selected by OMP instance id or template reference.
+    by_path: HashMap<PathBuf, usize>,
 }
 
 fn chunk_numbers(name: &str) -> Option<(u32, u32)> {
@@ -517,7 +520,14 @@ impl AssetLibrary {
                 self.by_chunk.insert(id, self.assets.len());
             }
         }
+        self.by_path.insert(asset.chunk_path.clone(), self.assets.len());
         self.assets.push(asset);
+    }
+
+    /// Find the indexed asset for an exact chunk path. The engine tag stored
+    /// in `key` is what material bindings are indexed by.
+    pub fn asset_for_path(&self, path: &Path) -> Option<&LibraryAsset> {
+        self.by_path.get(path).and_then(|i| self.assets.get(*i))
     }
 
     /// Resolve a mesh reference by name or by the chunk ids decoded from OMP.
@@ -936,3 +946,4 @@ mod tests {
         );
     }
 }
+

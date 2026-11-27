@@ -147,7 +147,10 @@ fn draw_level_explorer(
                 if matches.is_empty() {
                     continue;
                 }
-                if ui.tree_node(format!("{group} ({})", matches.len())).is_some() {
+                if ui
+                    .tree_node(format!("{group} ({})", matches.len()))
+                    .is_some()
+                {
                     for i in matches {
                         let p = &parts[i];
                         let label = if p.detail.is_empty() {
@@ -208,7 +211,11 @@ fn draw_level_explorer(
             ui.text(format!(
                 "Material: {} | Textured: {}",
                 part.material_id,
-                if part.mesh.texture.is_some() { "yes" } else { "no" }
+                if part.mesh.texture.is_some() {
+                    "yes"
+                } else {
+                    "no"
+                }
             ));
         } else {
             *selected_part = None;

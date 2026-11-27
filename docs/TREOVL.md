@@ -2598,6 +2598,18 @@ mode (id 3), `HDRI -> X` restores the neutral environment instead of only
 renaming the label, and `lightset` no longer offers an unreachable `Custom`
 entry.
 
+**2026-11-27 level mesh textures.** Level meshes were passing the chunk file
+name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but
+`edit/objects/*.json` binds a mesh to its material by the engine key
+(`[PROPS_SEWERS]MESH\0`). No key matched, so every placed object fell back to
+the flat untextured pipeline. `AssetLibrary` now indexes `chunk_path -> asset`,
+and level loading recovers the engine key for meshes resolved by name, chunk id
+or template reference. `resolve_smart_textures_for_mesh` additionally matches a
+chunk stem against the owning project's `named_map.json`, cached per project,
+which also covers dependencies unpacked into `level_deps`. The same key is used
+for actor parts (`mesh_bindings.mesh_path`). A regression test checks that a
+chunk stem resolves the same diffuse texture as its engine key.
+
 **2026-11-25 AO binding and SSR hit validation.** `cortao.ao_view()` is `None`
 until the first dispatch allocates the filtered texture, so binding it only in
 `WgpuRenderer::new()` left the mesh sampling the black placeholder permanently.

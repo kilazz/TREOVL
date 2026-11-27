@@ -703,6 +703,21 @@ impl App {
                     });
                     // The whole-game library is the primary resolver: an OMP
                     // instance can point at any archive, not just the open one.
+                    // Material bindings are keyed by the engine tag (for
+                    // example `[PROPS]MESH\12`), never by the chunk file name.
+                    // Recover it for every resolution path so a mesh found by
+                    // OMP id or template reference gets its textures too.
+                    let stem_for_path = |path: &Path| -> String {
+                        self.asset_library
+                            .asset_for_path(path)
+                            .filter(|a| !a.key.is_empty())
+                            .map(|a| a.key.clone())
+                            .unwrap_or_else(|| {
+                                path.file_stem()
+                                    .map(|s| s.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| inst.mesh_ref.clone())
+                            })
+                    };
                     let mut resolved_path: Option<PathBuf> = self
                         .asset_library
                         .resolve(&inst.mesh_ref, inst.mesh_ref_ids)
@@ -720,12 +735,7 @@ impl App {
                     let resolved_path_hint = resolved_path.clone();
                     let (mesh_bytes, stem) = if let Some(path) = resolved_path {
                         match std::fs::read(&path) {
-                            Ok(b) => (
-                                b,
-                                path.file_stem()
-                                    .map(|s| s.to_string_lossy().into_owned())
-                                    .unwrap_or_else(|| inst.mesh_ref.clone()),
-                            ),
+                            Ok(b) => (b, stem_for_path(&path)),
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
@@ -739,14 +749,7 @@ impl App {
                         }
                     } else if let Some(r) = resource {
                         match std::fs::read(&r.path) {
-                            Ok(b) => (
-                                b,
-                                r.display_name
-                                    .split('.')
-                                    .next()
-                                    .unwrap_or(&r.display_name)
-                                    .to_owned(),
-                            ),
+                            Ok(b) => (b, stem_for_path(Path::new(&r.path))),
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
@@ -764,12 +767,7 @@ impl App {
                         match std::fs::read(path) {
                             Ok(b) => {
                                 templates += 1;
-                                (
-                                    b,
-                                    path.file_stem()
-                                        .map(|s| s.to_string_lossy().into_owned())
-                                        .unwrap_or_else(|| inst.mesh_ref.clone()),
-                                )
+                                (b, stem_for_path(path))
                             }
                             Err(_) => {
                                 missing += 1;
@@ -853,12 +851,8 @@ impl App {
                         })
                         .unwrap_or(0);
                     let bounds = submesh_bounds(&mesh);
-                    let mut part = crate::scene::LevelPart::new(
-                        inst.name.clone(),
-                        mesh,
-                        bounds,
-                        material_id,
-                    );
+                    let mut part =
+                        crate::scene::LevelPart::new(inst.name.clone(), mesh, bounds, material_id);
                     part.detail = format!("{} | {}", inst.category, inst.mesh_ref);
                     part.position = inst.position;
                     parts.push(part);

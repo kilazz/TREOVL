@@ -7,13 +7,26 @@ fn part_from_resource(app: &App, resource: &ResourceEntry) -> Option<CharacterPa
     use treovl_core::engine::project::load_mesh_with_smart_texture;
     let project = app.project_dir.as_deref()?;
     let bytes = std::fs::read(&resource.path).ok()?;
-    let stem = resource
+    let fallback_stem = resource
         .display_name
         .split('.')
         .next()
         .unwrap_or(&resource.display_name)
         .to_owned();
-    let mesh = load_mesh_with_smart_texture(&bytes, &stem, Some(project))?;
+    let hit = app.asset_library.resolve(&resource.display_name, None);
+    let stem = hit
+        .filter(|a| !a.key.is_empty())
+        .map(|a| a.key.clone())
+        .unwrap_or(fallback_stem);
+    let owning_project = hit
+        .and_then(|a| {
+            a.chunk_path
+                .ancestors()
+                .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
+                .map(|dir| dir.to_path_buf())
+        })
+        .unwrap_or_else(|| project.to_path_buf());
+    let mesh = load_mesh_with_smart_texture(&bytes, &stem, Some(&owning_project))?;
     let mesh_path = Path::new(&resource.path)
         .strip_prefix(project)
         .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -56,17 +69,38 @@ impl App {
                 let library_hit = self
                     .asset_library
                     .resolve(&binding.part_name, None)
-                    .or_else(|| self.asset_library.resolve_identity(&binding.mesh_path))
-                    .map(|asset| asset.chunk_path.clone());
+                    .or_else(|| self.asset_library.resolve_identity(&binding.mesh_path));
                 let bytes = resource
                     .and_then(|r| std::fs::read(&r.path).ok())
-                    .or_else(|| library_hit.and_then(|p| std::fs::read(p).ok()))
+                    .or_else(|| {
+                        library_hit
+                            .map(|a| a.chunk_path.clone())
+                            .and_then(|p| std::fs::read(p).ok())
+                    })
                     .or_else(|| {
                         std::fs::read(meshes_dir.join(format!("{}.glb", binding.part_name))).ok()
                     });
-                let Some(mesh) = bytes
-                    .and_then(|b| load_mesh_with_smart_texture(&b, &binding.part_name, Some(dir)))
-                else {
+                // `mesh_bindings` uses the engine key (`[X]MESH\N`). That key,
+                // not the human-readable part name, resolves the material.
+                let tex_stem = if binding.mesh_path.is_empty() {
+                    library_hit
+                        .filter(|a| !a.key.is_empty())
+                        .map(|a| a.key.as_str())
+                        .unwrap_or(&binding.part_name)
+                } else {
+                    &binding.mesh_path
+                };
+                let owning_project = library_hit
+                    .and_then(|a| {
+                        a.chunk_path
+                            .ancestors()
+                            .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())
+                            .map(|d| d.to_path_buf())
+                    })
+                    .unwrap_or_else(|| dir.to_path_buf());
+                let Some(mesh) = bytes.and_then(|b| {
+                    load_mesh_with_smart_texture(&b, tex_stem, Some(&owning_project))
+                }) else {
                     continue;
                 };
                 let mesh_path = resource
@@ -118,7 +152,21 @@ impl App {
             let bytes = chunk
                 .and_then(|r| std::fs::read(&r.path).ok())
                 .or_else(|| std::fs::read(glb).ok());
-            let Some(mesh) = bytes.and_then(|b| load_mesh_with_smart_texture(&b, &stem, Some(dir)))
+            let hit = self.asset_library.resolve(&stem, None);
+            let tex_stem = hit
+                .filter(|a| !a.key.is_empty())
+                .map(|a| a.key.as_str())
+                .unwrap_or(&stem);
+            let owning_project = hit
+                .and_then(|a| {
+                    a.chunk_path
+                        .ancestors()
+                        .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())
+                        .map(|d| d.to_path_buf())
+                })
+                .unwrap_or_else(|| dir.to_path_buf());
+            let Some(mesh) = bytes
+                .and_then(|b| load_mesh_with_smart_texture(&b, tex_stem, Some(&owning_project)))
             else {
                 continue;
             };

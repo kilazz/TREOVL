@@ -1,12 +1,31 @@
 //! Resolution of the diffuse and normal map that belong to a mesh.
 
+use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::engine::container::identity::IdentityMap;
 use crate::utils::dds_decoder;
 
 use super::normalize_asset_tag;
 use super::types::ResolvedTexture;
+
+/// Identity maps are large; a level loads hundreds of meshes from the same
+/// handful of projects, so parse each project once.
+static IDENTITY_CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<IdentityMap>>>> = OnceLock::new();
+
+fn identity_for(project_dir: &Path) -> Option<Arc<IdentityMap>> {
+    let cache = IDENTITY_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(map) = cache.lock().ok()?.get(project_dir).cloned() {
+        return Some(map);
+    }
+    let map = Arc::new(IdentityMap::load(project_dir).ok()?);
+    if let Ok(mut cache) = cache.lock() {
+        cache.insert(project_dir.to_path_buf(), map.clone());
+    }
+    Some(map)
+}
 
 /// Discovers diffuse, normal and specular/mask textures for a mesh.
 pub fn resolve_smart_textures_for_mesh(
@@ -41,6 +60,45 @@ pub fn resolve_smart_textures_for_mesh(
             let rel = &entry.chunk_rel_path;
             if rel.contains(mesh_stem) || mesh_stem.contains(rel) {
                 candidate_tags.push(normalize_asset_tag(glb_path));
+            }
+        }
+    }
+
+    // A mesh loaded from a chunk path (OMP instance id or template reference)
+    // arrives with a file name like `chunk_0142_id0x74.bin`. The object JSON
+    // binds textures to the engine key `[X]MESH\N`, so recover that key from
+    // this project's own identity map. This also covers level-dependency
+    // unpack folders, which are not part of the scanned asset library.
+    let stem_tag = normalize_asset_tag(mesh_stem);
+    if let Some(identity) = identity_for(base_dir) {
+        for (identity_name, value) in &identity.entries {
+            let field = |key: &str| -> &str {
+                value
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+            };
+            let key_tag = normalize_asset_tag(field("key"));
+            let name_tag = normalize_asset_tag(field("name"));
+            let chunk = field("chunk");
+            let chunk_tag = normalize_asset_tag(
+                Path::new(chunk)
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .as_ref(),
+            );
+            let exact = [key_tag.as_str(), name_tag.as_str(), chunk_tag.as_str()]
+                .into_iter()
+                .any(|tag| !tag.is_empty() && tag == stem_tag);
+            let loose = stem_tag.len() >= 8
+                && [key_tag.as_str(), name_tag.as_str(), chunk_tag.as_str()]
+                    .into_iter()
+                    .any(|tag| tag.len() >= 8 && (tag.contains(&stem_tag) || stem_tag.contains(tag)));
+            if exact || loose {
+                candidate_tags.push(key_tag);
+                candidate_tags.push(name_tag);
+                candidate_tags.push(normalize_asset_tag(identity_name));
             }
         }
     }
@@ -235,4 +293,52 @@ pub fn resolve_smart_texture_for_mesh(
 ) -> Option<ResolvedTexture> {
     let (diffuse, _, _) = resolve_smart_textures_for_mesh(project_dir, mesh_stem, mesh_bytes);
     diffuse
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::project::AssetLibrary;
+
+    #[test]
+    fn chunk_stem_resolves_the_same_texture_as_engine_key() {
+        let root = treovl_base::data::test_game_root();
+        if !AssetLibrary::extract_root(&root).is_dir() {
+            return;
+        }
+        let Ok(lib) = AssetLibrary::scan(&root) else {
+            return;
+        };
+        let mut checked = 0;
+        for asset in lib.assets.iter().filter(|a| a.key.contains("MESH")).take(200) {
+            let Some(project) = asset.chunk_path.ancestors().find(|d| {
+                d.join("edit").is_dir() && d.join("data").is_dir()
+            }) else {
+                continue;
+            };
+            let by_key = resolve_smart_textures_for_mesh(Some(project), &asset.key, None).0;
+            if by_key.is_none() {
+                continue;
+            }
+            let stem = asset
+                .chunk_path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let by_chunk = resolve_smart_textures_for_mesh(Some(project), &stem, None).0;
+            assert!(
+                by_chunk.is_some(),
+                "{}: chunk stem `{stem}` lost the diffuse resolved by key `{}`",
+                asset.display_name,
+                asset.key
+            );
+            checked += 1;
+            if checked >= 3 {
+                break;
+            }
+        }
+    }
 }

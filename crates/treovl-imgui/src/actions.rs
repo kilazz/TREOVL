@@ -202,7 +202,11 @@ pub(crate) fn assemble_actor_parts(
             .map(|dir| dir.to_path_buf());
         let Some(mut mesh) = load_mesh_with_smart_texture(
             &bytes,
-            &binding.part_name,
+            if asset.key.is_empty() {
+                &binding.mesh_path
+            } else {
+                &asset.key
+            },
             asset_project.as_deref().or(app.project_dir.as_deref()),
         ) else {
             continue;
