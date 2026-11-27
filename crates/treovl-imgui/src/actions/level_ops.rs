@@ -179,6 +179,7 @@ fn marker_placeholder(
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
+        is_terrain: false,
         stride: 32,
         attribute_names: vec!["Position".into(), "Normal".into(), "Uv".into()],
         palette_names: Vec::new(),
@@ -298,6 +299,7 @@ fn vfx_parts(
             normal_texture: None,
             mask_texture: None,
             has_skin_data: false,
+            is_terrain: false,
             stride: 32,
             attribute_names: vec!["Position".into(), "Normal".into(), "Uv".into()],
             palette_names: Vec::new(),
@@ -474,33 +476,27 @@ fn terrain_part(
     } else {
         level_log(&format!("TERRAIN_GROUND_MISS palette={palette_name:?}"));
     }
-    // `terrain_dwarf.dds` is an atlas of 16 terrain tiles (4x4), selected by
-    // the 4-bit material index stored in each vertex color. The in-tile
-    // coordinate repeats with world position so one tile covers many terrain
-    // cells instead of a single giant quadrant of the map.
+    // Terrain vertex colours carry three tile values: main index (R), foliage
+    // blend flag (G) and cliff index (B). They are passed to the terrain shader
+    // un-interpolated; the shader derives UVs from world position per tile so
+    // a triangle spanning two materials cannot smear one atlas tile into the
+    // other. `uv` = (main index, blend), `tangent.x` = cliff index.
     let uvs: Vec<Vector2> = geom
-        .positions
+        .colors
         .iter()
-        .zip(geom.colors.iter())
-        .map(|(p, c)| {
-            let tile = ((c[0] * 15.0).round() as usize).clamp(0, 15);
-            let tx = (tile % 4) as f32;
-            let ty = (tile / 4) as f32;
-            let cell = 64.0f32;
-            // Mirrored repeat: the source tiles are not seamless, so plain
-            // fract() leaves a visible line at every cell boundary. A triangle
-            // wave is continuous across the boundary (1 -> 1 instead of 1 -> 0).
-            let mirror = |v: f32| {
-                let t = v.rem_euclid(2.0 * cell) / cell;
-                if t <= 1.0 { t } else { 2.0 - t }
-            };
-            let lu = mirror(p[0]);
-            let lv = mirror(p[2]);
-            // Small inset stops linear filtering bleeding into the next atlas tile.
-            Vector2 {
-                x: (tx + 0.004 + lu * 0.992) / 4.0,
-                y: (ty + 0.004 + lv * 0.992) / 4.0,
-            }
+        .map(|c| Vector2 {
+            x: (c[0] * 15.0).round().clamp(0.0, 15.0),
+            y: c[1].clamp(0.0, 1.0),
+        })
+        .collect();
+    let tangents: Vec<Vector4> = geom
+        .colors
+        .iter()
+        .map(|c| Vector4 {
+            x: (c[2] * 15.0).round().clamp(0.0, 15.0),
+            y: 0.0,
+            z: 0.0,
+            w: 1.0,
         })
         .collect();
     // Terrain geometry is already Y-up (x/z horizontal, y = elevation 12..27).
@@ -571,15 +567,7 @@ fn terrain_part(
         name: "Terrain".into(),
         rest_positions,
         rest_normals,
-        rest_tangents: vec![
-            Vector4 {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-                w: 1.0,
-            };
-            count
-        ],
+        rest_tangents: tangents,
         joints: vec![[0; 4]; count],
         weights: vec![
             Vector4 {
@@ -597,6 +585,7 @@ fn terrain_part(
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
+        is_terrain: true,
         stride: 24,
         attribute_names: vec!["Position".into(), "Normal".into()],
         palette_names: Vec::new(),

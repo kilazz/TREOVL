@@ -1010,6 +1010,7 @@ mod tests {
             normal_texture: None,
             mask_texture: None,
             has_skin_data: true,
+            is_terrain: false,
             stride: 53,
             attribute_names: Vec::new(),
             palette_names: Vec::new(),

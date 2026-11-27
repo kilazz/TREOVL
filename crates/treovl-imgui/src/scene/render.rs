@@ -147,6 +147,7 @@ impl SceneRenderer {
                     joints: &m.joints,
                     weights: &m.weights,
                     has_skin_data: m.has_skin_data,
+                    is_terrain: m.is_terrain,
                     joint_remap: part_remaps[idx].as_deref(),
                     texture: m.texture.as_ref().map(|t| treovl_render::TextureData {
                         width: t.0,
@@ -178,6 +179,7 @@ impl SceneRenderer {
                 joints: &m.joints,
                 weights: &m.weights,
                 has_skin_data: m.is_skinned,
+                is_terrain: false,
                 joint_remap: single_remap.as_deref(),
                 texture: self
                     .diffuse_tex

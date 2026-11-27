@@ -161,6 +161,11 @@ impl WgpuRenderer {
             is_skinning_enabled,
             debug_lines_len: debug_lines.len(),
             submesh_count: submeshes.len(),
+            terrain_bits: submeshes
+                .iter()
+                .enumerate()
+                .filter(|(_, sm)| sm.is_terrain)
+                .fold(0u64, |acc, (i, _)| acc | (1u64 << (i.min(63)))),
             particle_epoch: self.particle_epoch,
             matrix_hash,
             bounds_min_bits: [

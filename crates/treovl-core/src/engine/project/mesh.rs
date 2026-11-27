@@ -79,6 +79,7 @@ pub fn load_mesh_with_smart_texture(
         normal_texture: norm_arc,
         mask_texture: mask_arc,
         has_skin_data,
+        is_terrain: false,
         stride: parsed.stride,
         attribute_names,
         palette_names: parsed.palette_names,

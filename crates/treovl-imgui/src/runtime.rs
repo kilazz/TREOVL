@@ -103,6 +103,7 @@ fn update_material_sphere(
         joints: &mesh.joints,
         weights: &mesh.weights,
         has_skin_data: false,
+        is_terrain: false,
         joint_remap: None,
         texture: tex(&mesh.texture),
         normal_texture: tex(&mesh.normal_texture),

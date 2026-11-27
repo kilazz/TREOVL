@@ -98,6 +98,8 @@ pub struct SubmeshDrawData<'a> {
     /// weight to 1.0 instead would bind the whole model to bone 0 and drag it along
     /// with that bone while the skeleton is drawn somewhere else.
     pub has_skin_data: bool,
+    /// Heightfield: use the two-tile splat shader.
+    pub is_terrain: bool,
     /// Maps the submesh's local joint indices onto skinning palette slots.
     /// `None` means the local indices already address the palette directly.
     pub joint_remap: Option<&'a [u16]>,
@@ -149,6 +151,7 @@ struct RenderStateKey {
     is_skinning_enabled: bool,
     debug_lines_len: usize,
     submesh_count: usize,
+    terrain_bits: u64,
     /// Changes whenever `set_particles` uploads a new animation frame.
     particle_epoch: u64,
     matrix_hash: u64,
@@ -160,6 +163,7 @@ struct PreparedDrawCall {
     submesh_idx: usize,
     /// false selects the flat pipeline without a texture bind group.
     textured: bool,
+    terrain: bool,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,

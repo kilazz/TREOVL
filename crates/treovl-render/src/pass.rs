@@ -162,7 +162,11 @@ impl WgpuRenderer {
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             for dc in draw_calls {
                 render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-                if dc.textured {
+                if dc.terrain && dc.textured {
+                    render_pass.set_pipeline(&self.pipelines.terrain_pipeline);
+                    render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+                    render_pass.set_bind_group(1, &dc.bind_group, &[]);
+                } else if dc.textured {
                     render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
                     render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
                     render_pass.set_bind_group(1, &dc.bind_group, &[]);

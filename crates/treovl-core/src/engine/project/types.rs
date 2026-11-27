@@ -59,6 +59,8 @@ pub struct RenderSubmesh {
     /// A mesh without skin data must stay in its bind pose; binding it to a single
     /// bone would drag the whole model along with that bone.
     pub has_skin_data: bool,
+    /// Draw with the terrain splat pipeline (two atlas tiles blended per pixel).
+    pub is_terrain: bool,
     /// Vertex stride of the source mesh (reporting only).
     pub stride: usize,
     /// Human readable list of the mesh vertex attributes (reporting only).

@@ -85,6 +85,7 @@ pub(crate) fn sphere_mesh() -> RenderSubmesh {
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
+        is_terrain: false,
         stride: 32,
         attribute_names: vec![
             "Position".into(),

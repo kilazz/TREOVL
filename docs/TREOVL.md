@@ -2624,7 +2624,12 @@ whole image once produced large rectangular patches instead of blended
 terrain. The palette asset is named after
 its BMP, not after `palette_name`, so the lookup scans every terrain-palette
 project and matches the JSON's `palette_name`; file matching is by normalized
-substring because the on-disk name gains a second `.dds`. The level log writes
+substring because the on-disk name gains a second `.dds`. The `Terrain` part
+now selects a dedicated `terrain.wgsl` splat pipeline: vertex colours carry the
+main tile (R), foliage cliff-blend flag (G) and cliff tile (B). Tile indices
+are flat per triangle and the atlas UV is derived from world position in the
+fragment shader, so a triangle crossing two materials no longer smears one
+atlas tile into the other. The level log writes
 `TERRAIN_GROUND_FILE` plus `UNTEXTURED_DETAILS` (first 40 meshes) to separate
 missing material bindings from intentionally untextured locators.
 

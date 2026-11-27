@@ -411,3 +411,4 @@ pub fn import_terrain_from_glb(
 
     import_terrain_heightmap(original_chunk, &heights, width, height, endian)
 }
+

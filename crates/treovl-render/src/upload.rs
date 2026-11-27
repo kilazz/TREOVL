@@ -426,6 +426,7 @@ impl WgpuRenderer {
             draw_calls.push(super::PreparedDrawCall {
                 submesh_idx: sm_idx,
                 textured: sm.texture.is_some(),
+                terrain: sm.is_terrain,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,
