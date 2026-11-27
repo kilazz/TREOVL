@@ -637,7 +637,11 @@ impl App {
                         (votes.len() == 1).then(|| (tag, votes.into_keys().next().unwrap()))
                     })
                     .collect();
-                level_log(&format!("TAG_FALLBACK {}", tag_lookup.len()));
+                let heur_enabled = std::env::var("TREOVL_DISABLE_HEURISTICS").is_err();
+                level_log(&format!(
+                    "TAG_FALLBACK {} enabled={heur_enabled}",
+                    tag_lookup.len()
+                ));
                 // Entity-link inheritance: fields 22/23 are typed link IDs.
                 // A marker without its own mesh can inherit one from a linked
                 // entity that has one, keyed by entity id.
@@ -786,7 +790,8 @@ impl App {
                                 continue;
                             }
                         }
-                    } else if let Some(tag) = inst.tag22.or(inst.tag23)
+                    } else if heur_enabled
+                        && let Some(tag) = inst.tag22.or(inst.tag23)
                         && let Some(path) = tag_lookup.get(&tag)
                     {
                         match std::fs::read(path) {
@@ -805,9 +810,10 @@ impl App {
                                 continue;
                             }
                         }
-                    } else if let Some(path) = inst
-                        .tag22
-                        .and_then(|tag| id_to_mesh.get(&tag))
+                    } else if heur_enabled
+                        && let Some(path) = inst
+                            .tag22
+                            .and_then(|tag| id_to_mesh.get(&tag))
                         .or_else(|| inst.tag23.and_then(|tag| id_to_mesh.get(&tag)))
                     {
                         match std::fs::read(path) {
