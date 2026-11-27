@@ -476,7 +476,14 @@ impl WgpuRenderer {
 
         let mut grid_vertices = Vec::new();
         if show_grid {
-            grid_vertices = build_gpu_grid_vertices(center, floor_y, model_radius);
+            // The grid belongs to the asset in world space, not to the camera
+            // target. With a flying camera it must stay under the geometry.
+            let bounds_center = if min.x.is_finite() {
+                (min + max) * 0.5
+            } else {
+                Vec3::ZERO
+            };
+            grid_vertices = build_gpu_grid_vertices(bounds_center, floor_y, model_radius);
         }
 
         let grid_count = grid_vertices.len() as u32;
