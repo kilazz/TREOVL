@@ -2614,7 +2614,12 @@ flat pipeline because it had no UVs. The map's terrain texture palette
 atlas. Terrain vertices encode a 4-bit tile index in their color; the loader
 now builds 4x4 atlas UVs from that index plus the horizontal position, so the
 terrain uses the normal textured pipeline. `TERRAIN_ATLAS` in the level log
-reports whether the atlas was found.
+reports whether the atlas was found. The palette asset is named after its BMP,
+not after `palette_name`, so the lookup scans every terrain-palette project and
+matches the JSON's `palette_name`; the texture file gains a second `.dds`, so
+file matching is by normalized substring. The level log also writes
+`TERRAIN_ATLAS_FILE` and `UNTEXTURED_DETAILS` (first 40 meshes) to separate
+missing material bindings from intentionally untextured locators.
 
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
 name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but
