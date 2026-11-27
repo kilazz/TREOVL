@@ -291,8 +291,8 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let fill_dir = normalize(vec3<f32>(-0.6, 0.35, -0.5));
     let back_dir = normalize(vec3<f32>(0.0, -0.8, -0.6));
 
-    let key_diff = max(dot(norm, key_dir), 0.0) * 0.75;
-    let fill_diff = max(dot(norm, fill_dir), 0.0) * 0.35;
+    let key_diff = max(dot(norm, key_dir), 0.0) * 0.85;
+    let fill_diff = max(dot(norm, fill_dir), 0.0) * 0.45;
     let back_diff = max(dot(norm, back_dir), 0.0) * 0.15;
 
     // Specular: Overlord mask texture stores gloss in R.
@@ -317,12 +317,12 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let ao_data = textureLoad(ao_map, ao_px, 0);
     let ao_raw = select(1.0, clamp(ao_data.r, 0.0, 1.0), scene.flags.y > 0.5);
     let ao = mix(1.0, ao_raw, 0.65) * 0.5 + 0.5;
-    var ambient = 0.35 * ao;
+    var ambient = 0.5 * ao;
     if (mode == 1u) {
         ambient = 0.65 * ao;
     } else if (mode == 3u) {
         // Scene preset: rely more on the environment than on the key light.
-        ambient = 0.5 * ao;
+        ambient = 0.65 * ao;
     }
     // Lighting set tints the key light (Ground / Underground / Town / Sky).
     var key_tint = vec3<f32>(1.0, 1.0, 1.0);

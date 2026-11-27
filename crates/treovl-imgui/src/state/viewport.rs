@@ -136,7 +136,7 @@ impl Default for ViewportSettings {
             animation_height: 288.0,
             fov: 45.0,
             font_scale: 1.0,
-            brightness: 0.7,
+            brightness: 1.0,
             ssr_strength: 0.35,
             far_plane: 20_000.0,
             camera_speed: 2.5,

@@ -343,7 +343,10 @@ fn terrain_atlas(
         .ancestors()
         .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())?;
     let tag = normalize_asset_tag(&asset.key);
-    for entry in std::fs::read_dir(project.join("edit").join("terrain_palettes")).ok()?.flatten() {
+    for entry in std::fs::read_dir(project.join("edit").join("terrain_palettes"))
+        .ok()?
+        .flatten()
+    {
         let Ok(text) = std::fs::read_to_string(entry.path()) else {
             continue;
         };
@@ -359,9 +362,7 @@ fn terrain_atlas(
             .get("palette_name")
             .and_then(|v| v.as_str())
             .unwrap_or_default();
-        if normalize_asset_tag(resource_tag) != tag
-            && !palette.eq_ignore_ascii_case(name)
-        {
+        if normalize_asset_tag(resource_tag) != tag && !palette.eq_ignore_ascii_case(name) {
             continue;
         }
         let texture_name = value
@@ -757,12 +758,14 @@ impl App {
                     treovl_core::engine::assets::world::map::parse_omp_package(&bytes)
                         .ok()
                         .and_then(|pkg| pkg.environment.terrain_textures);
-                let terrain_loaded = terrain_part(&bytes, &self.asset_library, palette_name.as_deref())
-                    .is_some_and(|part| {
-                        level_log(&format!("TERRAIN_ATLAS {}", part.detail));
-                        parts.push(part);
-                        true
-                    });
+                let terrain_loaded =
+                    terrain_part(&bytes, &self.asset_library, palette_name.as_deref()).is_some_and(
+                        |part| {
+                            level_log(&format!("TERRAIN_ATLAS {}", part.detail));
+                            parts.push(part);
+                            true
+                        },
+                    );
                 level_log(&format!("TERRAIN {terrain_loaded}"));
                 let mut processed = 0usize;
                 let mut missing = 0usize;

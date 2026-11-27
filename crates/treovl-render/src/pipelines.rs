@@ -262,14 +262,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         extent_1x1,
     );
 
-    // 1x1 Flat Normal Map (Vector [0, 0, 1] mapped to RGB [128, 128, 255])
+    // 1x1 Flat Normal Map (Vector [0, 0, 1] mapped to RGB [128, 128, 255]).
+    // Linear: normal maps are data, not color. sRGB would turn 128 into 0.216
+    // and tilt every normal towards -X/-Y, shading meshes almost black.
     let fallback_normal_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("1x1 Flat Normal Map"),
         size: extent_1x1,
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });

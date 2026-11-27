@@ -2598,6 +2598,15 @@ mode (id 3), `HDRI -> X` restores the neutral environment instead of only
 renaming the label, and `lightset` no longer offers an unreachable `Custom`
 entry.
 
+**2026-11-27 dark textured meshes.** Normal maps were uploaded as
+`Rgba8UnormSrgb`, so sampling the neutral `[128,128,255]` produced roughly
+`[0.216,0.216,1.0]`. Unpacking that with `raw*2-1` tilted every normal towards
+-X/-Y and left the key/fill lights with almost no diffuse response: placed
+objects rendered black. Normal maps and the flat-normal fallback are now
+`Rgba8Unorm` (linear data, not color). Default brightness was 0.7; it is 1.0,
+and the studio ambient/key/fill terms were raised slightly so dark Overlord
+albedos remain readable.
+
 **2026-11-27 terrain soil atlas.** The heightfield used to be drawn with the
 flat pipeline because it had no UVs. The map's terrain texture palette
 (`[142]TS\0`, `Terrain Textures Dwarf`) resolves through the library to a
