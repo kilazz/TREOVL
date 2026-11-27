@@ -289,6 +289,15 @@ pub(crate) struct TexturePreview {
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
 }
 
+#[derive(Default)]
+pub(crate) struct CameraInput {
+    pub keys: std::collections::HashSet<winit::keyboard::PhysicalKey>,
+    pub right_down: bool,
+    pub mouse_dx: f32,
+    pub mouse_dy: f32,
+    pub last_cursor: Option<(f64, f64)>,
+}
+
 pub(crate) struct App {
     pub(crate) catalog: i18n::Catalog,
     pub(crate) fonts: theme::Fonts,
@@ -301,6 +310,9 @@ pub(crate) struct App {
     pub(crate) surface: Option<wgpu::Surface<'static>>,
     pub(crate) config: Option<wgpu::SurfaceConfiguration>,
     pub(crate) scene: Option<scene::SceneRenderer>,
+    /// Raw keyboard/mouse state for the Free Camera (handled by winit, so it
+    /// does not depend on ImGui focus or viewport hover).
+    pub(crate) camera_input: crate::state::CameraInput,
     pub(crate) viewport: ViewportSettings,
     pub(crate) scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
 
@@ -406,6 +418,7 @@ impl App {
             surface: None,
             config: None,
             scene: None,
+            camera_input: CameraInput::default(),
             viewport: ViewportSettings::default(),
             scene_tex: None,
             log: Rc::new(RefCell::new(log)),

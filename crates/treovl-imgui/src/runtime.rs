@@ -110,6 +110,7 @@ impl ApplicationHandler for AppHandler {
         self.app.log("[+] WGPU renderer initialized.");
     }
 
+    #[allow(clippy::collapsible_match)]
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(window) = self.app.window.as_ref() else {
             return;
@@ -125,6 +126,38 @@ impl ApplicationHandler for AppHandler {
                 event: event.clone(),
             },
         );
+        // Free Camera input is captured here instead of in the ImGui frame,
+        // so it works regardless of which UI widget has keyboard focus.
+        match &event {
+            WindowEvent::KeyboardInput { event: key, .. } => {
+                use winit::event::ElementState;
+                match key.state {
+                    ElementState::Pressed => {
+                        self.app.camera_input.keys.insert(key.physical_key);
+                    }
+                    ElementState::Released => {
+                        self.app.camera_input.keys.remove(&key.physical_key);
+                    }
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                if *button == winit::event::MouseButton::Right {
+                    self.app.camera_input.right_down =
+                        *state == winit::event::ElementState::Pressed;
+                    self.app.camera_input.last_cursor = None;
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                if self.app.camera_input.right_down {
+                    if let Some((last_x, last_y)) = self.app.camera_input.last_cursor {
+                        self.app.camera_input.mouse_dx += (position.x - last_x) as f32;
+                        self.app.camera_input.mouse_dy += (position.y - last_y) as f32;
+                    }
+                    self.app.camera_input.last_cursor = Some((position.x, position.y));
+                }
+            }
+            _ => {}
+        }
         match event {
             WindowEvent::CloseRequested => {
                 let _ = self.app.imgui.save_ini_settings_to_disk("imgui.ini");
@@ -158,10 +191,69 @@ impl ApplicationHandler for AppHandler {
     }
 }
 
+/// Apply raw winit input to the Free Camera once per frame.
+fn apply_free_camera(app: &mut App) {
+    if !app.viewport.free_camera {
+        return;
+    }
+    let Some(scene) = app.scene.as_mut() else {
+        return;
+    };
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    let keys = &app.camera_input.keys;
+    let down = |code: KeyCode| keys.contains(&PhysicalKey::Code(code));
+    let boost = if down(KeyCode::ShiftLeft) || down(KeyCode::ShiftRight) {
+        3.0
+    } else {
+        1.0
+    };
+    let mut right = 0.0;
+    let mut forward = 0.0;
+    let mut up = 0.0;
+    if down(KeyCode::KeyW) {
+        forward += 1.0;
+    }
+    if down(KeyCode::KeyS) {
+        forward -= 1.0;
+    }
+    if down(KeyCode::KeyD) {
+        right += 1.0;
+    }
+    if down(KeyCode::KeyA) {
+        right -= 1.0;
+    }
+    if down(KeyCode::KeyE) {
+        up += 1.0;
+    }
+    if down(KeyCode::KeyQ) {
+        up -= 1.0;
+    }
+    let dx = app.camera_input.mouse_dx;
+    let dy = app.camera_input.mouse_dy;
+    if dx.abs() > 0.01 || dy.abs() > 0.01 {
+        scene.fly_look(dx, dy);
+    }
+    if right != 0.0 || forward != 0.0 || up != 0.0 {
+        scene.fly(right * boost, forward * boost, up * boost);
+    }
+    static LOG: AtomicU32 = AtomicU32::new(0);
+    if (right != 0.0 || forward != 0.0 || up != 0.0 || dx.abs() > 0.01 || dy.abs() > 0.01)
+        && LOG.fetch_add(1, Ordering::Relaxed).is_multiple_of(120)
+    {
+        crate::logs::append(
+            "treovl_app.log",
+            &format!("FREE_CAM keys={} rmb={} dx={dx} dy={dy}", keys.len(), app.camera_input.right_down),
+        );
+    }
+    app.camera_input.mouse_dx = 0.0;
+    app.camera_input.mouse_dy = 0.0;
+}
+
 impl AppHandler {
     #[allow(clippy::collapsible_if)]
     fn render(&mut self) {
         let app = &mut self.app;
+        apply_free_camera(app);
         app.poll_worker();
         // Execute commands queued by menus/toolbox in the previous frame.
         // Dialogs are safe here because no ImGui frame has started yet.
@@ -387,12 +479,10 @@ impl AppHandler {
         let orbit_delta = Rc::new(RefCell::new((0.0f32, 0.0f32)));
         let zoom_delta = Rc::new(RefCell::new(0.0f32));
         let pan_delta = Rc::new(RefCell::new([0.0f32, 0.0f32, 0.0f32]));
-        let fly_delta = Rc::new(RefCell::new([0.0f32; 5]));
         let load_mesh_path = Rc::new(RefCell::new(None::<PathBuf>));
         let orbit_q = orbit_delta.clone();
         let zoom_q = zoom_delta.clone();
         let pan_q = pan_delta.clone();
-        let fly_q = fly_delta.clone();
         let mesh_q = load_mesh_path.clone();
         let mesh_src = selected
             .and_then(|i| resources_snapshot.get(i))
@@ -449,14 +539,6 @@ impl AppHandler {
             q[0] += right;
             q[1] += forward;
             q[2] += up;
-        };
-        let on_fly = move |dx: f32, dy: f32, right: f32, forward: f32, up: f32| {
-            let mut q = fly_q.borrow_mut();
-            q[0] += dx;
-            q[1] += dy;
-            q[2] += right;
-            q[3] += forward;
-            q[4] += up;
         };
         let on_load_mesh = move || {
             *mesh_q.borrow_mut() = mesh_src.clone();
@@ -617,7 +699,6 @@ impl AppHandler {
                 on_orbit: &on_orbit,
                 on_zoom: &on_zoom,
                 on_pan: &on_pan,
-                on_fly: &on_fly,
                 on_select_object: &on_select_object,
                 on_view: &on_view,
                 on_frame: &on_frame,
@@ -792,28 +873,6 @@ impl AppHandler {
             {
                 s.pan(pan[0], pan[1], pan[2]);
             }
-            let fly = *fly_delta.borrow();
-            let fly_active = fly[0].abs() > 0.001
-                || fly[1].abs() > 0.001
-                || fly[2] != 0.0
-                || fly[3] != 0.0
-                || fly[4] != 0.0;
-            if let Some(s) = app.scene.as_mut() {
-                if fly[0].abs() > 0.001 || fly[1].abs() > 0.001 {
-                    s.fly_look(fly[0], fly[1]);
-                }
-                if fly[2] != 0.0 || fly[3] != 0.0 || fly[4] != 0.0 {
-                    s.fly(fly[2], fly[3], fly[4]);
-                }
-            }
-            static FLY_LOG: AtomicU32 = AtomicU32::new(0);
-            if fly_active && FLY_LOG.fetch_add(1, Ordering::Relaxed).is_multiple_of(120) {
-                crate::logs::append(
-                    "treovl_app.log",
-                    &format!("FREE_CAM input={fly:?} scene={}", app.scene.is_some()),
-                );
-            }
-            *fly_delta.borrow_mut() = [0.0; 5];
             *pan_delta.borrow_mut() = [0.0, 0.0, 0.0];
             *orbit_delta.borrow_mut() = (0.0, 0.0);
             *zoom_delta.borrow_mut() = 0.0;

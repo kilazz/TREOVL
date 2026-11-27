@@ -176,7 +176,7 @@ pub(crate) fn draw_viewport_content(
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_pan: &dyn Fn(f32, f32, f32),
-    on_fly: &dyn Fn(f32, f32, f32, f32, f32),
+
     on_select_object: &dyn Fn(),
 ) {
     if let Some(tex) = scene_tex {
@@ -184,51 +184,15 @@ pub(crate) fn draw_viewport_content(
     } else {
         ui.dummy(view_size);
     }
-    // Camera input: classic orbit or Free-camera fly (RMB + WASD/QE).
+    // Classic orbit camera input; Free Camera is handled by winit in runtime.rs.
     let gizmo_active = false;
     if ui.is_mouse_hovering_rect(
         view_pos,
         [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
     ) {
-        let right_held = ui.is_mouse_down(dear_imgui_rs::MouseButton::Right);
-        let boost = if ui.is_key_down(dear_imgui_rs::Key::LeftShift) {
-            3.0
-        } else {
-            1.0
-        };
-        if viewport_settings.free_camera {
-            let d = if right_held {
-                let delta = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
-                ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
-                delta
-            } else {
-                [0.0, 0.0]
-            };
-            let mut right = 0.0;
-            let mut forward = 0.0;
-            let mut up = 0.0;
-            if ui.is_key_down(dear_imgui_rs::Key::W) {
-                forward += 1.0;
-            }
-            if ui.is_key_down(dear_imgui_rs::Key::S) {
-                forward -= 1.0;
-            }
-            if ui.is_key_down(dear_imgui_rs::Key::D) {
-                right += 1.0;
-            }
-            if ui.is_key_down(dear_imgui_rs::Key::A) {
-                right -= 1.0;
-            }
-            if ui.is_key_down(dear_imgui_rs::Key::E) {
-                up += 1.0;
-            }
-            if ui.is_key_down(dear_imgui_rs::Key::Q) {
-                up -= 1.0;
-            }
-            if right != 0.0 || forward != 0.0 || up != 0.0 || d[0] != 0.0 || d[1] != 0.0 {
-                on_fly(d[0], d[1], right * boost, forward * boost, up * boost);
-            }
-        } else {
+        // In Free Camera mode input comes from winit (see apply_free_camera),
+        // not from ImGui; here we only handle the classic orbit camera.
+        if !viewport_settings.free_camera {
             if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
                 let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
                 on_orbit(d[0], d[1]);

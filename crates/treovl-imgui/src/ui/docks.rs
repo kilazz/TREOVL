@@ -102,7 +102,7 @@ pub(crate) fn draw_docked_workspace(
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_pan: &dyn Fn(f32, f32, f32),
-    on_fly: &dyn Fn(f32, f32, f32, f32, f32),
+
     on_select_object: &dyn Fn(),
     on_toggle_play: &dyn Fn(),
     on_set_time: &dyn Fn(f32),
@@ -209,7 +209,7 @@ pub(crate) fn draw_docked_workspace(
             on_orbit,
             on_zoom,
             on_pan,
-            on_fly,
+
             on_select_object,
         );
     });
