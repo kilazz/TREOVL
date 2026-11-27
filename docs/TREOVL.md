@@ -3035,7 +3035,8 @@ name, total object count, a name/source/kind filter, grouped trees
 (`Terrain / Objects / Actors / Effects / Locators / Scene entities`) and a
 `Clear Scene` button that empties the level parts. Selecting a row inspects its
 source, original instance position, vertex/triangle counts, material id and
-texture state. The `Material Editor` tab is a CE-style JSON-only inspector:
+texture state, and draws a gold wire AABB around that object in the 3D view
+(`SceneRenderer::set_selected_level_part` -> `level_overlay_lines`). The `Material Editor` tab is a CE-style JSON-only inspector:
 it discovers `edit/materials/*.json` in the open project and in the whole-game
 library, shows the Diffuse/Normal/Mask slots with decoded texture previews, lets
 the operator replace a slot with a DDS from that project's `edit/textures`,

@@ -34,7 +34,8 @@ fn update_material_sphere(
     let stamp = (path.to_string_lossy().into_owned(), stamp_time, stamp_size);
 
     if ed.sphere.is_none() {
-        let Ok(renderer) = treovl_render::WgpuRenderer::new_with_device(device.clone(), queue.clone())
+        let Ok(renderer) =
+            treovl_render::WgpuRenderer::new_with_device(device.clone(), queue.clone())
         else {
             return;
         };
@@ -85,9 +86,7 @@ fn update_material_sphere(
         crate::material_sphere::apply_material_textures(&mut sphere.mesh, doc, &project_dir);
         sphere.stamp = stamp;
     }
-    fn tex<'a>(
-        t: &'a Option<Arc<(u32, u32, Vec<u8>)>>,
-    ) -> Option<treovl_render::TextureData<'a>> {
+    fn tex<'a>(t: &'a Option<Arc<(u32, u32, Vec<u8>)>>) -> Option<treovl_render::TextureData<'a>> {
         t.as_ref().map(|v| treovl_render::TextureData {
             width: v.0,
             height: v.1,
@@ -604,6 +603,7 @@ impl AppHandler {
                     s.set_active_rig(bones, name);
                 }
                 s.set_selected(vp.selected_object);
+                s.set_selected_level_part(app.selected_level_part);
                 s.set_far_plane(vp.far_plane);
                 s.set_fly_speed(vp.camera_speed);
                 // Keep the offscreen texture (and thus camera aspect ratio) in
@@ -971,12 +971,7 @@ impl AppHandler {
                 preview.id = id;
             }
         }
-        update_material_sphere(
-            &mut app.material_editor,
-            device,
-            queue,
-            &mut app.renderer,
-        );
+        update_material_sphere(&mut app.material_editor, device, queue, &mut app.renderer);
         // Apply View / Add / Object menu actions from the viewport header.
         if let Some(v) = pending_view.borrow_mut().take() {
             if let Some(s) = app.scene.as_mut() {

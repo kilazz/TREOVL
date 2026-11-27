@@ -86,7 +86,12 @@ pub(crate) fn sphere_mesh() -> RenderSubmesh {
         mask_texture: None,
         has_skin_data: false,
         stride: 32,
-        attribute_names: vec!["Position".into(), "Normal".into(), "Tangent".into(), "Uv".into()],
+        attribute_names: vec![
+            "Position".into(),
+            "Normal".into(),
+            "Tangent".into(),
+            "Uv".into(),
+        ],
         palette_names: Vec::new(),
         aux_block_ids: Vec::new(),
         auxiliary_matrix_count: 0,

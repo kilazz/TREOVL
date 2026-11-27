@@ -132,6 +132,8 @@ pub struct SceneRenderer {
     xray: bool,
     shading: u8,
     debug_view: u8,
+    /// Level part highlighted in the 3D view from the Level Explorer list.
+    selected_level_part: Option<usize>,
     skinning: bool,
     surface_wire: bool,
     skin_debug: bool,
@@ -233,6 +235,7 @@ impl SceneRenderer {
             xray: false,
             shading: 0,
             debug_view: 0,
+            selected_level_part: None,
             skinning: true,
             surface_wire: false,
             skin_debug: false,
@@ -318,6 +321,14 @@ impl SceneRenderer {
         if changed {
             self.dirty = true;
             self.renderer.invalidate_temporal();
+        }
+    }
+
+    /// Highlight one level part in the 3D view (Level Explorer selection).
+    pub fn set_selected_level_part(&mut self, index: Option<usize>) {
+        if self.selected_level_part != index {
+            self.selected_level_part = index;
+            self.dirty = true;
         }
     }
 
