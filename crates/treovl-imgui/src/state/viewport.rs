@@ -33,8 +33,8 @@ pub struct ViewportFlags {
     pub ao: bool,
     /// Show the full NLA track editor instead of the compact timeline.
     pub nla: bool,
-    /// Unreal-style editor camera: hold RMB to fly/look with WASD+QE.
-    pub ue_camera: bool,
+    /// Free-camera editor camera: hold RMB to fly/look with WASD+QE.
+    pub free_camera: bool,
     /// Opt-in Outliner filter by the selected character.
     pub character_filter: bool,
     /// Animation/NLA panel visibility (its splitter can collapse it).
@@ -69,7 +69,7 @@ impl Default for ViewportFlags {
             shadows: true,
             ao: true,
             nla: true,
-            ue_camera: true,
+            free_camera: true,
             character_filter: false,
             anim_visible: true,
             log_visible: true,

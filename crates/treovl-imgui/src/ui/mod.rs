@@ -29,7 +29,7 @@ pub(crate) struct ShellUi<'a> {
     pub(crate) status: &'a str,
     pub(crate) log: &'a Rc<RefCell<LogBuffer>>,
     pub(crate) is_busy: bool,
-    pub(crate) progress_value: f32,
+    pub(crate) progress_valFREE: f32,
     pub(crate) progress_label: &'a str,
     pub(crate) catalog: &'a i18n::Catalog,
     pub(crate) actions: &'a Rc<RefCell<Vec<GuiAction>>>,
@@ -473,7 +473,7 @@ pub(crate) fn dl_overlay(
     dl.add_text(
         [view_pos[0] + 10.0, view_pos[1] + view_size[1] - 20.0],
         [0.55, 0.55, 0.55, 1.0],
-        "LMB orbit  |  Wheel zoom  |  WASD pan  |  Q/E up-down",
+        "FREE: RMB look + WASD fly | CLS: LMB orbit + WASD | Wheel zoom/speed",
     );
     if !has_texture {
         // Centered hint when no mesh is loaded.

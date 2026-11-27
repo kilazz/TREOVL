@@ -794,7 +794,7 @@ impl AppHandler {
             let fly = *fly_delta.borrow();
             if let Some(s) = app.scene.as_mut() {
                 if fly[0].abs() > 0.001 || fly[1].abs() > 0.001 {
-                    s.orbit(fly[0], fly[1]);
+                    s.fly_look(fly[0], fly[1]);
                 }
                 if fly[2] != 0.0 || fly[3] != 0.0 || fly[4] != 0.0 {
                     s.fly(fly[2], fly[3], fly[4]);

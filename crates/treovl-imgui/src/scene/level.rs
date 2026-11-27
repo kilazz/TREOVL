@@ -48,6 +48,30 @@ impl SceneRenderer {
     }
 
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
+        // Frame the whole level instead of leaving the camera at the origin
+        // inside the terrain plane.
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        for part in &parts {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(part.bounds[0][axis]);
+                max[axis] = max[axis].max(part.bounds[1][axis]);
+            }
+        }
+        if min.iter().all(|v| v.is_finite()) && max.iter().all(|v| v.is_finite()) {
+            let center = [
+                (min[0] + max[0]) * 0.5,
+                (min[1] + max[1]) * 0.5,
+                (min[2] + max[2]) * 0.5,
+            ];
+            let radius = (0..3)
+                .map(|axis| (max[axis] - min[axis]) * 0.5)
+                .fold(0.0f32, f32::max);
+            self.camera.target.x = center[0];
+            self.camera.target.y = center[1];
+            self.camera.target.z = center[2];
+            self.camera.distance = (radius * 1.6).clamp(3.5, 20000.0);
+        }
         self.level_parts = parts;
         // A freshly opened level starts its NLA timeline at 0 with a stable
         // duration; previous scrub position and stale duration are discarded.

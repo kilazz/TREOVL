@@ -11,7 +11,7 @@ use super::*;
 pub(crate) fn draw_workspace_progress(
     ui: &Ui,
     is_busy: bool,
-    progress_value: f32,
+    progress_valFREE: f32,
     progress_label: &str,
 ) {
     if is_busy {
@@ -184,7 +184,7 @@ pub(crate) fn draw_viewport_content(
     } else {
         ui.dummy(view_size);
     }
-    // Camera input: classic orbit or Unreal-style fly (RMB + WASD/QE).
+    // Camera input: classic orbit or Free-camera fly (RMB + WASD/QE).
     let gizmo_active = false;
     if ui.is_mouse_hovering_rect(
         view_pos,
@@ -196,32 +196,37 @@ pub(crate) fn draw_viewport_content(
         } else {
             1.0
         };
-        if viewport_settings.ue_camera {
-            if right_held {
-                let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
-                let mut right = 0.0;
-                let mut forward = 0.0;
-                let mut up = 0.0;
-                if ui.is_key_down(dear_imgui_rs::Key::W) {
-                    forward += 1.0;
-                }
-                if ui.is_key_down(dear_imgui_rs::Key::S) {
-                    forward -= 1.0;
-                }
-                if ui.is_key_down(dear_imgui_rs::Key::D) {
-                    right += 1.0;
-                }
-                if ui.is_key_down(dear_imgui_rs::Key::A) {
-                    right -= 1.0;
-                }
-                if ui.is_key_down(dear_imgui_rs::Key::E) {
-                    up += 1.0;
-                }
-                if ui.is_key_down(dear_imgui_rs::Key::Q) {
-                    up -= 1.0;
-                }
-                on_fly(d[0], d[1], right * boost, forward * boost, up * boost);
+        if viewport_settings.free_camera {
+            let d = if right_held {
+                let delta = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
                 ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
+                delta
+            } else {
+                [0.0, 0.0]
+            };
+            let mut right = 0.0;
+            let mut forward = 0.0;
+            let mut up = 0.0;
+            if ui.is_key_down(dear_imgui_rs::Key::W) {
+                forward += 1.0;
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::S) {
+                forward -= 1.0;
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::D) {
+                right += 1.0;
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::A) {
+                right -= 1.0;
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::E) {
+                up += 1.0;
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::Q) {
+                up -= 1.0;
+            }
+            if right != 0.0 || forward != 0.0 || up != 0.0 || d[0] != 0.0 || d[1] != 0.0 {
+                on_fly(d[0], d[1], right * boost, forward * boost, up * boost);
             }
         } else {
             if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
@@ -296,20 +301,21 @@ pub(crate) fn draw_viewport_content(
     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
     // Camera mode toggle: UE fly camera vs classic orbit camera.
     let saved = ui.cursor_pos();
-    ui.set_cursor_pos([
-        view_local[0] + 6.0,
-        view_local[1] + 36.0 + 10.0 * 34.0,
-    ]);
-    let label = if viewport_settings.ue_camera { "UE" } else { "CLS" };
+    ui.set_cursor_pos([view_local[0] + 6.0, view_local[1] + 36.0 + 10.0 * 34.0]);
+    let label = if viewport_settings.free_camera {
+        "UE"
+    } else {
+        "CLS"
+    };
     if ui.button_with_size(label, [38.0, 30.0]) {
-        viewport_settings.ue_camera = !viewport_settings.ue_camera;
+        viewport_settings.free_camera = !viewport_settings.free_camera;
     }
     if ui.is_item_hovered() {
         ui.set_cursor_pos([view_local[0] + 46.0, view_local[1] + 44.0 + 10.0 * 34.0]);
         ui.text_colored(
             theme::accent::GOLD,
-            if viewport_settings.ue_camera {
-                "UE camera: RMB look + WASD fly (Shift faster)"
+            if viewport_settings.free_camera {
+                "Free Camera: RMB look + WASD fly (Shift faster)"
             } else {
                 "Classic camera: LMB orbit + WASD pan"
             },

@@ -166,7 +166,7 @@ pub struct SceneRenderer {
 impl SceneRenderer {
     pub fn new(
         device: &wgpu::Device,
-        queue: wgpu::Queue,
+        queFREE: wgpu::Queue,
         _format: wgpu::TextureFormat,
         width: u32,
         height: u32,
@@ -426,7 +426,40 @@ impl SceneRenderer {
         self.camera.zoom(1.0 + delta * 0.01);
         self.dirty = true;
     }
-    /// Unreal-style fly: move along the full camera basis including pitch.
+    /// Free-camera look: rotate around the eye, not the orbit target.
+    /// The orbit model stores target+distance, so the previous target has to
+    /// be moved as well to keep the camera eye fixed while turning.
+    pub fn fly_look(&mut self, dx: f32, dy: f32) {
+        let eye = self.camera_eye();
+        self.camera.yaw += dx * 0.01;
+        self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
+        let offset = self.camera_offset();
+        let target = eye - offset;
+        self.camera.target.x = target.x;
+        self.camera.target.y = target.y;
+        self.camera.target.z = target.z;
+        self.dirty = true;
+    }
+
+    fn camera_offset(&self) -> glam::Vec3 {
+        let yaw = self.camera.yaw;
+        let pitch = self.camera.pitch;
+        glam::Vec3::new(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            yaw.cos() * pitch.cos(),
+        ) * self.camera.distance
+    }
+
+    fn camera_eye(&self) -> glam::Vec3 {
+        glam::Vec3::new(
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        ) + self.camera_offset()
+    }
+
+    /// Free-camera fly: move along the full camera basis including pitch.
     pub fn fly(&mut self, right: f32, forward: f32, up: f32) {
         let yaw = self.camera.yaw;
         let pitch = self.camera.pitch;
@@ -438,7 +471,7 @@ impl SceneRenderer {
         let fwd = -eye.normalize_or_zero();
         let right_vec = fwd.cross(glam::Vec3::Y).normalize_or_zero();
         let up_vec = right_vec.cross(fwd).normalize_or_zero();
-        let step = self.camera.distance.max(1.0) * 0.02;
+        let step = self.camera.distance.max(1.0) * 0.05;
         let delta = (right_vec * right + fwd * forward + up_vec * up) * step;
         self.camera.target.x += delta.x;
         self.camera.target.y += delta.y;
@@ -748,7 +781,7 @@ impl SceneRenderer {
         (min[0] <= max[0] && min[1] <= max[1]).then_some((min, max))
     }
 
-    pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue) {
+    pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queFREE: &wgpu::Queue) {
         self.mesh = None;
         self.has_custom_mesh = false;
         self.bounds_min = [-1.0; 3];
@@ -760,7 +793,7 @@ impl SceneRenderer {
     pub fn load_mesh(
         &mut self,
         _device: &wgpu::Device,
-        _queue: &wgpu::Queue,
+        _queFREE: &wgpu::Queue,
         chunk: &[u8],
         chunk_path: Option<&std::path::Path>,
     ) -> Result<usize> {
@@ -823,7 +856,7 @@ impl SceneRenderer {
     pub fn load_texture(
         &mut self,
         _device: &wgpu::Device,
-        _queue: &wgpu::Queue,
+        _queFREE: &wgpu::Queue,
         _chunk: &[u8],
     ) -> Result<String> {
         Ok("texture handled by original renderer".to_string())
