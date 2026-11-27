@@ -1,7 +1,7 @@
-// Terrain splat shader for Overlord heightfields.
-// Vertex colours carry main tile (R), foliage blend (G) and cliff tile (B).
-// Tile indices are flat per triangle so UVs cannot smear one atlas tile into
-// another; both tiles are sampled from the same base-diffuse atlas and mixed.
+// Terrain shader for Overlord heightfields. The tile lookup is baked into the
+// diffuse texture per grid cell, so this shader only needs an ordinary UV and
+// studio lighting; there are no per-triangle flat indices that could leave
+// triangular seams at material borders.
 
 struct SceneUniform {
     view_proj: mat4x4<f32>,
@@ -43,43 +43,20 @@ struct VertexInput {
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) world_normal: vec3<f32>,
-    @location(1) @interpolate(flat) main_index: f32,
-    @location(2) @interpolate(flat) cliff_index: f32,
-    @location(3) blend: f32,
-    @location(4) world_pos: vec3<f32>,
+    @location(1) tex_coords: vec2<f32>,
 };
 
 @vertex
 fn vs_terrain(model: VertexInput) -> VertexOutput {
     var out: VertexOutput;
-    // Terrain vertices are baked into world space; this converts the baked
-    // Z-up basis to the Y-up camera basis, same as the mesh vertex shader.
+    // Terrain vertices are baked into world space; convert the baked Z-up
+    // basis to the Y-up camera basis, same as the mesh vertex shader.
     let world_pos = vec3<f32>(model.position.x, -model.position.z, model.position.y);
     let world_norm = vec3<f32>(model.normal.x, -model.normal.z, model.normal.y);
     out.clip_position = scene.view_proj * vec4<f32>(world_pos, 1.0);
     out.world_normal = normalize(world_norm + vec3<f32>(0.0001, 0.0, 0.0));
-    out.main_index = model.tex_coords.x;
-    out.blend = model.tex_coords.y;
-    out.cliff_index = model.tangent.x;
-    out.world_pos = world_pos;
+    out.tex_coords = model.tex_coords;
     return out;
-}
-
-fn mirror(v: f32, cell: f32) -> f32 {
-    let period = 2.0 * cell;
-    let wrapped = (v % period + period) % period / cell;
-    return select(wrapped, 2.0 - wrapped, wrapped > 1.0);
-}
-
-fn tile_uv(world: vec2<f32>, index: f32) -> vec2<f32> {
-    let tile = u32(clamp(index, 0.0, 15.0));
-    let tx = f32(tile % 4u);
-    let ty = f32(tile / 4u);
-    let cell = 64.0;
-    // Mirrored repeat keeps non-seamless source tiles continuous at cell edges.
-    let u = (tx + 0.004 + mirror(world.x, cell) * 0.992) / 4.0;
-    let v = (ty + 0.004 + mirror(world.y, cell) * 0.992) / 4.0;
-    return vec2<f32>(u, v);
 }
 
 struct FragOut {
@@ -91,12 +68,7 @@ struct FragOut {
 @fragment
 fn fs_terrain(in: VertexOutput) -> FragOut {
     let n = normalize(in.world_normal);
-    let base_uv = tile_uv(in.world_pos.xz, in.main_index);
-    let cliff_uv = tile_uv(in.world_pos.xz, in.cliff_index);
-    let base = textureSampleLevel(t_diffuse, s_diffuse, base_uv, 0.0).rgb;
-    let cliff = textureSampleLevel(t_diffuse, s_diffuse, cliff_uv, 0.0).rgb;
-    let albedo = mix(base, cliff, clamp(in.blend, 0.0, 1.0));
-
+    let albedo = textureSampleLevel(t_diffuse, s_diffuse, in.tex_coords, 0.0).rgb;
     let key = max(dot(n, normalize(vec3<f32>(0.5, 0.85, 0.65))), 0.0);
     let fill = max(dot(n, normalize(vec3<f32>(-0.6, 0.35, -0.5))), 0.0);
     let light = 0.55 + 0.55 * key + 0.2 * fill;

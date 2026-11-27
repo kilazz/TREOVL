@@ -295,7 +295,10 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                 return;
             }
             for (group, indices) in groups {
-                if ui.tree_node(format!("{group} ({})", indices.len())).is_none() {
+                if ui
+                    .tree_node(format!("{group} ({})", indices.len()))
+                    .is_none()
+                {
                     continue;
                 }
                 for i in indices {
@@ -332,6 +335,9 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                         vt.get("base").and_then(|v| v.as_str()).unwrap_or("?")
                     ),
                 );
+                if let Some(candidate) = vt.get("base_candidate").and_then(|v| v.as_str()) {
+                    ui.text(format!("Base name candidate: {candidate}"));
+                }
                 if let Some(sib) = vt.get("sibling").and_then(|v| v.as_str()) {
                     ui.text(format!(
                         "Shares {} vtable slots with {sib}",

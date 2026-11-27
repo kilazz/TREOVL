@@ -2668,7 +2668,20 @@ SoilCover; its class name was not recovered. `TGCTerrain` and
 `TGCSoilCover` shares 5 of 13 with them. `TGCTerrainSet` shares 21 of 32 slots
 at identical indices with `TGCResource`, strong evidence it derives from it.
 These facts are stored in `engine_classes.json` and shown in the Class Browser;
-they are static observations, not runtime-verified inheritance.
+they are static observations, not runtime-verified inheritance. A second pass
+added `TGCSoilCoverManager` (0x96e690), `TGCTerrainTypeList` (0x96e814) and
+`TGCTerrainData` (0x96e4b4), all with the same base `0x95a4ec`;
+`TGCFlatBottomPlacerResource` (0x96de48) points at base `0x9ac3ec`, whose
+region contains the name `TPushableOR` (candidate, not confirmed).
+
+**2026-11-28 terrain tile baking.** Flat per-triangle tile indices left
+triangular staircases at material borders (visible as dark triangular trails).
+The loader now bakes one diffuse texel per terrain grid cell: for each vertex
+it samples the main/cliff atlas tiles at that world position, blends them by
+the vertex's foliage flag and writes the result to a `width x height`
+diffuse image. `terrain.wgsl` then uses ordinary bilinear UVs, so the border
+between materials is filtered by the sampler instead of following triangle
+edges.
 
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
 name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but

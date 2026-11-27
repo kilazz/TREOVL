@@ -429,6 +429,59 @@ fn terrain_ground_texture(
     }
     None
 }
+fn atlas_tile_uv(world: (f32, f32), index: u32) -> (f32, f32) {
+    let tile = index.clamp(0, 15);
+    let tx = (tile % 4) as f32;
+    let ty = (tile / 4) as f32;
+    let cell = 64.0f32;
+    let mirror = |v: f32| {
+        let period = 2.0 * cell;
+        let t = (v.rem_euclid(period)) / cell;
+        if t <= 1.0 { t } else { 2.0 - t }
+    };
+    (
+        (tx + 0.004 + mirror(world.0) * 0.992) / 4.0,
+        (ty + 0.004 + mirror(world.1) * 0.992) / 4.0,
+    )
+}
+
+/// Bake one diffuse pixel per terrain grid cell. Selecting the tile per texel
+/// avoids the triangular boundaries produced by a per-triangle flat index.
+fn bake_terrain_diffuse(
+    geom: &treovl_core::engine::assets::world::terrain::TerrainGeometry,
+    atlas: &(u32, u32, Vec<u8>),
+) -> (u32, u32, Vec<u8>) {
+    let (aw, ah, pixels) = (atlas.0.max(1), atlas.1.max(1), &atlas.2);
+    let sample = |u: f32, v: f32| -> [u8; 3] {
+        let x = (u * aw as f32) as u32 % aw;
+        let y = (v * ah as f32) as u32 % ah;
+        let i = ((y * aw + x) as usize) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let w = geom.width as u32;
+    let h = geom.height as u32;
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            let color = geom.colors[i];
+            let main = (color[0] * 15.0).round() as u32;
+            let cliff = (color[2] * 15.0).round() as u32;
+            let blend = color[1].clamp(0.0, 1.0);
+            let world = (x as f32 * 2.0, y as f32 * 2.0);
+            let a = sample(atlas_tile_uv(world, main).0, atlas_tile_uv(world, main).1);
+            let b = sample(atlas_tile_uv(world, cliff).0, atlas_tile_uv(world, cliff).1);
+            let o = i * 4;
+            for k in 0..3 {
+                out[o + k] =
+                    (a[k] as f32 * (1.0 - blend) + b[k] as f32 * blend).round() as u8;
+            }
+            out[o + 3] = 255;
+        }
+    }
+    (w, h, out)
+}
+
 /// Decode the terrain chunk of an OMP into a renderable submesh.
 fn terrain_part(
     omp_bytes: &[u8],
@@ -476,29 +529,31 @@ fn terrain_part(
     } else {
         level_log(&format!("TERRAIN_GROUND_MISS palette={palette_name:?}"));
     }
-    // Terrain vertex colours carry three tile values: main index (R), foliage
-    // blend flag (G) and cliff index (B). They are passed to the terrain shader
-    // un-interpolated; the shader derives UVs from world position per tile so
-    // a triangle spanning two materials cannot smear one atlas tile into the
-    // other. `uv` = (main index, blend), `tangent.x` = cliff index.
-    let uvs: Vec<Vector2> = geom
-        .colors
-        .iter()
-        .map(|c| Vector2 {
-            x: (c[0] * 15.0).round().clamp(0.0, 15.0),
-            y: c[1].clamp(0.0, 1.0),
+    // Bake the tile lookup per grid cell, then use ordinary UVs. A flat
+    // per-triangle index produced visible triangular steps at material borders.
+    let baked = ground
+        .as_ref()
+        .map(|(_, tex)| bake_terrain_diffuse(&geom, tex));
+    if let Some((w, h, _)) = baked.as_ref() {
+        level_log(&format!("TERRAIN_BAKED {w}x{h}"));
+    }
+    let uvs: Vec<Vector2> = (0..geom.height)
+        .flat_map(|y| {
+            (0..geom.width).map(move |x| Vector2 {
+                x: x as f32 / geom.width.saturating_sub(1).max(1) as f32,
+                y: y as f32 / geom.height.saturating_sub(1).max(1) as f32,
+            })
         })
         .collect();
-    let tangents: Vec<Vector4> = geom
-        .colors
-        .iter()
-        .map(|c| Vector4 {
-            x: (c[2] * 15.0).round().clamp(0.0, 15.0),
+    let tangents: Vec<Vector4> = vec![
+        Vector4 {
+            x: 1.0,
             y: 0.0,
             z: 0.0,
             w: 1.0,
-        })
-        .collect();
+        };
+        count
+    ];
     // Terrain geometry is already Y-up (x/z horizontal, y = elevation 12..27).
     let rest_positions = geom
         .positions
@@ -581,7 +636,7 @@ fn terrain_part(
         bones: Vec::new(),
         indices: geom.indices,
         uvs,
-        texture: ground.as_ref().map(|(_, tex)| tex.clone()),
+        texture: baked.map(|(w, h, rgba)| std::sync::Arc::new((w, h, rgba))),
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
