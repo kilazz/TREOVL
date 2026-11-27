@@ -2616,8 +2616,10 @@ attempt used `environment.soil_objects_texture` instead: that 512x512 image is
 a decal atlas of transparent soil objects (its first pixels are white with
 alpha 0), so tiling it produced the white holes seen in the viewport. Terrain
 UVs now select one of the 16 tiles in that image using the vertex's 4-bit
-material index and repeat the tile every 64 world units; a half-texel inset
-keeps linear filtering from bleeding into the neighbouring tile. Mapping the
+material index and repeat the tile every 64 world units. The source tiles are
+not seamless, so the in-tile coordinate uses a mirrored triangle wave instead
+of `fract()` — adjacent cells meet at 1 -> 1 rather than 1 -> 0. A small inset
+keeps linear filtering from bleeding into the neighbouring atlas tile. Mapping the
 whole image once produced large rectangular patches instead of blended
 terrain. The palette asset is named after
 its BMP, not after `palette_name`, so the lookup scans every terrain-palette
