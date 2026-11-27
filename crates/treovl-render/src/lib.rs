@@ -133,6 +133,8 @@ struct RenderStateKey {
     dist_bits: u32,
     target_bits: [u32; 3],
     fov_bits: u32,
+    /// Far plane affects grid extent; include it so the frame is re-rendered.
+    far_plane_bits: u32,
     lighting_mode: u32,
     point_light_count: usize,
     debug_view: u8,

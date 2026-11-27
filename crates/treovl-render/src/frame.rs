@@ -146,6 +146,7 @@ impl WgpuRenderer {
                 cam.target.z.to_bits(),
             ],
             fov_bits: cam.fov_degrees.to_bits(),
+            far_plane_bits: options.far_plane.to_bits(),
             lighting_mode: cam.lighting_mode,
             point_light_count: options.point_light_count,
             debug_view: options.debug_view,
