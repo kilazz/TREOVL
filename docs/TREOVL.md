@@ -2698,7 +2698,19 @@ it samples the main/cliff atlas tiles at that world position, blends them by
 the vertex's foliage flag and writes the result to a `width x height`
 diffuse image. `terrain.wgsl` then uses ordinary bilinear UVs, so the border
 between materials is filtered by the sampler instead of following triangle
-edges.
+edges. The bake supersamples 4x per grid cell and bilinearly interpolates the
+vertex tile indices, because a single texel per cell looked soapy after
+filtering.
+
+**2026-11-28 expanded vtable graph.** A second static pass resolved name
+getters and base vtable assignments for 24 more engine types. The graph now
+contains 20 vtable records, including `TGCResource` 0x968ecc,
+`TGCResourcePackList` 0x968f54, `TGCEntityList` 0x968d54,
+`TGCEnvironmentSetResource` 0x969194, `TGCLayer` 0x9690ac,
+`TGCLayerIDList` 0x969688, `TGCMapStateList` 0x96970c,
+`TGCResourcePackRPL` 0x9698d0 and `TGCResourcePackListRPL` 0x96990c — all with
+base `0x95a4ec`. `TGCResourcePackSelection` 0x968fdc has base vtable 0x96b69c,
+identified as `TGCResourceManager` by its name getter at 0x96b6c8.
 
 **2026-11-28 docs-fed graph facts.** The Class Browser also carries a
 `doc_facts` section in `engine_classes.json`, transcribed from the RE sections

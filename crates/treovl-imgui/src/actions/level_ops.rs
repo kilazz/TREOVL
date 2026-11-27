@@ -458,23 +458,44 @@ fn bake_terrain_diffuse(
         let i = ((y * aw + x) as usize) * 4;
         [pixels[i], pixels[i + 1], pixels[i + 2]]
     };
-    let w = geom.width as u32;
-    let h = geom.height as u32;
+    // Four baked texels per grid cell keep the atlas detail sharp; one texel
+    // per cell stretched over the whole map looked soapy after filtering.
+    const SS: u32 = 4;
+    let gw = geom.width as u32;
+    let gh = geom.height as u32;
+    let w = gw * SS;
+    let h = gh * SS;
     let mut out = vec![0u8; (w * h * 4) as usize];
+    let color_at = |x: u32, y: u32| -> [f32; 3] {
+        geom.colors[(y.min(gh - 1) * gw + x.min(gw - 1)) as usize]
+    };
     for y in 0..h {
         for x in 0..w {
-            let i = (y * w + x) as usize;
-            let color = geom.colors[i];
+            let gx = x / SS;
+            let gy = y / SS;
+            let fx = (x % SS) as f32 / SS as f32;
+            let fy = (y % SS) as f32 / SS as f32;
+            let lerp = |a: f32, b: f32, t: f32| a * (1.0 - t) + b * t;
+            let c00 = color_at(gx, gy);
+            let c10 = color_at(gx + 1, gy);
+            let c01 = color_at(gx, gy + 1);
+            let c11 = color_at(gx + 1, gy + 1);
+            let color: [f32; 3] = std::array::from_fn(|k| {
+                let top = lerp(c00[k], c10[k], fx);
+                let bottom = lerp(c01[k], c11[k], fx);
+                lerp(top, bottom, fy)
+            });
             let main = (color[0] * 15.0).round() as u32;
             let cliff = (color[2] * 15.0).round() as u32;
             let blend = color[1].clamp(0.0, 1.0);
-            let world = (x as f32 * 2.0, y as f32 * 2.0);
-            let a = sample(atlas_tile_uv(world, main).0, atlas_tile_uv(world, main).1);
-            let b = sample(atlas_tile_uv(world, cliff).0, atlas_tile_uv(world, cliff).1);
-            let o = i * 4;
+            let world = ((gx as f32 + fx) * 2.0, (gy as f32 + fy) * 2.0);
+            let (au, av) = atlas_tile_uv(world, main);
+            let (bu, bv) = atlas_tile_uv(world, cliff);
+            let a = sample(au, av);
+            let b = sample(bu, bv);
+            let o = ((y * w + x) * 4) as usize;
             for k in 0..3 {
-                out[o + k] =
-                    (a[k] as f32 * (1.0 - blend) + b[k] as f32 * blend).round() as u8;
+                out[o + k] = (a[k] as f32 * (1.0 - blend) + b[k] as f32 * blend).round() as u8;
             }
             out[o + 3] = 255;
         }
