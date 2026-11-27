@@ -324,6 +324,11 @@ pub(crate) fn draw_object_toolbar(
     ui.set_next_item_width(60.0);
     ui.slider("##ssr", 0.0, 1.0, &mut vp.ssr_strength);
     ui.same_line();
+    ui.text("Far");
+    ui.same_line();
+    ui.set_next_item_width(90.0);
+    ui.slider("##far_plane", 100.0, 200_000.0, &mut vp.far_plane);
+    ui.same_line();
     ui.set_next_item_width(120.0);
     let sets = ["Ground", "Underground", "Town", "Sky", "Custom"];
     ui.combo("##lightset", &mut vp.light_set, &sets, |s| {

@@ -482,6 +482,7 @@ impl AppHandler {
                     s.set_active_rig(bones, name);
                 }
                 s.set_selected(vp.selected_object);
+                s.set_far_plane(vp.far_plane);
                 // Keep the offscreen texture (and thus camera aspect ratio) in
                 // sync with the actual ImGui viewport rectangle.
                 s.resize(

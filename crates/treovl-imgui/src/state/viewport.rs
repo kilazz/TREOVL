@@ -104,6 +104,8 @@ pub struct ViewportSettings {
     pub font_scale: f32,
     pub brightness: f32,
     pub ssr_strength: f32,
+    /// Shared camera far plane for meshes and whole levels.
+    pub far_plane: f32,
     pub light_set: usize,
     pub body_anim: usize,
     pub facefx_anim: usize,
@@ -134,6 +136,7 @@ impl Default for ViewportSettings {
             font_scale: 1.0,
             brightness: 0.7,
             ssr_strength: 0.35,
+            far_plane: 20_000.0,
             light_set: 0,
             body_anim: 0,
             facefx_anim: 0,

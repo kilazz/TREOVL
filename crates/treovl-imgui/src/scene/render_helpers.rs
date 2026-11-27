@@ -168,6 +168,7 @@ impl SceneRenderer {
             wire_opacity: 1.0,
             brightness: self.brightness,
             ssr_strength: self.ssr_strength,
+            far_plane: self.far_plane,
             light_set: self.light_set,
             point_lights: {
                 let mut lights = [treovl_render::PointLight::default(); 8];

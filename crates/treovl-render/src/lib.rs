@@ -44,6 +44,8 @@ pub struct RenderOptions {
     pub ao: bool,
     /// Strength of screen-space reflections mixed over the environment.
     pub ssr_strength: f32,
+    /// Shared camera far plane (meshes and levels use the same value).
+    pub far_plane: f32,
     /// Palette slot to heatmap, or None for the smooth all-bone blend.
     pub skin_debug_bone: Option<u32>,
     /// Draw a translucent wire grid ON the solid surface (not a hollow shell).

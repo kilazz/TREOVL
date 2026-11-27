@@ -155,6 +155,8 @@ pub struct SceneRenderer {
     obj_scale: f32,
     bounds_min: [f32; 3],
     bounds_max: [f32; 3],
+    /// Shared camera far plane, independent of mesh vs level.
+    far_plane: f32,
     has_custom_mesh: bool,
     // Animation state (kept for API compatibility)
     time: f32,
@@ -245,6 +247,7 @@ impl SceneRenderer {
             obj_scale: 1.0,
             bounds_min: [-1.0; 3],
             bounds_max: [1.0; 3],
+            far_plane: 20_000.0,
             has_custom_mesh: false,
             time: 0.0,
             playing: false,
@@ -427,6 +430,14 @@ impl SceneRenderer {
 
     pub fn camera_distance(&self) -> f32 {
         self.camera.distance
+    }
+
+    pub fn set_far_plane(&mut self, value: f32) {
+        let value = value.clamp(100.0, 500_000.0);
+        if (self.far_plane - value).abs() > 0.1 {
+            self.far_plane = value;
+            self.dirty = true;
+        }
     }
 
     /// Keep the free camera in a stable state: a unit orbit arm means the
