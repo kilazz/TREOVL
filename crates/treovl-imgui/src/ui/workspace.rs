@@ -309,6 +309,17 @@ pub(crate) fn draw_viewport_content(
     };
     if ui.button_with_size(label, [38.0, 30.0]) {
         viewport_settings.free_camera = !viewport_settings.free_camera;
+        crate::logs::append(
+            "treovl_app.log",
+            &format!(
+                "CAMERA_MODE {}",
+                if viewport_settings.free_camera {
+                    "FREE"
+                } else {
+                    "CLASSIC"
+                }
+            ),
+        );
     }
     if ui.is_item_hovered() {
         ui.set_cursor_pos([view_local[0] + 46.0, view_local[1] + 44.0 + 10.0 * 34.0]);

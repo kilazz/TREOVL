@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -792,6 +793,11 @@ impl AppHandler {
                 s.pan(pan[0], pan[1], pan[2]);
             }
             let fly = *fly_delta.borrow();
+            let fly_active = fly[0].abs() > 0.001
+                || fly[1].abs() > 0.001
+                || fly[2] != 0.0
+                || fly[3] != 0.0
+                || fly[4] != 0.0;
             if let Some(s) = app.scene.as_mut() {
                 if fly[0].abs() > 0.001 || fly[1].abs() > 0.001 {
                     s.fly_look(fly[0], fly[1]);
@@ -799,6 +805,13 @@ impl AppHandler {
                 if fly[2] != 0.0 || fly[3] != 0.0 || fly[4] != 0.0 {
                     s.fly(fly[2], fly[3], fly[4]);
                 }
+            }
+            static FLY_LOG: AtomicU32 = AtomicU32::new(0);
+            if fly_active && FLY_LOG.fetch_add(1, Ordering::Relaxed).is_multiple_of(120) {
+                crate::logs::append(
+                    "treovl_app.log",
+                    &format!("FREE_CAM input={fly:?} scene={}", app.scene.is_some()),
+                );
             }
             *fly_delta.borrow_mut() = [0.0; 5];
             *pan_delta.borrow_mut() = [0.0, 0.0, 0.0];

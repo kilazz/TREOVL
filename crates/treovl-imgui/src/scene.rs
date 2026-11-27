@@ -471,7 +471,9 @@ impl SceneRenderer {
         let fwd = -eye.normalize_or_zero();
         let right_vec = fwd.cross(glam::Vec3::Y).normalize_or_zero();
         let up_vec = right_vec.cross(fwd).normalize_or_zero();
-        let step = self.camera.distance.max(1.0) * 0.05;
+        // Decouple fly speed from orbit distance: after auto-framing a large
+        // level distance can be thousands, which teleported the camera.
+        let step = (self.camera.distance.max(1.0) * 0.01).clamp(0.2, 20.0);
         let delta = (right_vec * right + fwd * forward + up_vec * up) * step;
         self.camera.target.x += delta.x;
         self.camera.target.y += delta.y;
