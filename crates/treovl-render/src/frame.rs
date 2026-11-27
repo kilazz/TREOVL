@@ -196,7 +196,10 @@ impl WgpuRenderer {
 
         let aspect = width as f32 / height as f32;
         let fov_rad = cam.fov_degrees.to_radians().clamp(0.4, 2.0);
-        let proj = perspective_rh_zo(fov_rad, aspect, 0.1, 2000.0);
+        // Whole OMP levels are far larger than a single mesh; scale the far
+        // plane with the camera distance instead of clipping at 2000 units.
+        let far = (cam.distance * 8.0).clamp(2000.0, 200_000.0);
+        let proj = perspective_rh_zo(fov_rad, aspect, 0.1, far);
 
         let eye = center
             + Vec3::new(

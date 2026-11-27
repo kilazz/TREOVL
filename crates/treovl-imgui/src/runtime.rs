@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{DeviceEvent, WindowEvent};
+use winit::window::CursorGrabMode;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowId};
 
@@ -160,18 +161,20 @@ impl ApplicationHandler for AppHandler {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if *button == winit::event::MouseButton::Right {
-                    self.app.camera_input.right_down =
-                        *state == winit::event::ElementState::Pressed;
+                    let pressed = *state == winit::event::ElementState::Pressed;
+                    self.app.camera_input.right_down = pressed;
                     self.app.camera_input.last_cursor = None;
-                }
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                if self.app.camera_input.right_down {
-                    if let Some((last_x, last_y)) = self.app.camera_input.last_cursor {
-                        self.app.camera_input.mouse_dx += (position.x - last_x) as f32;
-                        self.app.camera_input.mouse_dy += (position.y - last_y) as f32;
+                    // Blender/UE style: capture the pointer while looking so
+                    // the mouse can turn the camera indefinitely.
+                    if let Some(window) = self.app.window.as_ref() {
+                        if pressed {
+                            let _ = window.set_cursor_grab(CursorGrabMode::Locked);
+                            window.set_cursor_visible(false);
+                        } else {
+                            let _ = window.set_cursor_grab(CursorGrabMode::None);
+                            window.set_cursor_visible(true);
+                        }
                     }
-                    self.app.camera_input.last_cursor = Some((position.x, position.y));
                 }
             }
             _ => {}
@@ -199,6 +202,22 @@ impl ApplicationHandler for AppHandler {
             }
             WindowEvent::RedrawRequested => self.render(),
             _ => {}
+        }
+    }
+
+    fn device_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: winit::event::DeviceId,
+        event: DeviceEvent,
+    ) {
+        // Raw mouse motion works with a locked pointer; CursorMoved is not
+        // reliable once the cursor is captured by the window.
+        if self.app.camera_input.right_down
+            && let DeviceEvent::MouseMotion { delta } = event
+        {
+            self.app.camera_input.mouse_dx += delta.0 as f32;
+            self.app.camera_input.mouse_dy += delta.1 as f32;
         }
     }
 
