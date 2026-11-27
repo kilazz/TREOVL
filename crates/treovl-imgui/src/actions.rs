@@ -11,7 +11,25 @@ pub(crate) fn bake_level_transform(
     let [qx, qy, qz, qw] = inst.rotation;
     let rotation = glam::Quat::from_xyzw(qx, qy, qz, qw);
     let translation = glam::Vec3::from_array(inst.position);
-    let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
+    // Map instance transforms from the renderer's Y-up basis into the raw
+    // Z-up vertex space; the vertex shader converts the result back to Y-up.
+    // OMP stores placed-object transforms in world (Y-up) space.
+    let c = glam::Mat4::from_cols(
+        glam::Vec4::new(1.0, 0.0, 0.0, 0.0),
+        glam::Vec4::new(0.0, 0.0, 1.0, 0.0),
+        glam::Vec4::new(0.0, -1.0, 0.0, 0.0),
+        glam::Vec4::W,
+    );
+    let ci = c.inverse();
+    let rotated = ci * glam::Mat4::from_quat(rotation) * c;
+    // Positions in OMP are already in the raw Z-up space consumed by the
+    // shader; only the rotation basis needed conversion.
+    let matrix = glam::Mat4::from_cols(
+        rotated.x_axis,
+        rotated.y_axis,
+        rotated.z_axis,
+        glam::Vec4::new(translation.x, translation.y, translation.z, 1.0),
+    );
     for p in &mut mesh.rest_positions {
         let v = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
         *p = treovl_core::engine::math::Vector3 {
