@@ -61,7 +61,7 @@ pub enum Commands {
     MassUnpack {
         /// Folder containing the archives
         src: PathBuf,
-        /// Destination root (e.g. Resources\zzzzzzzz\game)
+        /// Destination root (e.g. <game>\Extract)
         dst: PathBuf,
         /// Optional text log path
         #[arg(long)]

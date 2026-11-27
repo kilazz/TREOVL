@@ -97,13 +97,13 @@ fn object_template_index_resolves_shipped_markers() {
         .unwrap_or_else(|_| {
             std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
         });
-    if !root.join("Resources/zzzzzzzz/game").is_dir() {
+    if !root.join("Extract").is_dir() {
         return;
     }
     let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
         return;
     };
-    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root.join("Resources")) else {
+    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root) else {
         return;
     };
     use TREOVL::engine::assets::world::map::{parse_omp_dependencies, parse_omp_spawners};
@@ -167,10 +167,10 @@ fn vfx_graphs_export_emitters() {
         .unwrap_or_else(|_| {
             std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
         });
-    if !root.join("Resources/zzzzzzzz/game").is_dir() {
+    if !root.join("Extract").is_dir() {
         return;
     }
-    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root.join("Resources")) else {
+    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root) else {
         return;
     };
     use TREOVL::engine::assets::vfx::export_vfx_to_json;

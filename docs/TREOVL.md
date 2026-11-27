@@ -2846,7 +2846,7 @@ wrapped in `catch_unwind`; load stages are appended to
 
 **2026-11-26 dependency package resolution.** OMP dependencies are named
 `*.rpk`, but shipped archives are `*.prp`; `unpack_deps_into` now searches all
-three extensions in the map folder, game root, `Resources`, `Resources/zzzzzzzz/game`
+three extensions in the map folder, game root, `Resources`, `Extract`
 and the open project, reuses already unpacked projects, and indexes their chunks.
 `treovl_level_load.log next to TREOVL-ImGui.exe` now records `DEPS`, `DEP_INDEX` and the first
 missing mesh references.
@@ -2958,6 +2958,11 @@ need it: we control the renderer.
 to `current_exe()/..`. GUI logs: `treovl_level_load.log` (OMP open; full stage
 trace + `OMP_FULL` + `ENV` + `DEPENDENCY` + complete `MISSING_DETAILS`),
 `treovl_mass_unpack.log`, `treovl_app.log`. Nothing is written to `%TEMP%`.
+
+**2026-11-27 Extract root.** Unpacked projects now live in `<game>\Extract`,
+next to `Resources`. `AssetLibrary::scan(game_root)` walks that folder directly;
+there is no fallback to `Resources\zzzzzzzz\game` anywhere. The 174 PRPs + 2 PSP
+were unpacked there (176 projects, 71163 chunks).
 
 **2026-11-25 UI refactor.** All 29 `small_button` call sites now go through
 `wide_button`, which enforces a 64px minimum width so `Load`, `|<<`, etc. stay

@@ -302,8 +302,7 @@ impl App {
         let deps = parse_omp_dependencies(&bytes);
         let parent = omp_path.parent().unwrap_or(std::path::Path::new("."));
         let grandparent = parent.parent().unwrap_or(parent);
-        let resources = grandparent.join("Resources");
-        let whole_game = resources.join("zzzzzzzz").join("game");
+        let whole_game = grandparent.join("Extract");
         let _ = std::fs::create_dir_all(out_root);
         crate::actions::level_ops::level_log(&format!("DEPS {}", deps.len()));
         let mut unpacked = 0usize;
@@ -325,7 +324,7 @@ impl App {
             let dirs = [
                 parent.to_path_buf(),
                 grandparent.to_path_buf(),
-                resources.clone(),
+                grandparent.join("Resources"),
                 whole_game.clone(),
                 self.project_dir.clone().unwrap_or_default(),
             ];
@@ -657,7 +656,7 @@ mod tests {
 
     #[test]
     fn maps_absolute_chunk_to_data_relative() {
-        let project = Path::new(r"E:\Games\Overlord\Resources\zzzzzzzz");
+        let project = Path::new(r"E:\Games\Overlord\Extract\TestProject");
         let path = project.join("data/0/26/48/chunk_0055_id0x30.bin");
         assert_eq!(
             chunk_rel_path(&path, project).as_deref(),
@@ -682,8 +681,7 @@ mod tests {
         let root = treovl_base::data::test_game_root();
         let omp = root
             .join("Expansion/RaisingHellPack/Maps/domain_01/Main Domain/Exp - HalflingMain.omp");
-        let resources = root.join("Resources");
-        let (Ok(bytes), Ok(library)) = (std::fs::read(&omp), AssetLibrary::scan(&resources)) else {
+        let (Ok(bytes), Ok(library)) = (std::fs::read(&omp), AssetLibrary::scan(&root)) else {
             return;
         };
         let bindings = collect_actor_clip_bindings(&extract_all_cutscenes(&bytes));
@@ -716,8 +714,7 @@ mod tests {
 
     #[test]
     fn actor_clips_are_discovered_for_authored_characters() {
-        let resources = treovl_base::data::test_game_root().join("Resources");
-        let Ok(library) = treovl_core::engine::project::AssetLibrary::scan(&resources) else {
+        let Ok(library) = treovl_core::engine::project::AssetLibrary::scan(&treovl_base::data::test_game_root()) else {
             return;
         };
         let Some(character) = library

@@ -194,15 +194,21 @@ fn mesh_identity_keys(bytes: &[u8]) -> Vec<String> {
 }
 
 impl AssetLibrary {
-    /// Scan `root` (the game's `Resources` folder) and build the index.
-    pub fn scan(root: &Path) -> Result<Self> {
+    /// Folder holding unpacked projects, next to `Resources`.
+    pub fn extract_root(game_root: &Path) -> PathBuf {
+        game_root.join("Extract")
+    }
+
+    /// Scan the game installation's `Extract` folder and build the index.
+    pub fn scan(game_root: &Path) -> Result<Self> {
+        let root = Self::extract_root(game_root);
         let mut lib = Self {
-            root: root.to_path_buf(),
+            root: root.clone(),
             ..Self::default()
         };
         let mut project_dirs = Vec::new();
 
-        for entry in WalkDir::new(root)
+        for entry in WalkDir::new(&root)
             .max_depth(5)
             .follow_links(false)
             .into_iter()
@@ -213,7 +219,7 @@ impl AssetLibrary {
             {
                 continue;
             }
-            let project_dir = entry.path().parent().unwrap_or(root);
+            let project_dir = entry.path().parent().unwrap_or(&root);
             let Ok(identity) = IdentityMap::load(project_dir) else {
                 continue;
             };
@@ -779,11 +785,11 @@ mod tests {
 
     #[test]
     fn shipped_characters_are_indexed() {
-        let resources = treovl_base::data::test_game_root().join("Resources");
-        if !resources.join("zzzzzzzz/game").is_dir() {
+        let root = treovl_base::data::test_game_root();
+        if !AssetLibrary::extract_root(&root).is_dir() {
             return;
         }
-        let Ok(lib) = AssetLibrary::scan(&resources) else {
+        let Ok(lib) = AssetLibrary::scan(&root) else {
             return;
         };
         assert!(
@@ -797,12 +803,11 @@ mod tests {
     #[test]
     fn actor_markers_resolve_to_characters() {
         let root = treovl_base::data::test_game_root();
-        let resources = root.join("Resources");
         let level = root.join("Maps/PlayerMap.omp");
-        if !resources.join("zzzzzzzz/game").is_dir() || !level.is_file() {
+        if !AssetLibrary::extract_root(&root).is_dir() || !level.is_file() {
             return;
         }
-        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&resources)) else {
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&root)) else {
             return;
         };
         let Ok(instances) = crate::engine::assets::world::map::extract_map_instances(&bytes) else {
@@ -866,12 +871,11 @@ mod tests {
     #[test]
     fn shipped_level_meshes_resolve_through_library() {
         let root = treovl_base::data::test_game_root();
-        let resources = root.join("Resources");
         let level = root.join("Maps/PlayerMap.omp");
-        if !resources.join("zzzzzzzz/game").is_dir() || !level.is_file() {
+        if !AssetLibrary::extract_root(&root).is_dir() || !level.is_file() {
             return;
         }
-        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&resources)) else {
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&root)) else {
             return;
         };
         let Ok(instances) = crate::engine::assets::world::map::extract_map_instances(&bytes) else {

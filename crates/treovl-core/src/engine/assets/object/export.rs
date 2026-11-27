@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn shipped_unparsed_chunks_export_and_roundtrip() {
-        let root = treovl_base::data::test_game_root().join("Resources/zzzzzzzz/game");
+        let root = treovl_base::data::test_game_root().join("Extract");
         for rel in [
             "Character Fallen Knight/data/0/31/21/0/chunk_0090_id0x0.bin",
             "Structures Fake_Tower/data/0/34/21/2/chunk_0303_id0x2.bin",
