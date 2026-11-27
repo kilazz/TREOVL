@@ -14,8 +14,10 @@ pub(crate) fn bake_level_transform(
     // OMP instances and terrain are already Y-up (terrain y = 12..27 is the
     // elevation). No basis conversion is needed for placed objects.
     let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
+    let correction = glam::Mat4::from_rotation_x(tuning::objects_x().to_radians());
     for p in &mut mesh.rest_positions {
-        let v = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
+        let local = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
+        let v = matrix.transform_point3(local);
         *p = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,
@@ -23,7 +25,8 @@ pub(crate) fn bake_level_transform(
         };
     }
     for n in &mut mesh.rest_normals {
-        let v = matrix.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
+        let local = correction.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
+        let v = matrix.transform_vector3(local);
         *n = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,
@@ -599,6 +602,11 @@ impl App {
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),
+            GuiAction::ReloadLevel => {
+                if let Some(path) = self.loaded_level.clone() {
+                    self.handle_level_action(GuiAction::LoadLevel { path });
+                }
+            }
             GuiAction::LoadLevel { .. }
             | GuiAction::UnpackLevelDependencies { .. }
             | GuiAction::ClearLevel => self.handle_level_action(action),

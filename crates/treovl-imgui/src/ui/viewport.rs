@@ -334,6 +334,24 @@ pub(crate) fn draw_object_toolbar(
     ui.set_next_item_width(70.0);
     ui.slider("##camera_speed", 0.05, 50.0, &mut vp.camera_speed);
     ui.same_line();
+    ui.text("TerrRot");
+    ui.same_line();
+    ui.set_next_item_width(70.0);
+    if ui.slider("##terrain_rot_x", -180.0, 180.0, &mut vp.terrain_rot_x)
+        && !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left)
+    {
+        actions.borrow_mut().push(GuiAction::ReloadLevel);
+    }
+    ui.same_line();
+    ui.text("ObjRot");
+    ui.same_line();
+    ui.set_next_item_width(70.0);
+    if ui.slider("##object_rot_x", -180.0, 180.0, &mut vp.object_rot_x)
+        && !ui.is_mouse_down(dear_imgui_rs::MouseButton::Left)
+    {
+        actions.borrow_mut().push(GuiAction::ReloadLevel);
+    }
+    ui.same_line();
     ui.set_next_item_width(120.0);
     let sets = ["Ground", "Underground", "Town", "Sky", "Custom"];
     ui.combo("##lightset", &mut vp.light_set, &sets, |s| {

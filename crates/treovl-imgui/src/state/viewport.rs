@@ -108,6 +108,9 @@ pub struct ViewportSettings {
     pub far_plane: f32,
     /// Free Camera movement speed (world units per frame).
     pub camera_speed: f32,
+    /// Manual X-axis orientation corrections (degrees).
+    pub terrain_rot_x: f32,
+    pub object_rot_x: f32,
     pub light_set: usize,
     pub body_anim: usize,
     pub facefx_anim: usize,
@@ -140,6 +143,8 @@ impl Default for ViewportSettings {
             ssr_strength: 0.35,
             far_plane: 20_000.0,
             camera_speed: 2.5,
+            terrain_rot_x: 0.0,
+            object_rot_x: 0.0,
             light_set: 0,
             body_anim: 0,
             facefx_anim: 0,

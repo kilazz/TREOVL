@@ -289,6 +289,35 @@ pub(crate) struct TexturePreview {
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
 }
 
+/// Manual orientation offsets (degrees around world X) used when the imported
+/// level needs a correction. Set from viewport sliders every frame.
+pub(crate) mod tuning {
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    static TERRAIN_X: AtomicI32 = AtomicI32::new(0);
+    static OBJECTS_X: AtomicI32 = AtomicI32::new(0);
+
+    fn encode(deg: f32) -> i32 {
+        (deg * 100.0).round() as i32
+    }
+    fn decode(value: i32) -> f32 {
+        value as f32 / 100.0
+    }
+
+    pub fn set_terrain_x(deg: f32) {
+        TERRAIN_X.store(encode(deg), Ordering::Relaxed);
+    }
+    pub fn terrain_x() -> f32 {
+        decode(TERRAIN_X.load(Ordering::Relaxed))
+    }
+    pub fn set_objects_x(deg: f32) {
+        OBJECTS_X.store(encode(deg), Ordering::Relaxed);
+    }
+    pub fn objects_x() -> f32 {
+        decode(OBJECTS_X.load(Ordering::Relaxed))
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct CameraInput {
     pub keys: std::collections::HashSet<winit::keyboard::KeyCode>,
@@ -313,6 +342,8 @@ pub(crate) struct App {
     /// Raw keyboard/mouse state for the Free Camera (handled by winit, so it
     /// does not depend on ImGui focus or viewport hover).
     pub(crate) camera_input: crate::state::CameraInput,
+    /// Last opened OMP path, used by the orientation-slider reload.
+    pub(crate) loaded_level: Option<PathBuf>,
     pub(crate) viewport: ViewportSettings,
     pub(crate) scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
 
@@ -419,6 +450,7 @@ impl App {
             config: None,
             scene: None,
             camera_input: CameraInput::default(),
+            loaded_level: None,
             viewport: ViewportSettings::default(),
             scene_tex: None,
             log: Rc::new(RefCell::new(log)),
