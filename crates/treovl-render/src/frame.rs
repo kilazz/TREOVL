@@ -467,23 +467,11 @@ impl WgpuRenderer {
             );
         }
 
-        let floor_y = if min.y.is_finite() { min.y } else { 0.0 };
-        let model_radius = if min.x.is_finite() {
-            (max - min).length() * 0.5
-        } else {
-            2.0
-        };
-
         let mut grid_vertices = Vec::new();
         if show_grid {
-            // The grid belongs to the asset in world space, not to the camera
-            // target. With a flying camera it must stay under the geometry.
-            let bounds_center = if min.x.is_finite() {
-                (min + max) * 0.5
-            } else {
-                Vec3::ZERO
-            };
-            grid_vertices = build_gpu_grid_vertices(bounds_center, floor_y, model_radius);
+            // Blender-style global grid: world ground plane at y=0, centred on
+            // the camera target with an adaptive step for the current zoom.
+            grid_vertices = build_gpu_grid_vertices(center, 0.0, cam.distance * 2.0);
         }
 
         let grid_count = grid_vertices.len() as u32;
