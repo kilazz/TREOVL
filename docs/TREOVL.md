@@ -2633,6 +2633,28 @@ atlas tile into the other. The level log writes
 `TERRAIN_GROUND_FILE` plus `UNTEXTURED_DETAILS` (first 40 meshes) to separate
 missing material bindings from intentionally untextured locators.
 
+**2026-11-28 shipped terrain shaders (static RE).** `System.psp` contains
+`0139_vs_Soil.hlsl` and `0110_ps_PrimarySoil.hlsl`: the game samples one base
+diffuse (`Texels0`) at the vertex `TEXCOORD`, one projected lightmap
+(`tex2Dproj(Texels1, i.texcoord1)`) and a normal map (`Texels2`), then
+multiplies by `4 * i.color.w` and two directional lights. `ps_SecondarySoil`
+and `ps_CliffSoil` are separate passes with their own textures; there is no
+per-vertex tile selection inside `ps_PrimarySoil`. Overlord.exe string
+inventory contains `Terrain Texture Scale`, `Terrain Diffuse`,
+`Terrain NormalMap`, `TGCTerrain`, `TGCTerrainScene` and `TGCSoilCover`. This
+explains why the authored `terrain_dwarf.dds` carries region patches directly.
+Our `terrain.wgsl` remains an approximation: it derives UVs from world
+position because the terrain chunk does not contain the game's vertex
+`TEXCOORD`/`TEXCOORD1` streams, and it cannot reproduce the lightmap pass.
+
+**2026-11-28 Workbench Class Browser.** A static REA pass over
+`Overlord.exe.unpacked.exe` (SHA-256 `f73684ae...`) recovered 207 `TGC*`
+engine type names with their string addresses into
+`crates/treovl-imgui/assets/engine_classes.json` (overridable through
+`TREOVL_DATA_DIR`). The Workbench `Class Browser` tab shows them grouped by
+family with a filter and an address toggle. Inheritance is **not** recovered —
+the panel is a type registry, not the CodeBrowser inheritance graph.
+
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
 name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but
 `edit/objects/*.json` binds a mesh to its material by the engine key

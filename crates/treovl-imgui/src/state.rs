@@ -304,6 +304,14 @@ pub(crate) struct MaterialSpherePreview {
     pub(crate) size: (u32, u32),
 }
 
+/// State for the engine class/type browser panel.
+#[derive(Default)]
+pub(crate) struct ClassBrowserState {
+    pub(crate) filter: String,
+    pub(crate) selected: Option<usize>,
+    pub(crate) show_addresses: bool,
+}
+
 /// Editor state for the CE-style Material Editor panel.
 #[derive(Default)]
 pub(crate) struct MaterialEditorState {
@@ -385,6 +393,7 @@ pub(crate) struct App {
     /// Texture inspector state.
     pub(crate) tex_preview: TexturePreview,
     pub(crate) material_editor: MaterialEditorState,
+    pub(crate) class_browser: ClassBrowserState,
     pub(crate) mesh_stats: MeshStatsCache,
     pub(crate) rig_cache: RigCache,
     pub(crate) facefx_cache: FaceFxCache,
@@ -489,6 +498,7 @@ impl App {
             show_mods: false,
             tex_preview: TexturePreview::default(),
             material_editor: MaterialEditorState::default(),
+            class_browser: ClassBrowserState::default(),
             mesh_stats: MeshStatsCache::default(),
             rig_cache: RigCache::default(),
             facefx_cache: FaceFxCache::default(),

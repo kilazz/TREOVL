@@ -872,6 +872,7 @@ impl AppHandler {
                 scene: app.scene.as_ref(),
                 tex_preview: &mut app.tex_preview,
                 material_editor: &mut app.material_editor,
+                class_browser: &mut app.class_browser,
                 mesh_stats: &mut app.mesh_stats,
                 rig_cache: &mut app.rig_cache,
                 facefx_cache: &mut app.facefx_cache,

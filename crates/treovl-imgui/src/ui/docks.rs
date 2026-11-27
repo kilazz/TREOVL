@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use dear_imgui_rs::{DockLayout, DockSplit, Ui, WindowKey};
+use serde::Deserialize;
 
 use super::workspace::{draw_animation_bar, draw_viewport_content};
 use super::*;
@@ -231,6 +232,100 @@ fn draw_level_explorer(
         }
     } else {
         ui.text_disabled("Select an object to inspect it.");
+    }
+}
+
+#[derive(Deserialize)]
+struct EngineClasses {
+    classes: Vec<(String, String)>,
+}
+
+fn engine_classes() -> &'static EngineClasses {
+    static CLASSES: std::sync::OnceLock<EngineClasses> = std::sync::OnceLock::new();
+    CLASSES.get_or_init(|| {
+        let text = treovl_base::data::load_data(
+            "engine_classes.json",
+            include_str!("../../assets/engine_classes.json"),
+        );
+        serde_json::from_str(&text).expect("engine_classes.json must be valid")
+    })
+}
+
+fn class_group(name: &str) -> &str {
+    let rest = name.strip_prefix("TGC").unwrap_or(name);
+    let stop = rest
+        .find(|c: char| c.is_ascii_uppercase() && !matches!(c, 'I' | 'D'))
+        .unwrap_or(rest.len());
+    let head = &rest[..stop.max(2)];
+    if head.len() < rest.len().min(4) {
+        rest.get(..4).unwrap_or(head)
+    } else {
+        head
+    }
+}
+
+/// Recovered engine type names from the shipped executable, grouped by family.
+/// This is a name/address registry, not a recovered inheritance graph.
+fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
+    let data = engine_classes();
+    let needle = state.filter.trim().to_lowercase();
+    ui.text(format!("{} engine types", data.classes.len()));
+    ui.same_line();
+    ascii_toggle(ui, "Addresses", &mut state.show_addresses);
+    ui.input_text("##class_filter", &mut state.filter)
+        .hint("Filter by type name...")
+        .build();
+    ui.separator();
+
+    let mut groups: std::collections::BTreeMap<&str, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (i, (name, _)) in data.classes.iter().enumerate() {
+        if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
+            continue;
+        }
+        groups.entry(class_group(name)).or_default().push(i);
+    }
+    ui.child_window("##class_tree")
+        .size([0.0, 380.0])
+        .build(ui, || {
+            if groups.is_empty() {
+                ui.text_disabled("No matching types.");
+                return;
+            }
+            for (group, indices) in groups {
+                if ui.tree_node(format!("{group} ({})", indices.len())).is_none() {
+                    continue;
+                }
+                for i in indices {
+                    let (name, address) = &data.classes[i];
+                    let label = if state.show_addresses {
+                        format!("{name}  @ {address}")
+                    } else {
+                        name.clone()
+                    };
+                    let _id = ui.push_id(i as i32);
+                    if ui
+                        .selectable_config(&label)
+                        .selected(state.selected == Some(i))
+                        .build()
+                    {
+                        state.selected = Some(i);
+                    }
+                    drop(_id);
+                }
+            }
+        });
+
+    ui.separator();
+    if let Some(i) = state.selected {
+        if let Some((name, address)) = data.classes.get(i) {
+            ui.text_colored(theme::accent::GOLD, name.clone());
+            ui.text(format!("String address: {address}"));
+            ui.text_disabled("Name recovered from Overlord.exe string inventory.");
+            ui.text_disabled("Inheritance is not recovered; this is a type registry.");
+        }
+    } else {
+        ui.text_disabled("Select a type to inspect it.");
     }
 }
 
@@ -607,6 +702,7 @@ pub(crate) fn draw_docked_workspace(
     log: &Rc<RefCell<LogBuffer>>,
     tex_preview: &mut TexturePreview,
     material_editor: &mut MaterialEditorState,
+    class_browser: &mut ClassBrowserState,
     mesh_stats: &mut MeshStatsCache,
     rig_cache: &mut RigCache,
     facefx_cache: &mut FaceFxCache,
@@ -842,6 +938,10 @@ pub(crate) fn draw_docked_workspace(
                         material_editor,
                         actions,
                     );
+                    tab.end();
+                }
+                if let Some(tab) = ui.tab_item("Class Browser") {
+                    draw_class_browser(ui, class_browser);
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Logic") {
