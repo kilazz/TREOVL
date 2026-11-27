@@ -359,25 +359,21 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         }
     }
     let count = geom.positions.len();
-    let rest_positions = geom
-        .positions
-        .iter()
-        .map(|p| Vector3 {
-            x: p[0],
-            y: p[1],
-            z: p[2],
-        })
-        .collect();
+    // OMP terrain uses Z-up coordinates; the shader converts mesh vertices
+    // with (x, -z, y) into the renderer's Y-up world. Do the same on the CPU
+    // so the terrain lies flat instead of standing vertically.
+    let to_world = |v: &[f32; 3]| Vector3 {
+        x: v[0],
+        y: -v[2],
+        z: v[1],
+    };
+    let rest_positions = geom.positions.iter().map(to_world).collect();
     let rest_normals = normals
         .iter()
         .map(|n| {
             let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
             if len > 1e-6 {
-                Vector3 {
-                    x: n[0] / len,
-                    y: n[1] / len,
-                    z: n[2] / len,
-                }
+                to_world(&[n[0] / len, n[1] / len, n[2] / len])
             } else {
                 Vector3 {
                     x: 0.0,
@@ -387,6 +383,18 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
             }
         })
         .collect();
+    let bounds = [
+        [
+            geom.min_pos[0],
+            -geom.max_pos[2],
+            geom.min_pos[1],
+        ],
+        [
+            geom.max_pos[0],
+            -geom.min_pos[2],
+            geom.max_pos[1],
+        ],
+    ];
     let mesh = RenderSubmesh {
         name: "Terrain".into(),
         rest_positions,
@@ -427,7 +435,7 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
     Some(crate::scene::LevelPart::new(
         "Terrain".into(),
         mesh,
-        [geom.min_pos, geom.max_pos],
+        bounds,
         0,
     ))
 }
