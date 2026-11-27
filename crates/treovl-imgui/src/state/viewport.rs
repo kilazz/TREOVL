@@ -108,12 +108,6 @@ pub struct ViewportSettings {
     pub far_plane: f32,
     /// Free Camera movement speed (world units per frame).
     pub camera_speed: f32,
-    /// Shared transform of the whole level (terrain + objects move together).
-    pub world_rot: [f32; 3],
-    pub world_offset: [f32; 3],
-    /// Active axis: 0 = X, 1 = Y, 2 = Z. `true` = move, `false` = rotate.
-    pub rot_axis: u8,
-    pub move_mode: bool,
     pub light_set: usize,
     pub body_anim: usize,
     pub facefx_anim: usize,
@@ -146,11 +140,6 @@ impl Default for ViewportSettings {
             ssr_strength: 0.35,
             far_plane: 20_000.0,
             camera_speed: 2.5,
-            // Default level orientation used by the shipped OMP data.
-            world_rot: [-90.0, 0.0, 0.0],
-            world_offset: [0.0; 3],
-            rot_axis: 0,
-            move_mode: false,
             light_set: 0,
             body_anim: 0,
             facefx_anim: 0,

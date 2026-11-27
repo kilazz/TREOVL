@@ -14,21 +14,12 @@ pub(crate) fn bake_level_transform(
     // OMP instances and terrain are already Y-up (terrain y = 12..27 is the
     // elevation). No basis conversion is needed for placed objects.
     let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
-    let a = tuning::world();
-    let correction = glam::Mat4::from_euler(
-        glam::EulerRot::XYZ,
-        a[0].to_radians(),
-        a[1].to_radians(),
-        a[2].to_radians(),
-    );
-    let off = tuning::world_offset();
-    let offset = glam::Vec3::new(off[0], off[1], off[2]);
-    // Apply the shared transform in WORLD space after the instance matrix, so
-    // every object rotates around the same origin as the terrain and keeps its
-    // relation to the ground (local-axis rotation detached them from it).
+    // Shipped OMP levels need a fixed -90 degree X correction. It is baked in
+    // here (not exposed as UI) so every opened level starts correctly oriented.
+    let correction = glam::Mat4::from_rotation_x((-90.0f32).to_radians());
     for p in &mut mesh.rest_positions {
         let world = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        let v = correction.transform_point3(world) + offset;
+        let v = correction.transform_point3(world);
         *p = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,
@@ -620,11 +611,6 @@ impl App {
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),
-            GuiAction::ReloadLevel => {
-                if let Some(path) = self.loaded_level.clone() {
-                    self.handle_level_action(GuiAction::LoadLevel { path });
-                }
-            }
             GuiAction::LoadLevel { .. }
             | GuiAction::UnpackLevelDependencies { .. }
             | GuiAction::ClearLevel => self.handle_level_action(action),

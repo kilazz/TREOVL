@@ -137,8 +137,6 @@ pub(crate) enum GuiAction {
     LoadLevel {
         path: PathBuf,
     },
-    /// Reload the last opened OMP, used after orientation sliders change.
-    ReloadLevel,
     UnpackLevelDependencies {
         omp_path: PathBuf,
     },

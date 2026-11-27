@@ -333,50 +333,6 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     ui.set_next_item_width(70.0);
     ui.slider("##camera_speed", 0.05, 50.0, &mut vp.camera_speed);
-    // One shared orientation for terrain AND all placed objects: [X/Y/Z] [-] angle [+].
-    ui.same_line();
-    ui.text("World");
-    ui.same_line();
-    let mode_label = if vp.move_mode { "Move" } else { "Rot" };
-    if wide_button(ui, mode_label) {
-        vp.move_mode = !vp.move_mode;
-    }
-    ui.same_line();
-    for (i, axis) in ["X", "Y", "Z"].iter().enumerate() {
-        if i > 0 {
-            ui.same_line();
-        }
-        let label = if vp.rot_axis as usize == i {
-            format!("[{axis}]")
-        } else {
-            axis.to_string()
-        };
-        if wide_button(ui, label) {
-            vp.rot_axis = i as u8;
-        }
-    }
-    let axis = vp.rot_axis as usize;
-    let current = if vp.move_mode {
-        vp.world_offset[axis]
-    } else {
-        vp.world_rot[axis]
-    };
-    ui.same_line();
-    ui.text(format!("{:+.0}", current));
-    ui.same_line();
-    let minus = wide_button(ui, "-");
-    ui.same_line();
-    let plus = wide_button(ui, "+");
-    if minus || plus {
-        if vp.move_mode {
-            let delta = if minus { -10.0 } else { 10.0 };
-            vp.world_offset[axis] = (vp.world_offset[axis] + delta).clamp(-100_000.0, 100_000.0);
-        } else {
-            let delta = if minus { -15.0 } else { 15.0 };
-            vp.world_rot[axis] = (vp.world_rot[axis] + delta).clamp(-180.0, 180.0);
-        }
-        actions.borrow_mut().push(GuiAction::ReloadLevel);
-    }
     ui.same_line();
     ui.set_next_item_width(120.0);
     let sets = ["Ground", "Underground", "Town", "Sky", "Custom"];

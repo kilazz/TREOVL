@@ -48,13 +48,6 @@ impl SceneRenderer {
     }
 
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
-        // With a manual world transform the operator is positioning the whole
-        // level by hand; auto-framing would move the camera with it and make
-        // the move invisible.
-        let t = crate::state::tuning::world();
-        let o = crate::state::tuning::world_offset();
-        let manual = t != [0.0; 3] || o != [0.0; 3];
-        if !manual {
             // Frame the whole level instead of leaving the camera at the origin
             // inside the terrain plane.
             let mut min = [f32::INFINITY; 3];
@@ -89,16 +82,14 @@ impl SceneRenderer {
                 self.camera.target.z = center[2];
                 self.camera.distance = (radius * 1.6).clamp(3.5, 20000.0);
             }
-            crate::logs::append(
-                "treovl_app.log",
-                &format!(
-                    "CAMERA_FRAMED target={:?} dist={} manual={}",
-                    self.camera_target(),
-                    self.camera.distance,
-                    manual
-                ),
-            );
-        }
+        crate::logs::append(
+            "treovl_app.log",
+            &format!(
+                "CAMERA_FRAMED target={:?} dist={}",
+                self.camera_target(),
+                self.camera.distance
+            ),
+        );
         self.level_parts = parts;
         // A freshly opened level starts its NLA timeline at 0 with a stable
         // duration; previous scrub position and stale duration are discarded.

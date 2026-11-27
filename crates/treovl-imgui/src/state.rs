@@ -289,42 +289,6 @@ pub(crate) struct TexturePreview {
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
 }
 
-/// Manual orientation offsets (degrees around world X) used when the imported
-/// level needs a correction. Set from viewport sliders every frame.
-pub(crate) mod tuning {
-    use std::sync::atomic::{AtomicI32, Ordering};
-
-    /// One shared orientation applied to the terrain and every placed object.
-    static WORLD: [AtomicI32; 3] = [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
-
-    fn encode(deg: f32) -> i32 {
-        (deg * 100.0).round() as i32
-    }
-    fn decode(value: i32) -> f32 {
-        value as f32 / 100.0
-    }
-
-    pub fn set_world(angles: [f32; 3]) {
-        for i in 0..3 {
-            WORLD[i].store(encode(angles[i]), Ordering::Relaxed);
-        }
-    }
-    pub fn world() -> [f32; 3] {
-        std::array::from_fn(|i| decode(WORLD[i].load(Ordering::Relaxed)))
-    }
-
-    static OFFSET: [AtomicI32; 3] = [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
-
-    pub fn set_world_offset(v: [f32; 3]) {
-        for i in 0..3 {
-            OFFSET[i].store(encode(v[i]), Ordering::Relaxed);
-        }
-    }
-    pub fn world_offset() -> [f32; 3] {
-        std::array::from_fn(|i| decode(OFFSET[i].load(Ordering::Relaxed)))
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct CameraInput {
     pub keys: std::collections::HashSet<winit::keyboard::KeyCode>,
