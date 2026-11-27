@@ -189,11 +189,10 @@ impl WgpuRenderer {
 
         let min = Vec3::from_array(options.bounds_min);
         let max = Vec3::from_array(options.bounds_max);
-        let center = if min.x.is_finite() {
-            (min + max) * 0.5
-        } else {
-            Vec3::ZERO
-        };
+        // The camera target is authoritative. The asset bounds were previously
+        // used here, which meant WASD changed `camera.target` but the view
+        // matrix never moved - the camera appeared stuck.
+        let center = Vec3::new(cam.target.x, cam.target.y, cam.target.z);
 
         let aspect = width as f32 / height as f32;
         let fov_rad = cam.fov_degrees.to_radians().clamp(0.4, 2.0);
