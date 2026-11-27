@@ -23,9 +23,12 @@ pub(crate) fn bake_level_transform(
     );
     let off = tuning::world_offset();
     let offset = glam::Vec3::new(off[0], off[1], off[2]);
+    // Apply the shared transform in WORLD space after the instance matrix, so
+    // every object rotates around the same origin as the terrain and keeps its
+    // relation to the ground (local-axis rotation detached them from it).
     for p in &mut mesh.rest_positions {
-        let local = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        let v = matrix.transform_point3(local) + offset;
+        let world = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
+        let v = correction.transform_point3(world) + offset;
         *p = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,
@@ -33,8 +36,8 @@ pub(crate) fn bake_level_transform(
         };
     }
     for n in &mut mesh.rest_normals {
-        let local = correction.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
-        let v = matrix.transform_vector3(local);
+        let world = matrix.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
+        let v = correction.transform_vector3(world);
         *n = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,
