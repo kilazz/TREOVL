@@ -660,6 +660,7 @@ impl App {
                 let mut processed = 0usize;
                 let mut missing = 0usize;
                 let mut placeholders = 0usize;
+                let mut textured = 0usize;
                 let mut templates = 0usize;
                 let mut vfx_parts_count = 0usize;
                 let mut actors_assembled = 0usize;
@@ -839,6 +840,9 @@ impl App {
                         }
                         continue;
                     };
+                    if mesh.texture.is_some() {
+                        textured += 1;
+                    }
                     bake_level_transform(&mut mesh, inst);
                     let material_key =
                         treovl_core::engine::project::normalize_asset_tag(&inst.mesh_ref);
@@ -859,7 +863,7 @@ impl App {
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} missing={missing} templates={templates} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} textured={textured} missing={missing} templates={templates} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));
