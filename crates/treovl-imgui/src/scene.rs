@@ -426,6 +426,26 @@ impl SceneRenderer {
         self.camera.zoom(1.0 + delta * 0.01);
         self.dirty = true;
     }
+    /// Unreal-style fly: move along the full camera basis including pitch.
+    pub fn fly(&mut self, right: f32, forward: f32, up: f32) {
+        let yaw = self.camera.yaw;
+        let pitch = self.camera.pitch;
+        let eye = glam::Vec3::new(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            yaw.cos() * pitch.cos(),
+        );
+        let fwd = -eye.normalize_or_zero();
+        let right_vec = fwd.cross(glam::Vec3::Y).normalize_or_zero();
+        let up_vec = right_vec.cross(fwd).normalize_or_zero();
+        let step = self.camera.distance.max(1.0) * 0.02;
+        let delta = (right_vec * right + fwd * forward + up_vec * up) * step;
+        self.camera.target.x += delta.x;
+        self.camera.target.y += delta.y;
+        self.camera.target.z += delta.z;
+        self.dirty = true;
+    }
+
     /// Pan the camera target in its own right/forward/up basis (WASD/QE).
     pub fn pan(&mut self, right: f32, forward: f32, up: f32) {
         let yaw = self.camera.yaw;

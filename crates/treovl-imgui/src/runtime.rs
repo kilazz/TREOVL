@@ -386,10 +386,12 @@ impl AppHandler {
         let orbit_delta = Rc::new(RefCell::new((0.0f32, 0.0f32)));
         let zoom_delta = Rc::new(RefCell::new(0.0f32));
         let pan_delta = Rc::new(RefCell::new([0.0f32, 0.0f32, 0.0f32]));
+        let fly_delta = Rc::new(RefCell::new([0.0f32; 5]));
         let load_mesh_path = Rc::new(RefCell::new(None::<PathBuf>));
         let orbit_q = orbit_delta.clone();
         let zoom_q = zoom_delta.clone();
         let pan_q = pan_delta.clone();
+        let fly_q = fly_delta.clone();
         let mesh_q = load_mesh_path.clone();
         let mesh_src = selected
             .and_then(|i| resources_snapshot.get(i))
@@ -446,6 +448,14 @@ impl AppHandler {
             q[0] += right;
             q[1] += forward;
             q[2] += up;
+        };
+        let on_fly = move |dx: f32, dy: f32, right: f32, forward: f32, up: f32| {
+            let mut q = fly_q.borrow_mut();
+            q[0] += dx;
+            q[1] += dy;
+            q[2] += right;
+            q[3] += forward;
+            q[4] += up;
         };
         let on_load_mesh = move || {
             *mesh_q.borrow_mut() = mesh_src.clone();
@@ -606,6 +616,7 @@ impl AppHandler {
                 on_orbit: &on_orbit,
                 on_zoom: &on_zoom,
                 on_pan: &on_pan,
+                on_fly: &on_fly,
                 on_select_object: &on_select_object,
                 on_view: &on_view,
                 on_frame: &on_frame,
@@ -780,6 +791,16 @@ impl AppHandler {
             {
                 s.pan(pan[0], pan[1], pan[2]);
             }
+            let fly = *fly_delta.borrow();
+            if let Some(s) = app.scene.as_mut() {
+                if fly[0].abs() > 0.001 || fly[1].abs() > 0.001 {
+                    s.orbit(fly[0], fly[1]);
+                }
+                if fly[2] != 0.0 || fly[3] != 0.0 || fly[4] != 0.0 {
+                    s.fly(fly[2], fly[3], fly[4]);
+                }
+            }
+            *fly_delta.borrow_mut() = [0.0; 5];
             *pan_delta.borrow_mut() = [0.0, 0.0, 0.0];
             *orbit_delta.borrow_mut() = (0.0, 0.0);
             *zoom_delta.borrow_mut() = 0.0;

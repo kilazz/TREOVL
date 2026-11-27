@@ -176,6 +176,7 @@ pub(crate) fn draw_viewport_content(
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_pan: &dyn Fn(f32, f32, f32),
+    on_fly: &dyn Fn(f32, f32, f32, f32, f32),
     on_select_object: &dyn Fn(),
 ) {
     if let Some(tex) = scene_tex {
@@ -183,40 +184,72 @@ pub(crate) fn draw_viewport_content(
     } else {
         ui.dummy(view_size);
     }
-    // Orbit / zoom anywhere in the viewport.
+    // Camera input: classic orbit or Unreal-style fly (RMB + WASD/QE).
     let gizmo_active = false;
     if ui.is_mouse_hovering_rect(
         view_pos,
         [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
     ) {
-        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
-            let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
-            on_orbit(d[0], d[1]);
-            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+        let right_held = ui.is_mouse_down(dear_imgui_rs::MouseButton::Right);
+        let boost = if ui.is_key_down(dear_imgui_rs::Key::LeftShift) {
+            3.0
+        } else {
+            1.0
+        };
+        if viewport_settings.ue_camera {
+            if right_held {
+                let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
+                let mut right = 0.0;
+                let mut forward = 0.0;
+                let mut up = 0.0;
+                if ui.is_key_down(dear_imgui_rs::Key::W) {
+                    forward += 1.0;
+                }
+                if ui.is_key_down(dear_imgui_rs::Key::S) {
+                    forward -= 1.0;
+                }
+                if ui.is_key_down(dear_imgui_rs::Key::D) {
+                    right += 1.0;
+                }
+                if ui.is_key_down(dear_imgui_rs::Key::A) {
+                    right -= 1.0;
+                }
+                if ui.is_key_down(dear_imgui_rs::Key::E) {
+                    up += 1.0;
+                }
+                if ui.is_key_down(dear_imgui_rs::Key::Q) {
+                    up -= 1.0;
+                }
+                on_fly(d[0], d[1], right * boost, forward * boost, up * boost);
+                ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Right);
+            }
+        } else {
+            if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) && !gizmo_active {
+                let d = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+                on_orbit(d[0], d[1]);
+                ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::W) {
+                on_pan(0.0, 1.0, 0.0);
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::S) {
+                on_pan(0.0, -1.0, 0.0);
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::A) {
+                on_pan(-1.0, 0.0, 0.0);
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::D) {
+                on_pan(1.0, 0.0, 0.0);
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::Q) {
+                on_pan(0.0, 0.0, -1.0);
+            }
+            if ui.is_key_down(dear_imgui_rs::Key::E) {
+                on_pan(0.0, 0.0, 1.0);
+            }
         }
         if ui.get_mouse_wheel() != 0.0 {
             on_zoom(ui.get_mouse_wheel());
-        }
-        // WASD pans the camera target; Q/E move it vertically. Keys only
-        // apply while the pointer is over the 3D viewport, so typing in a
-        // text field never moves the camera.
-        if ui.is_key_down(dear_imgui_rs::Key::W) {
-            on_pan(0.0, 1.0, 0.0);
-        }
-        if ui.is_key_down(dear_imgui_rs::Key::S) {
-            on_pan(0.0, -1.0, 0.0);
-        }
-        if ui.is_key_down(dear_imgui_rs::Key::A) {
-            on_pan(-1.0, 0.0, 0.0);
-        }
-        if ui.is_key_down(dear_imgui_rs::Key::D) {
-            on_pan(1.0, 0.0, 0.0);
-        }
-        if ui.is_key_down(dear_imgui_rs::Key::Q) {
-            on_pan(0.0, 0.0, -1.0);
-        }
-        if ui.is_key_down(dear_imgui_rs::Key::E) {
-            on_pan(0.0, 0.0, 1.0);
         }
         // Exact triangle pick for loaded meshes; AABB fallback only
         // for the default cube (which has no parsed geometry).
@@ -261,5 +294,28 @@ pub(crate) fn draw_viewport_content(
     );
     // Vertical tool shelf and axis gizmo (Blender-style).
     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
+    // Camera mode toggle: UE fly camera vs classic orbit camera.
+    let saved = ui.cursor_pos();
+    ui.set_cursor_pos([
+        view_local[0] + 6.0,
+        view_local[1] + 36.0 + 10.0 * 34.0,
+    ]);
+    let label = if viewport_settings.ue_camera { "UE" } else { "CLS" };
+    if ui.button_with_size(label, [38.0, 30.0]) {
+        viewport_settings.ue_camera = !viewport_settings.ue_camera;
+    }
+    if ui.is_item_hovered() {
+        ui.set_cursor_pos([view_local[0] + 46.0, view_local[1] + 44.0 + 10.0 * 34.0]);
+        ui.text_colored(
+            theme::accent::GOLD,
+            if viewport_settings.ue_camera {
+                "UE camera: RMB look + WASD fly (Shift faster)"
+            } else {
+                "Classic camera: LMB orbit + WASD pan"
+            },
+        );
+    }
+    ui.set_cursor_pos(saved);
+    ui.dummy([0.0, 0.0]);
     // Axis gizmo and grid are drawn by the original treovl-render.
 }

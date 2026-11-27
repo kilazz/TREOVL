@@ -814,7 +814,7 @@ impl App {
                         && let Some(path) = inst
                             .tag22
                             .and_then(|tag| id_to_mesh.get(&tag))
-                        .or_else(|| inst.tag23.and_then(|tag| id_to_mesh.get(&tag)))
+                            .or_else(|| inst.tag23.and_then(|tag| id_to_mesh.get(&tag)))
                     {
                         match std::fs::read(path) {
                             Ok(b) => {
