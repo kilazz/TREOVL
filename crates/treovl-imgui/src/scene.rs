@@ -166,7 +166,7 @@ pub struct SceneRenderer {
 impl SceneRenderer {
     pub fn new(
         device: &wgpu::Device,
-        queFREE: wgpu::Queue,
+        queue: wgpu::Queue,
         _format: wgpu::TextureFormat,
         width: u32,
         height: u32,
@@ -781,7 +781,7 @@ impl SceneRenderer {
         (min[0] <= max[0] && min[1] <= max[1]).then_some((min, max))
     }
 
-    pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queFREE: &wgpu::Queue) {
+    pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue) {
         self.mesh = None;
         self.has_custom_mesh = false;
         self.bounds_min = [-1.0; 3];
@@ -793,7 +793,7 @@ impl SceneRenderer {
     pub fn load_mesh(
         &mut self,
         _device: &wgpu::Device,
-        _queFREE: &wgpu::Queue,
+        _queue: &wgpu::Queue,
         chunk: &[u8],
         chunk_path: Option<&std::path::Path>,
     ) -> Result<usize> {
@@ -856,7 +856,7 @@ impl SceneRenderer {
     pub fn load_texture(
         &mut self,
         _device: &wgpu::Device,
-        _queFREE: &wgpu::Queue,
+        _queue: &wgpu::Queue,
         _chunk: &[u8],
     ) -> Result<String> {
         Ok("texture handled by original renderer".to_string())

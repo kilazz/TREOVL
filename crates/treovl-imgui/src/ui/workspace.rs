@@ -11,7 +11,7 @@ use super::*;
 pub(crate) fn draw_workspace_progress(
     ui: &Ui,
     is_busy: bool,
-    progress_valFREE: f32,
+    progress_value: f32,
     progress_label: &str,
 ) {
     if is_busy {
@@ -299,11 +299,11 @@ pub(crate) fn draw_viewport_content(
     );
     // Vertical tool shelf and axis gizmo (Blender-style).
     viewport_tool_shelf(ui, view_local, &mut viewport_settings.active_tool);
-    // Camera mode toggle: UE fly camera vs classic orbit camera.
+    // Camera mode toggle: Free Camera vs classic orbit.
     let saved = ui.cursor_pos();
     ui.set_cursor_pos([view_local[0] + 6.0, view_local[1] + 36.0 + 10.0 * 34.0]);
     let label = if viewport_settings.free_camera {
-        "UE"
+        "FREE"
     } else {
         "CLS"
     };

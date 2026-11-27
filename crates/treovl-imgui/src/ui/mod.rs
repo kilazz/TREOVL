@@ -29,7 +29,7 @@ pub(crate) struct ShellUi<'a> {
     pub(crate) status: &'a str,
     pub(crate) log: &'a Rc<RefCell<LogBuffer>>,
     pub(crate) is_busy: bool,
-    pub(crate) progress_valFREE: f32,
+    pub(crate) progress_value: f32,
     pub(crate) progress_label: &'a str,
     pub(crate) catalog: &'a i18n::Catalog,
     pub(crate) actions: &'a Rc<RefCell<Vec<GuiAction>>>,
