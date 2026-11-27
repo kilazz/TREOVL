@@ -714,7 +714,9 @@ mod tests {
 
     #[test]
     fn actor_clips_are_discovered_for_authored_characters() {
-        let Ok(library) = treovl_core::engine::project::AssetLibrary::scan(&treovl_base::data::test_game_root()) else {
+        let Ok(library) =
+            treovl_core::engine::project::AssetLibrary::scan(&treovl_base::data::test_game_root())
+        else {
             return;
         };
         let Some(character) = library

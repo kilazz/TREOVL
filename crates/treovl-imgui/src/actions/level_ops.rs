@@ -578,7 +578,9 @@ impl App {
                     let parent = path.parent().unwrap_or(std::path::Path::new("."));
                     let game_dir = parent.parent().unwrap_or(parent);
                     if game_dir.is_dir() {
-                        self.perform_action(GuiAction::ScanAssetLibrary { root: game_dir.to_path_buf() });
+                        self.perform_action(GuiAction::ScanAssetLibrary {
+                            root: game_dir.to_path_buf(),
+                        });
                     }
                 }
                 // Without the referenced RPKs most instances cannot resolve a

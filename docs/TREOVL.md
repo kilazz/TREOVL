@@ -2645,7 +2645,7 @@ space, which is what FaceFX animation was authored for; evaluating a
 
 **2026-11-26 full-game extraction.** All 174 `.prp` archives from the game's
 `Resources` directory were unpacked into
-`<Resources>/zzzzzzzz/game/<archive stem>/` as independent projects (11.83 GB,
+`<game>/Extract/<archive stem>/` as independent projects (11.83 GB,
 0 failures). Separate folders are required because `unpack` overwrites
 `baseline.prp` and `named_map.json` in its output directory.
 
@@ -2681,7 +2681,7 @@ contribution to 25%.
 
 **2026-11-26 asset library and quest archive.** `AssetLibrary::scan()` in
 `engine/project/library.rs` indexes every unpacked project under
-`<Resources>/zzzzzzzz/game/*` (identity, chunk, kind, chunk id/index) plus
+`<game>/Extract/*` (identity, chunk, kind, chunk id/index) plus
 `Fonts/*.clb`, `MinionVoiceData_*.pvp`, `System_Quests.spf`, `System.psp` and
 `*.omp` maps next to `Resources`. `Load Level...` resolves instances through
 that index first, then falls back to the open project's resources and the
