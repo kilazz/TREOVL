@@ -309,6 +309,7 @@ pub(crate) struct MaterialSpherePreview {
 pub(crate) struct ClassBrowserState {
     pub(crate) filter: String,
     pub(crate) selected: Option<usize>,
+    pub(crate) doc_selected: Option<usize>,
     pub(crate) show_addresses: bool,
 }
 

@@ -240,6 +240,8 @@ struct EngineClasses {
     classes: Vec<(String, String)>,
     #[serde(default)]
     vtables: std::collections::HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    doc_facts: Vec<serde_json::Value>,
 }
 
 fn engine_classes() -> &'static EngineClasses {
@@ -291,8 +293,7 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
         .size([0.0, 380.0])
         .build(ui, || {
             if groups.is_empty() {
-                ui.text_disabled("No matching types.");
-                return;
+                ui.text_disabled("No matching engine types.");
             }
             for (group, indices) in groups {
                 if ui
@@ -319,10 +320,56 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                     drop(_id);
                 }
             }
+            let doc_matches: Vec<usize> = data
+                .doc_facts
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| {
+                    let name = f.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    needle.is_empty() || name.to_lowercase().contains(&needle)
+                })
+                .map(|(i, _)| i)
+                .collect();
+            if !doc_matches.is_empty()
+                && ui
+                    .tree_node(format!("Doc RE facts ({})", doc_matches.len()))
+                    .is_some()
+            {
+                for i in doc_matches {
+                    let fact = &data.doc_facts[i];
+                    let name = fact.get("name").and_then(|v| v.as_str()).unwrap_or("?");
+                    let _id = ui.push_id(10000 + i as i32);
+                    if ui
+                        .selectable_config(name)
+                        .selected(state.doc_selected == Some(i))
+                        .build()
+                    {
+                        state.doc_selected = Some(i);
+                        state.selected = None;
+                    }
+                    drop(_id);
+                }
+            }
         });
 
     ui.separator();
-    if let Some(i) = state.selected {
+    if let Some(i) = state.doc_selected {
+        if let Some(fact) = data.doc_facts.get(i) {
+            ui.text_colored(
+                theme::accent::GOLD,
+                fact.get("name").and_then(|v| v.as_str()).unwrap_or("?"),
+            );
+            if let Some(a) = fact.get("address").and_then(|v| v.as_str()) {
+                ui.text(format!("Address: {a}"));
+            }
+            if let Some(v) = fact.get("vtable").and_then(|v| v.as_str()) {
+                ui.text(format!("Vtable: {v}"));
+            }
+            if let Some(n) = fact.get("note").and_then(|v| v.as_str()) {
+                ui.text_wrapped(n);
+            }
+        }
+    } else if let Some(i) = state.selected {
         if let Some((name, address)) = data.classes.get(i) {
             ui.text_colored(theme::accent::GOLD, name.clone());
             ui.text(format!("String address: {address}"));

@@ -2683,6 +2683,13 @@ diffuse image. `terrain.wgsl` then uses ordinary bilinear UVs, so the border
 between materials is filtered by the sampler instead of following triangle
 edges.
 
+**2026-11-28 docs-fed graph facts.** The Class Browser also carries a
+`doc_facts` section in `engine_classes.json`, transcribed from the RE sections
+above: `TAttachPointList`/`TAttachPoint` type ids 0x0046105A/0x0046105B and
+their generic vtable 0x9752A4, plus the material serializer/accessor vtable
+pairs 0x964784, 0x9648F4, 0x964F54 and the actor pair 0x98C1B4/0x993B74. These
+are documentation-derived observations, not a fresh binary pass in this turn.
+
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
 name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but
 `edit/objects/*.json` binds a mesh to its material by the engine key
