@@ -188,12 +188,15 @@ fn marker_placeholder(
     };
     bake_level_transform(&mut mesh, inst);
     let bounds = submesh_bounds(&mesh);
-    crate::scene::LevelPart::new(
+    let mut part = crate::scene::LevelPart::new(
         format!("locator:{} [{display}]", inst.name),
         mesh,
         bounds,
         0,
-    )
+    );
+    part.detail = format!("{} | no mesh", inst.category);
+    part.position = inst.position;
+    part
 }
 
 /// Turn a VFX template into small coloured quads, one per parsed emitter.
@@ -305,6 +308,8 @@ fn vfx_parts(
         let bounds = submesh_bounds(&mesh);
         let mut part =
             crate::scene::LevelPart::new(format!("vfx:{label}/emitter{index}"), mesh, bounds, 0);
+        part.detail = format!("VFX {label} emitter {index}");
+        part.position = center;
         part.vfx = Some(crate::scene::VfxEmitterData {
             center,
             color: [
@@ -461,6 +466,7 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         deform_centers: Vec::new(),
     };
     let mut part = crate::scene::LevelPart::new("Terrain".into(), mesh, bounds, 0);
+    part.detail = "Heightfield".into();
     part.bounds_are_world = true;
     Some(part)
 }
@@ -847,12 +853,15 @@ impl App {
                         })
                         .unwrap_or(0);
                     let bounds = submesh_bounds(&mesh);
-                    parts.push(crate::scene::LevelPart::new(
+                    let mut part = crate::scene::LevelPart::new(
                         inst.name.clone(),
                         mesh,
                         bounds,
                         material_id,
-                    ));
+                    );
+                    part.detail = format!("{} | {}", inst.category, inst.mesh_ref);
+                    part.position = inst.position;
+                    parts.push(part);
                 }
                 let count = parts.len();
                 level_log(&format!(
@@ -894,6 +903,7 @@ impl App {
                         ));
                     }
                 }
+                self.selected_level_part = None;
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
@@ -926,6 +936,7 @@ impl App {
                 if let Some(s) = self.scene.as_mut() {
                     s.clear_level_parts();
                 }
+                self.selected_level_part = None;
                 self.level_logic = None;
                 self.log("[*] Level instances cleared");
             }

@@ -227,6 +227,8 @@ pub(crate) fn assemble_actor_parts(
             bounds,
             material_id,
         );
+        part.detail = format!("Actor | {}", binding.part_name);
+        part.position = inst.position;
         part.clip = body.clone();
         part.face_clip = face.clone();
         part.instance = instance;

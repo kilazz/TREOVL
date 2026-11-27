@@ -113,6 +113,11 @@ impl SceneRenderer {
         self.level_parts.len()
     }
 
+    /// Loaded scene objects for the Level Explorer list.
+    pub fn level_parts(&self) -> &[super::LevelPart] {
+        &self.level_parts
+    }
+
     /// Refresh the world-space skin matrices of animated level actors.
     ///
     /// Level vertices are already baked into world space, so a local pose

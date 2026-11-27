@@ -380,6 +380,9 @@ pub(crate) struct App {
     /// Scene graph entities created through the viewport Add menu.
     pub(crate) entities: Vec<SceneEntity>,
     pub(crate) active_entity: Option<usize>,
+    /// Level Explorer filter and the currently inspected scene object.
+    pub(crate) level_explorer_filter: String,
+    pub(crate) selected_level_part: Option<usize>,
     pub(crate) level_logic: Option<LevelLogic>,
     /// Editable transform of the active entity (Location / Rotation / Scale).
     pub(crate) transform: [[f32; 3]; 3],
@@ -473,6 +476,8 @@ impl App {
             rig_dirty: true,
             entities: Vec::new(),
             active_entity: None,
+            level_explorer_filter: String::new(),
+            selected_level_part: None,
             level_logic: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
             last_loaded_selection: None,

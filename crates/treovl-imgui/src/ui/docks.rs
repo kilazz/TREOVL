@@ -60,6 +60,169 @@ pub(crate) fn default_layout() -> DockLayout {
     )
 }
 
+fn level_part_kind(part: &scene::LevelPart) -> &'static str {
+    if part.name == "Terrain" {
+        "Terrain"
+    } else if part.name.starts_with("locator:") {
+        "Locator"
+    } else if part.name.starts_with("vfx:") {
+        "Effect"
+    } else if part.clip.is_some() || part.name.contains('/') {
+        "Actor"
+    } else {
+        "Object"
+    }
+}
+
+/// Live list of everything currently present in the 3D scene, grouped by kind.
+#[allow(clippy::too_many_arguments)]
+fn draw_level_explorer(
+    ui: &Ui,
+    scene: Option<&scene::SceneRenderer>,
+    entities: &[SceneEntity],
+    active_entity: Option<usize>,
+    loaded_level: Option<&PathBuf>,
+    filter: &mut String,
+    selected_part: &mut Option<usize>,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
+    let parts: &[scene::LevelPart] = scene.map(|s| s.level_parts()).unwrap_or(&[]);
+    if let Some(path) = loaded_level {
+        ui.text_colored(
+            theme::accent::MINT,
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string()),
+        );
+    } else {
+        ui.text_disabled("No level loaded");
+    }
+    ui.same_line();
+    ui.text(format!("{} objects", parts.len()));
+    ui.same_line();
+    if wide_button(ui, "Clear Scene") {
+        actions.borrow_mut().push(GuiAction::ClearLevel);
+    }
+    ui.input_text("##level_explorer_filter", filter)
+        .hint("Filter by name or source...")
+        .build();
+    ui.separator();
+
+    let needle = filter.trim().to_lowercase();
+    let visible: Vec<usize> = parts
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            needle.is_empty()
+                || p.name.to_lowercase().contains(&needle)
+                || p.detail.to_lowercase().contains(&needle)
+                || level_part_kind(p).to_lowercase().contains(&needle)
+        })
+        .map(|(i, _)| i)
+        .collect();
+
+    ui.child_window("##level_explorer_list")
+        .size([0.0, 260.0])
+        .build(ui, || {
+            if parts.is_empty() {
+                ui.text_disabled("Scene is empty. Use Load Level or Add Mesh.");
+                return;
+            }
+            if visible.is_empty() {
+                ui.text_disabled("No objects match the filter.");
+                return;
+            }
+            for (group, kind) in [
+                ("Terrain", "Terrain"),
+                ("Objects", "Object"),
+                ("Actors", "Actor"),
+                ("Effects", "Effect"),
+                ("Locators", "Locator"),
+            ] {
+                let matches: Vec<usize> = visible
+                    .iter()
+                    .copied()
+                    .filter(|&i| level_part_kind(&parts[i]) == kind)
+                    .collect();
+                if matches.is_empty() {
+                    continue;
+                }
+                if ui.tree_node(format!("{group} ({})", matches.len())).is_some() {
+                    for i in matches {
+                        let p = &parts[i];
+                        let label = if p.detail.is_empty() {
+                            p.name.clone()
+                        } else {
+                            format!("{}  |  {}", p.name, p.detail)
+                        };
+                        if ui
+                            .selectable_config(&label)
+                            .selected(*selected_part == Some(i))
+                            .build()
+                        {
+                            *selected_part = Some(i);
+                        }
+                    }
+                }
+            }
+            if !entities.is_empty()
+                && ui
+                    .tree_node(format!("Scene entities ({})", entities.len()))
+                    .is_some()
+            {
+                for (i, entity) in entities.iter().enumerate() {
+                    let label = format!("{}  {}", entity.kind, entity.name);
+                    if ui
+                        .selectable_config(&label)
+                        .selected(active_entity == Some(i))
+                        .build()
+                    {
+                        actions.borrow_mut().push(GuiAction::SelectEntity(i));
+                    }
+                }
+            }
+        });
+
+    ui.separator();
+    if let Some(i) = *selected_part {
+        if let Some(part) = parts.get(i) {
+            ui.text_colored(theme::accent::GOLD, part.name.clone());
+            ui.text(format!("Kind: {}", level_part_kind(part)));
+            ui.text(format!(
+                "Source: {}",
+                if part.detail.is_empty() {
+                    "-"
+                } else {
+                    &part.detail
+                }
+            ));
+            ui.text(format!(
+                "Position: [{:.1}, {:.1}, {:.1}]",
+                part.position[0], part.position[1], part.position[2]
+            ));
+            ui.text(format!(
+                "Verts: {} | Tris: {}",
+                part.mesh.rest_positions.len(),
+                part.mesh.indices.len() / 3
+            ));
+            ui.text(format!(
+                "Material: {} | Textured: {}",
+                part.material_id,
+                if part.mesh.texture.is_some() { "yes" } else { "no" }
+            ));
+        } else {
+            *selected_part = None;
+        }
+    } else if let Some(i) = active_entity {
+        if let Some(entity) = entities.get(i) {
+            ui.text_colored(theme::accent::GOLD, entity.name.clone());
+            ui.text(format!("Kind: {}", entity.kind));
+        }
+    } else {
+        ui.text_disabled("Select an object to inspect it.");
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_docked_workspace(
     ui: &Ui,
@@ -98,6 +261,9 @@ pub(crate) fn draw_docked_workspace(
     on_update_transform: &dyn Fn(),
     entities: &[SceneEntity],
     active_entity: Option<usize>,
+    loaded_level: Option<&PathBuf>,
+    level_explorer_filter: &mut String,
+    selected_level_part: &mut Option<usize>,
     catalog: &i18n::Catalog,
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
@@ -301,25 +467,16 @@ pub(crate) fn draw_docked_workspace(
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Level Explorer") {
-                    if let Some(_root) = ui.tree_node("Scene Entities") {
-                        for (i, entity) in entities.iter().enumerate() {
-                            let label = format!("{}  {}", entity.kind, entity.name);
-                            if ui
-                                .selectable_config(&label)
-                                .selected(active_entity == Some(i))
-                                .build()
-                            {
-                                actions.borrow_mut().push(GuiAction::SelectEntity(i));
-                            }
-                        }
-                    }
-                    if let Some(_root) = ui.tree_node("Level Instances") {
-                        let count = scene.map(|s| s.level_part_count()).unwrap_or(0);
-                        ui.text(format!("Placed instances: {count}"));
-                        if count > 0 && wide_button(ui, "Clear Level") {
-                            actions.borrow_mut().push(GuiAction::ClearLevel);
-                        }
-                    }
+                    draw_level_explorer(
+                        ui,
+                        scene,
+                        entities,
+                        active_entity,
+                        loaded_level,
+                        level_explorer_filter,
+                        selected_level_part,
+                        actions,
+                    );
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Logic") {

@@ -41,6 +41,10 @@ pub struct VfxEmitterData {
 #[allow(dead_code)] // name/material_id feed the future material table
 pub struct LevelPart {
     pub name: String,
+    /// Source category / mesh reference, shown in the Level Explorer.
+    pub detail: String,
+    /// Instance position in the original OMP space, for inspection.
+    pub position: [f32; 3],
     pub mesh: RenderSubmesh,
     pub bounds: [[f32; 3]; 2],
     pub material_id: usize,
@@ -67,6 +71,8 @@ impl LevelPart {
     ) -> Self {
         Self {
             name,
+            detail: String::new(),
+            position: [0.0; 3],
             mesh,
             bounds,
             material_id,

@@ -2999,10 +2999,13 @@ row (`Assets / Rebuild / Unpack`, grid/axis/wire/xray/shadow/AO toggles, `CE`
 and `Min` shortcuts), all wired to real actions. When Docks is enabled, a
 `Workbench` window hosts the CE-style tabs `Create Object / Properties /
 Asset Browser / Level Explorer / Console`, each rendering the existing real
-panels rather than placeholders. `Level Explorer` is now a tree:
-`Scene Entities` lists `SceneEntity` entries with kind/name and selects them
-through `GuiAction::SelectEntity` (highlighted in the list); `Level Instances`
-shows placed counts and Clear Level. `CVars` exposes real render variables
+panels rather than placeholders. The 2026-11-27 `Level Explorer` rewrite turns
+it into a live list of the objects actually loaded in the scene: the loaded map
+name, total object count, a name/source/kind filter, grouped trees
+(`Terrain / Objects / Actors / Effects / Locators / Scene entities`) and a
+`Clear Scene` button that empties the level parts. Selecting a row inspects its
+source, original instance position, vertex/triangle counts, material id and
+texture state. `CVars` exposes real render variables
 (shadows, AO, wire, xray, brightness, SSR strength, light set, shading preset)
 bound to `ViewportSettings`. Window positions and dock splits persist through
 `imgui.ini` (`set_ini_filename`/`load_ini_settings_from_disk` on startup,
