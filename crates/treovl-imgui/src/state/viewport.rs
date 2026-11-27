@@ -146,7 +146,8 @@ impl Default for ViewportSettings {
             ssr_strength: 0.35,
             far_plane: 20_000.0,
             camera_speed: 2.5,
-            world_rot: [0.0; 3],
+            // Default level orientation used by the shipped OMP data.
+            world_rot: [-90.0, 0.0, 0.0],
             world_offset: [0.0; 3],
             rot_axis: 0,
             move_mode: false,
