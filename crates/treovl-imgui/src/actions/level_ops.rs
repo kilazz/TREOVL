@@ -718,6 +718,7 @@ impl App {
                             }
                         }
                     }
+                    let resolved_path_hint = resolved_path.clone();
                     let (mesh_bytes, stem) = if let Some(path) = resolved_path {
                         match std::fs::read(&path) {
                             Ok(b) => (
@@ -815,10 +816,20 @@ impl App {
                         }
                         continue;
                     };
+                    let source_path = resolved_path_hint
+                        .or_else(|| self.asset_library.resolve(&inst.mesh_ref, inst.mesh_ref_ids)
+                            .map(|a| a.chunk_path.clone()))
+                        .or_else(|| inst.template_ref
+                            .and_then(|(d, o)| template_lookup.get(&(d, o)).cloned()));
+                    let asset_project = source_path.as_deref().and_then(|path| {
+                        path.ancestors()
+                            .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
+                            .map(|dir| dir.to_path_buf())
+                    });
                     let Some(mut mesh) = load_mesh_with_smart_texture(
                         &mesh_bytes,
                         &stem,
-                        self.project_dir.as_deref(),
+                        asset_project.as_deref(),
                     ) else {
                         missing += 1;
                         placeholders += 1;

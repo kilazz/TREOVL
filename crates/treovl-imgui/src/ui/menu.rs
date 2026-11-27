@@ -60,6 +60,13 @@ pub(crate) fn draw_menu_bar(
                     .borrow_mut()
                     .push(GuiAction::ScanAssetLibrary { root });
             }
+            if ui.menu_item("Scan Unpacked Folder...")
+                && let Some(root) = crate::dialogs::pick_folder()
+            {
+                actions
+                    .borrow_mut()
+                    .push(GuiAction::ScanUnpackedFolder { root });
+            }
             if ui.menu_item(catalog.tr("menu.unpack")) {
                 on_unpack();
             }

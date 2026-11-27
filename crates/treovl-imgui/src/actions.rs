@@ -204,9 +204,16 @@ pub(crate) fn assemble_actor_parts(
         let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
             continue;
         };
-        let Some(mut mesh) =
-            load_mesh_with_smart_texture(&bytes, &binding.part_name, app.project_dir.as_deref())
-        else {
+        let asset_project = asset
+            .chunk_path
+            .ancestors()
+            .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
+            .map(|dir| dir.to_path_buf());
+        let Some(mut mesh) = load_mesh_with_smart_texture(
+            &bytes,
+            &binding.part_name,
+            asset_project.as_deref().or(app.project_dir.as_deref()),
+        ) else {
             continue;
         };
         bake_level_transform(&mut mesh, inst);
@@ -609,6 +616,7 @@ impl App {
                 }
             }
             GuiAction::ScanAssetLibrary { .. }
+            | GuiAction::ScanUnpackedFolder { .. }
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),

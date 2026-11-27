@@ -146,6 +146,10 @@ pub(crate) enum GuiAction {
     ScanAssetLibrary {
         root: std::path::PathBuf,
     },
+    /// Scan an explicitly chosen folder of unpacked projects.
+    ScanUnpackedFolder {
+        root: std::path::PathBuf,
+    },
     SetQuestField {
         index: usize,
         field: QuestField,

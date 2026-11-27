@@ -199,16 +199,15 @@ impl AssetLibrary {
         game_root.join("Extract")
     }
 
-    /// Scan the game installation's `Extract` folder and build the index.
-    pub fn scan(game_root: &Path) -> Result<Self> {
-        let root = Self::extract_root(game_root);
+    /// Scan a caller-supplied folder of unpacked projects directly.
+    pub fn scan_unpacked(root: &Path) -> Result<Self> {
         let mut lib = Self {
-            root: root.clone(),
+            root: root.to_path_buf(),
             ..Self::default()
         };
         let mut project_dirs = Vec::new();
 
-        for entry in WalkDir::new(&root)
+        for entry in WalkDir::new(root)
             .max_depth(5)
             .follow_links(false)
             .into_iter()
@@ -219,7 +218,7 @@ impl AssetLibrary {
             {
                 continue;
             }
-            let project_dir = entry.path().parent().unwrap_or(&root);
+            let project_dir = entry.path().parent().unwrap_or(root);
             let Ok(identity) = IdentityMap::load(project_dir) else {
                 continue;
             };
@@ -474,6 +473,11 @@ impl AssetLibrary {
         }
 
         Ok(lib)
+    }
+
+    /// Scan the standard `<game>/Extract` folder.
+    pub fn scan(game_root: &Path) -> Result<Self> {
+        Self::scan_unpacked(&Self::extract_root(game_root))
     }
 
     fn insert(&mut self, asset: LibraryAsset) {

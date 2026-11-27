@@ -20,6 +20,21 @@ impl App {
                     Err(e) => self.log(format!("[!] Library scan failed: {e}")),
                 }
             }
+            GuiAction::ScanUnpackedFolder { root } => {
+                use treovl_core::engine::project::AssetLibrary;
+                match AssetLibrary::scan_unpacked(&root) {
+                    Ok(lib) => {
+                        let count = lib.assets.len();
+                        self.library_root = Some(root.clone());
+                        self.asset_library = lib;
+                        self.log(format!(
+                            "[+] Asset library: {count} assets from {}",
+                            root.display()
+                        ));
+                    }
+                    Err(e) => self.log(format!("[!] Library scan failed: {e}")),
+                }
+            }
             GuiAction::SetQuestField {
                 index,
                 field,
