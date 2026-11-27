@@ -2712,6 +2712,16 @@ contains 20 vtable records, including `TGCResource` 0x968ecc,
 base `0x95a4ec`. `TGCResourcePackSelection` 0x968fdc has base vtable 0x96b69c,
 identified as `TGCResourceManager` by its name getter at 0x96b6c8.
 
+**2026-11-28 full vtable index persisted.** A single static pass scanned the
+executable's `.text` for `mov eax,<class-name>; ret` getters (200 found) and
+the vtable region for pointers to those getters, recovering exact vtable starts
+for all 200 classes. The result is stored in `engine_classes.json` under
+`vtable_index`, so later work can look up any class vtable without reopening
+Ghidra. The detailed `vtables` section keeps base-vtable assignments and shared
+slot counts for the classes where constructors were decompiled. Remaining
+unknowns: the class name of base vtable `0x95a4ec`, and full parent edges for
+types whose constructors were not inspected.
+
 **2026-11-28 docs-fed graph facts.** The Class Browser also carries a
 `doc_facts` section in `engine_classes.json`, transcribed from the RE sections
 above: `TAttachPointList`/`TAttachPoint` type ids 0x0046105A/0x0046105B and

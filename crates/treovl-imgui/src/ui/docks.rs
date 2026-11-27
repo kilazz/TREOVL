@@ -242,6 +242,8 @@ struct EngineClasses {
     vtables: std::collections::HashMap<String, serde_json::Value>,
     #[serde(default)]
     doc_facts: Vec<serde_json::Value>,
+    #[serde(default)]
+    vtable_index: std::collections::HashMap<String, String>,
 }
 
 fn engine_classes() -> &'static EngineClasses {
@@ -376,25 +378,36 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
         if let Some((name, address)) = data.classes.get(i) {
             ui.text_colored(theme::accent::GOLD, name.clone());
             ui.text(format!("String address: {address}"));
-            if let Some(vt) = data.vtables.get(name) {
+            let detailed = data.vtables.get(name);
+            let vtable_addr = detailed
+                .and_then(|vt| vt.get("address").and_then(|v| v.as_str()))
+                .or_else(|| data.vtable_index.get(name).map(|v| v.as_str()));
+            if let Some(vtable_addr) = vtable_addr {
+                let base = detailed
+                    .and_then(|vt| vt.get("base").and_then(|v| v.as_str()))
+                    .unwrap_or("unknown");
                 ui.text_colored(
                     theme::accent::MINT,
-                    format!(
-                        "vtable: {}  base: {}",
-                        vt.get("address").and_then(|v| v.as_str()).unwrap_or("?"),
-                        vt.get("base").and_then(|v| v.as_str()).unwrap_or("?")
-                    ),
+                    format!("vtable: {vtable_addr}  base: {base}"),
                 );
-                if let Some(candidate) = vt.get("base_candidate").and_then(|v| v.as_str()) {
+                if let Some(candidate) = detailed
+                    .and_then(|vt| vt.get("base_candidate").and_then(|v| v.as_str()))
+                {
                     ui.text(format!("Base name candidate: {candidate}"));
                 }
-                if let Some(sib) = vt.get("sibling").and_then(|v| v.as_str()) {
+                if let Some(sib) = detailed
+                    .and_then(|vt| vt.get("sibling").and_then(|v| v.as_str()))
+                {
                     ui.text(format!(
                         "Shares {} vtable slots with {sib}",
-                        vt.get("shared_slots").and_then(|v| v.as_u64()).unwrap_or(0)
+                        detailed
+                            .and_then(|vt| vt.get("shared_slots").and_then(|v| v.as_u64()))
+                            .unwrap_or(0)
                     ));
                 }
-                if let Some(other) = vt.get("shared_with_TGCTerrain").and_then(|v| v.as_u64()) {
+                if let Some(other) = detailed
+                    .and_then(|vt| vt.get("shared_with_TGCTerrain").and_then(|v| v.as_u64()))
+                {
                     ui.text(format!("Shares {other} vtable slots with TGCTerrain"));
                 }
             } else {
