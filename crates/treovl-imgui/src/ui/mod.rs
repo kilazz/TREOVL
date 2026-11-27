@@ -86,6 +86,7 @@ pub(crate) struct SceneUi<'a> {
     pub(crate) level_logic: Option<&'a crate::state::LevelLogic>,
     pub(crate) on_orbit: &'a dyn Fn(f32, f32),
     pub(crate) on_zoom: &'a dyn Fn(f32),
+    pub(crate) on_pan: &'a dyn Fn(f32, f32, f32),
     pub(crate) on_select_object: &'a dyn Fn(),
     pub(crate) on_view: &'a dyn Fn(u8),
     pub(crate) on_frame: &'a dyn Fn(),
@@ -192,6 +193,7 @@ pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
         ctx.shell.catalog,
         ctx.scene.on_orbit,
         ctx.scene.on_zoom,
+        ctx.scene.on_pan,
         ctx.scene.on_select_object,
         ctx.scene.on_toggle_play,
         ctx.scene.on_set_time,
@@ -469,7 +471,7 @@ pub(crate) fn dl_overlay(
     dl.add_text(
         [view_pos[0] + 10.0, view_pos[1] + view_size[1] - 20.0],
         [0.55, 0.55, 0.55, 1.0],
-        "LMB orbit  |  Wheel zoom",
+        "LMB orbit  |  Wheel zoom  |  WASD pan  |  Q/E up-down",
     );
     if !has_texture {
         // Centered hint when no mesh is loaded.

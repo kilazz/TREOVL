@@ -175,6 +175,7 @@ pub(crate) fn draw_viewport_content(
     viewport_settings: &mut ViewportSettings,
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
+    on_pan: &dyn Fn(f32, f32, f32),
     on_select_object: &dyn Fn(),
 ) {
     if let Some(tex) = scene_tex {
@@ -195,6 +196,27 @@ pub(crate) fn draw_viewport_content(
         }
         if ui.get_mouse_wheel() != 0.0 {
             on_zoom(ui.get_mouse_wheel());
+        }
+        // WASD pans the camera target; Q/E move it vertically. Keys only
+        // apply while the pointer is over the 3D viewport, so typing in a
+        // text field never moves the camera.
+        if ui.is_key_down(dear_imgui_rs::Key::W) {
+            on_pan(0.0, 1.0, 0.0);
+        }
+        if ui.is_key_down(dear_imgui_rs::Key::S) {
+            on_pan(0.0, -1.0, 0.0);
+        }
+        if ui.is_key_down(dear_imgui_rs::Key::A) {
+            on_pan(-1.0, 0.0, 0.0);
+        }
+        if ui.is_key_down(dear_imgui_rs::Key::D) {
+            on_pan(1.0, 0.0, 0.0);
+        }
+        if ui.is_key_down(dear_imgui_rs::Key::Q) {
+            on_pan(0.0, 0.0, -1.0);
+        }
+        if ui.is_key_down(dear_imgui_rs::Key::E) {
+            on_pan(0.0, 0.0, 1.0);
         }
         // Exact triangle pick for loaded meshes; AABB fallback only
         // for the default cube (which has no parsed geometry).

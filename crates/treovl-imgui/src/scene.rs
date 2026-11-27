@@ -426,6 +426,18 @@ impl SceneRenderer {
         self.camera.zoom(1.0 + delta * 0.01);
         self.dirty = true;
     }
+    /// Pan the camera target in its own right/forward/up basis (WASD/QE).
+    pub fn pan(&mut self, right: f32, forward: f32, up: f32) {
+        let yaw = self.camera.yaw;
+        let step = self.camera.distance.max(1.0) * 0.05;
+        let r = glam::Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let f = glam::Vec3::new(yaw.sin(), 0.0, yaw.cos());
+        let delta = (r * right + f * forward + glam::Vec3::Y * up) * step;
+        self.camera.target.x += delta.x;
+        self.camera.target.y += delta.y;
+        self.camera.target.z += delta.z;
+        self.dirty = true;
+    }
 
     pub fn set_selected(&mut self, s: bool) {
         if self.selected != s {

@@ -385,9 +385,11 @@ impl AppHandler {
 
         let orbit_delta = Rc::new(RefCell::new((0.0f32, 0.0f32)));
         let zoom_delta = Rc::new(RefCell::new(0.0f32));
+        let pan_delta = Rc::new(RefCell::new([0.0f32, 0.0f32, 0.0f32]));
         let load_mesh_path = Rc::new(RefCell::new(None::<PathBuf>));
         let orbit_q = orbit_delta.clone();
         let zoom_q = zoom_delta.clone();
+        let pan_q = pan_delta.clone();
         let mesh_q = load_mesh_path.clone();
         let mesh_src = selected
             .and_then(|i| resources_snapshot.get(i))
@@ -438,6 +440,12 @@ impl AppHandler {
         };
         let on_zoom = move |d: f32| {
             *zoom_q.borrow_mut() += d;
+        };
+        let on_pan = move |right: f32, forward: f32, up: f32| {
+            let mut q = pan_q.borrow_mut();
+            q[0] += right;
+            q[1] += forward;
+            q[2] += up;
         };
         let on_load_mesh = move || {
             *mesh_q.borrow_mut() = mesh_src.clone();
@@ -597,6 +605,7 @@ impl AppHandler {
                 level_logic: app.level_logic.as_ref(),
                 on_orbit: &on_orbit,
                 on_zoom: &on_zoom,
+                on_pan: &on_pan,
                 on_select_object: &on_select_object,
                 on_view: &on_view,
                 on_frame: &on_frame,
@@ -765,6 +774,15 @@ impl AppHandler {
             {
                 s.zoom(z);
             }
+            let pan = *pan_delta.borrow();
+            if pan != [0.0, 0.0, 0.0]
+                && let Some(s) = app.scene.as_mut()
+            {
+                s.pan(pan[0], pan[1], pan[2]);
+            }
+            *pan_delta.borrow_mut() = [0.0, 0.0, 0.0];
+            *orbit_delta.borrow_mut() = (0.0, 0.0);
+            *zoom_delta.borrow_mut() = 0.0;
             let mp = load_mesh_path.borrow();
             if mp.is_some() {
                 app.pending_mesh = mp.clone();
