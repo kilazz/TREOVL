@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn node_array_roundtrip_is_byte_identical() {
-        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Resources\zzzzzzzz\assets\facefx\chunk_0063_id0x0_face.fxe";
+        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Extract\Character Minion Master\edit\facefx\chunk_0063_id0x0_face.fxe";
         let Ok(data) = std::fs::read(path) else {
             return;
         }; // skip if game not installed

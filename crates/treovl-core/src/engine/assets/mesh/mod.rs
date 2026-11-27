@@ -536,7 +536,7 @@ mod tests {
 
     #[test]
     fn parses_aux_fields_of_shipped_character_mesh() {
-        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Resources\zzzzzzzz\chunks\chunk_0019_id0x9.bin";
+        let path = r"E:\Games\SteamLibrary\steamapps\common\Overlord\Extract\Character Minion Master\data\0\26\9\chunk_0019_id0x9.bin";
         let Ok(data) = std::fs::read(path) else {
             return;
         };
