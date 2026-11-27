@@ -398,7 +398,7 @@ impl WgpuRenderer {
     async fn init_async() -> Result<Self> {
         let instance = wgpu::Instance::default();
 
-        let adapter = match instance
+        let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
@@ -406,18 +406,7 @@ impl WgpuRenderer {
                 apply_limit_buckets: false,
             })
             .await
-        {
-            Ok(a) => a,
-            Err(_) => instance
-                .request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::LowPower,
-                    compatible_surface: None,
-                    force_fallback_adapter: true,
-                    apply_limit_buckets: false,
-                })
-                .await
-                .context("TREOVL: No hardware or software GPU adapter found on this system.")?,
-        };
+            .context("TREOVL: No GPU adapter found on this system.")?;
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor::default())
