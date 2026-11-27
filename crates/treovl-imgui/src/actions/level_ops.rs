@@ -327,8 +327,83 @@ fn vfx_parts(
     parts
 }
 
+/// Find the soil atlas referenced by the map's terrain texture palette.
+fn terrain_atlas(
+    library: &treovl_core::engine::project::AssetLibrary,
+    palette_name: Option<&str>,
+) -> Option<std::sync::Arc<(u32, u32, Vec<u8>)>> {
+    use treovl_core::engine::project::normalize_asset_tag;
+    let name = palette_name?;
+    let asset = library
+        .assets
+        .iter()
+        .find(|a| a.key.contains("TS") && a.display_name.eq_ignore_ascii_case(name))?;
+    let project = asset
+        .chunk_path
+        .ancestors()
+        .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())?;
+    let tag = normalize_asset_tag(&asset.key);
+    for entry in std::fs::read_dir(project.join("edit").join("terrain_palettes")).ok()?.flatten() {
+        let Ok(text) = std::fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let resource_tag = value
+            .get("_engine_metadata")
+            .and_then(|v| v.get("resource_tag"))
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let palette = value
+            .get("palette_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if normalize_asset_tag(resource_tag) != tag
+            && !palette.eq_ignore_ascii_case(name)
+        {
+            continue;
+        }
+        let texture_name = value
+            .get("soil_objects_texture")
+            .and_then(|v| v.get("filename"))
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if texture_name.is_empty() {
+            continue;
+        }
+        let tex_tag = normalize_asset_tag(texture_name);
+        let Some(file) = std::fs::read_dir(project.join("edit").join("textures"))
+            .ok()?
+            .flatten()
+            .find(|e| {
+                e.path().is_file()
+                    && normalize_asset_tag(
+                        &e.path().file_name().unwrap_or_default().to_string_lossy(),
+                    ) == tex_tag
+            })
+        else {
+            continue;
+        };
+        let bytes = std::fs::read(file.path()).ok()?;
+        let parsed = treovl_core::engine::assets::texture::parse_texture_chunk(&bytes).ok()?;
+        let rgba = treovl_core::utils::dds_decoder::decode_to_rgba(
+            parsed.width,
+            parsed.height,
+            parsed.format,
+            &parsed.pixel_data,
+        );
+        return Some(std::sync::Arc::new((parsed.width, parsed.height, rgba)));
+    }
+    None
+}
+
 /// Decode the terrain chunk of an OMP into a renderable submesh.
-fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
+fn terrain_part(
+    omp_bytes: &[u8],
+    library: &treovl_core::engine::project::AssetLibrary,
+    palette_name: Option<&str>,
+) -> Option<crate::scene::LevelPart> {
     use treovl_core::engine::assets::parse_chunk_elements;
     use treovl_core::engine::assets::world::map::find_omp_master_table_offset;
     use treovl_core::engine::assets::world::terrain::parse_terrain_geometry;
@@ -364,6 +439,27 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         }
     }
     let count = geom.positions.len();
+    let atlas = terrain_atlas(library, palette_name);
+    // Each vertex carries a 4-bit tile index in its vertex color. The soil
+    // atlas is a 4x4 grid; derive the in-tile coordinate from the horizontal
+    // position so neighbouring vertices sample the same part of a tile.
+    let uvs: Vec<Vector2> = geom
+        .positions
+        .iter()
+        .zip(geom.colors.iter())
+        .map(|(p, c)| {
+            let tile = ((c[0] * 15.0).round() as usize).clamp(0, 15);
+            let tx = (tile % 4) as f32;
+            let ty = (tile / 4) as f32;
+            let cell = 8.0f32;
+            let lu = p[0].rem_euclid(cell) / cell;
+            let lv = p[2].rem_euclid(cell) / cell;
+            Vector2 {
+                x: (tx + lu) / 4.0,
+                y: (ty + lv) / 4.0,
+            }
+        })
+        .collect();
     // Terrain geometry is already Y-up (x/z horizontal, y = elevation 12..27).
     let rest_positions = geom
         .positions
@@ -453,8 +549,8 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         ],
         bones: Vec::new(),
         indices: geom.indices,
-        uvs: vec![Vector2 { x: 0.0, y: 0.0 }; count],
-        texture: None,
+        uvs,
+        texture: atlas.clone(),
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
@@ -466,7 +562,12 @@ fn terrain_part(omp_bytes: &[u8]) -> Option<crate::scene::LevelPart> {
         deform_centers: Vec::new(),
     };
     let mut part = crate::scene::LevelPart::new("Terrain".into(), mesh, bounds, 0);
-    part.detail = "Heightfield".into();
+    part.detail = if atlas.is_some() {
+        "Heightfield | soil atlas"
+    } else {
+        "Heightfield"
+    }
+    .into();
     part.bounds_are_world = true;
     Some(part)
 }
@@ -652,10 +753,16 @@ impl App {
                 ));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
-                let terrain_loaded = terrain_part(&bytes).is_some_and(|part| {
-                    parts.push(part);
-                    true
-                });
+                let palette_name =
+                    treovl_core::engine::assets::world::map::parse_omp_package(&bytes)
+                        .ok()
+                        .and_then(|pkg| pkg.environment.terrain_textures);
+                let terrain_loaded = terrain_part(&bytes, &self.asset_library, palette_name.as_deref())
+                    .is_some_and(|part| {
+                        level_log(&format!("TERRAIN_ATLAS {}", part.detail));
+                        parts.push(part);
+                        true
+                    });
                 level_log(&format!("TERRAIN {terrain_loaded}"));
                 let mut processed = 0usize;
                 let mut missing = 0usize;

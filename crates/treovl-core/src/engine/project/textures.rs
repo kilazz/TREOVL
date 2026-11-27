@@ -72,12 +72,8 @@ pub fn resolve_smart_textures_for_mesh(
     let stem_tag = normalize_asset_tag(mesh_stem);
     if let Some(identity) = identity_for(base_dir) {
         for (identity_name, value) in &identity.entries {
-            let field = |key: &str| -> &str {
-                value
-                    .get(key)
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-            };
+            let field =
+                |key: &str| -> &str { value.get(key).and_then(|v| v.as_str()).unwrap_or_default() };
             let key_tag = normalize_asset_tag(field("key"));
             let name_tag = normalize_asset_tag(field("name"));
             let chunk = field("chunk");
@@ -94,7 +90,9 @@ pub fn resolve_smart_textures_for_mesh(
             let loose = stem_tag.len() >= 8
                 && [key_tag.as_str(), name_tag.as_str(), chunk_tag.as_str()]
                     .into_iter()
-                    .any(|tag| tag.len() >= 8 && (tag.contains(&stem_tag) || stem_tag.contains(tag)));
+                    .any(|tag| {
+                        tag.len() >= 8 && (tag.contains(&stem_tag) || stem_tag.contains(tag))
+                    });
             if exact || loose {
                 candidate_tags.push(key_tag);
                 candidate_tags.push(name_tag);
@@ -295,8 +293,6 @@ pub fn resolve_smart_texture_for_mesh(
     diffuse
 }
 
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,10 +308,17 @@ mod tests {
             return;
         };
         let mut checked = 0;
-        for asset in lib.assets.iter().filter(|a| a.key.contains("MESH")).take(200) {
-            let Some(project) = asset.chunk_path.ancestors().find(|d| {
-                d.join("edit").is_dir() && d.join("data").is_dir()
-            }) else {
+        for asset in lib
+            .assets
+            .iter()
+            .filter(|a| a.key.contains("MESH"))
+            .take(200)
+        {
+            let Some(project) = asset
+                .chunk_path
+                .ancestors()
+                .find(|d| d.join("edit").is_dir() && d.join("data").is_dir())
+            else {
                 continue;
             };
             let by_key = resolve_smart_textures_for_mesh(Some(project), &asset.key, None).0;

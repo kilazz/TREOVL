@@ -158,6 +158,7 @@ fn draw_level_explorer(
                         } else {
                             format!("{}  |  {}", p.name, p.detail)
                         };
+                        let _id = ui.push_id(i as i32);
                         if ui
                             .selectable_config(&label)
                             .selected(*selected_part == Some(i))
@@ -165,6 +166,7 @@ fn draw_level_explorer(
                         {
                             *selected_part = Some(i);
                         }
+                        drop(_id);
                     }
                 }
             }
@@ -175,6 +177,7 @@ fn draw_level_explorer(
             {
                 for (i, entity) in entities.iter().enumerate() {
                     let label = format!("{}  {}", entity.kind, entity.name);
+                    let _id = ui.push_id(1000 + i as i32);
                     if ui
                         .selectable_config(&label)
                         .selected(active_entity == Some(i))
@@ -182,6 +185,7 @@ fn draw_level_explorer(
                     {
                         actions.borrow_mut().push(GuiAction::SelectEntity(i));
                     }
+                    drop(_id);
                 }
             }
         });
@@ -248,9 +252,7 @@ fn material_paths(
         if let Ok(entries) = std::fs::read_dir(root) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path.is_file()
-                    && path.extension().and_then(|e| e.to_str()) == Some("json")
-                {
+                if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("json") {
                     files.push(path);
                 }
             }
@@ -261,11 +263,7 @@ fn material_paths(
     files
 }
 
-fn material_slot(
-    doc: &serde_json::Value,
-    id: u64,
-    role: &str,
-) -> Option<(usize, String, String)> {
+fn material_slot(doc: &serde_json::Value, id: u64, role: &str) -> Option<(usize, String, String)> {
     let blocks = doc.get("blocks")?.as_array()?;
     let index = blocks.iter().position(|b| {
         b.get("id").and_then(|v| v.as_u64()) == Some(id)
@@ -310,9 +308,7 @@ fn find_texture_file(project_dir: &Path, name: &str) -> Option<PathBuf> {
 }
 
 fn refresh_material_preview(preview: &mut TexturePreview, path: Option<&PathBuf>) {
-    let path_text = path
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+    let path_text = path.map(|p| p.display().to_string()).unwrap_or_default();
     let stamp = path.map(|p| file_stamp(p)).unwrap_or_default();
     if preview.path == path_text && preview.stamp == stamp {
         return;
@@ -384,7 +380,13 @@ fn draw_material_editor(
                 if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
                     continue;
                 }
-                if ui.selectable_config(&name).selected(ed.selected == Some(i)).build() {
+                // File names repeat across projects; ID by list index.
+                let _id = ui.push_id(i as i32);
+                if ui
+                    .selectable_config(&name)
+                    .selected(ed.selected == Some(i))
+                    .build()
+                {
                     let doc = std::fs::read_to_string(path)
                         .ok()
                         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
@@ -393,6 +395,7 @@ fn draw_material_editor(
                     ed.dirty = false;
                     ed.message.clear();
                 }
+                drop(_id);
             }
         });
 
@@ -428,15 +431,18 @@ fn draw_material_editor(
             continue;
         };
         ui.text_colored(theme::accent::MINT, format!("{label}: {name}"));
-        ui.text(format!("  ptr: {}", if ptr.is_empty() { "-" } else { &ptr }));
+        ui.text(format!(
+            "  ptr: {}",
+            if ptr.is_empty() { "-" } else { &ptr }
+        ));
         let preview_path = project_dir
             .as_deref()
             .and_then(|dir| find_texture_file(dir, &name));
         refresh_material_preview(&mut ed.previews[slot], preview_path.as_ref());
         if let Some(tex_id) = ed.previews[slot].id {
             let w = 96.0_f32.min(ui.content_region_avail()[0].max(48.0));
-            let h = w * ed.previews[slot].height.max(1) as f32
-                / ed.previews[slot].width.max(1) as f32;
+            let h =
+                w * ed.previews[slot].height.max(1) as f32 / ed.previews[slot].width.max(1) as f32;
             ui.image(tex_id.texture_id(), [w, h.min(96.0)]);
         } else {
             ui.text_disabled("  preview unavailable");
@@ -467,9 +473,7 @@ fn draw_material_editor(
                                     if !n.eq_ignore_ascii_case(&file_name) {
                                         return None;
                                     }
-                                    v.get("key")
-                                        .and_then(|k| k.as_str())
-                                        .map(|s| s.to_string())
+                                    v.get("key").and_then(|k| k.as_str()).map(|s| s.to_string())
                                 })
                             })
                     }) {
@@ -516,9 +520,9 @@ fn draw_material_editor(
     if ui.button_with_size("Reload Level", [110.0, 24.0])
         && let Some(level) = loaded_level
     {
-        actions
-            .borrow_mut()
-            .push(GuiAction::LoadLevel { path: level.clone() });
+        actions.borrow_mut().push(GuiAction::LoadLevel {
+            path: level.clone(),
+        });
     }
     ui.same_line();
     if let Some(s) = scene {

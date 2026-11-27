@@ -520,7 +520,8 @@ impl AssetLibrary {
                 self.by_chunk.insert(id, self.assets.len());
             }
         }
-        self.by_path.insert(asset.chunk_path.clone(), self.assets.len());
+        self.by_path
+            .insert(asset.chunk_path.clone(), self.assets.len());
         self.assets.push(asset);
     }
 
@@ -946,4 +947,3 @@ mod tests {
         );
     }
 }
-

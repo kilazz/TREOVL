@@ -2598,6 +2598,15 @@ mode (id 3), `HDRI -> X` restores the neutral environment instead of only
 renaming the label, and `lightset` no longer offers an unreachable `Custom`
 entry.
 
+**2026-11-27 terrain soil atlas.** The heightfield used to be drawn with the
+flat pipeline because it had no UVs. The map's terrain texture palette
+(`[142]TS\0`, `Terrain Textures Dwarf`) resolves through the library to a
+`terrain_palettes/*.json` whose `soil_objects_texture` names the 512x512 soil
+atlas. Terrain vertices encode a 4-bit tile index in their color; the loader
+now builds 4x4 atlas UVs from that index plus the horizontal position, so the
+terrain uses the normal textured pipeline. `TERRAIN_ATLAS` in the level log
+reports whether the atlas was found.
+
 **2026-11-27 level mesh textures.** Level meshes were passing the chunk file
 name (`chunk_0134_id0x7F.bin`) into `resolve_smart_textures_for_mesh`, but
 `edit/objects/*.json` binds a mesh to its material by the engine key
