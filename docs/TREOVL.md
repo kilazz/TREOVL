@@ -2893,7 +2893,10 @@ our OMP parser:
   single unpacked folder for inspection no longer loses the game's terrain
   palettes. Lookup also walks `<game_root>/Extract` project folders directly,
   and a game root is auto-detected from a level path with `Extract` +
-  `Maps`/`Resources` among its ancestors. The old auto-scan of `parent.parent`
+  `Maps`/`Resources` among its ancestors. The lightmap UV samples only the
+  first 256-wide half of the 512-wide nibble map (`uv.x * 0.5`): sampling both
+  halves duplicated and squashed the baked lighting on the terrain.
+  The 3D axis gizmo now draws X/Y/Z letters from line-segment glyphs. The old auto-scan of `parent.parent`
   (which picked `Maps` and overwrote `game_root` with 36 assets) was removed:
   auto-scan now uses the detected game root.
   Other Spawning Pit fields: `0x24` = f32 `36.0`,

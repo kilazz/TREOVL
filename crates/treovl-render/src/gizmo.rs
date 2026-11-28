@@ -52,6 +52,7 @@ pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVe
     struct AxisDesc {
         world_dir: Vec3,
         color: [f32; 4],
+        label: &'static str,
     }
 
     // Standard 3D Viewport World Axes:
@@ -62,14 +63,17 @@ pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVe
         AxisDesc {
             world_dir: Vec3::X,
             color: [0.92, 0.28, 0.28, 1.0], // Red: X (Right)
+            label: "X",
         },
         AxisDesc {
             world_dir: Vec3::Y,
             color: [0.28, 0.85, 0.35, 1.0], // Green: Y (Up)
+            label: "Y",
         },
         AxisDesc {
             world_dir: Vec3::Z,
             color: [0.32, 0.55, 0.95, 1.0], // Blue: Z (Depth/Grid)
+            label: "Z",
         },
     ];
 
@@ -84,6 +88,44 @@ pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVe
     let half_width = 0.0035f32;
     let arrow_len = 0.020f32;
     let arrow_hw = 0.009f32;
+
+    // Tiny vector-letter glyphs (X/Y/Z) built from the same triangle list as
+    // the arrows, so no font atlas is needed in the gizmo pipeline.
+    let push_letter = |vertices: &mut Vec<GridVertex>,
+                       label: &str,
+                       center: glam::Vec2,
+                       size: f32,
+                       color: [f32; 4]| {
+        let segments: &[([f32; 2], [f32; 2])] = match label {
+            "X" => &[([0.0, 0.0], [1.0, 1.0]), ([1.0, 0.0], [0.0, 1.0])],
+            "Y" => &[
+                ([0.0, 1.0], [0.5, 0.5]),
+                ([1.0, 1.0], [0.5, 0.5]),
+                ([0.5, 0.5], [0.5, 0.0]),
+            ],
+            _ => &[
+                ([0.0, 1.0], [1.0, 1.0]),
+                ([1.0, 1.0], [0.0, 0.0]),
+                ([0.0, 0.0], [1.0, 0.0]),
+            ],
+        };
+        for (a, b) in segments {
+            let point = |q: [f32; 2]| {
+                glam::Vec2::new(center.x + (q[0] - 0.5) * size, center.y + (q[1] - 0.5) * size)
+            };
+            let pa = point(*a);
+            let pb = point(*b);
+            let dir = (pb - pa).normalize();
+            let n = glam::Vec2::new(-dir.y, dir.x) * 0.0018;
+            let quad = [pa - n, pa + n, pb + n, pb - n];
+            for idx in [0usize, 1, 2, 0, 2, 3] {
+                vertices.push(GridVertex {
+                    position: [quad[idx].x, quad[idx].y, 0.0],
+                    color,
+                });
+            }
+        }
+    };
 
     for axis in axes {
         let depth = axis.world_dir.dot(-f);
@@ -156,6 +198,9 @@ pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVe
                 position: [a2.x, a2.y, 0.0],
                 color,
             });
+
+            let label_center = c + nd * (shaft_len * len.clamp(0.2, 1.0) + arrow_len + 0.016);
+            push_letter(&mut vertices, axis.label, label_center, 0.022, color);
         }
     }
 

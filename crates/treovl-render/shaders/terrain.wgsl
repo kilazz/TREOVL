@@ -128,7 +128,11 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     // (mul(position, TM) + tex2Dproj); the OMP stores this map in field 0x25
     // on the same 512x512 grid as the terrain, so the authored UV is directly
     // usable. Levels without field 0x25 bind a neutral white map.
-    let lm = textureSampleLevel(t_lightmap, s_lightmap, in.tex_coords, 0.0).r;
+    // The 512x512 nibble map stores two 256-wide halves; sampling the whole
+    // texture stretched both halves over the terrain (duplicated, squashed
+    // lighting). Use the first half only.
+    let lm_uv = vec2<f32>(in.tex_coords.x * 0.5, in.tex_coords.y);
+    let lm = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
     let t13 = vec3<f32>(0.05 + 0.9 * lm);
 
     let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);
