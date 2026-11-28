@@ -2893,7 +2893,9 @@ our OMP parser:
   single unpacked folder for inspection no longer loses the game's terrain
   palettes. Lookup also walks `<game_root>/Extract` project folders directly,
   and a game root is auto-detected from a level path with `Extract` +
-  `Maps`/`Resources` among its ancestors.
+  `Maps`/`Resources` among its ancestors. The old auto-scan of `parent.parent`
+  (which picked `Maps` and overwrote `game_root` with 36 assets) was removed:
+  auto-scan now uses the detected game root.
   Other Spawning Pit fields: `0x24` = f32 `36.0`,
   `0x26` = `1`, `0x28` = `1`; their semantics are still unknown.
 - `0x27` (`256` bytes) is a 16x16 grid of small region ids (0..3). Present in

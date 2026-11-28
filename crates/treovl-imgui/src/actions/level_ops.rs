@@ -869,14 +869,10 @@ impl App {
                         }
                     }
                 }
-                if self.asset_library.assets.is_empty() {
-                    let parent = path.parent().unwrap_or(std::path::Path::new("."));
-                    let game_dir = parent.parent().unwrap_or(parent);
-                    if game_dir.is_dir() {
-                        self.perform_action(GuiAction::ScanAssetLibrary {
-                            root: game_dir.to_path_buf(),
-                        });
-                    }
+                if self.asset_library.assets.is_empty()
+                    && let Some(root) = self.game_root.clone()
+                {
+                    self.perform_action(GuiAction::ScanAssetLibrary { root });
                 }
                 // Without the referenced RPKs most instances cannot resolve a
                 // mesh. Unpack them once into a per-map cache and index chunks
@@ -952,21 +948,18 @@ impl App {
                     treovl_core::engine::assets::world::map::parse_omp_package(&bytes)
                         .ok()
                         .and_then(|pkg| pkg.environment.terrain_textures);
-                let terrain_loaded =
-                    terrain_part(
-                        &bytes,
-                        &self.asset_library,
-                        self.game_root.as_deref(),
-                        palette_name.as_deref(),
-                    )
-                    .is_some_and(
-                        |(part, source)| {
-                            level_log(&format!("TERRAIN_GROUND {}", part.detail));
-                            self.terrain_source = Some(source);
-                            parts.push(part);
-                            true
-                        },
-                    );
+                let terrain_loaded = terrain_part(
+                    &bytes,
+                    &self.asset_library,
+                    self.game_root.as_deref(),
+                    palette_name.as_deref(),
+                )
+                .is_some_and(|(part, source)| {
+                    level_log(&format!("TERRAIN_GROUND {}", part.detail));
+                    self.terrain_source = Some(source);
+                    parts.push(part);
+                    true
+                });
                 level_log(&format!("TERRAIN {terrain_loaded}"));
                 let mut processed = 0usize;
                 let mut missing = 0usize;
