@@ -593,16 +593,46 @@ fn terrain_part(
         if data.len() < needed {
             return None;
         }
-        let mut rgba = vec![0u8; (w as usize) * (h as usize) * 4];
-        for i in 0..((w as usize) * (h as usize)) {
-            let byte = data[i / 2];
-            let nibble = if i % 2 == 0 { byte >> 4 } else { byte & 0x0F };
-            rgba[i * 4] = nibble * 17;
-            rgba[i * 4 + 1] = nibble * 17;
-            rgba[i * 4 + 2] = nibble * 17;
-            rgba[i * 4 + 3] = 255;
+        // Native data is 4 bits per grid vertex; upsample 4x with bilinear
+        // interpolation so close-up terrain is not limited to one texel per
+        // 2 world units.
+        let nibble = |x: usize, y: usize| -> u8 {
+            let xx = x.min(w as usize - 1);
+            let yy = y.min(h as usize - 1);
+            let byte = data[yy * (w as usize / 2) + xx / 2];
+            if xx.is_multiple_of(2) { byte >> 4 } else { byte & 0x0F }
+        };
+        let scale = 4usize;
+        let ow = w as usize * scale;
+        let oh = h as usize * scale;
+        let mut rgba = vec![0u8; ow * oh * 4];
+        for oy in 0..oh {
+            let sy = (oy as f32 + 0.5) / scale as f32 - 0.5;
+            let y0 = sy.floor() as i32;
+            let ty = sy - y0 as f32;
+            for ox in 0..ow {
+                let sx = (ox as f32 + 0.5) / scale as f32 - 0.5;
+                let x0 = sx.floor() as i32;
+                let tx = sx - x0 as f32;
+                let x0 = x0.max(0) as usize;
+                let y0 = y0.max(0) as usize;
+                let a = nibble(x0, y0) as f32;
+                let b = nibble(x0 + 1, y0) as f32;
+                let c = nibble(x0, y0 + 1) as f32;
+                let d = nibble(x0 + 1, y0 + 1) as f32;
+                let value = ((a * (1.0 - tx) + b * tx) * (1.0 - ty)
+                    + (c * (1.0 - tx) + d * tx) * ty)
+                    .round()
+                    .clamp(0.0, 15.0) as u8
+                    * 17;
+                let i = (oy * ow + ox) * 4;
+                rgba[i] = value;
+                rgba[i + 1] = value;
+                rgba[i + 2] = value;
+                rgba[i + 3] = 255;
+            }
         }
-        Some(std::sync::Arc::new((w, h, rgba)))
+        Some(std::sync::Arc::new((ow as u32, oh as u32, rgba)))
     });
     if let Some(lm) = lightmap.as_ref() {
         level_log(&format!(

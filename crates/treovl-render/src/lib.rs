@@ -245,8 +245,10 @@ impl WgpuRenderer {
         atlas_w: u32,
         atlas_h: u32,
     ) {
-        let out_w = grid_w * 4;
-        let out_h = grid_h * 4;
+        // 8 output pixels per grid cell: 512x512 grids bake to 4096x4096.
+        let bake_scale = 8u32;
+        let out_w = grid_w * bake_scale;
+        let out_h = grid_h * bake_scale;
         let atlas = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Terrain Atlas"),
             size: wgpu::Extent3d {
@@ -290,14 +292,14 @@ impl WgpuRenderer {
             .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
         let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Bake Params"),
-            size: 16,
+            size: 20,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         self.queue.write_buffer(
             &param_buffer,
             0,
-            bytemuck::cast_slice(&[grid_w, grid_h, atlas_w, atlas_h]),
+            bytemuck::cast_slice(&[grid_w, grid_h, atlas_w, atlas_h, bake_scale]),
         );
         let output = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("GPU Baked Terrain Diffuse"),

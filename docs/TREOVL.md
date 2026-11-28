@@ -2900,7 +2900,9 @@ our OMP parser:
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
   `scene_uniform_lightmap_layout`). The Studio Workspace window no longer has
-  a fixed 118px height that hid the MARK/LM rows. Defaults sample the whole map
+  a fixed 118px height that hid the MARK/LM rows. Terrain diffuse bake emits
+  8 pixels per grid cell (4096x4096 for 512x512); the on-disk lightmap is
+  bilinearly upsampled 4x to 2048x2048. Defaults sample the whole map
   once (scale 1, no rotation), so both halves remain available to experiment.
   The 3D axis gizmo now draws X/Y/Z letters from line-segment glyphs. The old auto-scan of `parent.parent`
   (which picked `Maps` and overwrote `game_root` with 36 assets) was removed:

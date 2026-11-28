@@ -1812,9 +1812,7 @@ impl Pipelines {
 }
 #[cfg(test)]
 mod shader_tests {
-    use super::{
-        FLAT_SHADER_SRC, SceneUniform, SHADER_SRC, TERRAIN_BAKE_SRC, TERRAIN_SHADER_SRC,
-    };
+    use super::{FLAT_SHADER_SRC, SHADER_SRC, SceneUniform, TERRAIN_BAKE_SRC, TERRAIN_SHADER_SRC};
 
     fn validate(src: &str, name: &str) {
         let module = wgpu::naga::front::wgsl::parse_str(src)

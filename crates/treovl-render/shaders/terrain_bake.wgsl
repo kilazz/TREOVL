@@ -7,6 +7,8 @@ struct Params {
     grid_h: u32,
     atlas_w: u32,
     atlas_h: u32,
+    /// Output pixels per terrain grid cell (bake resolution).
+    scale: u32,
 };
 
 @group(0) @binding(0)
@@ -42,13 +44,13 @@ fn decode(t: u32) -> vec3<f32> {
 
 @compute @workgroup_size(8, 8)
 fn bake(@builtin(global_invocation_id) gid: vec3<u32>) {
-    if gid.x >= params.grid_w * 4u || gid.y >= params.grid_h * 4u {
+    if gid.x >= params.grid_w * params.scale || gid.y >= params.grid_h * params.scale {
         return;
     }
-    let gx = gid.x / 4u;
-    let gy = gid.y / 4u;
-    let fx = f32(gid.x % 4u) / 4.0;
-    let fy = f32(gid.y % 4u) / 4.0;
+    let gx = gid.x / params.scale;
+    let gy = gid.y / params.scale;
+    let fx = f32(gid.x % params.scale) / f32(params.scale);
+    let fy = f32(gid.y % params.scale) / f32(params.scale);
     let x1 = min(gx + 1u, params.grid_w - 1u);
     let y1 = min(gy + 1u, params.grid_h - 1u);
     let i00 = gy * params.grid_w + gx;

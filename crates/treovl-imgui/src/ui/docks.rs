@@ -928,24 +928,23 @@ pub(crate) fn draw_docked_workspace(
 
     // No fixed size: the toolbar grew with the MARK and LM rows, and a
     // persisted 118px height hid the new controls.
-    ui.window(k.studio.label("Studio Workspace"))
-        .build(|| {
-            super::workspace::draw_workspace_progress(ui, is_busy, progress_value, progress_label);
-            draw_object_toolbar(
-                ui,
-                viewport_settings,
-                actions,
-                scene.and_then(|s| s.hdri_name()),
-                on_view,
-                on_frame,
-                on_add,
-                on_reset_transform,
-                on_dup,
-                on_del,
-                on_load_anim,
-                on_load_texture,
-            );
-        });
+    ui.window(k.studio.label("Studio Workspace")).build(|| {
+        super::workspace::draw_workspace_progress(ui, is_busy, progress_value, progress_label);
+        draw_object_toolbar(
+            ui,
+            viewport_settings,
+            actions,
+            scene.and_then(|s| s.hdri_name()),
+            on_view,
+            on_frame,
+            on_add,
+            on_reset_transform,
+            on_dup,
+            on_del,
+            on_load_anim,
+            on_load_texture,
+        );
+    });
 
     // No explicit size: ImGui fits the window to its content, so no empty
     // area is left under the last button row.
