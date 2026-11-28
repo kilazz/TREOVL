@@ -2854,6 +2854,19 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 terrain basis fix (geometry stood on its side).** The screenshot
+of `Tower_Spawnpit.omp` showed the heightfield as a huge near-vertical plane
+(camera framed at Y≈510 while heights only reach 128). Cause: the GUI applies
+the shared -90 X correction to both terrain and placed instances, but
+`parse_terrain_geometry` was building Y-up positions
+`(x*2, height, y*2)` — unlike the Z-up OMP instances — so only the terrain got
+rotated twice. Terrain positions are now built as `(x*2, y*2, height)`; after
+the shared correction they become a Y-up heightfield aligned with the objects
+(height on Y, grid on X/Z). The regression test
+`terrain_basis_is_z_up_before_correction` checks the shipped Spawning Pit map:
+height_max 127.94, grid extent 1022. glTF/OBJ exporters swap Y/Z back so their
+Y-up output is unchanged.
+
 **2026-11-28 `ps_PrimarySoil` formula ported to `terrain.wgsl`.** The terrain
 fragment now follows the shipped shader's structure: baked diffuse `t0` is
 multiplied by `4 * COLOR.w * (DL0 + DL1 + lightmap + spec)`, with the

@@ -162,7 +162,11 @@ pub fn parse_terrain_geometry_with_endian(
             max_pos[1] = max_pos[1].max(py);
             max_pos[2] = max_pos[2].max(pz);
 
-            positions.push([px, py, pz]);
+            // OMP stores terrain in the same Z-up basis as placed instances:
+            // grid axes are X/Y, elevation is Z. The GUI applies the shared
+            // -90 X correction to both terrain and objects, so keep Z-up here
+            // instead of pre-rotating only the heightfield.
+            positions.push([px, pz, py]);
         }
     }
 
@@ -207,10 +211,12 @@ pub fn add_terrain_to_builder(
     let idx_acc = builder.add_accessor(idx_view, geom.indices.len(), 5125, "SCALAR", None, None);
 
     let mut pos_bytes = Vec::with_capacity(geom.positions.len() * 12);
+    // parse_terrain_geometry now yields the OMP Z-up basis for the GUI's
+    // shared -90 X correction. glTF/OBJ stay Y-up, so swap Y/Z back here.
     for p in &geom.positions {
         pos_bytes.write_f32::<LittleEndian>(p[0])?;
-        pos_bytes.write_f32::<LittleEndian>(p[1])?;
         pos_bytes.write_f32::<LittleEndian>(p[2])?;
+        pos_bytes.write_f32::<LittleEndian>(p[1])?;
     }
     let pos_view = builder.add_buffer_view(&pos_bytes, Some(34962));
     let pos_acc = builder.add_accessor(
@@ -218,8 +224,8 @@ pub fn add_terrain_to_builder(
         geom.vertex_count,
         5126,
         "VEC3",
-        Some(geom.min_pos.to_vec()),
-        Some(geom.max_pos.to_vec()),
+        Some(vec![geom.min_pos[0], geom.min_pos[2], geom.min_pos[1]]),
+        Some(vec![geom.max_pos[0], geom.max_pos[2], geom.max_pos[1]]),
     );
 
     let mut col_bytes = Vec::with_capacity(geom.colors.len() * 12);
@@ -267,7 +273,7 @@ pub fn export_terrain_to_obj(chunk_data: &[u8]) -> Result<(String, usize, usize)
     obj.push_str("o TerrainMesh\n\n");
 
     for p in &geom.positions {
-        obj.push_str(&format!("v {:.3} {:.3} {:.3}\n", p[0], p[1], p[2]));
+        obj.push_str(&format!("v {:.3} {:.3} {:.3}\n", p[0], p[2], p[1]));
     }
 
     obj.push_str("\ns 1\n");
@@ -410,4 +416,39 @@ pub fn import_terrain_from_glb(
     }
 
     import_terrain_heightmap(original_chunk, &heights, width, height, endian)
+}
+
+#[cfg(test)]
+mod terrain_diag {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires shipped game maps"]
+    fn terrain_basis_is_z_up_before_correction() {
+        let root = treovl_base::data::test_game_root();
+        let omp = std::fs::read(root.join("Maps/Tower/Tower_Spawnpit.omp")).unwrap();
+        let off = crate::engine::assets::world::map::find_omp_master_table_offset(&omp);
+        let (_, els) = parse_chunk_elements(&omp[off..]).unwrap();
+        let (_, chunk) = els.iter().find(|(id, _)| *id == 20).unwrap();
+        let g = parse_terrain_geometry(chunk).unwrap();
+        let height_max = g
+            .positions
+            .iter()
+            .map(|p| p[2])
+            .fold(f32::NEG_INFINITY, f32::max);
+        let grid_y_max = g
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        // Z-up source basis: elevation must be on Z, grid extent on Y. After
+        // the GUI's shared -90 X correction this becomes a Y-up heightfield
+        // aligned with placed instances.
+        assert!((50.0..=128.0).contains(&height_max));
+        assert!((1000.0..=1024.0).contains(&grid_y_max));
+        println!(
+            "TERRAIN_DIAG {}x{} height_max={} grid_y_max={}",
+            g.width, g.height, height_max, grid_y_max
+        );
+    }
 }
