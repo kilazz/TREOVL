@@ -2899,7 +2899,8 @@ our OMP parser:
   `SceneUniform::lightmap_uv` / `lightmap_extra`. The terrain WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
-  `scene_uniform_lightmap_layout`). Defaults sample the whole map
+  `scene_uniform_lightmap_layout`). The Studio Workspace window no longer has
+  a fixed 118px height that hid the MARK/LM rows. Defaults sample the whole map
   once (scale 1, no rotation), so both halves remain available to experiment.
   The 3D axis gizmo now draws X/Y/Z letters from line-segment glyphs. The old auto-scan of `parent.parent`
   (which picked `Maps` and overwrote `game_root` with 36 assets) was removed:
