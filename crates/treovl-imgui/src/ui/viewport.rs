@@ -202,20 +202,6 @@ pub(crate) fn draw_object_toolbar(
         styled_toggle(ui, label, value);
         ui.same_line();
     }
-    // Marker visibility is a pure editor choice: no category is hidden by
-    // default, the checkboxes below are the only way to hide one.
-    ui.text_colored(theme::accent::GOLD, "MARKERS");
-    ui.same_line();
-    for category in crate::actions::level_ops::marker_categories() {
-        let mut hidden = vp.hidden_marker_categories.contains(category);
-        styled_toggle(ui, category, &mut hidden);
-        ui.same_line();
-        if hidden {
-            vp.hidden_marker_categories.insert(category.clone());
-        } else {
-            vp.hidden_marker_categories.remove(category);
-        }
-    }
     // Wireframe and surface-wire are different display modes; enabling one
     // clears the other so leaving Wire always restores clean shading.
     if flags.wireframe != was_wireframe && flags.wireframe {
@@ -377,6 +363,21 @@ pub(crate) fn draw_object_toolbar(
         }
     } else {
         ui.text_disabled("HDRI: none");
+    }
+    // ---- MARK: bottom row, short labels; only these checkboxes hide markers
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "MARK");
+    ui.same_line();
+    for category in crate::actions::level_ops::marker_categories() {
+        let mut hidden = vp.hidden_marker_categories.contains(category);
+        let label = crate::actions::level_ops::marker_short_label(category);
+        styled_toggle(ui, &label, &mut hidden);
+        ui.same_line();
+        if hidden {
+            vp.hidden_marker_categories.insert(category.clone());
+        } else {
+            vp.hidden_marker_categories.remove(category);
+        }
     }
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {

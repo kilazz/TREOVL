@@ -415,7 +415,6 @@ pub fn import_terrain_from_glb(
     import_terrain_heightmap(original_chunk, &heights, width, height, endian)
 }
 
-
 #[cfg(test)]
 mod actor_marker_diag {
     #[test]

@@ -17,6 +17,22 @@
     "PlayerSpawnGroup",
     "TowerBlockMechanism"
   ],
+  "short_labels": {
+    "Entity": "Ent",
+    "PlacementObject": "Place",
+    "PropObject": "Prop",
+    "Mechanism": "Mech",
+    "ZoneMarker": "Zone",
+    "LightMarker": "Light",
+    "Player": "Player",
+    "EnemyGroup": "EGroup",
+    "ActorNode": "ANode",
+    "ENEMY": "Enemy",
+    "DwarfActor": "Dwarf",
+    "EnemyActor": "EActor",
+    "PlayerSpawnGroup": "Spawn",
+    "TowerBlockMechanism": "Tower"
+  },
   "category_meshes": {
     "ZoneMarker": "Charm_Walknode_COLL",
     "PlacementObject": "pSphere11",

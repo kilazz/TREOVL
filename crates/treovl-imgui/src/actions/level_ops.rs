@@ -37,6 +37,9 @@ struct LocatorModels {
     editor_categories: Vec<String>,
     #[serde(default)]
     category_meshes: std::collections::HashMap<String, String>,
+    /// Short toolbar labels, keyed by the same category names.
+    #[serde(default)]
+    short_labels: std::collections::HashMap<String, String>,
 }
 
 static LOCATOR_MODELS: LazyLock<&'static LocatorModels> = LazyLock::new(|| {
@@ -94,6 +97,15 @@ pub(crate) fn marker_categories() -> &'static [String] {
         out
     });
     &CATEGORIES
+}
+
+/// Compact label for the MARK toolbar row, with a safe fallback.
+pub(crate) fn marker_short_label(category: &str) -> String {
+    LOCATOR_MODELS
+        .short_labels
+        .get(category)
+        .cloned()
+        .unwrap_or_else(|| category.chars().take(5).collect())
 }
 
 /// Build a small cube locator for an OMP marker that carries no mesh reference.
@@ -1007,7 +1019,8 @@ impl App {
                                 continue;
                             }
                         }
-                    } else if let Some((path, model_stem)) = locator_model(inst, &self.asset_library)
+                    } else if let Some((path, model_stem)) =
+                        locator_model(inst, &self.asset_library)
                     {
                         match std::fs::read(&path) {
                             Ok(b) => {

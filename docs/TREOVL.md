@@ -2859,7 +2859,7 @@ our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 categories to real library meshes: `ZoneMarker` → `Charm_Walknode_COLL`,
 `Entity` → `pSphere21`, `PlacementObject` → `pSphere11`, `PropObject` →
 `TestSphere`, `Mechanism` → `FireCharm_COLL`. `editor_categories` lists the categories offered as checkboxes in the viewport
-toolbar (`MARKERS` row). **Nothing is hidden by default**: the checkboxes are
+toolbar (`MARK` row at the bottom, with short labels from `short_labels`). **Nothing is hidden by default**: the checkboxes are
 the only way to hide a category. Filtering happens at render time in
 `SceneRenderer::level_part_visible`, so toggling is live without reloading the
 level and does not affect marker assets that resolve normally. Unresolved
