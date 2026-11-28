@@ -2722,6 +2722,18 @@ load. `TerrainSource` carries the data from the level loader to the render
 thread, and the render cache key includes a terrain epoch so rebakes invalidate
 the frame.
 
+**2026-11-28 cleanup of false-positive parents.** Addresses
+0x9d2a28, 0x9d2b14, 0x9d2c48, 0x9d2d98 and 0x9d2a64 were checked by reading
+their first eight words: none contains code pointers, so they are not vtables
+but data fields captured by the earlier constructor-byte scan. Their owners
+(`TGCEnvironmentSet`, `TGCLocalImage`, `TGCTerrainSet`, `TGCTerrainTypeList`,
+`TGCEntityViewRegion`, `TGCActivateMapTCD`, `TGCPoint`) now point at TEObject,
+whose vtable is written in their constructors. `TGCRegistry`'s helper
+`FUN_0040ae90` writes TEObject then 0x95b3e8 at object offset 0, so its real
+parent is `TGCPropertyList` (0x9600d4 was a subobject vtable, not the parent).
+`TGCHeightRegion`, `TGCMoveRegion` and `TGCMoveFieldList` constructors write
+TEObject before their own vtable; all three now resolve to TEObject.
+
 **2026-11-28 more base names and null parents.** Full slot scans named
 `0x967384` = `TRECamera`, `0x9668c4` = `TRELibrary`, `0x99e0c4` = `TCustomBE`,
 `0x9930f4` = `TCTouchSkillAE`, `0x98bee4` = `TCharacterE`, `0x9bee84` =
