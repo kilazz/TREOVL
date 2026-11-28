@@ -2889,6 +2889,11 @@ our OMP parser:
   bind a neutral white map. A missing base diffuse no longer removes the
   heightfield — `terrain_part` binds a neutral 1x1 atlas instead, so the
   authored shape and lightmap stay visible (`TERRAIN_GROUND_MISS` still logged).
+  The app now keeps `game_root` separately from `library_root`: scanning a
+  single unpacked folder for inspection no longer loses the game's terrain
+  palettes. Lookup also walks `<game_root>/Extract` project folders directly,
+  and a game root is auto-detected from a level path with `Extract` +
+  `Maps`/`Resources` among its ancestors.
   Other Spawning Pit fields: `0x24` = f32 `36.0`,
   `0x26` = `1`, `0x28` = `1`; their semantics are still unknown.
 - `0x27` (`256` bytes) is a 16x16 grid of small region ids (0..3). Present in

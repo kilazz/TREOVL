@@ -422,6 +422,10 @@ pub(crate) struct App {
     /// Whole-game typed asset index (PRP projects, fonts, voice packs, quests, maps).
     pub(crate) asset_library: treovl_core::engine::project::AssetLibrary,
     pub(crate) library_root: Option<PathBuf>,
+    /// Game installation scanned by the whole-game library. Kept separately
+    /// from `library_root` so scanning a single unpacked folder for inspection
+    /// does not lose the game's terrain palettes and textures.
+    pub(crate) game_root: Option<PathBuf>,
     pub(crate) library_filter: String,
     pub(crate) localization_filter: String,
     pub(crate) library_kind: treovl_core::engine::project::LibraryKind,
@@ -524,6 +528,7 @@ impl App {
             level_chunk_index: std::collections::HashMap::new(),
             asset_library: treovl_core::engine::project::AssetLibrary::default(),
             library_root: None,
+            game_root: None,
             library_filter: String::new(),
             localization_filter: String::new(),
             library_kind: treovl_core::engine::project::LibraryKind::Mesh,

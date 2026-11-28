@@ -11,6 +11,7 @@ impl App {
                         let count = lib.assets.len();
                         let quests = lib.quests.len();
                         self.library_root = Some(root.clone());
+                        self.game_root = Some(root.clone());
                         self.asset_library = lib;
                         self.log(format!(
                             "[+] Asset library: {count} assets, {quests} quests from {}",

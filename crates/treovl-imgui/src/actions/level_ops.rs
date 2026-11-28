@@ -414,6 +414,7 @@ type AtlasTexture = (String, std::sync::Arc<(u32, u32, Vec<u8>)>);
 /// not be used as the terrain surface.
 fn terrain_ground_texture(
     library: &treovl_core::engine::project::AssetLibrary,
+    game_root: Option<&std::path::Path>,
     palette_name: Option<&str>,
 ) -> Option<AtlasTexture> {
     use treovl_core::engine::project::normalize_asset_tag;
@@ -430,6 +431,18 @@ fn terrain_ground_texture(
                 .map(|d| d.to_path_buf())
         })
         .collect();
+    // A whole-game library root stays authoritative even when the active
+    // library was later replaced by a single unpacked folder for inspection.
+    if let Some(root) = game_root
+        && let Ok(entries) = std::fs::read_dir(root.join("Extract"))
+    {
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if dir.join("edit").is_dir() && dir.join("data").is_dir() {
+                projects.push(dir);
+            }
+        }
+    }
     projects.sort();
     projects.dedup();
     for project in projects {
@@ -525,6 +538,7 @@ fn pack_terrain_tiles(
 fn terrain_part(
     omp_bytes: &[u8],
     library: &treovl_core::engine::project::AssetLibrary,
+    game_root: Option<&std::path::Path>,
     palette_name: Option<&str>,
 ) -> Option<(crate::scene::LevelPart, crate::state::TerrainSource)> {
     use treovl_core::engine::assets::parse_chunk_elements;
@@ -562,7 +576,7 @@ fn terrain_part(
         }
     }
     let count = geom.positions.len();
-    let ground = terrain_ground_texture(library, palette_name);
+    let ground = terrain_ground_texture(library, game_root, palette_name);
     if let Some((file, tex)) = ground.as_ref() {
         level_log(&format!("TERRAIN_GROUND_FILE {file} {}x{}", tex.0, tex.1));
     } else {
@@ -844,6 +858,17 @@ impl App {
                 ));
                 // A level next to `Resources` can build the whole-game index
                 // automatically, so the first Load Level works without a scan.
+                if self.game_root.is_none() {
+                    for ancestor in path.ancestors() {
+                        if ancestor.join("Extract").is_dir()
+                            && (ancestor.join("Maps").is_dir()
+                                || ancestor.join("Resources").is_dir())
+                        {
+                            self.game_root = Some(ancestor.to_path_buf());
+                            break;
+                        }
+                    }
+                }
                 if self.asset_library.assets.is_empty() {
                     let parent = path.parent().unwrap_or(std::path::Path::new("."));
                     let game_dir = parent.parent().unwrap_or(parent);
@@ -928,7 +953,13 @@ impl App {
                         .ok()
                         .and_then(|pkg| pkg.environment.terrain_textures);
                 let terrain_loaded =
-                    terrain_part(&bytes, &self.asset_library, palette_name.as_deref()).is_some_and(
+                    terrain_part(
+                        &bytes,
+                        &self.asset_library,
+                        self.game_root.as_deref(),
+                        palette_name.as_deref(),
+                    )
+                    .is_some_and(
                         |(part, source)| {
                             level_log(&format!("TERRAIN_GROUND {}", part.detail));
                             self.terrain_source = Some(source);
