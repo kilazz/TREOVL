@@ -2854,6 +2854,22 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 `ps_PrimarySoil` formula ported to `terrain.wgsl`.** The terrain
+fragment now follows the shipped shader's structure: baked diffuse `t0` is
+multiplied by `4 * COLOR.w * (DL0 + DL1 + lightmap + spec)`, with the
+BC5-style normal reconstruction (`t2 = 2*(t1-0.5)`, `t3 = sqrt(1-dot(t2,t2))`,
+`t4 = -2*(t1.yx-0.5) + t3*n.xz`) preserved verbatim. Because the OMP chunk
+stores splat indices where the game stores per-vertex light attenuation,
+`COLOR.w` is substituted by a constant `0.14` (4*0.14 keeps the former
+exposure). The additive lightmap slot projects the scene shadow map through
+`light_view_proj` — the same `mul(position, TM)` + `tex2Dproj` shape as the
+shipped shader — with an ambient floor of `0.35` for shadowed areas; when
+shadows are disabled the slot is a flat `0.55`. The terrain draw bind group now
+binds the neutral 1x1 normal map to group 1 binding 2 so the reconstruction
+reduces to the vertex normal until a terrain normal atlas is authored. This is
+closer to the shipped pipeline than the old two-light Lambert term, but the
+lightmap term is still a substitute for the runtime render target.
+
 **2026-11-28 full vtable index persisted.** A single static pass scanned the
 executable's `.text` for `mov eax,<class-name>; ret` getters (200 found) and
 the vtable region for pointers to those getters, recovering exact vtable starts

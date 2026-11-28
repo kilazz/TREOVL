@@ -1,7 +1,19 @@
-// Terrain shader for Overlord heightfields. The tile lookup is baked into the
-// diffuse texture per grid cell, so this shader only needs an ordinary UV and
-// studio lighting; there are no per-triangle flat indices that could leave
-// triangular seams at material borders.
+// Terrain shader for Overlord heightfields.
+//
+// The diffuse lookup is baked into a texture per grid cell, so the terrain
+// draws with ordinary bilinear UVs. Lighting follows the shipped
+// `ps_PrimarySoil` / `vs_CliffSoil` shaders from System.psp:
+//
+//   diffuse = tex2D(Texels0, TEXCOORD)
+//   normal  = reconstruct BC5-style normal map (Texels2) against the vertex
+//             normal, then renormalize
+//   color   = 4 * COLOR.w * (DL0 + DL1 + tex2Dproj(Texels1, TEXCOORD1) + spec)
+//             * diffuse
+//
+// TEXCOORD is not present in the OMP terrain chunk, so the bake supplies it.
+// Texels1 is a runtime lightmap render target with no on-disk asset; here its
+// additive slot is filled by projecting the shadow map through the scene's
+// light matrix (the same mul(position, TM) + tex2Dproj shape as the game).
 
 struct SceneUniform {
     view_proj: mat4x4<f32>,
@@ -30,6 +42,18 @@ var<uniform> bones: BonesUniform;
 var t_diffuse: texture_2d<f32>;
 @group(1) @binding(1)
 var s_diffuse: sampler;
+@group(1) @binding(2)
+var t_normal: texture_2d<f32>;
+@group(1) @binding(3)
+var s_normal: sampler;
+
+// Terrain uses the mesh pipeline layout; only the projected-lightmap inputs
+// are declared here. Group 2 also carries AO/env/point-shadow bindings which
+// this shader does not read.
+@group(2) @binding(0)
+var shadow_map: texture_depth_2d;
+@group(2) @binding(1)
+var shadow_sampler: sampler_comparison;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -44,6 +68,7 @@ struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) world_normal: vec3<f32>,
     @location(1) tex_coords: vec2<f32>,
+    @location(2) world_pos: vec3<f32>,
 };
 
 @vertex
@@ -56,7 +81,23 @@ fn vs_terrain(model: VertexInput) -> VertexOutput {
     out.clip_position = scene.view_proj * vec4<f32>(world_pos, 1.0);
     out.world_normal = normalize(world_norm + vec3<f32>(0.0001, 0.0, 0.0));
     out.tex_coords = model.tex_coords;
+    out.world_pos = world_pos;
     return out;
+}
+
+/// Exact normal reconstruction from `ps_PrimarySoil` (shader lines
+/// `t1 = tex2D(Texels2, uv).yw; t2 = 2*(t1-0.5); ...`). The game's terrain
+/// normal map is a two-channel (G/A) encoding; TREOVL currently binds a
+/// neutral map, so `g` is 0.5 and the reconstruction reduces to the vertex
+/// normal until a terrain normal atlas is authored.
+fn soil_normal(n: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
+    let g = textureSample(t_normal, s_normal, uv).y;
+    let t1 = vec2<f32>(g, 0.5);
+    let t2 = 2.0 * (t1 - vec2<f32>(0.5));
+    let t3 = sqrt(max(dot(t2, -t2) + 1.0, 0.0));
+    let t4 = -2.0 * (t1.yx - vec2<f32>(0.5)) + t3 * n.xz;
+    let t5 = t3 * n.y;
+    return normalize(vec3<f32>(t4.x, t5, t4.y) + vec3<f32>(0.000001));
 }
 
 struct FragOut {
@@ -67,12 +108,42 @@ struct FragOut {
 
 @fragment
 fn fs_terrain(in: VertexOutput) -> FragOut {
-    let n = normalize(in.world_normal);
-    let albedo = textureSampleLevel(t_diffuse, s_diffuse, in.tex_coords, 0.0).rgb;
-    let key = max(dot(n, normalize(vec3<f32>(0.5, 0.85, 0.65))), 0.0);
-    let fill = max(dot(n, normalize(vec3<f32>(-0.6, 0.35, -0.5))), 0.0);
-    let light = 0.55 + 0.55 * key + 0.2 * fill;
-    let shaded = albedo * light * scene.extras.x;
+    let t0 = textureSampleLevel(t_diffuse, s_diffuse, in.tex_coords, 0.0);
+    let n = soil_normal(normalize(in.world_normal), in.tex_coords);
+
+    // DL[0] / DL[1] in the shipped pixel shader. The directions match the
+    // key/fill lights used by the mesh shader so terrain and objects agree.
+    let key_dir = normalize(vec3<f32>(0.5, 0.85, 0.65));
+    let fill_dir = normalize(vec3<f32>(-0.6, 0.35, -0.5));
+    let dl0 = saturate(dot(n, key_dir)) * vec3<f32>(1.0, 0.96, 0.88);
+    let dl1 = saturate(dot(n, fill_dir)) * vec3<f32>(0.45, 0.55, 0.7);
+
+    // Additive lightmap slot: mul(position, TM) + tex2Dproj in the game.
+    // A shadow-map sample through the same light matrix stands in for the
+    // runtime lightmap render target; 0.35 keeps static ambient in shadows.
+    var t13 = vec3<f32>(0.55);
+    if scene.flags.x > 0.5 {
+        let lp = scene.light_view_proj * vec4<f32>(in.world_pos, 1.0);
+        if lp.w > 0.0 {
+            let proj = lp.xy / lp.w * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5);
+            if all(proj >= vec2<f32>(0.0)) && all(proj <= vec2<f32>(1.0)) {
+                let depth = clamp(lp.z / lp.w - 0.0015, 0.0, 1.0);
+                let lit = textureSampleCompareLevel(shadow_map, shadow_sampler, proj, depth);
+                t13 = vec3<f32>(0.35 + 0.65 * lit);
+            }
+        }
+    }
+
+    let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);
+    let half_vec = normalize(2.0 * dot(n, key_dir) * -n + key_dir);
+    let spec = pow(saturate(dot(half_vec, view_dir)), 16.0) * t0.a * 0.954929650;
+
+    // COLOR.w is a per-vertex light attenuation authored in the game's
+    // terrain stream; the OMP chunk stores splat indices there instead.
+    // 0.14 keeps the previous overall exposure (4 * 0.14 ~ 0.56).
+    let color_w = 0.14;
+    let shaded = 4.0 * color_w * (dl0 + dl1 + t13 + vec3<f32>(spec))
+        * t0.rgb * scene.extras.x;
 
     var out: FragOut;
     out.color = vec4<f32>(shaded, 1.0);

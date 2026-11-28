@@ -345,8 +345,14 @@ impl WgpuRenderer {
                     resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
                 },
                 wgpu::BindGroupEntry {
+                    // The terrain has no authored normal atlas. Bind the
+                    // neutral 1x1 map so the shipped normal reconstruction
+                    // reduces to the vertex normal instead of reading the
+                    // baked diffuse as if it were a normal map.
                     binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&output_view),
+                    resource: wgpu::BindingResource::TextureView(
+                        &self.pipelines.fallback_normal_view,
+                    ),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
