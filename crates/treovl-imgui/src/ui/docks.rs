@@ -246,6 +246,8 @@ struct EngineClasses {
     vtable_index: std::collections::HashMap<String, String>,
     #[serde(default)]
     parent_index: std::collections::HashMap<String, Option<String>>,
+    #[serde(default)]
+    base_names: std::collections::HashMap<String, String>,
 }
 
 fn engine_classes() -> &'static EngineClasses {
@@ -316,15 +318,36 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                         .or_else(|| data.parent_index.get(name).and_then(|v| v.as_deref()))
                         .filter(|b| !b.starts_with("0x") || *b == "0x95a4ec")
                         .unwrap_or("base 0x95a4ec (unnamed)");
-                    children.entry(parent.to_string()).or_default().push(name.clone());
+                    children
+                        .entry(parent.to_string())
+                        .or_default()
+                        .push(name.clone());
                 }
-                if ui.tree_node(format!("base 0x95a4ec (unnamed) ({})",
-                    children.get("base 0x95a4ec (unnamed)").map_or(0, Vec::len))).is_some() {
-                    let nodes = children.remove("base 0x95a4ec (unnamed)").unwrap_or_default();
+                let root_label = format!(
+                    "{} (0x95a4ec)",
+                    data.base_names
+                        .get("0x95a4ec")
+                        .map(|s| s.as_str())
+                        .unwrap_or("base")
+                );
+                if ui
+                    .tree_node(format!(
+                        "{root_label} ({})",
+                        children.get("base 0x95a4ec (unnamed)").map_or(0, Vec::len)
+                    ))
+                    .is_some()
+                {
+                    let nodes = children
+                        .remove("base 0x95a4ec (unnamed)")
+                        .unwrap_or_default();
                     for name in nodes {
                         if let Some(i) = data.classes.iter().position(|(n, _)| n == &name) {
                             let _id = ui.push_id(i as i32);
-                            if ui.selectable_config(&name).selected(state.selected == Some(i)).build() {
+                            if ui
+                                .selectable_config(&name)
+                                .selected(state.selected == Some(i))
+                                .build()
+                            {
                                 state.selected = Some(i);
                             }
                             drop(_id);
@@ -332,13 +355,20 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                     }
                 }
                 for (parent, nodes) in children {
-                    if ui.tree_node(format!("{parent} ({})", nodes.len())).is_none() {
+                    if ui
+                        .tree_node(format!("{parent} ({})", nodes.len()))
+                        .is_none()
+                    {
                         continue;
                     }
                     for name in nodes {
                         if let Some(i) = data.classes.iter().position(|(n, _)| n == &name) {
                             let _id = ui.push_id(5000 + i as i32);
-                            if ui.selectable_config(&name).selected(state.selected == Some(i)).build() {
+                            if ui
+                                .selectable_config(&name)
+                                .selected(state.selected == Some(i))
+                                .build()
+                            {
                                 state.selected = Some(i);
                             }
                             drop(_id);
@@ -347,7 +377,10 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                 }
             } else {
                 for (group, indices) in groups {
-                    if ui.tree_node(format!("{group} ({})", indices.len())).is_none() {
+                    if ui
+                        .tree_node(format!("{group} ({})", indices.len()))
+                        .is_none()
+                    {
                         continue;
                     }
                     for i in indices {
@@ -358,7 +391,11 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                             name.clone()
                         };
                         let _id = ui.push_id(i as i32);
-                        if ui.selectable_config(&label).selected(state.selected == Some(i)).build() {
+                        if ui
+                            .selectable_config(&label)
+                            .selected(state.selected == Some(i))
+                            .build()
+                        {
                             state.selected = Some(i);
                         }
                         drop(_id);
@@ -433,13 +470,13 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                     theme::accent::MINT,
                     format!("vtable: {vtable_addr}  base: {base}"),
                 );
-                if let Some(candidate) = detailed
-                    .and_then(|vt| vt.get("base_candidate").and_then(|v| v.as_str()))
+                if let Some(candidate) =
+                    detailed.and_then(|vt| vt.get("base_candidate").and_then(|v| v.as_str()))
                 {
                     ui.text(format!("Base name candidate: {candidate}"));
                 }
-                if let Some(sib) = detailed
-                    .and_then(|vt| vt.get("sibling").and_then(|v| v.as_str()))
+                if let Some(sib) =
+                    detailed.and_then(|vt| vt.get("sibling").and_then(|v| v.as_str()))
                 {
                     ui.text(format!(
                         "Shares {} vtable slots with {sib}",
@@ -456,7 +493,13 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
             } else {
                 ui.text_disabled("No vtable recovered for this type.");
             }
-            ui.text_disabled("Base 0x95a4ec has no recovered class name.");
+            ui.text_disabled(format!(
+                "Base {} identified from its name getter at 0x95a518.",
+                data.base_names
+                    .get("0x95a4ec")
+                    .map(|s| s.as_str())
+                    .unwrap_or("0x95a4ec")
+            ));
         }
     } else {
         ui.text_disabled("Select a type to inspect it.");

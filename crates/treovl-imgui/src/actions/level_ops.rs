@@ -492,12 +492,14 @@ fn terrain_part(
     }
     // The tile lookup is baked on the GPU from these packed indices; no CPU
     // pixels are produced here.
-    let source = ground.as_ref().map(|(_, atlas)| crate::state::TerrainSource {
-        grid_w: geom.width as u32,
-        grid_h: geom.height as u32,
-        tiles: pack_terrain_tiles(&geom),
-        atlas: atlas.clone(),
-    });
+    let source = ground
+        .as_ref()
+        .map(|(_, atlas)| crate::state::TerrainSource {
+            grid_w: geom.width as u32,
+            grid_h: geom.height as u32,
+            tiles: pack_terrain_tiles(&geom),
+            atlas: atlas.clone(),
+        });
     if let Some(src) = source.as_ref() {
         level_log(&format!(
             "TERRAIN_GPU_SOURCE {}x{} tiles={}",

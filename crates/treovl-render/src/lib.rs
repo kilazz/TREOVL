@@ -279,7 +279,8 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        self.queue.write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
+        self.queue
+            .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
         let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Bake Params"),
             size: 16,
@@ -325,7 +326,9 @@ impl WgpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::Buffer(param_buffer.as_entire_buffer_binding()),
+                    resource: wgpu::BindingResource::Buffer(
+                        param_buffer.as_entire_buffer_binding(),
+                    ),
                 },
             ],
         });

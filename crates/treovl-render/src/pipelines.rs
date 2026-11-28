@@ -895,11 +895,12 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             },
         ],
     });
-    let terrain_bake_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("TREOVL Terrain Bake Pipeline Layout"),
-        bind_group_layouts: &[Some(&terrain_bake_layout)],
-        immediate_size: 0,
-    });
+    let terrain_bake_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("TREOVL Terrain Bake Pipeline Layout"),
+            bind_group_layouts: &[Some(&terrain_bake_layout)],
+            immediate_size: 0,
+        });
     let terrain_bake_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("TREOVL Terrain Bake Pipeline"),
         layout: Some(&terrain_bake_pipeline_layout),

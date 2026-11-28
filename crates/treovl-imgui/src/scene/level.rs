@@ -55,14 +55,8 @@ impl SceneRenderer {
         tiles: &[u32],
         atlas: &std::sync::Arc<(u32, u32, Vec<u8>)>,
     ) {
-        self.renderer.bake_terrain(
-            grid_w,
-            grid_h,
-            tiles,
-            &atlas.2,
-            atlas.0,
-            atlas.1,
-        );
+        self.renderer
+            .bake_terrain(grid_w, grid_h, tiles, &atlas.2, atlas.0, atlas.1);
         self.dirty = true;
     }
 

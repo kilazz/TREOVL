@@ -2722,6 +2722,12 @@ load. `TerrainSource` carries the data from the level loader to the render
 thread, and the render cache key includes a terrain epoch so rebakes invalidate
 the frame.
 
+**2026-11-28 base vtable named: TEObject.** The full slot run of vtable
+`0x95a4ec` was scanned; slot `0x95a518` points to getter `0x406e90`, which
+returns the string `TEObject`. The shared base of most engine classes is
+therefore `TEObject`, not an unnamed root. The remaining orphan base addresses
+produced no readable class name from their vtable slots and stay unresolved.
+
 **2026-11-28 parent edges for all 200 classes.** A static pass read the first
 128 bytes of each class constructor (found via xrefs to its vtable start) and
 collected vtable-region pointers written before the derived vtable. The result
