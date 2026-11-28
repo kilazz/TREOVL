@@ -1374,3 +1374,61 @@ mod tests {
         assert_ne!(entries[0].values[0], 31);
     }
 }
+
+#[cfg(test)]
+mod graph_detection_tests {
+    use super::*;
+    use crate::facefx_graph_eval::{parse_compiled_face_graph, validate_graph};
+
+    /// Statistics for the shipped FXE corpus: the 24-byte record detector can
+    /// be ambiguous, but every detected graph must still parse and pass the
+    /// structural validator from the compiled-graph port.
+    #[test]
+    fn shipped_graphs_parse_and_validate() {
+        let root = treovl_base::data::test_game_root().join("Extract");
+        let mut files = Vec::new();
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    if p.is_dir() { walk(&p, out); }
+                    else if p.extension().and_then(|x| x.to_str()) == Some("fxe") { out.push(p); }
+                }
+            }
+        }
+        walk(&root, &mut files);
+        let mut detected = 0usize;
+        let mut parsed = 0usize;
+        let mut valid = 0usize;
+        let mut ambiguous_24b = 0usize;
+        for f in &files {
+            let Ok(data) = std::fs::read(f) else { continue; };
+            let Some((off, records)) = find_facefx_graph_start(&data, 10, 8) else { continue; };
+            detected += 1;
+            let best = records.len();
+            let mut second = 0usize;
+            for o in 0..=data.len().saturating_sub(24 * 8) {
+                if o >= off && o < off + 24 * best { continue; }
+                let mut n = 0usize;
+                let mut p = o;
+                while p + 24 <= data.len() && n < best.max(24) {
+                    let Some(r) = classify_facefx_graph_record(&data, p, 10) else { break; };
+                    if r.kind == FaceFxGraphRecordKind::Unknown { break; }
+                    n += 1;
+                    p += 24;
+                }
+                if n > second { second = n; }
+            }
+            if second + 2 >= best { ambiguous_24b += 1; }
+            if let Some(g) = parse_compiled_face_graph(&data) {
+                parsed += 1;
+                if validate_graph(&g).is_empty() { valid += 1; }
+            }
+        }
+        println!("FXE files={} detected={} parsed={} valid={} ambiguous_24b={}",
+            files.len(), detected, parsed, valid, ambiguous_24b);
+        assert!(detected > 0, "no FXE with a compiled face graph found");
+        assert_eq!(parsed, detected, "every detected graph must parse");
+        assert_eq!(valid, parsed, "every parsed graph must pass validate_graph");
+    }
+}

@@ -4168,7 +4168,7 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | Question | Status | Blocks? | Effort | Where to look / last result |
 |---|---|---|---|---|
 | FaceFX `type → curve name` table | ✅ **embedded for 2 rigs** (`facefx_type_map.rs`, 6 minionmaster + 4 scarecrow bindings); other rigs via automatic `<rig>.types.json` probe | No — shipped rigs parse statically; new rigs get a map from the export pipeline | — closed | §6.10; `facefx_type_map.rs`, `facefx_mapping_probe.py` |
-| FXE graph start offset / tail bytes | ⚠ longest-run heuristic | Partly — graph parse confidence | M | §6.8; unit tests exist, no FP-rate stats |
+| FXE graph start offset / tail bytes | ⚠ 24-byte longest-run detector ambiguous in 19/30 shipped FXE, but the compiled-graph parser+validator accepts 30/30 detected files (113 FXE scanned) | No — compile-level invariants disambiguate in practice | S | §6.8; `facefx_archive.rs::graph_detection_tests::shipped_graphs_parse_and_validate` |
 | `0x20` user-property on-disk layout | 🔬 names/defaults recovered, layout partial | Partly | L | §6.9 addendum; `FxFaceGraphNodeUserProperty` |
 | name → TLV tag, materials | ✅ **122 links** dumped; **14** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`), the other 108 remain only in `offset_to_tag_o1.json` because they are class-specific and not yet assigned editor names | No — 14 cover the common fields | S | §6.14.2; `docs/research/offset_to_tag_o1.json` |
 | name → TLV tag, actor high tags | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | S | §6.14.3; `FUN_0065BCC0` |
