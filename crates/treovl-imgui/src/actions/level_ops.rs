@@ -977,6 +977,14 @@ impl App {
                             continue;
                         }
                         missing += 1;
+                        // Zero-origin markers without a template are editor
+                        // anchors, not placed objects: don't leave a cube at
+                        // the corner of the map for them.
+                        if inst.template_ref.is_none()
+                            && inst.position.iter().all(|v| v.abs() < 1e-3)
+                        {
+                            continue;
+                        }
                         placeholders += 1;
                         parts.push(marker_placeholder(inst, template_label, template_kind));
                         if true {

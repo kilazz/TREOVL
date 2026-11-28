@@ -415,107 +415,20 @@ pub fn import_terrain_from_glb(
     import_terrain_heightmap(original_chunk, &heights, width, height, endian)
 }
 
-#[cfg(test)]
-mod terrain_diag {
-    use super::*;
 
+#[cfg(test)]
+mod actor_marker_diag {
     #[test]
     #[ignore = "requires shipped game maps"]
-    fn terrain_basis_is_y_up() {
+    fn player_map_actor_markers() {
         let root = treovl_base::data::test_game_root();
-        let omp = std::fs::read(root.join("Maps/Tower/Tower_Spawnpit.omp")).unwrap();
-        let pkg = crate::engine::assets::world::map::parse_omp_package(&omp).unwrap();
-        println!(
-            "OMP_AXES spawn={:?} waypoints={:?} first_instances={:?}",
-            pkg.manifest.player_spawn,
-            pkg.waypoints
-                .iter()
-                .map(|w| [w.position.x, w.position.y, w.position.z])
-                .take(3)
-                .collect::<Vec<_>>(),
-            pkg.spawners
-                .iter()
-                .take(5)
-                .map(|s| s.position)
-                .collect::<Vec<_>>()
-        );
-        let off = crate::engine::assets::world::map::find_omp_master_table_offset(&omp);
-        let (_, els) = parse_chunk_elements(&omp[off..]).unwrap();
-        let (_, chunk) = els.iter().find(|(id, _)| *id == 20).unwrap();
-        let g = parse_terrain_geometry(chunk).unwrap();
-        let height_at = |x: f32, z: f32| -> f32 {
-            let gx = (x / 2.0).round() as usize;
-            let gz = (z / 2.0).round() as usize;
-            g.positions
-                .get(gz * g.width + gx)
-                .map(|p| p[1])
-                .unwrap_or(f32::NAN)
-        };
-        let (_, inner) = parse_chunk_elements(chunk).unwrap();
-        let raw_points = inner
-            .iter()
-            .find(|(id, _)| *id == 33)
-            .map(|(_, d)| d)
-            .unwrap();
-        for (x, z) in [(97u32, 164u32), (207u32, 147u32), (122u32, 163u32)] {
-            let idx = (z * 512 + x) as usize;
-            let raw = u32::from_le_bytes(raw_points[idx * 4..idx * 4 + 4].try_into().unwrap());
+        let omp = std::fs::read(root.join("Maps/PlayerMap.omp")).unwrap();
+        let insts = crate::engine::assets::world::map::extract_map_instances(&omp).unwrap();
+        for inst in insts.iter().take(30) {
             println!(
-                "RAW_POINT grid=({x},{z}) raw=0x{raw:08X} h={:.1}",
-                g.positions[idx][1]
+                "MARKER {} cat={} pos={:?} group={:?} template={:?}",
+                inst.name, inst.category, inst.position, inst.group_name, inst.template_ref
             );
         }
-        let mut stats = [[0.0f64; 2]; 5]; // direct, swap, mirror-x, mirror-z, half-grid
-        let mut n = 0usize;
-        for sp in pkg.spawners.iter().filter(|s| s.position[0] > 0.0) {
-            let [x, y, z] = sp.position;
-            let cands = [
-                height_at(x, z),
-                height_at(z, x),
-                height_at(1022.0 - x, z),
-                height_at(x, 1022.0 - z),
-                height_at(x * 0.5, z * 0.5),
-            ];
-            for (s, h) in stats.iter_mut().zip(cands) {
-                if h.is_finite() {
-                    s[0] += (y - h) as f64;
-                    s[1] += ((y - h) * (y - h)) as f64;
-                }
-            }
-            if n < 10 {
-                println!(
-                    "SPAWNER n={n} pos=({:.1},{:.1},{:.1}) h_direct={:.1} h_swap={:.1}",
-                    x, y, z, cands[0], cands[1]
-                );
-            }
-            n += 1;
-        }
-        for (i, s) in stats.iter().enumerate() {
-            if n > 0 {
-                println!(
-                    "ALIGN_STAT map{i} mean={:.2} rms={:.2}",
-                    s[0] / n as f64,
-                    (s[1] / n as f64).sqrt()
-                );
-            }
-        }
-        let height_max = g
-            .positions
-            .iter()
-            .map(|p| p[1])
-            .fold(f32::NEG_INFINITY, f32::max);
-        let grid_z_max = g
-            .positions
-            .iter()
-            .map(|p| p[2])
-            .fold(f32::NEG_INFINITY, f32::max);
-        // OMP is Y-up: spawners carry (x, height, z), so the heightfield puts
-        // elevation on Y and the grid on X/Z before the loader's -90 X.
-        assert!((50.0..=128.0).contains(&height_max));
-        assert!((1000.0..=1024.0).contains(&grid_z_max));
-        println!(
-            "TERRAIN_DIAG {}x{} height_max={} grid_z_max={}",
-            g.width, g.height, height_max, grid_z_max
-        );
     }
 }

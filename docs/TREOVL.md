@@ -2854,6 +2854,14 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 zero-origin marker cleanup.** `PlayerMap.omp` starts with two
+`Player 1` markers at `(0, 0, 0)` with no template reference. The character
+fallback turned them into a stray white character at the corner of the terrain.
+Actor assembly and placeholder creation now skip zero-origin, template-less
+markers. The remaining white cubes are genuine locators: the shipped map has
+228 markers (`ZoneMarker`, `PlacementObject`, `Entity_*`, ...) with no mesh
+reference at all, so no mesh can be resolved for them from the library.
+
 **2026-11-28 OMP mesh resolution audit (wrong objects fixed).** A library-wide
 audit of `Tower_Spawnpit.omp` showed why many placed meshes were wrong: the
 loader resolved `inst.mesh_ref_ids` through a **global** `by_chunk` map first.

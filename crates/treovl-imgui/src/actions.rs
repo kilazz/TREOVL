@@ -171,6 +171,14 @@ pub(crate) fn assemble_actor_parts(
     use treovl_core::engine::project::load_mesh_with_smart_texture;
     use treovl_core::engine::project::normalize_asset_tag;
 
+    // PlayerMap and other levels contain zero-origin zone markers named
+    // "Player 1" that carry no template reference. They are editor markers,
+    // not placed actors; resolving them through the character fallback
+    // spawned a stray character at the map corner.
+    if inst.template_ref.is_none() && inst.position.iter().all(|v| v.abs() < 1e-3) {
+        return Vec::new();
+    }
+
     let Some(character) =
         app.asset_library
             .resolve_character(&inst.name, &inst.category, inst.group_name.as_deref())
