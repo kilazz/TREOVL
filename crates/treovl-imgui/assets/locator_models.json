@@ -2,7 +2,15 @@
   "version": 1,
   "note": "TREOVL interpretation, not game data: OMP markers without mesh references are drawn with these library meshes or hidden. Keys are OMP marker categories; values are AssetLibrary display names.",
   "hidden_categories": [
-    "LightMarker"
+    "LightMarker",
+    "Player",
+    "EnemyGroup",
+    "ActorNode",
+    "ENEMY",
+    "DwarfActor",
+    "EnemyActor",
+    "PlayerSpawnGroup",
+    "TowerBlockMechanism"
   ],
   "category_meshes": {
     "ZoneMarker": "Charm_Walknode_COLL",

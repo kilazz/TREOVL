@@ -2858,9 +2858,12 @@ our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 (TREOVL_DATA_DIR-overridable, embedded fallback) now maps OMP marker
 categories to real library meshes: `ZoneMarker` → `Charm_Walknode_COLL`,
 `Entity` → `pSphere21`, `PlacementObject` → `pSphere11`, `PropObject` →
-`TestSphere`, `Mechanism` → `FireCharm_COLL`. Markers in `hidden_categories`
-(`LightMarker`) are skipped entirely; every other unresolved marker keeps its
-shape/size cube from `marker_visuals.json`. All five model names were verified
+`TestSphere`, `Mechanism` → `FireCharm_COLL`. Markers in `hidden_categories` (`LightMarker`, `Player`, `EnemyGroup`,
+`ActorNode`, `ENEMY`, `DwarfActor`, `EnemyActor`, `PlayerSpawnGroup`,
+`TowerBlockMechanism`) produce no fallback cube; hiding happens only after all
+resolution paths fail, so actor/VFX markers with real assets still draw.
+Every other unresolved marker keeps its shape/size cube from
+`marker_visuals.json`. All five model names were verified
 against the indexed `named_map.json` of the unpacked projects. Level loading
 tries these models after name/template resolution and before the actor
 fallback, so markers with real references are unaffected. The DONE log now
