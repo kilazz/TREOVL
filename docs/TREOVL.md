@@ -2722,6 +2722,19 @@ load. `TerrainSource` carries the data from the level loader to the render
 thread, and the render cache key includes a terrain epoch so rebakes invalidate
 the frame.
 
+**2026-11-28 more base names and null parents.** Full slot scans named
+`0x967384` = `TRECamera`, `0x9668c4` = `TRELibrary`, `0x99e0c4` = `TCustomBE`,
+`0x9930f4` = `TCTouchSkillAE`, `0x98bee4` = `TCharacterE`, `0x9bee84` =
+`TLocalView`, `0x960ed4` = `TECriticalSection`, `0x962284` = `TRERenderer` and
+`0x968ccc` = `TSFXResource`. For classes whose constructor delegates to a
+helper, reading the *last* vtable pointer written by that helper gave their
+real parents: `TGCCamera`→`TRECamera`, `TGCDictionaryManager`→
+`TECriticalSection`, `TGCEntityManagerRoot`/`TGCLocalEntity`/
+`TGCSceneDispatcherE`/`TGCTimer`→`TGCEntity`, `TGCRenderer`→`TRERenderer`,
+`TGCSFXSettings`→`TSFXResource`, `TGCSceneDispatcherV`→`TGCView`.
+`TGCRegistry` points at unnamed `0x9600d4`; `TGCHeightRegion`,
+`TGCMoveFieldList` and `TGCMoveRegion` remain unresolved.
+
 **2026-11-28 base vtable named: TEObject.** The full slot run of vtable
 `0x95a4ec` was scanned; slot `0x95a518` points to getter `0x406e90`, which
 returns the string `TEObject`. The shared base of most engine classes is
