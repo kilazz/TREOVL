@@ -1,6 +1,6 @@
 {
  "source": "E:\\Games\\SteamLibrary\\steamapps\\common\\Overlord\\Overlord.exe.unpacked.exe",
- "count": 33,
+ "count": 63,
  "links": [
   {
    "serializer": "0x486500",
@@ -8,7 +8,15 @@
    "accessor": "0x486330",
    "byte_offset": "0x90",
    "tag": 40,
-   "name": "Blend Mode"
+   "name": "Diffuse Texture"
+  },
+  {
+   "serializer": "0x486500",
+   "vtable_slot": "0x964784",
+   "accessor": "0x486330",
+   "byte_offset": "0x94",
+   "tag": 41,
+   "name": "Blend Value"
   },
   {
    "serializer": "0x488290",
@@ -17,6 +25,14 @@
    "byte_offset": "0x90",
    "tag": 40,
    "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x488290",
+   "vtable_slot": "0x9648F4",
+   "accessor": "0x487FE0",
+   "byte_offset": "0x94",
+   "tag": 41,
+   "name": "Blend Value"
   },
   {
    "serializer": "0x488290",
@@ -32,7 +48,15 @@
    "accessor": "0x489910",
    "byte_offset": "0x90",
    "tag": 40,
-   "name": "Blend Mode"
+   "name": "Diffuse Texture"
+  },
+  {
+   "serializer": "0x489E70",
+   "vtable_slot": "0x964A2C",
+   "accessor": "0x489910",
+   "byte_offset": "0x94",
+   "tag": 41,
+   "name": "Blend Value"
   },
   {
    "serializer": "0x489E70",
@@ -72,7 +96,15 @@
    "accessor": "0x48A790",
    "byte_offset": "0x90",
    "tag": 40,
-   "name": "Blend Mode"
+   "name": "Alpha Mask"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964B04",
+   "accessor": "0x48A790",
+   "byte_offset": "0x94",
+   "tag": 41,
+   "name": "Blend Value"
   },
   {
    "serializer": "0x48AB30",
@@ -123,6 +155,14 @@
    "name": "GlowColorB"
   },
   {
+   "serializer": "0x48B920",
+   "vtable_slot": "0x9646EC",
+   "accessor": "0x486070",
+   "byte_offset": "0x8C",
+   "tag": 31,
+   "name": "Depth mode on which to write this material."
+  },
+  {
    "serializer": "0x48D650",
    "vtable_slot": "0x964DE4",
    "accessor": "0x48D760",
@@ -134,9 +174,17 @@
    "serializer": "0x48D650",
    "vtable_slot": "0x964DE4",
    "accessor": "0x48D760",
+   "byte_offset": "0x174",
+   "tag": 41,
+   "name": "Blend Value"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
    "byte_offset": "0x90",
    "tag": 42,
-   "name": "NormalMap"
+   "name": "Diffuse Texture"
   },
   {
    "serializer": "0x48D650",
@@ -192,7 +240,15 @@
    "accessor": "0x48EA10",
    "byte_offset": "0x98",
    "tag": 40,
-   "name": "Blend Mode"
+   "name": "Diffuse Texture"
+  },
+  {
+   "serializer": "0x48E970",
+   "vtable_slot": "0x964E9C",
+   "accessor": "0x48EA10",
+   "byte_offset": "0x9C",
+   "tag": 41,
+   "name": "Blend Value"
   },
   {
    "serializer": "0x48E970",
@@ -216,7 +272,15 @@
    "accessor": "0x48F990",
    "byte_offset": "0x90",
    "tag": 40,
-   "name": "Blend Mode"
+   "name": "Diffuse Texture"
+  },
+  {
+   "serializer": "0x48FC00",
+   "vtable_slot": "0x964F54",
+   "accessor": "0x48F990",
+   "byte_offset": "0x94",
+   "tag": 41,
+   "name": "Blend Value"
   },
   {
    "serializer": "0x48FC00",
@@ -225,6 +289,174 @@
    "byte_offset": "0x98",
    "tag": 42,
    "name": "Pulse Curve Power (1.0-32.0)"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x138",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x13C",
+   "tag": 41,
+   "name": "Blend Value"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x14C",
+   "tag": 45,
+   "name": "Fresnel Min"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x150",
+   "tag": 46,
+   "name": "Fresnel Max"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x144",
+   "tag": 47,
+   "name": "Specular Size"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x140",
+   "tag": 48,
+   "name": "Reflection Map"
+  },
+  {
+   "serializer": "0x492830",
+   "vtable_slot": "0x9651BC",
+   "accessor": "0x492940",
+   "byte_offset": "0x148",
+   "tag": 52,
+   "name": "Specular Strength"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x88",
+   "tag": 41,
+   "name": "Terrain Diffuse"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0xBC",
+   "tag": 42,
+   "name": "Cliff Diffuse 1"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0xF0",
+   "tag": 43,
+   "name": "Cliff NormalMap 1"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x124",
+   "tag": 44,
+   "name": "Cliff Specular 1"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x158",
+   "tag": 45,
+   "name": "Cliff Diffuse 2"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x18C",
+   "tag": 46,
+   "name": "Cliff NormalMap 2"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x1C0",
+   "tag": 47,
+   "name": "Cliff Specular 2"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x228",
+   "tag": 49,
+   "name": "Cliff NormalMap 3"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x25C",
+   "tag": 50,
+   "name": "Cliff Specular 3"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x290",
+   "tag": 51,
+   "name": "Cliff Diffuse 4"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x2C4",
+   "tag": 52,
+   "name": "Cliff NormalMap 4"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x2F8",
+   "tag": 53,
+   "name": "Cliff Specular 4"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x32C",
+   "tag": 64,
+   "name": "Water Waves 1"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x50",
+   "tag": 71,
+   "name": "Cliff Texture Scale (>=1.0)"
   },
   {
    "serializer": "0x733F80",
@@ -240,7 +472,7 @@
    "accessor": "0x733DB0",
    "byte_offset": "0x4C",
    "tag": 31,
-   "name": "The old hardcoded text of this Tutorial Message"
+   "name": "Tutorial Text"
   },
   {
    "serializer": "0x776B70",
@@ -265,6 +497,14 @@
    "byte_offset": "0x74",
    "tag": 26,
    "name": "Localized Screen Name"
+  },
+  {
+   "serializer": "0x5214C0",
+   "vtable_slot": "0x96E56C",
+   "accessor": "0x521750",
+   "byte_offset": "0x4C",
+   "tag": 70,
+   "name": "Terrain Texture Scale"
   }
  ]
 }

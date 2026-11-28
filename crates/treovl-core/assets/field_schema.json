@@ -6484,6 +6484,22 @@
             [
                 "The old hardcoded text of this Tutorial Message",
                 76
+            ],
+            [
+                "Terrain Texture Scale",
+                76
+            ],
+            [
+                "Terrain Diffuse",
+                136
+            ],
+            [
+                "Cliff Diffuse 1",
+                188
+            ],
+            [
+                "Water Waves 1",
+                812
             ]
         ],
         "material_serializer_tags": [
@@ -6720,6 +6736,96 @@
                 120,
                 29,
                 "Global"
+            ],
+            [
+                "FUN_005214C0",
+                76,
+                70,
+                "Terrain Texture Scale"
+            ],
+            [
+                "FUN_005214C0",
+                80,
+                71,
+                "Cliff Texture Scale (>=1.0)"
+            ],
+            [
+                "FUN_005214C0",
+                136,
+                41,
+                "Terrain Diffuse"
+            ],
+            [
+                "FUN_005214C0",
+                188,
+                42,
+                "Cliff Diffuse 1"
+            ],
+            [
+                "FUN_005214C0",
+                240,
+                43,
+                "Cliff NormalMap 1"
+            ],
+            [
+                "FUN_005214C0",
+                292,
+                44,
+                "Cliff Specular 1"
+            ],
+            [
+                "FUN_005214C0",
+                344,
+                45,
+                "Cliff Diffuse 2"
+            ],
+            [
+                "FUN_005214C0",
+                396,
+                46,
+                "Cliff NormalMap 2"
+            ],
+            [
+                "FUN_005214C0",
+                448,
+                47,
+                "Cliff Specular 2"
+            ],
+            [
+                "FUN_005214C0",
+                552,
+                49,
+                "Cliff NormalMap 3"
+            ],
+            [
+                "FUN_005214C0",
+                604,
+                50,
+                "Cliff Specular 3"
+            ],
+            [
+                "FUN_005214C0",
+                656,
+                51,
+                "Cliff Diffuse 4"
+            ],
+            [
+                "FUN_005214C0",
+                708,
+                52,
+                "Cliff NormalMap 4"
+            ],
+            [
+                "FUN_005214C0",
+                760,
+                53,
+                "Cliff Specular 4"
+            ],
+            [
+                "FUN_005214C0",
+                812,
+                64,
+                "Water Waves 1"
             ]
         ]
     },

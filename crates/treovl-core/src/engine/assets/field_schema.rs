@@ -369,6 +369,9 @@ mod tests {
         assert_eq!(overlord1_material_tag("FUN_0048E970", 0x90), Some(52));
         assert_eq!(overlord1_material_tag("FUN_0048FC00", 0x98), Some(42));
         assert_eq!(overlord1_material_tag("FUN_0077B490", 0x74), Some(26));
+        assert_eq!(overlord1_material_tag("FUN_005214C0", 0x4C), Some(70));
+        assert_eq!(overlord1_material_tag("FUN_005214C0", 0x88), Some(41));
+        assert_eq!(overlord1_material_tag("FUN_005214C0", 0x32C), Some(64));
         assert_eq!(overlord1_material_tag("FUN_00486500", 0x99), None);
     }
 

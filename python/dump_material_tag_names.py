@@ -99,7 +99,14 @@ def accessor_pairs(data, image_base, secs, start, limit=0x800):
     out = []
     pos = off
     while True:
-        i = data.find(b"\xC7\x44\x88\x08", pos, end)
+        # C7 44 8x 08: MOV dword [base + index*4 + 8], imm32. The index
+        # register varies between accessors (EAX/ECX/EDX...).
+        i = -1
+        for j in range(pos, end - 5):
+            if (data[j] == 0xC7 and data[j + 1] == 0x44
+                    and 0x80 <= data[j + 2] <= 0xBF and data[j + 3] == 0x08):
+                i = j
+                break
         if i < 0:
             break
         pos = i + 1
@@ -110,6 +117,9 @@ def accessor_pairs(data, image_base, secs, start, limit=0x800):
         for back in range(4, 65):
             j = i - back
             if j < off or data[j] != 0xC7:
+                continue
+            if not (data[j + 1] == 0x04 or
+                    (data[j + 1] == 0x44 and 0x80 <= data[j + 2] <= 0xBF)):
                 continue
             for imm_at in (j + 3, j + 4):
                 ptr = struct.unpack_from("<I", data, imm_at)[0]
