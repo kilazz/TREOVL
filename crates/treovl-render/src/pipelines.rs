@@ -38,6 +38,9 @@ pub struct SceneUniform {
     pub point_positions: [[f32; 4]; 8],
     /// rgb: color, a: intensity.
     pub point_colors: [[f32; 4]; 8],
+    /// Inverse view-projection, used by the screen-space infinite grid to
+    /// reconstruct a world ray per pixel.
+    pub inv_view_proj: [f32; 16],
 }
 
 #[repr(C)]
@@ -66,6 +69,8 @@ pub struct Pipelines {
     /// Untextured meshes: no group(1) texture bind group.
     pub mesh_flat_pipeline: wgpu::RenderPipeline,
     pub grid_pipeline: wgpu::RenderPipeline,
+    /// Fullscreen triangle grid that fills the viewport at any camera range.
+    pub grid_fullscreen_pipeline: wgpu::RenderPipeline,
     pub particle_pipeline: wgpu::RenderPipeline,
     /// Wire overlay drawn on the solid surface (no depth write + depth bias).
     pub surface_wire_pipeline: wgpu::RenderPipeline,
@@ -1037,6 +1042,54 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         cache: None,
     });
 
+    let grid_fullscreen_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Infinite Grid Pipeline"),
+        layout: Some(&grid_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_infinite_grid"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_infinite_grid"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::empty(),
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::empty(),
+                }),
+            ],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+
     let particle_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("TREOVL Particle Shader"),
         source: wgpu::ShaderSource::Wgsl(PARTICLE_SHADER_SRC.into()),
@@ -1340,6 +1393,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         terrain_bake_layout,
         mesh_flat_pipeline,
         grid_pipeline,
+        grid_fullscreen_pipeline,
         particle_pipeline,
         surface_wire_pipeline,
         skeleton_xray_pipeline,

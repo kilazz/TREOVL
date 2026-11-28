@@ -2854,6 +2854,18 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 infinite viewport-filling ground grid.** The old grid was a
+finite line buffer whose radius came from the Far slider, so at wide zoom it
+ended in the middle of the viewport. `fs_infinite_grid` in `mesh.wgsl` replaces
+it with a fullscreen triangle: a world ray is rebuilt per pixel from
+`inv_view_proj`, intersected with `y = 0`, and minor (1 unit) / major (10 units)
+lines are drawn with `fwidth` antialiasing and distance-based fading. The axis
+lines keep their red/blue tint. `SceneUniform` gained `inv_view_proj`, filled
+from the frame's `view_proj.inverse()`. Depth comes from `@builtin(frag_depth)`
+with `LessEqual` and no depth write, so solid geometry still occludes the grid.
+The former `build_gpu_grid_vertices` path remains only as a public helper; the
+line buffer now carries skeleton/debug overlays alone.
+
 **2026-11-28 terrain basis fix (geometry stood on its side).** The screenshot
 of `Tower_Spawnpit.omp` showed the heightfield as a huge near-vertical plane
 (camera framed at Y≈510 while heights only reach 128). Cause: the GUI applies

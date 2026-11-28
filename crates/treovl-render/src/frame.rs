@@ -9,7 +9,6 @@ use glam::{Mat4, Vec3};
 use super::camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
 use super::cortao;
 use super::gizmo::build_gpu_gizmo_vertices;
-use super::grid::build_gpu_grid_vertices;
 use super::pipelines::{BonesUniform, SceneUniform};
 use super::{GridVertex, RenderOptions, RenderStateKey, SubmeshDrawData, WgpuRenderer, ssr};
 use treovl_core::engine::math::MAX_SKIN_BONES;
@@ -20,6 +19,7 @@ pub(super) struct FrameSetup {
     pub skeleton_count: u32,
     pub total_line_count: u32,
     pub show_wire: bool,
+    pub show_grid: bool,
     pub show_xray: bool,
     pub surface_wire: bool,
     pub gizmo_count: u32,
@@ -192,7 +192,6 @@ impl WgpuRenderer {
     ) -> FrameSetup {
         let (width, height) = options.size;
         let is_skinning_enabled = options.is_skinning_enabled;
-        let show_grid = options.show_grid;
 
         let min = Vec3::from_array(options.bounds_min);
         let max = Vec3::from_array(options.bounds_max);
@@ -334,6 +333,7 @@ impl WgpuRenderer {
 
         let scene_uniform = SceneUniform {
             view_proj: view_proj.to_cols_array(),
+            inv_view_proj: view_proj.inverse().to_cols_array(),
             params: [
                 // Buffer debug views need the full lit path to reach the end of
                 // fs_main, so ignore the Flat/Unlit preset while debugging.
@@ -479,14 +479,11 @@ impl WgpuRenderer {
             );
         }
 
-        let mut grid_vertices = Vec::new();
-        if show_grid {
-            // Blender-style global grid: world ground plane at y=0, centred on
-            // the camera target with an adaptive step for the current zoom.
-            grid_vertices = build_gpu_grid_vertices(center, 0.0, cam.distance * 2.0, far);
-        }
-
-        let grid_count = grid_vertices.len() as u32;
+        // The ground grid is now a screen-space fullscreen triangle (see
+        // `fs_infinite_grid`); no finite line buffer is generated here. The
+        // line buffer below is used only for skeleton/debug overlays.
+        let grid_vertices: Vec<GridVertex> = Vec::new();
+        let grid_count = 0u32;
         let skeleton_count = debug_lines.len() as u32;
         let total_line_count = grid_count + skeleton_count;
 
@@ -546,6 +543,7 @@ impl WgpuRenderer {
             skeleton_count,
             total_line_count,
             show_wire: options.show_wire,
+            show_grid: options.show_grid,
             show_xray: options.show_xray,
             surface_wire: options.surface_wire,
             gizmo_count: gizmo_vertices.len() as u32,

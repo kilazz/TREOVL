@@ -202,16 +202,21 @@ impl WgpuRenderer {
             }
         }
 
+        if setup.show_grid {
+            // Screen-space infinite grid: one fullscreen triangle, no vertex
+            // buffer. The fragment shader reconstructs the y=0 plane
+            // intersection from inv_view_proj and writes frag_depth so solid
+            // geometry still occludes it.
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            render_pass.set_pipeline(&self.pipelines.grid_fullscreen_pipeline);
+            render_pass.draw(0..3, 0..1);
+        }
         if total_line_count > 0
             && let Some((ref g_buf, _)) = self.grid_buffer
         {
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-            render_pass.set_vertex_buffer(0, g_buf.slice(..));
-            if grid_count > 0 {
-                render_pass.set_pipeline(&self.pipelines.grid_pipeline);
-                render_pass.draw(0..grid_count, 0..1);
-            }
             if skeleton_count > 0 {
+                render_pass.set_vertex_buffer(0, g_buf.slice(..));
                 if setup.show_xray {
                     render_pass.set_pipeline(&self.pipelines.skeleton_xray_pipeline);
                 } else {

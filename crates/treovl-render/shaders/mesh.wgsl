@@ -10,6 +10,8 @@ struct SceneUniform {
     point_meta: vec4<f32>, // x: active count
     point_positions: array<vec4<f32>, 8>, // xyz position, w radius
     point_colors: array<vec4<f32>, 8>, // rgb color, a intensity
+    // Inverse view-projection for the fullscreen infinite grid.
+    inv_view_proj: mat4x4<f32>,
 };
 
 struct BonesUniform {
@@ -516,6 +518,86 @@ fn vs_grid(model: GridVertexInput) -> GridVertexOutput {
 @fragment
 fn fs_grid(in: GridVertexOutput) -> @location(0) vec4<f32> {
     return in.color;
+}
+
+// =========================================================================
+// SCREEN-SPACE INFINITE GROUND GRID
+// =========================================================================
+// A fullscreen triangle reconstructs a world ray through inv_view_proj and
+// intersects it with the y = 0 plane. The grid therefore covers the whole
+// viewport at any camera distance, instead of ending at a finite line grid.
+
+struct FullscreenGridOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) ndc: vec2<f32>,
+};
+
+@vertex
+fn vs_infinite_grid(@builtin(vertex_index) idx: u32) -> FullscreenGridOut {
+    let corners = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -1.0),
+        vec2<f32>(3.0, -1.0),
+        vec2<f32>(-1.0, 3.0),
+    );
+    var out: FullscreenGridOut;
+    out.clip = vec4<f32>(corners[idx], 0.0, 1.0);
+    out.ndc = corners[idx];
+    return out;
+}
+
+/// Anti-aliased grid strength for one spacing. `deriv` is in world units per
+/// pixel, so lines fade naturally once they get denser than a pixel.
+fn grid_strength(world: vec2<f32>, spacing: f32, width: f32) -> f32 {
+    let coord = world / spacing;
+    let deriv = max(fwidth(coord), vec2<f32>(1e-5));
+    let g = abs(fract(coord - vec2<f32>(0.5)) - vec2<f32>(0.5)) / deriv;
+    let nearest = min(g.x, g.y);
+    return 1.0 - min(nearest / width, 1.0);
+}
+
+struct InfiniteGridFragOut {
+    @location(0) color: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+    @location(2) ssr_color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn fs_infinite_grid(in: FullscreenGridOut) -> InfiniteGridFragOut {
+    let near4 = scene.inv_view_proj * vec4<f32>(in.ndc, -1.0, 1.0);
+    let far4 = scene.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    let near_pos = near4.xyz / near4.w;
+    let far_pos = far4.xyz / far4.w;
+    let ray = normalize(far_pos - near_pos);
+    var out: InfiniteGridFragOut;
+    out.normal = vec4<f32>(0.5, 0.5, 1.0, 0.0);
+    out.ssr_color = vec4<f32>(0.0);
+    if abs(ray.y) < 1e-5 {
+        discard;
+    }
+    let dist = -scene.camera_pos.y / ray.y;
+    if dist <= 0.0 {
+        discard;
+    }
+    let hit = scene.camera_pos.xyz + ray * dist;
+    let projected = scene.view_proj * vec4<f32>(hit, 1.0);
+    out.depth = clamp(projected.z / projected.w, 0.0, 1.0);
+    // World units per pixel drives the same LOD as the old adaptive step.
+    let px = max(fwidth(hit.x), fwidth(hit.z));
+    let minor_fade = clamp(2.0 - px, 0.0, 1.0);
+    let major_fade = clamp(20.0 - px, 0.0, 1.0);
+    let minor = grid_strength(hit.xz, 1.0, 1.0) * minor_fade;
+    let major = grid_strength(hit.xz, 10.0, 1.2) * major_fade;
+    let axis_z = 1.0 - min(abs(hit.x) / max(fwidth(hit.x), 1e-5), 1.0);
+    let axis_x = 1.0 - min(abs(hit.z) / max(fwidth(hit.z), 1e-5), 1.0);
+    let minor_color = vec3<f32>(0.18, 0.20, 0.25);
+    let major_color = vec3<f32>(0.28, 0.35, 0.48);
+    var color = mix(minor_color, major_color, major);
+    color = mix(color, vec3<f32>(0.55, 0.22, 0.24), axis_z);
+    color = mix(color, vec3<f32>(0.22, 0.38, 0.60), axis_x);
+    let strength = max(max(minor, major), max(axis_x, axis_z));
+    out.color = vec4<f32>(color, strength * 0.85);
+    return out;
 }
 
 // =========================================================================
