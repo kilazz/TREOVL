@@ -30,6 +30,57 @@ static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
     ))
 });
 
+#[derive(Deserialize)]
+struct LocatorModels {
+    version: u32,
+    #[serde(default)]
+    hidden_categories: Vec<String>,
+    #[serde(default)]
+    category_meshes: std::collections::HashMap<String, String>,
+}
+
+static LOCATOR_MODELS: LazyLock<&'static LocatorModels> = LazyLock::new(|| {
+    let text = treovl_base::data::load_data(
+        "locator_models.json",
+        include_str!("../../assets/locator_models.json"),
+    );
+    let models: LocatorModels =
+        serde_json::from_str(&text).expect("locator_models.json must be valid");
+    assert_eq!(models.version, 1, "unsupported locator_models.json version");
+    Box::leak(Box::new(models))
+});
+
+/// Resolve a TREOVL-chosen display mesh for a marker category. This is an
+/// editor interpretation: the shipped marker has no mesh reference at all.
+fn locator_model(
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+    library: &treovl_core::engine::project::AssetLibrary,
+) -> Option<(std::path::PathBuf, String)> {
+    let name = LOCATOR_MODELS
+        .category_meshes
+        .get(&inst.category)
+        .or_else(|| {
+            LOCATOR_MODELS
+                .category_meshes
+                .iter()
+                .find(|(category, _)| category.eq_ignore_ascii_case(&inst.category))
+                .map(|(_, name)| name)
+        })?;
+    let asset = library.resolve(name, None)?;
+    let stem = library
+        .asset_for_path(&asset.chunk_path)
+        .filter(|a| !a.key.is_empty())
+        .map(|a| a.key.clone())
+        .unwrap_or_else(|| {
+            asset
+                .chunk_path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| name.clone())
+        });
+    Some((asset.chunk_path.clone(), stem))
+}
+
 /// Build a small cube locator for an OMP marker that carries no mesh reference.
 /// Every original marker stays visible, sized by its category from JSON data.
 fn marker_placeholder(
@@ -830,6 +881,7 @@ impl App {
                 let mut textured = 0usize;
                 let mut untextured_details: Vec<String> = Vec::new();
                 let mut templates = 0usize;
+                let mut locator_models = 0usize;
                 let mut vfx_parts_count = 0usize;
                 let mut actors_assembled = 0usize;
                 let mut actor_parts = 0usize;
@@ -837,6 +889,13 @@ impl App {
                 let mut missing_details: Vec<String> = Vec::new();
                 for inst in &instances {
                     processed += 1;
+                    if LOCATOR_MODELS
+                        .hidden_categories
+                        .iter()
+                        .any(|c| c.eq_ignore_ascii_case(&inst.category))
+                    {
+                        continue;
+                    }
                     let template_label = inst
                         .template_ref
                         .and_then(|key| template_labels.get(&key))
@@ -911,6 +970,7 @@ impl App {
                         }
                     }
                     let resolved_path_hint = resolved_path.clone();
+                    let mut used_locator_model = false;
                     let (mesh_bytes, stem) = if let Some(path) = resolved_path {
                         match std::fs::read(&path) {
                             Ok(b) => (b, stem_for_path(&path)),
@@ -936,6 +996,21 @@ impl App {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
                                 }
+                                continue;
+                            }
+                        }
+                    } else if let Some((path, model_stem)) = locator_model(inst, &self.asset_library)
+                    {
+                        match std::fs::read(&path) {
+                            Ok(b) => {
+                                locator_models += 1;
+                                used_locator_model = true;
+                                (b, model_stem)
+                            }
+                            Err(_) => {
+                                missing += 1;
+                                placeholders += 1;
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 continue;
                             }
                         }
@@ -1045,13 +1120,17 @@ impl App {
                     let bounds = submesh_bounds(&mesh);
                     let mut part =
                         crate::scene::LevelPart::new(inst.name.clone(), mesh, bounds, material_id);
-                    part.detail = format!("{} | {}", inst.category, inst.mesh_ref);
+                    part.detail = if used_locator_model {
+                        format!("{} | locator model: {}", inst.category, stem)
+                    } else {
+                        format!("{} | {}", inst.category, inst.mesh_ref)
+                    };
                     part.position = inst.position;
                     parts.push(part);
                 }
                 let count = parts.len();
                 level_log(&format!(
-                    "DONE parts={count} textured={textured} missing={missing} templates={templates} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
+                    "DONE parts={count} textured={textured} missing={missing} templates={templates} locator_models={locator_models} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));
                 if !missing_details.is_empty() {
                     level_log(&format!("MISSING_DETAILS {}", missing_details.join(" | ")));

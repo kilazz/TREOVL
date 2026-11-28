@@ -2854,6 +2854,19 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 data-driven locator models.** `assets/locator_models.json`
+(TREOVL_DATA_DIR-overridable, embedded fallback) now maps OMP marker
+categories to real library meshes: `ZoneMarker` → `Charm_Walknode_COLL`,
+`Entity` → `pSphere21`, `PlacementObject` → `pSphere11`, `PropObject` →
+`TestSphere`, `Mechanism` → `FireCharm_COLL`. Markers in `hidden_categories`
+(`LightMarker`) are skipped entirely; every other unresolved marker keeps its
+shape/size cube from `marker_visuals.json`. All five model names were verified
+against the indexed `named_map.json` of the unpacked projects. Level loading
+tries these models after name/template resolution and before the actor
+fallback, so markers with real references are unaffected. The DONE log now
+reports `locator_models=N`. This is a deliberate editor interpretation, not
+shipped game data.
+
 **2026-11-28 locator model search (negative).** The white cubes in
 `PlayerMap.omp` were checked against all 176 unpacked projects: neither
 `named_map.json` mesh/model entries nor `edit/meshes` contain assets named

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "note": "TREOVL interpretation, not game data: OMP markers without mesh references are drawn with these library meshes or hidden. Keys are OMP marker categories; values are AssetLibrary display names.",
+  "hidden_categories": [
+    "LightMarker"
+  ],
+  "category_meshes": {
+    "ZoneMarker": "Charm_Walknode_COLL",
+    "PlacementObject": "pSphere11",
+    "PropObject": "TestSphere",
+    "Entity": "pSphere21",
+    "Mechanism": "FireCharm_COLL"
+  }
+}
