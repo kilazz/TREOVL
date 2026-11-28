@@ -340,8 +340,11 @@ mod ai_layout_tests {
             if let Ok(entries) = std::fs::read_dir(dir) {
                 for e in entries.flatten() {
                     let p = e.path();
-                    if p.is_dir() { walk(&p, out); }
-                    else if p.file_name().is_some_and(|n| n == "baseline.prp") { out.push(p); }
+                    if p.is_dir() {
+                        walk(&p, out);
+                    } else if p.file_name().is_some_and(|n| n == "baseline.prp") {
+                        out.push(p);
+                    }
                 }
             }
         }
@@ -349,13 +352,23 @@ mod ai_layout_tests {
         let mut hist: BTreeMap<u32, BTreeMap<usize, usize>> = BTreeMap::new();
         let mut actions = 0usize;
         for f in &files {
-            let Ok(data) = std::fs::read(f) else { continue; };
-            if data.len() < 4 { continue; }
+            let Ok(data) = std::fs::read(f) else {
+                continue;
+            };
+            if data.len() < 4 {
+                continue;
+            }
             for off in 0..=data.len() - 4 {
                 let t = u32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default());
-                if (t >> 16) != 0x0046 || (t >> 8) & 0xFF != 0x07 { continue; }
-                if !(0x50..=0x56).contains(&(t & 0xFF)) { continue; }
-                let Ok((_, fields)) = parse_typed_container(&data[off..]) else { continue; };
+                if (t >> 16) != 0x0046 || (t >> 8) & 0xFF != 0x07 {
+                    continue;
+                }
+                if !(0x50..=0x56).contains(&(t & 0xFF)) {
+                    continue;
+                }
+                let Ok((_, fields)) = parse_typed_container(&data[off..]) else {
+                    continue;
+                };
                 actions += 1;
                 for (id, d) in &fields {
                     *hist.entry(*id).or_default().entry(d.len()).or_default() += 1;

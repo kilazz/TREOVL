@@ -1391,8 +1391,11 @@ mod graph_detection_tests {
             if let Ok(entries) = std::fs::read_dir(dir) {
                 for e in entries.flatten() {
                     let p = e.path();
-                    if p.is_dir() { walk(&p, out); }
-                    else if p.extension().and_then(|x| x.to_str()) == Some("fxe") { out.push(p); }
+                    if p.is_dir() {
+                        walk(&p, out);
+                    } else if p.extension().and_then(|x| x.to_str()) == Some("fxe") {
+                        out.push(p);
+                    }
                 }
             }
         }
@@ -1402,31 +1405,53 @@ mod graph_detection_tests {
         let mut valid = 0usize;
         let mut ambiguous_24b = 0usize;
         for f in &files {
-            let Ok(data) = std::fs::read(f) else { continue; };
-            let Some((off, records)) = find_facefx_graph_start(&data, 10, 8) else { continue; };
+            let Ok(data) = std::fs::read(f) else {
+                continue;
+            };
+            let Some((off, records)) = find_facefx_graph_start(&data, 10, 8) else {
+                continue;
+            };
             detected += 1;
             let best = records.len();
             let mut second = 0usize;
             for o in 0..=data.len().saturating_sub(24 * 8) {
-                if o >= off && o < off + 24 * best { continue; }
+                if o >= off && o < off + 24 * best {
+                    continue;
+                }
                 let mut n = 0usize;
                 let mut p = o;
                 while p + 24 <= data.len() && n < best.max(24) {
-                    let Some(r) = classify_facefx_graph_record(&data, p, 10) else { break; };
-                    if r.kind == FaceFxGraphRecordKind::Unknown { break; }
+                    let Some(r) = classify_facefx_graph_record(&data, p, 10) else {
+                        break;
+                    };
+                    if r.kind == FaceFxGraphRecordKind::Unknown {
+                        break;
+                    }
                     n += 1;
                     p += 24;
                 }
-                if n > second { second = n; }
+                if n > second {
+                    second = n;
+                }
             }
-            if second + 2 >= best { ambiguous_24b += 1; }
+            if second + 2 >= best {
+                ambiguous_24b += 1;
+            }
             if let Some(g) = parse_compiled_face_graph(&data) {
                 parsed += 1;
-                if validate_graph(&g).is_empty() { valid += 1; }
+                if validate_graph(&g).is_empty() {
+                    valid += 1;
+                }
             }
         }
-        println!("FXE files={} detected={} parsed={} valid={} ambiguous_24b={}",
-            files.len(), detected, parsed, valid, ambiguous_24b);
+        println!(
+            "FXE files={} detected={} parsed={} valid={} ambiguous_24b={}",
+            files.len(),
+            detected,
+            parsed,
+            valid,
+            ambiguous_24b
+        );
         assert!(detected > 0, "no FXE with a compiled face graph found");
         assert_eq!(parsed, detected, "every detected graph must parse");
         assert_eq!(valid, parsed, "every parsed graph must pass validate_graph");
