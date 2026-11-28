@@ -82,8 +82,8 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
     let (raw_type_id, elements) = if is_known_object {
         parse_typed_container(data)?
     } else {
-        let (found_type, payload) =
-            find_object_payload(data).context("Failed to locate inner Object typed container payload")?;
+        let (found_type, payload) = find_object_payload(data)
+            .context("Failed to locate inner Object typed container payload")?;
         let (_, elems) = parse_typed_container(&payload)?;
         (found_type, elems)
     };

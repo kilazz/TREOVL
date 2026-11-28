@@ -2886,7 +2886,10 @@ our OMP parser:
   now unpacks field `0x25` to one byte per vertex, uploads it as an Rgba8Unorm
   texture (group 3 of the terrain pipeline), and `terrain.wgsl` samples it at
   the baked terrain UV as the additive `t13` term. Levels without the field
-  bind a neutral white map. Other Spawning Pit fields: `0x24` = f32 `36.0`,
+  bind a neutral white map. A missing base diffuse no longer removes the
+  heightfield — `terrain_part` binds a neutral 1x1 atlas instead, so the
+  authored shape and lightmap stay visible (`TERRAIN_GROUND_MISS` still logged).
+  Other Spawning Pit fields: `0x24` = f32 `36.0`,
   `0x26` = `1`, `0x28` = `1`; their semantics are still unknown.
 - `0x27` (`256` bytes) is a 16x16 grid of small region ids (0..3). Present in
   all three `Maps/Tower/*.omp` maps, absent from `PlayerMap.omp`; the Spawning

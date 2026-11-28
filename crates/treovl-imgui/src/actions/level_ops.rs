@@ -591,29 +591,36 @@ fn terrain_part(
         Some(std::sync::Arc::new((w, h, rgba)))
     });
     if let Some(lm) = lightmap.as_ref() {
-        level_log(&format!("TERRAIN_LIGHTMAP {}x{} bytes={}", lm.0, lm.1, lm.2.len()));
+        level_log(&format!(
+            "TERRAIN_LIGHTMAP {}x{} bytes={}",
+            lm.0,
+            lm.1,
+            lm.2.len()
+        ));
     } else {
         level_log("TERRAIN_LIGHTMAP_MISS");
     }
     // The tile lookup is baked on the GPU from these packed indices; no CPU
-    // pixels are produced here.
-    let source = ground
+    // pixels are produced here. A missing base diffuse must not remove the
+    // whole heightfield: bind a neutral 1x1 atlas instead so terrain stays
+    // visible with its authored shape and lightmap.
+    let atlas = ground
         .as_ref()
-        .map(|(_, atlas)| crate::state::TerrainSource {
-            grid_w: geom.width as u32,
-            grid_h: geom.height as u32,
-            tiles: pack_terrain_tiles(&geom),
-            atlas: atlas.clone(),
-            lightmap: lightmap.clone(),
-        });
-    if let Some(src) = source.as_ref() {
-        level_log(&format!(
-            "TERRAIN_GPU_SOURCE {}x{} tiles={}",
-            src.grid_w,
-            src.grid_h,
-            src.tiles.len()
-        ));
-    }
+        .map(|(_, tex)| tex.clone())
+        .unwrap_or_else(|| std::sync::Arc::new((1u32, 1u32, vec![128u8, 128, 128, 255])));
+    let source = crate::state::TerrainSource {
+        grid_w: geom.width as u32,
+        grid_h: geom.height as u32,
+        tiles: pack_terrain_tiles(&geom),
+        atlas,
+        lightmap: lightmap.clone(),
+    };
+    level_log(&format!(
+        "TERRAIN_GPU_SOURCE {}x{} tiles={}",
+        source.grid_w,
+        source.grid_h,
+        source.tiles.len()
+    ));
     let uvs: Vec<Vector2> = (0..geom.height)
         .flat_map(|y| {
             (0..geom.width).map(move |x| Vector2 {
@@ -732,7 +739,7 @@ fn terrain_part(
         None => "Heightfield | no ground texture".into(),
     };
     part.bounds_are_world = true;
-    source.map(|src| (part, src))
+    Some((part, source))
 }
 
 pub(crate) fn level_log(text: &str) {

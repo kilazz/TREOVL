@@ -423,8 +423,8 @@ impl WgpuRenderer {
             },
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.terrain_lightmap_bind_group = Some(self.device.create_bind_group(
-            &wgpu::BindGroupDescriptor {
+        self.terrain_lightmap_bind_group =
+            Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Terrain Lightmap Bind Group"),
                 layout: &self.pipelines.terrain_lightmap_layout,
                 entries: &[
@@ -437,8 +437,7 @@ impl WgpuRenderer {
                         resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
                     },
                 ],
-            },
-        ));
+            }));
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
     }
 
