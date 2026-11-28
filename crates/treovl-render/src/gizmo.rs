@@ -111,7 +111,10 @@ pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVe
         };
         for (a, b) in segments {
             let point = |q: [f32; 2]| {
-                glam::Vec2::new(center.x + (q[0] - 0.5) * size, center.y + (q[1] - 0.5) * size)
+                glam::Vec2::new(
+                    center.x + (q[0] - 0.5) * size,
+                    center.y + (q[1] - 0.5) * size,
+                )
             };
             let pa = point(*a);
             let pb = point(*b);

@@ -41,6 +41,10 @@ pub struct SceneUniform {
     /// Inverse view-projection, used by the screen-space infinite grid to
     /// reconstruct a world ray per pixel.
     pub inv_view_proj: [f32; 16],
+    /// Terrain lightmap UV: scale_u, scale_v, offset_u, offset_v.
+    pub lightmap_uv: [f32; 4],
+    /// rotation(rad), intensity, ambient, flip_v.
+    pub lightmap_extra: [f32; 4],
 }
 
 #[repr(C)]

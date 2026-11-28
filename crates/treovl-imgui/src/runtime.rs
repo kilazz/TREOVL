@@ -110,6 +110,8 @@ fn update_material_sphere(
         mask_texture: tex(&mesh.mask_texture),
     };
     let options = treovl_render::RenderOptions {
+        lightmap_uv: [1.0, 1.0, 0.0, 0.0],
+        lightmap_extra: [0.0, 0.9, 0.05, 0.0],
         is_skinning_enabled: false,
         show_grid: false,
         show_axes: false,
@@ -607,6 +609,20 @@ impl AppHandler {
                 s.set_selected(vp.selected_object);
                 s.set_selected_level_part(app.selected_level_part);
                 s.set_hidden_marker_categories(&vp.hidden_marker_categories);
+                s.set_lightmap_params(
+                    [
+                        vp.lightmap_scale[0],
+                        vp.lightmap_scale[1],
+                        vp.lightmap_offset[0],
+                        vp.lightmap_offset[1],
+                    ],
+                    [
+                        vp.lightmap_tuning[0].to_radians(),
+                        vp.lightmap_tuning[1],
+                        vp.lightmap_tuning[2],
+                        vp.lightmap_tuning[3],
+                    ],
+                );
                 if let Some(src) = terrain_source.as_ref() {
                     s.set_terrain_gpu(
                         src.grid_w,

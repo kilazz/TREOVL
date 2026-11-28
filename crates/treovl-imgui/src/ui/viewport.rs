@@ -379,6 +379,27 @@ pub(crate) fn draw_object_toolbar(
             vp.hidden_marker_categories.remove(category);
         }
     }
+    // ---- LIGHTMAP: live UV/tiling controls for the on-disk OMP map --------
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "LM");
+    ui.same_line();
+    let lm_slider = |label: &str, min: f32, max: f32, value: &mut f32| {
+        ui.text(label);
+        ui.same_line();
+        ui.set_next_item_width(62.0);
+        ui.slider(format!("##lm_{label}"), min, max, value);
+        ui.same_line();
+    };
+    lm_slider("SclU", -4.0, 4.0, &mut vp.lightmap_scale[0]);
+    lm_slider("SclV", -4.0, 4.0, &mut vp.lightmap_scale[1]);
+    lm_slider("OffU", -1.0, 1.0, &mut vp.lightmap_offset[0]);
+    lm_slider("OffV", -1.0, 1.0, &mut vp.lightmap_offset[1]);
+    lm_slider("Rot", -180.0, 180.0, &mut vp.lightmap_tuning[0]);
+    lm_slider("Int", 0.0, 3.0, &mut vp.lightmap_tuning[1]);
+    lm_slider("Amb", 0.0, 1.0, &mut vp.lightmap_tuning[2]);
+    let mut flip_v = vp.lightmap_tuning[3] > 0.5;
+    styled_toggle(ui, "FlipV", &mut flip_v);
+    vp.lightmap_tuning[3] = if flip_v { 1.0 } else { 0.0 };
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");

@@ -27,6 +27,9 @@ struct SceneUniform {
     point_meta: vec4<f32>,
     point_positions: array<vec4<f32>, 8>,
     point_colors: array<vec4<f32>, 8>,
+    // Editor-controlled lightmap UV transform.
+    lightmap_uv: vec4<f32>, // scale_u, scale_v, offset_u, offset_v
+    lightmap_extra: vec4<f32>, // rotation, intensity, ambient, flip_v
 };
 
 struct BonesUniform {
@@ -128,12 +131,20 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     // (mul(position, TM) + tex2Dproj); the OMP stores this map in field 0x25
     // on the same 512x512 grid as the terrain, so the authored UV is directly
     // usable. Levels without field 0x25 bind a neutral white map.
-    // The 512x512 nibble map stores two 256-wide halves; sampling the whole
-    // texture stretched both halves over the terrain (duplicated, squashed
-    // lighting). Use the first half only.
-    let lm_uv = vec2<f32>(in.tex_coords.x * 0.5, in.tex_coords.y);
+    // Editor-controlled transform: rotate around the tile centre, then scale,
+    // offset and optionally flip V. The sampler repeats, so scale > 1 tiles.
+    let centred = in.tex_coords - vec2<f32>(0.5);
+    let angle = scene.lightmap_extra.x;
+    let rotated = vec2<f32>(
+        centred.x * cos(angle) - centred.y * sin(angle),
+        centred.x * sin(angle) + centred.y * cos(angle),
+    );
+    var lm_uv = rotated * scene.lightmap_uv.xy + vec2<f32>(0.5) + scene.lightmap_uv.zw;
+    if scene.lightmap_extra.w > 0.5 {
+        lm_uv.y = 1.0 - lm_uv.y;
+    }
     let lm = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
-    let t13 = vec3<f32>(0.05 + 0.9 * lm);
+    let t13 = vec3<f32>(scene.lightmap_extra.z + scene.lightmap_extra.y * lm);
 
     let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);
     let half_vec = normalize(2.0 * dot(n, key_dir) * -n + key_dir);

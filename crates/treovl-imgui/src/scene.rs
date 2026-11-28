@@ -128,6 +128,8 @@ pub struct SceneRenderer {
     // Viewport options
     /// Marker categories hidden by the viewport checkboxes.
     hidden_marker_categories: std::collections::BTreeSet<String>,
+    lightmap_uv: [f32; 4],
+    lightmap_extra: [f32; 4],
     show_grid: bool,
     show_axes: bool,
     wireframe: bool,
@@ -232,6 +234,8 @@ impl SceneRenderer {
             width: width.max(1),
             height: height.max(1),
             hidden_marker_categories: std::collections::BTreeSet::new(),
+            lightmap_uv: [1.0, 1.0, 0.0, 0.0],
+            lightmap_extra: [0.0, 0.9, 0.05, 0.0],
             show_grid: true,
             show_axes: true,
             wireframe: false,
@@ -308,6 +312,11 @@ impl SceneRenderer {
             self.hidden_marker_categories = categories.clone();
             self.dirty = true;
         }
+    }
+
+    pub fn set_lightmap_params(&mut self, uv: [f32; 4], extra: [f32; 4]) {
+        self.lightmap_uv = uv;
+        self.lightmap_extra = extra;
     }
 
     pub fn set_view_flags(

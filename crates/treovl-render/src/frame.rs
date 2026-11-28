@@ -162,6 +162,18 @@ impl WgpuRenderer {
             debug_lines_len: debug_lines.len(),
             submesh_count: submeshes.len(),
             terrain_epoch: self.terrain_epoch,
+            lightmap_bits: {
+                let mut bits = [0u32; 8];
+                for (slot, value) in options
+                    .lightmap_uv
+                    .iter()
+                    .chain(options.lightmap_extra.iter())
+                    .enumerate()
+                {
+                    bits[slot] = value.to_bits();
+                }
+                bits
+            },
             terrain_bits: submeshes
                 .iter()
                 .enumerate()
@@ -334,6 +346,8 @@ impl WgpuRenderer {
         let scene_uniform = SceneUniform {
             view_proj: view_proj.to_cols_array(),
             inv_view_proj: view_proj.inverse().to_cols_array(),
+            lightmap_uv: options.lightmap_uv,
+            lightmap_extra: options.lightmap_extra,
             params: [
                 // Buffer debug views need the full lit path to reach the end of
                 // fs_main, so ignore the Flat/Unlit preset while debugging.

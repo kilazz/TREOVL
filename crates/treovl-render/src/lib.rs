@@ -64,6 +64,10 @@ pub struct RenderOptions {
     pub size: (u32, u32),
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],
+    /// Terrain lightmap UV: scale_u, scale_v, offset_u, offset_v.
+    pub lightmap_uv: [f32; 4],
+    /// rotation(rad), intensity, ambient, flip_v.
+    pub lightmap_extra: [f32; 4],
 }
 
 /// One point light from a level marker.
@@ -153,6 +157,7 @@ struct RenderStateKey {
     submesh_count: usize,
     terrain_epoch: u64,
     terrain_bits: u64,
+    lightmap_bits: [u32; 8],
     /// Changes whenever `set_particles` uploads a new animation frame.
     particle_epoch: u64,
     matrix_hash: u64,

@@ -244,6 +244,8 @@ impl SceneRenderer {
             size: (w, h),
             bounds_min: self.bounds_min,
             bounds_max: self.bounds_max,
+            lightmap_uv: self.lightmap_uv,
+            lightmap_extra: self.lightmap_extra,
         }
     }
 }

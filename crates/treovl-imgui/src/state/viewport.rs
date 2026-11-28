@@ -117,6 +117,11 @@ pub struct ViewportSettings {
     /// OMP marker categories hidden by the editor checkboxes. No category is
     /// hidden unless the user checks it here.
     pub hidden_marker_categories: std::collections::BTreeSet<String>,
+    /// Terrain lightmap editor controls: scale U/V, offset U/V.
+    pub lightmap_scale: [f32; 2],
+    pub lightmap_offset: [f32; 2],
+    /// rotation (degrees), intensity, ambient, flip V.
+    pub lightmap_tuning: [f32; 4],
 }
 
 impl Default for ViewportSettings {
@@ -150,6 +155,9 @@ impl Default for ViewportSettings {
             character_preset_name: "NewCharacter".into(),
             character_part: None,
             hidden_marker_categories: std::collections::BTreeSet::new(),
+            lightmap_scale: [1.0, 1.0],
+            lightmap_offset: [0.0, 0.0],
+            lightmap_tuning: [0.0, 0.9, 0.05, 0.0],
         }
     }
 }
