@@ -66,6 +66,9 @@ pub struct Pipelines {
     /// GPU tile bake from vertex colours + atlas into a diffuse texture.
     pub terrain_bake_pipeline: wgpu::ComputePipeline,
     pub terrain_bake_layout: wgpu::BindGroupLayout,
+    /// Optional on-disk terrain lightmap (OMP field 0x25).
+    pub terrain_lightmap_layout: wgpu::BindGroupLayout,
+    pub default_terrain_lightmap_bind_group: wgpu::BindGroup,
     /// Untextured meshes: no group(1) texture bind group.
     pub mesh_flat_pipeline: wgpu::RenderPipeline,
     pub grid_pipeline: wgpu::RenderPipeline,
@@ -231,6 +234,29 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             ],
         });
 
+    let terrain_lightmap_layout =
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Terrain Lightmap Bind Group Layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+
     let default_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("Default Texture Sampler"),
         address_mode_u: wgpu::AddressMode::Repeat,
@@ -239,6 +265,59 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         min_filter: wgpu::FilterMode::Linear,
         ..Default::default()
     });
+
+    // Neutral lightmap: white means "no occlusion", used until an OMP with
+    // field 0x25 is loaded.
+    let terrain_lightmap_white = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("1x1 Neutral Terrain Lightmap"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &terrain_lightmap_white,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &[255u8, 255, 255, 255],
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4),
+            rows_per_image: Some(1),
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    let terrain_lightmap_white_view =
+        terrain_lightmap_white.create_view(&wgpu::TextureViewDescriptor::default());
+    let default_terrain_lightmap_bind_group =
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Default Terrain Lightmap Bind Group"),
+            layout: &terrain_lightmap_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&terrain_lightmap_white_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&default_sampler),
+                },
+            ],
+        });
 
     let extent_1x1 = wgpu::Extent3d {
         width: 1,
@@ -682,6 +761,17 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         immediate_size: 0,
     });
 
+    let terrain_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Terrain Pipeline Layout"),
+        bind_group_layouts: &[
+            Some(&scene_bind_group_layout),
+            Some(&texture_bind_group_layout),
+            Some(&shadow_bind_group_layout),
+            Some(&terrain_lightmap_layout),
+        ],
+        immediate_size: 0,
+    });
+
     let shadow_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Shadow Pipeline Layout"),
         bind_group_layouts: &[Some(&scene_bind_group_layout)],
@@ -794,7 +884,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     });
     let terrain_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("TREOVL Terrain Splat Pipeline"),
-        layout: Some(&mesh_pipeline_layout),
+        layout: Some(&terrain_pipeline_layout),
         vertex: wgpu::VertexState {
             module: &terrain_shader,
             entry_point: Some("vs_terrain"),
@@ -1391,6 +1481,8 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         terrain_pipeline,
         terrain_bake_pipeline,
         terrain_bake_layout,
+        terrain_lightmap_layout,
+        default_terrain_lightmap_bind_group,
         mesh_flat_pipeline,
         grid_pipeline,
         grid_fullscreen_pipeline,

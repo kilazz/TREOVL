@@ -311,6 +311,9 @@ pub(crate) struct TerrainSource {
     /// main tile | blend<<8 | cliff tile<<16, one u32 per grid vertex.
     pub(crate) tiles: Vec<u32>,
     pub(crate) atlas: std::sync::Arc<(u32, u32, Vec<u8>)>,
+    /// Optional on-disk lightmap from OMP terrain field 0x25: one 4-bit value
+    /// per grid vertex, unpacked to one byte per vertex in row-major order.
+    pub(crate) lightmap: Option<std::sync::Arc<(u32, u32, Vec<u8>)>>,
 }
 
 /// State for the engine class/type browser panel.

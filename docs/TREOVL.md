@@ -2882,7 +2882,12 @@ our OMP parser:
   of them (e.g. `main_texture_idx=0` averages 1.36, `=1` averages 5.77). This is a
   strong candidate for the per-vertex lighting/occlusion data that the shipped
   `ps_PrimarySoil` samples from `Texels1` — the earlier conclusion that the
-  lightmap exists only as a runtime render target needs revising.
+  lightmap exists only as a runtime render target needs revising. The loader
+  now unpacks field `0x25` to one byte per vertex, uploads it as an Rgba8Unorm
+  texture (group 3 of the terrain pipeline), and `terrain.wgsl` samples it at
+  the baked terrain UV as the additive `t13` term. Levels without the field
+  bind a neutral white map. Other Spawning Pit fields: `0x24` = f32 `36.0`,
+  `0x26` = `1`, `0x28` = `1`; their semantics are still unknown.
 - `0x27` (`256` bytes) is a 16x16 grid of small region ids (0..3). Present in
   all three `Maps/Tower/*.omp` maps, absent from `PlayerMap.omp`; the Spawning
   Pit has regions 0..3, Tower is all zero, Tower_Dungeon has one small region.

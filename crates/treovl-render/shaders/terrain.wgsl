@@ -55,6 +55,12 @@ var shadow_map: texture_depth_2d;
 @group(2) @binding(1)
 var shadow_sampler: sampler_comparison;
 
+// On-disk lightmap from OMP field 0x25, one 4-bit value per grid vertex.
+@group(3) @binding(0)
+var t_lightmap: texture_2d<f32>;
+@group(3) @binding(1)
+var s_lightmap: sampler;
+
 struct VertexInput {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
@@ -118,21 +124,12 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     let dl0 = saturate(dot(n, key_dir)) * vec3<f32>(1.0, 0.96, 0.88);
     let dl1 = saturate(dot(n, fill_dir)) * vec3<f32>(0.45, 0.55, 0.7);
 
-    // Additive lightmap slot: mul(position, TM) + tex2Dproj in the game.
-    // A shadow-map sample through the same light matrix stands in for the
-    // runtime lightmap render target; 0.35 keeps static ambient in shadows.
-    var t13 = vec3<f32>(0.55);
-    if scene.flags.x > 0.5 {
-        let lp = scene.light_view_proj * vec4<f32>(in.world_pos, 1.0);
-        if lp.w > 0.0 {
-            let proj = lp.xy / lp.w * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5);
-            if all(proj >= vec2<f32>(0.0)) && all(proj <= vec2<f32>(1.0)) {
-                let depth = clamp(lp.z / lp.w - 0.0015, 0.0, 1.0);
-                let lit = textureSampleCompareLevel(shadow_map, shadow_sampler, proj, depth);
-                t13 = vec3<f32>(0.35 + 0.65 * lit);
-            }
-        }
-    }
+    // Additive lightmap slot. The shipped shader projects Texels1 with TM
+    // (mul(position, TM) + tex2Dproj); the OMP stores this map in field 0x25
+    // on the same 512x512 grid as the terrain, so the authored UV is directly
+    // usable. Levels without field 0x25 bind a neutral white map.
+    let lm = textureSampleLevel(t_lightmap, s_lightmap, in.tex_coords, 0.0).r;
+    let t13 = vec3<f32>(0.05 + 0.9 * lm);
 
     let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);
     let half_vec = normalize(2.0 * dot(n, key_dir) * -n + key_dir);

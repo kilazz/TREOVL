@@ -568,6 +568,33 @@ fn terrain_part(
     } else {
         level_log(&format!("TERRAIN_GROUND_MISS palette={palette_name:?}"));
     }
+    // OMP terrain field 0x25 stores a 4-bit value per grid vertex. It is a
+    // strong candidate for the lightmap that `ps_PrimarySoil` samples from
+    // Texels1; unpack it to RGBA so the GPU can bind it as a normal texture.
+    let lightmap = parse_chunk_elements(terrain).ok().and_then(|(_, inner)| {
+        let (_, data) = inner.iter().find(|(id, _)| *id == 0x25)?;
+        let w = geom.width as u32;
+        let h = geom.height as u32;
+        let needed = (w as usize) * (h as usize) / 2;
+        if data.len() < needed {
+            return None;
+        }
+        let mut rgba = vec![0u8; (w as usize) * (h as usize) * 4];
+        for i in 0..((w as usize) * (h as usize)) {
+            let byte = data[i / 2];
+            let nibble = if i % 2 == 0 { byte >> 4 } else { byte & 0x0F };
+            rgba[i * 4] = nibble * 17;
+            rgba[i * 4 + 1] = nibble * 17;
+            rgba[i * 4 + 2] = nibble * 17;
+            rgba[i * 4 + 3] = 255;
+        }
+        Some(std::sync::Arc::new((w, h, rgba)))
+    });
+    if let Some(lm) = lightmap.as_ref() {
+        level_log(&format!("TERRAIN_LIGHTMAP {}x{} bytes={}", lm.0, lm.1, lm.2.len()));
+    } else {
+        level_log("TERRAIN_LIGHTMAP_MISS");
+    }
     // The tile lookup is baked on the GPU from these packed indices; no CPU
     // pixels are produced here.
     let source = ground
@@ -577,6 +604,7 @@ fn terrain_part(
             grid_h: geom.height as u32,
             tiles: pack_terrain_tiles(&geom),
             atlas: atlas.clone(),
+            lightmap: lightmap.clone(),
         });
     if let Some(src) = source.as_ref() {
         level_log(&format!(

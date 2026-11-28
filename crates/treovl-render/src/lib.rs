@@ -211,6 +211,8 @@ pub struct WgpuRenderer {
     /// GPU-baked terrain diffuse and its texture bind group.
     terrain_output: Option<wgpu::Texture>,
     terrain_bind_group: Option<wgpu::BindGroup>,
+    /// On-disk lightmap uploaded from OMP field 0x25.
+    terrain_lightmap_bind_group: Option<wgpu::BindGroup>,
     terrain_epoch: u64,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
@@ -384,6 +386,62 @@ impl WgpuRenderer {
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
     }
 
+    /// Upload the on-disk terrain lightmap (OMP field 0x25, unpacked to one
+    /// byte per grid vertex in `rgba`).
+    pub fn set_terrain_lightmap(&mut self, w: u32, h: u32, rgba: &[u8]) {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Terrain Lightmap"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.terrain_lightmap_bind_group = Some(self.device.create_bind_group(
+            &wgpu::BindGroupDescriptor {
+                label: Some("Terrain Lightmap Bind Group"),
+                layout: &self.pipelines.terrain_lightmap_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
+                    },
+                ],
+            },
+        ));
+        self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
+    }
+
     /// Upload one frame of animated VFX particles.
     ///
     /// Empty input clears the pass. Each particle becomes six billboard
@@ -481,6 +539,7 @@ impl WgpuRenderer {
             texture_cache: HashMap::new(),
             terrain_output: None,
             terrain_bind_group: None,
+            terrain_lightmap_bind_group: None,
             terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
@@ -632,6 +691,7 @@ impl WgpuRenderer {
             texture_cache: HashMap::new(),
             terrain_output: None,
             terrain_bind_group: None,
+            terrain_lightmap_bind_group: None,
             terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
