@@ -2871,6 +2871,28 @@ fallback, so markers with real references are unaffected. The DONE log now
 reports `locator_models=N`. This is a deliberate editor interpretation, not
 shipped game data.
 
+**2026-11-28 OMP master fields 0x25 / 0x27 (raw chunks).** A standalone OMP
+unpack exposes the map container's raw fields under `data/0/20/*`. Field `0x21`
+is the expected 512x512 u32 terrain grid. Two fields are currently ignored by
+our OMP parser:
+
+- `0x25` (`131072` bytes = 512x512 x 4 bits, or 256x256 x 16 bits). Decoded as
+  4-bit values it forms a structured two-copy mask aligned with the terrain
+  grid; the nibbles correlate with terrain material indices but are not a copy
+  of them (e.g. `main_texture_idx=0` averages 1.36, `=1` averages 5.77). This is a
+  strong candidate for the per-vertex lighting/occlusion data that the shipped
+  `ps_PrimarySoil` samples from `Texels1` — the earlier conclusion that the
+  lightmap exists only as a runtime render target needs revising.
+- `0x27` (`256` bytes) is a 16x16 grid of small region ids (0..3). Present in
+  all three `Maps/Tower/*.omp` maps, absent from `PlayerMap.omp`; the Spawning
+  Pit has regions 0..3, Tower is all zero, Tower_Dungeon has one small region.
+  Likely a multiplayer spawn/territory zone map, but the exact engine semantics
+  are not confirmed.
+
+`export-assets` emits these under `edit/raw_chunks` only when they are not
+claimed by another processor; the folder is generated, not part of the raw
+unpack. The diagnostic decoders used for this pass were temporary.
+
 **2026-11-28 OMP object sniffer false positives fixed.** A full `export-assets`
 pass over a standalone OMP unpack (`F:\zzzzzzzzzzzz`, 661 chunks) initially
 reported 25 processor errors: `TREMechanism` / `TRELightMarker` chunks failed
