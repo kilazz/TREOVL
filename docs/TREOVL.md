@@ -4190,7 +4190,7 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | `0x20` user-property on-disk layout | ✅ **closed**: 0x20 is the *in-memory* object size; the on-disk record is `FxName` (`u32 count` + `count × u32`) followed by one f32 — 12 bytes for the usual one-hash name | No | — | §6.9 addendum; `FUN_1000D480`, `FUN_100107D0` |
 | name → TLV tag, materials | ✅ **122 links** dumped; **14** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`), the other 108 remain only in `offset_to_tag_o1.json` because they are class-specific and not yet assigned editor names | No — 14 cover the common fields | S | §6.14.2; `docs/research/offset_to_tag_o1.json` |
 | name → TLV tag, actor high tags | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | S | §6.14.3; `FUN_0065BCC0` |
-| name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only, no serializer found | No — value shape only | M | §6.14.3; 374 procs scanned in `0x640000..0x660000`, zero hits |
+| name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only — bounded negative search: all 34 callers of the serializer base `FUN_0044CAD0` plus all 374 procedures in `0x640000..0x660000` were decompiled, none writes a tag in these ranges | No — value shape only | — closed as bounded negative | §6.14.3; no serializer exists in the searched corpus |
 | `raw_flags` bits beyond four | ⚠ not found | No | M | §6.14.3; 19 serializers + `FUN_0065BCC0` contain no mask constants |
 | Footer `hash2` semantics | 🔬 writer never assigns it, reader ignores it | No — pack preserves verbatim | — closed | §3.5; `FUN_004481B0` / `FUN_00448140` |
 | FXE v1720 / three-name header | ⚠ no test file | No | S | §6.6; O1 files are all v1700 |
