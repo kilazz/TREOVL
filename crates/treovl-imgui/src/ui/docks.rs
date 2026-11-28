@@ -244,6 +244,8 @@ struct EngineClasses {
     doc_facts: Vec<serde_json::Value>,
     #[serde(default)]
     vtable_index: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    parent_index: std::collections::HashMap<String, Option<String>>,
 }
 
 fn engine_classes() -> &'static EngineClasses {
@@ -303,14 +305,16 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                 // Inheritance view built entirely from engine_classes.json.
                 let mut children: std::collections::BTreeMap<String, Vec<String>> =
                     std::collections::BTreeMap::new();
-                for (name, info) in &data.vtables {
+                for (name, _) in &data.classes {
                     if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
                         continue;
                     }
-                    let parent = info
-                        .get("base")
-                        .and_then(|v| v.as_str())
-                        .filter(|b| data.vtables.contains_key(*b))
+                    let parent = data
+                        .vtables
+                        .get(name)
+                        .and_then(|v| v.get("base").and_then(|b| b.as_str()))
+                        .or_else(|| data.parent_index.get(name).and_then(|v| v.as_deref()))
+                        .filter(|b| !b.starts_with("0x") || *b == "0x95a4ec")
                         .unwrap_or("base 0x95a4ec (unnamed)");
                     children.entry(parent.to_string()).or_default().push(name.clone());
                 }

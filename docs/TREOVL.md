@@ -2722,6 +2722,16 @@ load. `TerrainSource` carries the data from the level loader to the render
 thread, and the render cache key includes a terrain epoch so rebakes invalidate
 the frame.
 
+**2026-11-28 parent edges for all 200 classes.** A static pass read the first
+128 bytes of each class constructor (found via xrefs to its vtable start) and
+collected vtable-region pointers written before the derived vtable. The result
+is stored in `engine_classes.json` under `parent_index` for all 200 classes and
+is used by the Class Browser tree. Most classes point at the unnamed base
+`0x95a4ec`; a few named parents were resolved (`TGCResourceManager`,
+`TGCScript`); several entries remain `null` where no constructor/xref was
+found, and some addresses have no recovered class name. These are static
+observations from constructor prologues, not runtime-verified inheritance.
+
 **2026-11-28 Class Browser inheritance view.** The `Class Browser` tab now
 has a `Tree` toggle: it renders a parent/child tree built only from
 `engine_classes.json` (`vtables` base links), with an explicit
