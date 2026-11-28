@@ -1812,7 +1812,9 @@ impl Pipelines {
 }
 #[cfg(test)]
 mod shader_tests {
-    use super::{FLAT_SHADER_SRC, SHADER_SRC, TERRAIN_BAKE_SRC, TERRAIN_SHADER_SRC};
+    use super::{
+        FLAT_SHADER_SRC, SceneUniform, SHADER_SRC, TERRAIN_BAKE_SRC, TERRAIN_SHADER_SRC,
+    };
 
     fn validate(src: &str, name: &str) {
         let module = wgpu::naga::front::wgsl::parse_str(src)
@@ -1823,6 +1825,16 @@ mod shader_tests {
         )
         .validate(&module)
         .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+
+    /// WGSL structs must declare `inv_view_proj` between point colors and the
+    /// lightmap controls, otherwise the sliders write into the wrong bytes.
+    #[test]
+    fn scene_uniform_lightmap_layout() {
+        assert_eq!(std::mem::offset_of!(SceneUniform, inv_view_proj), 544);
+        assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_uv), 608);
+        assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_extra), 624);
+        assert_eq!(std::mem::size_of::<SceneUniform>(), 640);
     }
 
     #[test]

@@ -2896,7 +2896,10 @@ our OMP parser:
   `Maps`/`Resources` among its ancestors. Lightmap UV is now editor-controlled
   instead of hardcoding a half: the `LM` toolbar row exposes scale U/V, offset
   U/V, rotation, intensity, ambient and flip V, uploaded through
-  `SceneUniform::lightmap_uv` / `lightmap_extra`. Defaults sample the whole map
+  `SceneUniform::lightmap_uv` / `lightmap_extra`. The terrain WGSL struct must
+  declare `inv_view_proj` between `point_colors` and these controls or the
+  slider bytes land in the wrong uniform slots (regression test
+  `scene_uniform_lightmap_layout`). Defaults sample the whole map
   once (scale 1, no rotation), so both halves remain available to experiment.
   The 3D axis gizmo now draws X/Y/Z letters from line-segment glyphs. The old auto-scan of `parent.parent`
   (which picked `Maps` and overwrote `game_root` with 36 assets) was removed:

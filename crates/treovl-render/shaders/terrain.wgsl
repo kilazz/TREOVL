@@ -27,6 +27,7 @@ struct SceneUniform {
     point_meta: vec4<f32>,
     point_positions: array<vec4<f32>, 8>,
     point_colors: array<vec4<f32>, 8>,
+    inv_view_proj: mat4x4<f32>,
     // Editor-controlled lightmap UV transform.
     lightmap_uv: vec4<f32>, // scale_u, scale_v, offset_u, offset_v
     lightmap_extra: vec4<f32>, // rotation, intensity, ambient, flip_v
