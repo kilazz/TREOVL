@@ -6404,6 +6404,86 @@
             [
                 "Reflection Map",
                 152
+            ],
+            [
+                "Depth write mode",
+                140
+            ],
+            [
+                "NormalMap",
+                144
+            ],
+            [
+                "Specular Color",
+                312
+            ],
+            [
+                "Mask (Alpha/Spec/Relief)",
+                256
+            ],
+            [
+                "Specular Size",
+                376
+            ],
+            [
+                "Relief Strength",
+                380
+            ],
+            [
+                "Material Fade Start",
+                384
+            ],
+            [
+                "Speed",
+                204
+            ],
+            [
+                "Normal Amp.",
+                216
+            ],
+            [
+                "OffsetMul",
+                220
+            ],
+            [
+                "Height (RND)",
+                212
+            ],
+            [
+                "Shade Strength",
+                144
+            ],
+            [
+                "Shade StrengthVar",
+                148
+            ],
+            [
+                "FaceFX File",
+                68
+            ],
+            [
+                "Screen Name",
+                68
+            ],
+            [
+                "Localized Screen Name",
+                76
+            ],
+            [
+                "Impact Material Type",
+                116
+            ],
+            [
+                "Global",
+                120
+            ],
+            [
+                "Name of this Tutorial Message",
+                68
+            ],
+            [
+                "The old hardcoded text of this Tutorial Message",
+                76
             ]
         ],
         "material_serializer_tags": [
@@ -6417,7 +6497,7 @@
                 "FUN_00486500",
                 140,
                 31,
-                "Resource"
+                "Depth write mode"
             ],
             [
                 "FUN_00486500",
@@ -6441,7 +6521,7 @@
                 "FUN_00488290",
                 140,
                 31,
-                "Resource"
+                "Depth write mode"
             ],
             [
                 "FUN_00488290",
@@ -6477,7 +6557,7 @@
                 "FUN_0048D650",
                 140,
                 31,
-                "Resource"
+                "Depth write mode"
             ],
             [
                 "FUN_0048D650",
@@ -6490,6 +6570,156 @@
                 372,
                 41,
                 "Blend Value"
+            ],
+            [
+                "FUN_0048D650",
+                144,
+                42,
+                "NormalMap"
+            ],
+            [
+                "FUN_0048D650",
+                256,
+                44,
+                "Mask (Alpha/Spec/Relief)"
+            ],
+            [
+                "FUN_0048D650",
+                312,
+                49,
+                "Specular Color"
+            ],
+            [
+                "FUN_0048D650",
+                376,
+                47,
+                "Specular Size"
+            ],
+            [
+                "FUN_0048D650",
+                380,
+                45,
+                "Relief Strength"
+            ],
+            [
+                "FUN_0048D650",
+                384,
+                50,
+                "Material Fade Start"
+            ],
+            [
+                "FUN_00489E70",
+                144,
+                40,
+                "Blend Mode"
+            ],
+            [
+                "FUN_00489E70",
+                204,
+                45,
+                "Speed"
+            ],
+            [
+                "FUN_00489E70",
+                212,
+                48,
+                "Height (RND)"
+            ],
+            [
+                "FUN_00489E70",
+                216,
+                46,
+                "Normal Amp."
+            ],
+            [
+                "FUN_00489E70",
+                220,
+                47,
+                "OffsetMul"
+            ],
+            [
+                "FUN_0048AB30",
+                144,
+                40,
+                "Blend Mode"
+            ],
+            [
+                "FUN_0048E970",
+                144,
+                52,
+                "Shade Strength"
+            ],
+            [
+                "FUN_0048E970",
+                148,
+                53,
+                "Shade StrengthVar"
+            ],
+            [
+                "FUN_0048E970",
+                152,
+                40,
+                "Blend Mode"
+            ],
+            [
+                "FUN_0048FC00",
+                144,
+                40,
+                "Blend Mode"
+            ],
+            [
+                "FUN_0048FC00",
+                148,
+                41,
+                "Blend Value"
+            ],
+            [
+                "FUN_0048FC00",
+                152,
+                42,
+                "Pulse Curve Power (1.0-32.0)"
+            ],
+            [
+                "FUN_0073F80",
+                68,
+                30,
+                "Name of this Tutorial Message"
+            ],
+            [
+                "FUN_0073F80",
+                76,
+                31,
+                "The old hardcoded text of this Tutorial Message"
+            ],
+            [
+                "FUN_00776B70",
+                68,
+                40,
+                "FaceFX File"
+            ],
+            [
+                "FUN_0077B490",
+                68,
+                25,
+                "Screen Name"
+            ],
+            [
+                "FUN_0077B490",
+                76,
+                28,
+                "Localized Screen Name"
+            ],
+            [
+                "FUN_0077B490",
+                116,
+                26,
+                "Impact Material Type"
+            ],
+            [
+                "FUN_0077B490",
+                120,
+                29,
+                "Global"
             ]
         ]
     },

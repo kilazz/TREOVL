@@ -1,0 +1,270 @@
+{
+ "source": "E:\\Games\\SteamLibrary\\steamapps\\common\\Overlord\\Overlord.exe.unpacked.exe",
+ "count": 33,
+ "links": [
+  {
+   "serializer": "0x486500",
+   "vtable_slot": "0x964784",
+   "accessor": "0x486330",
+   "byte_offset": "0x90",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x488290",
+   "vtable_slot": "0x9648F4",
+   "accessor": "0x487FE0",
+   "byte_offset": "0x90",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x488290",
+   "vtable_slot": "0x9648F4",
+   "accessor": "0x487FE0",
+   "byte_offset": "0x98",
+   "tag": 42,
+   "name": "Reflection Map"
+  },
+  {
+   "serializer": "0x489E70",
+   "vtable_slot": "0x964A2C",
+   "accessor": "0x489910",
+   "byte_offset": "0x90",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x489E70",
+   "vtable_slot": "0x964A2C",
+   "accessor": "0x489910",
+   "byte_offset": "0xCC",
+   "tag": 45,
+   "name": "Speed"
+  },
+  {
+   "serializer": "0x489E70",
+   "vtable_slot": "0x964A2C",
+   "accessor": "0x489910",
+   "byte_offset": "0xD8",
+   "tag": 46,
+   "name": "Normal Amp."
+  },
+  {
+   "serializer": "0x489E70",
+   "vtable_slot": "0x964A2C",
+   "accessor": "0x489910",
+   "byte_offset": "0xDC",
+   "tag": 47,
+   "name": "OffsetMul"
+  },
+  {
+   "serializer": "0x489E70",
+   "vtable_slot": "0x964A2C",
+   "accessor": "0x489910",
+   "byte_offset": "0xD4",
+   "tag": 48,
+   "name": "Height (RND)"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964B04",
+   "accessor": "0x48A790",
+   "byte_offset": "0x90",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964B04",
+   "accessor": "0x48A790",
+   "byte_offset": "0x98",
+   "tag": 42,
+   "name": "FillColorR"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964B04",
+   "accessor": "0x48A790",
+   "byte_offset": "0x9C",
+   "tag": 43,
+   "name": "FillColorG"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964B04",
+   "accessor": "0x48A790",
+   "byte_offset": "0xA0",
+   "tag": 44,
+   "name": "FillColorB"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964BBC",
+   "accessor": "0x48B080",
+   "byte_offset": "0x98",
+   "tag": 42,
+   "name": "GlowColorR"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964BBC",
+   "accessor": "0x48B080",
+   "byte_offset": "0x9C",
+   "tag": 43,
+   "name": "GlowColorG"
+  },
+  {
+   "serializer": "0x48AB30",
+   "vtable_slot": "0x964BBC",
+   "accessor": "0x48B080",
+   "byte_offset": "0xA0",
+   "tag": 44,
+   "name": "GlowColorB"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x170",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x90",
+   "tag": 42,
+   "name": "NormalMap"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x100",
+   "tag": 44,
+   "name": "Mask (Alpha/Spec/Relief)"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x17C",
+   "tag": 45,
+   "name": "Relief Strength"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x178",
+   "tag": 47,
+   "name": "Specular Size"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x138",
+   "tag": 49,
+   "name": "Specular Color"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x180",
+   "tag": 50,
+   "name": "Material Fade Start"
+  },
+  {
+   "serializer": "0x48D650",
+   "vtable_slot": "0x964DE4",
+   "accessor": "0x48D760",
+   "byte_offset": "0x180",
+   "tag": 51,
+   "name": "Material Fade Start"
+  },
+  {
+   "serializer": "0x48E970",
+   "vtable_slot": "0x964E9C",
+   "accessor": "0x48EA10",
+   "byte_offset": "0x98",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x48E970",
+   "vtable_slot": "0x964E9C",
+   "accessor": "0x48EA10",
+   "byte_offset": "0x90",
+   "tag": 52,
+   "name": "Shade Strength"
+  },
+  {
+   "serializer": "0x48E970",
+   "vtable_slot": "0x964E9C",
+   "accessor": "0x48EA10",
+   "byte_offset": "0x94",
+   "tag": 53,
+   "name": "Shade StrengthVar"
+  },
+  {
+   "serializer": "0x48FC00",
+   "vtable_slot": "0x964F54",
+   "accessor": "0x48F990",
+   "byte_offset": "0x90",
+   "tag": 40,
+   "name": "Blend Mode"
+  },
+  {
+   "serializer": "0x48FC00",
+   "vtable_slot": "0x964F54",
+   "accessor": "0x48F990",
+   "byte_offset": "0x98",
+   "tag": 42,
+   "name": "Pulse Curve Power (1.0-32.0)"
+  },
+  {
+   "serializer": "0x733F80",
+   "vtable_slot": "0x9B38FC",
+   "accessor": "0x733DB0",
+   "byte_offset": "0x44",
+   "tag": 30,
+   "name": "Name of this Tutorial Message"
+  },
+  {
+   "serializer": "0x733F80",
+   "vtable_slot": "0x9B38FC",
+   "accessor": "0x733DB0",
+   "byte_offset": "0x4C",
+   "tag": 31,
+   "name": "The old hardcoded text of this Tutorial Message"
+  },
+  {
+   "serializer": "0x776B70",
+   "vtable_slot": "0x9BE0C4",
+   "accessor": "0x776AB0",
+   "byte_offset": "0x44",
+   "tag": 40,
+   "name": "FaceFX File"
+  },
+  {
+   "serializer": "0x77B490",
+   "vtable_slot": "0x9BEDE4",
+   "accessor": "0x77B4F0",
+   "byte_offset": "0x44",
+   "tag": 25,
+   "name": "Screen Name"
+  },
+  {
+   "serializer": "0x77B490",
+   "vtable_slot": "0x9BEDE4",
+   "accessor": "0x77B4F0",
+   "byte_offset": "0x74",
+   "tag": 26,
+   "name": "Localized Screen Name"
+  }
+ ]
+}

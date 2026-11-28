@@ -2277,6 +2277,23 @@ rather than dedupe sets. The manually confirmed pairs in the table above are
 unambiguous. `FUN_0048FC00` / `FUN_0048F990` also confirm
 `Pulse Curve Power (1.0-32.0)` as a material field.
 
+**Accessor bridge (2026-11-28).** The vtable layout is now confirmed: the
+serializer occupies slot N, slot N+4 is the common base method, and the editor
+accessor is at slot N+8 (`FUN_00486500` at `0x964784` → `FUN_00486330` at
+`0x96478C`; `FUN_00488290` at `0x9648F4` → `FUN_00487FE0` at `0x9648FC`).
+`python/dump_material_tag_names.py` follows that slot, then parses the
+accessor's raw x86 in source order: each `C7 44 88 08 <type>` descriptor
+identifies a name pointer, and the first following `ADD reg, imm32` /
+`MOVZX reg, byte [reg + imm]` get-arm gives the byte offset. Joining with the
+serializer links produced **39 named tag pairs**, dumped to
+`docs/research/material_tag_names_o1.json` and mirrored in `field_schema.json`.
+Notable corrections: the `0x8C` field previously called `Resource` is actually
+**Depth write mode**; on the weapon_full serializer `0x90` is **NormalMap**,
+`0x100` is **Mask (Alpha/Spec/Relief)** and `0x138` is **Specular Color**.
+The remaining 83 links stay unresolved: duplicate fields at the same offset
+(e.g. FillColorR/GlowColorR at `0x98` on `FUN_0048AB30`) make the join
+ambiguous, and ten serializers have no recoverable accessor descriptor.
+
 **Actor serializer found (2026-11-21).** `FUN_0065BCC0` (same vtable as the combat
 accessor `FUN_006590D0`, at `0x98C1B4` / `0x993B74`) writes tags with the same
 bridge pattern:
@@ -2298,10 +2315,11 @@ or a different serializer not located yet.
 
 **Rust mirror (2026-11-21):** `field_schema.rs` now carries two tables with tests:
 
-- `OVERLORD1_MATERIAL_SERIALIZER_TAGS` + `overlord1_material_tag()` — **14** of the
-  122 dumped material pairs (common classes: `FUN_00486500`, `FUN_00488290`,
-  `FUN_0048D650`). The other 108 remain only in `offset_to_tag_o1.json` because
-  they are class-specific and not yet assigned editor names.
+- `OVERLORD1_MATERIAL_SERIALIZER_TAGS` + `overlord1_material_tag()` — **39** of the
+  122 dumped material pairs after joining each serializer to the accessor at
+  vtable slot `+8` (§6.14.2). The other 83 remain only in `offset_to_tag_o1.json`:
+  10 serializers have accessors whose field offsets cannot be recovered
+  unambiguously (duplicate names at the same offset), or no accessor at all.
 - `OVERLORD1_ACTOR_SERIALIZER_TAGS` + `overlord1_actor_tag()` — the 13 confirmed
   `FUN_0065BCC0` pairs.
 
@@ -4205,7 +4223,7 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | FaceFX `type → curve name` table | ✅ **embedded for 2 rigs** (`facefx_type_map.rs`, 6 minionmaster + 4 scarecrow bindings); other rigs via automatic `<rig>.types.json` probe | No — shipped rigs parse statically; new rigs get a map from the export pipeline | — closed | §6.10; `facefx_type_map.rs`, `facefx_mapping_probe.py` |
 | FXE graph start offset / tail bytes | ⚠ 24-byte longest-run detector ambiguous in 19/30 shipped FXE, but the compiled-graph parser+validator accepts 30/30 detected files (113 FXE scanned) | No — compile-level invariants disambiguate in practice | S | §6.8; `facefx_archive.rs::graph_detection_tests::shipped_graphs_parse_and_validate` |
 | `0x20` user-property on-disk layout | ✅ **closed**: 0x20 is the *in-memory* object size; the on-disk record is `FxName` (`u32 count` + `count × u32`) followed by one f32 — 12 bytes for the usual one-hash name | No | — | §6.9 addendum; `FUN_1000D480`, `FUN_100107D0` |
-| name → TLV tag, materials | ✅ **122 links** dumped; **14** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`), the other 108 remain only in `offset_to_tag_o1.json` because they are class-specific and not yet assigned editor names | No — 14 cover the common fields | S | §6.14.2; `docs/research/offset_to_tag_o1.json` |
+| name → TLV tag, materials | ✅ **122 links** dumped; **39** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`) after joining serializers to their vtable-neighbour accessors; the remaining 83 are class-specific links whose accessor either has no recoverable byte offset or is ambiguous (duplicate fields at the same offset) | No — 39 cover the common fields | — | §6.14.2; `docs/research/material_tag_names_o1.json` |
 | name → TLV tag, actor high tags | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | S | §6.14.3; `FUN_0065BCC0` |
 | name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only — bounded negative search: all 34 callers of the serializer base `FUN_0044CAD0` plus all 374 procedures in `0x640000..0x660000` were decompiled, none writes a tag in these ranges | No — value shape only | — closed as bounded negative | §6.14.3; no serializer exists in the searched corpus |
 | `raw_flags` bits beyond four | ⚠ not found | No | M | §6.14.3; 19 serializers + `FUN_0065BCC0` contain no mask constants |
@@ -4319,6 +4337,7 @@ queried without reading the prose. Regenerate with the scripts in `python/`.
 | File | Content | Producer |
 |---|---|---|
 | `docs/research/editor_properties_o1.json` | 521 editor property descriptors: name, type, help, byte offset (222 with offsets) | `python/dump_editor_properties.py` |
+| `docs/research/material_tag_names_o1.json` | 39 serializer offset→tag pairs with editor field names | `python/dump_material_tag_names.py` |
 | `docs/research/offset_to_tag_o1.json` | 122 serializer links: `byte offset → TLV tag` per serializer | REA dump of 19 serializers (§6.14) |
 | `docs/hlsl/` | 4 Overlord I HLSL sources + 2 Overlord II material templates, with addresses | REA `.rdata` extraction |
 | `python/out/{minionmaster,scarecrow,expansion}.json` | FaceFX probe ground truth (rig mappings) | `python/facefx_mapping_probe.py` |

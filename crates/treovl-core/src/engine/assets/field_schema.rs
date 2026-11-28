@@ -363,6 +363,12 @@ mod tests {
         assert_eq!(overlord1_material_tag("FUN_00486500", 0x90), Some(40));
         assert_eq!(overlord1_material_tag("FUN_00488290", 0xD0), Some(43));
         assert_eq!(overlord1_material_tag("FUN_0048D650", 0x170), Some(40));
+        assert_eq!(overlord1_material_tag("FUN_0048D650", 0x90), Some(42));
+        assert_eq!(overlord1_material_tag("FUN_0048D650", 0x138), Some(49));
+        assert_eq!(overlord1_material_tag("FUN_00489E70", 0xCC), Some(45));
+        assert_eq!(overlord1_material_tag("FUN_0048E970", 0x90), Some(52));
+        assert_eq!(overlord1_material_tag("FUN_0048FC00", 0x98), Some(42));
+        assert_eq!(overlord1_material_tag("FUN_0077B490", 0x74), Some(26));
         assert_eq!(overlord1_material_tag("FUN_00486500", 0x99), None);
     }
 
@@ -399,6 +405,15 @@ mod tests {
         assert_eq!(
             overlord1_material_field_offset("Reflection Mask"),
             Some(0xd0)
+        );
+        assert_eq!(overlord1_material_field_offset("NormalMap"), Some(0x90));
+        assert_eq!(
+            overlord1_material_field_offset("Specular Color"),
+            Some(0x138)
+        );
+        assert_eq!(
+            overlord1_material_field_offset("Impact Material Type"),
+            Some(0x74)
         );
         assert_eq!(
             overlord1_material_field_offset("Specular Power (1.0-64.0)"),
