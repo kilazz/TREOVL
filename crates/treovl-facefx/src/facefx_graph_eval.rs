@@ -162,7 +162,9 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
         }
         let prop_count = u32_at(data, p) as usize;
         p += 4;
-        // prop objects are 0x20 bytes each (not present in observed files).
+        // `0x20` is the in-memory FxFaceGraphNodeUserProperty stride; the
+        // on-disk record is FxName (u32 count + count×u32) + one f32, so a
+        // one-hash property consumes 12 bytes. Observed files carry none.
         let props_bytes = prop_count * 32;
         if p + props_bytes > data.len() {
             return None;

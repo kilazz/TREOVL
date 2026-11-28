@@ -2732,9 +2732,13 @@ length/flags, `+0x10` f32 zeroed by `FLDZ`, `+0x14` f32 value written by
 `FUN_10010d20`, `+0x18`/`+0x1c` two zeroed ints. The archive reader is vtable
 slot `+0x0c` = `FUN_100107d0`: it reads two u32 through `FUN_10008020` (the
 on-disk `FxName` is `u32 count` + `count × u32`, per `FUN_10006150`) and one
-f32 through `FUN_10008080`, then writes it to `+0x14`. The remaining on-disk
-tail bytes of the 0x20 record are not referenced by this reader and remain
-unclassified; this is the only part of the layout still open.
+f32 through `FUN_10008080`, then writes it to `+0x14`. The array reader `FUN_1000D480` shows that `0x20` is the **in-memory** object
+stride (`uVar1 << 5` allocation, `+0x20` loop step), not an on-disk record size:
+each object is deserialized by the virtual `FUN_100107d0` call, which consumes
+only `FxName` (u32 count + count×u32) plus one f32. For the observed one-hash
+names that is 4 + 4 + 4 = **12 bytes on disk**. There are no tail bytes to
+classify; the previously reported "unknown tail" was a misreading of the
+0x20 in-memory stride as a disk record width.
 
 **2026-11-28 cleanup of false-positive parents.** Addresses
 0x9d2a28, 0x9d2b14, 0x9d2c48, 0x9d2d98 and 0x9d2a64 were checked by reading
@@ -4183,7 +4187,7 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 |---|---|---|---|---|
 | FaceFX `type → curve name` table | ✅ **embedded for 2 rigs** (`facefx_type_map.rs`, 6 minionmaster + 4 scarecrow bindings); other rigs via automatic `<rig>.types.json` probe | No — shipped rigs parse statically; new rigs get a map from the export pipeline | — closed | §6.10; `facefx_type_map.rs`, `facefx_mapping_probe.py` |
 | FXE graph start offset / tail bytes | ⚠ 24-byte longest-run detector ambiguous in 19/30 shipped FXE, but the compiled-graph parser+validator accepts 30/30 detected files (113 FXE scanned) | No — compile-level invariants disambiguate in practice | S | §6.8; `facefx_archive.rs::graph_detection_tests::shipped_graphs_parse_and_validate` |
-| `0x20` user-property on-disk layout | 🔬 in-memory offsets now recovered from constructor `FUN_100105d0`; archive reader `FUN_100107d0` consumes 2×u32 + f32 | Partly — tail bytes still unclassified | S | §6.9 addendum; below |
+| `0x20` user-property on-disk layout | ✅ **closed**: 0x20 is the *in-memory* object size; the on-disk record is `FxName` (`u32 count` + `count × u32`) followed by one f32 — 12 bytes for the usual one-hash name | No | — | §6.9 addendum; `FUN_1000D480`, `FUN_100107D0` |
 | name → TLV tag, materials | ✅ **122 links** dumped; **14** mirrored into `field_schema.rs` (`OVERLORD1_MATERIAL_SERIALIZER_TAGS`), the other 108 remain only in `offset_to_tag_o1.json` because they are class-specific and not yet assigned editor names | No — 14 cover the common fields | S | §6.14.2; `docs/research/offset_to_tag_o1.json` |
 | name → TLV tag, actor high tags | ✅ 13 pairs (`0x99..0xA7`) in Rust | No | S | §6.14.3; `FUN_0065BCC0` |
 | name → TLV tag, `80..93` / `250..254` | ⚠ empirical heuristic only, no serializer found | No — value shape only | M | §6.14.3; 374 procs scanned in `0x640000..0x660000`, zero hits |
