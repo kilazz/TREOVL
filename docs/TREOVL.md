@@ -3878,6 +3878,20 @@ runtime-decompressed data or this binary predates them.
   `head`, `_l`/`_r`, …) and image extensions (`.tif`/`.dds`/`.png`) into
   `ai_actions_discarded` with reason `image_name` / `bone_or_non_action_name`.
 
+**2026-11-28 AI action field layout from shipped data.** Static RE of the
+dispatcher `FUN_00582350` confirms action type ids `0x00460750..0x00460756`,
+but action serializers write tags through computed values, so a direct
+tag-name search was not productive. Instead, a corpus scan of all 176
+`baseline.prp` files found 14214 nested action containers and produced a field
+histogram: tag **22** carries the authored action name (variable-length
+string, 5973 hits; 20/21 also hold names in older archives but are f32 in
+1117/10926 cases), f32 fields at **26, 28, 29, 30, 32, 33**, u32 fields
+present in every action at **25** and **41**, a one-byte bool at **42**, and
+variable-length strings at **40** and **43**. Tags 44/45/47 showed payloads
+of thousands of bytes and are discarded as adjacent-data false positives.
+The Rust exporter now reads tag 22 as the action name. Exact engine-side field
+names remain unknown.
+
 ### 7.8 Sockets and effect receptors
 
 - **Sockets** — tags **86 / 128**. `character/import.rs:516`:
@@ -4196,7 +4210,7 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | FXE v1720 / three-name header | ⚠ no test file | No | S | §6.6; O1 files are all v1700 |
 | Tags `0x3481` / `0x5B8D44` / `0x377BA927` | ⚠ not in EXE as immediates | No | M | §7.6, §7.13 |
 | Material classes `0x00410624/26/36` → params | 🔬 constructors/vtables found, tag mapping partial | No | M | §6.14.2, §8.2 |
-| `ai_actions` (tag 88) field layout | 🔬 dispatch only | No | M | §7.8; `FUN_00582350` |
+| `ai_actions` (tag 88) field layout | ⚠ empirical layout recovered from 14214 action containers in 176 baseline PRPs: name = tag 22 (20/21 in older files), f32 fields 20/21/26/28/29/30/32/33, u32 flags 25/41, bool 42, strings 40/43; tags 44/45/47 with huge payloads are false positives from adjacent data | No — exporter now reads tag 22 | — | §7.7; `ai.rs::ai_layout_tests::ai_action_tag_histogram` (run with `cargo test -p treovl-core -- --ignored --nocapture`) |
 | O1/O2 for archives without FXE | ⚠ header fallback mislabels O2 | No — only affects the tag | S | §1.4, §3.6 |
 
 **Feature gaps** (product work, not research — kept separate from the table above):

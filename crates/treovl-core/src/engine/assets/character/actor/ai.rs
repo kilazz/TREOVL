@@ -59,7 +59,10 @@ pub fn parse_ai_behaviors(data: &[u8]) -> Vec<String> {
 
             if hi == 0x0046 && (mid == 0x40 || mid == 0x49) {
                 for (fid, fdata) in &fields {
-                    if (*fid == 20 || *fid == 21)
+                    // Tag 22 is the authored action name in shipped data;
+                    // 20/21 are kept for older archives where they hold a
+                    // length-prefixed name instead of a float.
+                    if (*fid == 20 || *fid == 21 || *fid == 22)
                         && let Some(s) = read_length_prefixed_string(fdata)
                     {
                         let clean = s.trim();
@@ -166,7 +169,10 @@ pub fn parse_ai_actions_detailed(data: &[u8]) -> ParsedAiActions {
                 let mut sec_val = None;
 
                 for (fid, fdata) in &fields {
-                    if (*fid == 20 || *fid == 21)
+                    // Tag 22 is the authored action name in shipped data;
+                    // 20/21 are kept for older archives where they hold a
+                    // length-prefixed name instead of a float.
+                    if (*fid == 20 || *fid == 21 || *fid == 22)
                         && let Some(s) = read_length_prefixed_string(fdata)
                     {
                         let clean = s.trim();
@@ -314,4 +320,52 @@ pub fn parse_ai_actions_detailed(data: &[u8]) -> ParsedAiActions {
 
 pub fn parse_ai_actions(data: &[u8]) -> Vec<ActorAiActionJson> {
     parse_ai_actions_detailed(data).actions
+}
+
+#[cfg(test)]
+mod ai_layout_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// Empirical field layout of the shipped AI action containers. The type
+    /// prefix `0x00460750..0x00460756` is scanned in every baseline PRP and
+    /// each authored TLV field id is counted with its payload length. This is
+    /// ground truth for the JSON export, not a guessed schema.
+    #[test]
+    #[ignore = "slow corpus scan over all unpacked baseline.prp files"]
+    fn ai_action_tag_histogram() {
+        let root = treovl_base::data::test_game_root().join("Extract");
+        let mut files = Vec::new();
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    if p.is_dir() { walk(&p, out); }
+                    else if p.file_name().is_some_and(|n| n == "baseline.prp") { out.push(p); }
+                }
+            }
+        }
+        walk(&root, &mut files);
+        let mut hist: BTreeMap<u32, BTreeMap<usize, usize>> = BTreeMap::new();
+        let mut actions = 0usize;
+        for f in &files {
+            let Ok(data) = std::fs::read(f) else { continue; };
+            if data.len() < 4 { continue; }
+            for off in 0..=data.len() - 4 {
+                let t = u32::from_le_bytes(data[off..off + 4].try_into().unwrap_or_default());
+                if (t >> 16) != 0x0046 || (t >> 8) & 0xFF != 0x07 { continue; }
+                if !(0x50..=0x56).contains(&(t & 0xFF)) { continue; }
+                let Ok((_, fields)) = parse_typed_container(&data[off..]) else { continue; };
+                actions += 1;
+                for (id, d) in &fields {
+                    *hist.entry(*id).or_default().entry(d.len()).or_default() += 1;
+                }
+            }
+        }
+        println!("AI prps={} actions={}", files.len(), actions);
+        for (id, lens) in hist.iter().filter(|(_, v)| v.values().sum::<usize>() > 20) {
+            println!("tag {id:3}: {:?}", lens.iter().take(6).collect::<Vec<_>>());
+        }
+        assert!(actions > 0, "no AI action containers found");
+    }
 }
