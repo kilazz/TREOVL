@@ -2866,18 +2866,18 @@ with `LessEqual` and no depth write, so solid geometry still occludes the grid.
 The former `build_gpu_grid_vertices` path remains only as a public helper; the
 line buffer now carries skeleton/debug overlays alone.
 
-**2026-11-28 terrain basis fix (geometry stood on its side).** The screenshot
-of `Tower_Spawnpit.omp` showed the heightfield as a huge near-vertical plane
-(camera framed at Y≈510 while heights only reach 128). Cause: the GUI applies
-the shared -90 X correction to both terrain and placed instances, but
-`parse_terrain_geometry` was building Y-up positions
-`(x*2, height, y*2)` — unlike the Z-up OMP instances — so only the terrain got
-rotated twice. Terrain positions are now built as `(x*2, y*2, height)`; after
-the shared correction they become a Y-up heightfield aligned with the objects
-(height on Y, grid on X/Z). The regression test
-`terrain_basis_is_z_up_before_correction` checks the shipped Spawning Pit map:
-height_max 127.94, grid extent 1022. glTF/OBJ exporters swap Y/Z back so their
-Y-up output is unchanged.
+**2026-11-28 OMP basis fix (no -90 X correction).** The screenshot of
+`Tower_Spawnpit.omp` showed the heightfield as a near-vertical plane and, after
+a first partial fix, objects lying on their side. A data check settled it:
+the shipped map's player spawn is `(194.1, 51.9, 328.2)` and spawners are
+`(244.5, 42.6, 326.3)`, `(414, 45, 294)` — X/Z spans hundreds, Y is the small
+elevation. OMP levels are therefore **already Y-up**; the fixed -90 X
+correction in `bake_level_transform` and in `terrain_part` was rotating every
+level on its side. Both correction blocks are gone, and the terrain heightfield
+stays in its authored `(x*2, height, y*2)` basis. The regression test
+`terrain_basis_is_y_up` in `terrain.rs` checks the Spawning Pit map with height
+on Y (max 127.94) and
+grid on X/Z (extent 1022). glTF/OBJ exporters are unchanged.
 
 **2026-11-28 `ps_PrimarySoil` formula ported to `terrain.wgsl`.** The terrain
 fragment now follows the shipped shader's structure: baked diffuse `t0` is

@@ -11,28 +11,24 @@ pub(crate) fn bake_level_transform(
     let [qx, qy, qz, qw] = inst.rotation;
     let rotation = glam::Quat::from_xyzw(qx, qy, qz, qw);
     let translation = glam::Vec3::from_array(inst.position);
-    // OMP instances and terrain are already Y-up (terrain y = 12..27 is the
-    // elevation). No basis conversion is needed for placed objects.
+    // OMP levels are authored Y-up: spawners carry (x, height, z) and the
+    // terrain heightfield uses the same basis. No extra -90 X correction is
+    // applied - it laid both objects and terrain on their side.
     let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
-    // Shipped OMP levels need a fixed -90 degree X correction. It is baked in
-    // here (not exposed as UI) so every opened level starts correctly oriented.
-    let correction = glam::Mat4::from_rotation_x((-90.0f32).to_radians());
     for p in &mut mesh.rest_positions {
         let world = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        let v = correction.transform_point3(world);
         *p = treovl_core::engine::math::Vector3 {
-            x: v.x,
-            y: v.y,
-            z: v.z,
+            x: world.x,
+            y: world.y,
+            z: world.z,
         };
     }
     for n in &mut mesh.rest_normals {
         let world = matrix.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
-        let v = correction.transform_vector3(world);
         *n = treovl_core::engine::math::Vector3 {
-            x: v.x,
-            y: v.y,
-            z: v.z,
+            x: world.x,
+            y: world.y,
+            z: world.z,
         };
     }
     mesh.has_skin_data = false;
