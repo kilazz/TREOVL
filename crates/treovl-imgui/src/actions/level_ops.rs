@@ -554,9 +554,41 @@ fn terrain_part(
             }
         })
         .collect();
-    // OMP heights are already on Y (spawners use (x, height, z)), so the
-    // heightfield is uploaded in its authored basis just like placed objects.
-    let bounds = [geom.min_pos, geom.max_pos];
+    let mut bounds = [geom.min_pos, geom.max_pos];
+    // Same fixed correction as placed objects.
+    let correction = glam::Mat4::from_rotation_x((-90.0f32).to_radians());
+    let mut positions: Vec<Vector3> = rest_positions;
+    let mut norm_out: Vec<Vector3> = rest_normals;
+    for p in &mut positions {
+        let v = correction.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
+        *p = Vector3 {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        };
+    }
+    for n in &mut norm_out {
+        let v = correction.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
+        *n = Vector3 {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+        };
+    }
+    if correction != glam::Mat4::IDENTITY {
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        for p in &positions {
+            let a = [p.x, p.y, p.z];
+            for k in 0..3 {
+                min[k] = min[k].min(a[k]);
+                max[k] = max[k].max(a[k]);
+            }
+        }
+        bounds = [min, max];
+    }
+    let rest_positions = positions;
+    let rest_normals = norm_out;
     let mesh = RenderSubmesh {
         name: "Terrain".into(),
         rest_positions,

@@ -2866,18 +2866,18 @@ with `LessEqual` and no depth write, so solid geometry still occludes the grid.
 The former `build_gpu_grid_vertices` path remains only as a public helper; the
 line buffer now carries skeleton/debug overlays alone.
 
-**2026-11-28 OMP basis fix (no -90 X correction).** The screenshot of
-`Tower_Spawnpit.omp` showed the heightfield as a near-vertical plane and, after
-a first partial fix, objects lying on their side. A data check settled it:
-the shipped map's player spawn is `(194.1, 51.9, 328.2)` and spawners are
-`(244.5, 42.6, 326.3)`, `(414, 45, 294)` — X/Z spans hundreds, Y is the small
-elevation. OMP levels are therefore **already Y-up**; the fixed -90 X
-correction in `bake_level_transform` and in `terrain_part` was rotating every
-level on its side. Both correction blocks are gone, and the terrain heightfield
-stays in its authored `(x*2, height, y*2)` basis. The regression test
-`terrain_basis_is_y_up` in `terrain.rs` checks the Spawning Pit map with height
-on Y (max 127.94) and
-grid on X/Z (extent 1022). glTF/OBJ exporters are unchanged.
+**2026-11-28 OMP basis check (-90 X belongs in the loader).** The
+`Tower_Spawnpit.omp` screenshots and a data probe settled the full chain:
+spawn is `(194.1, 51.9, 328.2)`, spawners `(244.5, 42.6, 326.3)` and
+`(414, 45, 294)` — X/Z span hundreds, Y is the small elevation, so authored
+data is Y-up. But every renderer vertex shader starts with the DX9 conversion
+`base_world_pos = (x, -z, y)`, i.e. it **expects Z-up buffer data**. Removing
+the loader's -90 X made the map stand vertically (confirmed by screenshot), so
+the correction is restored in both `bake_level_transform` and `terrain_part`:
+authored Y-up → -90 X → Z-up buffer → shader DX9 → Y-up world. The terrain
+heightfield stays authored as `(x*2, height, y*2)` and glTF/OBJ exporters are
+unchanged. `terrain_basis_is_y_up` in `terrain.rs` checks the shipped map with
+height on Y (max 127.94) and grid on X/Z (extent 1022) before the correction.
 
 **2026-11-28 `ps_PrimarySoil` formula ported to `terrain.wgsl`.** The terrain
 fragment now follows the shipped shader's structure: baked diffuse `t0` is
