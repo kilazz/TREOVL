@@ -3890,7 +3890,10 @@ present in every action at **25** and **41**, a one-byte bool at **42**, and
 variable-length strings at **40** and **43**. Tags 44/45/47 showed payloads
 of thousands of bytes and are discarded as adjacent-data false positives.
 The Rust exporter now reads tag 22 as the action name. Exact engine-side field
-names remain unknown.
+names are not recoverable from this binary: a bounded string/descriptor search
+found no action-specific label table (only generic `Behavior`/`Minion`/
+`Activation` descriptors for other classes), so the field ids above are the
+authoritative schema for shipped data.
 
 ### 7.8 Sockets and effect receptors
 
