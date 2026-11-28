@@ -426,8 +426,15 @@ mod actor_marker_diag {
         let insts = crate::engine::assets::world::map::extract_map_instances(&omp).unwrap();
         for inst in insts.iter().take(30) {
             println!(
-                "MARKER {} cat={} pos={:?} group={:?} template={:?}",
-                inst.name, inst.category, inst.position, inst.group_name, inst.template_ref
+                "MARKER {} cat={} pos={:?} group={:?} template={:?} tag22={:?} tag23={:?} ids={:?}",
+                inst.name,
+                inst.category,
+                inst.position,
+                inst.group_name,
+                inst.template_ref,
+                inst.tag22,
+                inst.tag23,
+                inst.mesh_ref_ids
             );
         }
     }

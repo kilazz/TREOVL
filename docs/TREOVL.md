@@ -2854,6 +2854,17 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 locator model search (negative).** The white cubes in
+`PlayerMap.omp` were checked against all 176 unpacked projects: neither
+`named_map.json` mesh/model entries nor `edit/meshes` contain assets named
+`ZoneMarker`, `PlacementObject`, `Entity_*`, `Sheep` or `Enemy`. The raw
+markers themselves carry `mesh_ref_ids=None`, `tag22=None`, `tag23=None`,
+`template=None` — there is no mesh reference in the data to resolve.
+`System Content1`/`System Content2` are unpacked and indexed (75/440 meshes:
+weapons, blockers, charms) but have no marker visuals. Unlike actor markers,
+which carry resource ids in tags 22/23, zone markers are pure editor anchors.
+A data-driven category→mesh override would be needed to show a model there.
+
 **2026-11-28 zero-origin marker cleanup.** `PlayerMap.omp` starts with two
 `Player 1` markers at `(0, 0, 0)` with no template reference. The character
 fallback turned them into a stray white character at the corner of the terrain.
