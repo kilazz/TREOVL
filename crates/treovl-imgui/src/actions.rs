@@ -256,7 +256,7 @@ mod character_ops;
 mod collision_ops;
 mod conversions;
 mod facefx_ops;
-mod level_ops;
+pub(crate) mod level_ops;
 mod library_ops;
 mod mods_ops;
 mod nla_ops;

@@ -32,7 +32,7 @@ impl SceneRenderer {
         let visible_level: Vec<&LevelPart> = self
             .level_parts
             .iter()
-            .filter(|p| self.level_part_visible(&p.bounds))
+            .filter(|p| self.level_part_visible(p))
             .collect();
         let has_parts = self.parts.iter().any(|p| p.enabled) || !visible_level.is_empty();
         let mut part_mats: Option<Vec<glam::Mat4>> = None;

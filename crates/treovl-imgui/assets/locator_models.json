@@ -1,7 +1,12 @@
 {
   "version": 1,
-  "note": "TREOVL interpretation, not game data: OMP markers without mesh references are drawn with these library meshes or hidden. Keys are OMP marker categories; values are AssetLibrary display names.",
-  "hidden_categories": [
+  "note": "TREOVL interpretation, not game data. category_meshes replaces marker cubes with library meshes; editor_categories lists the categories offered as visibility checkboxes in the viewport. Nothing is hidden by default.",
+  "editor_categories": [
+    "Entity",
+    "PlacementObject",
+    "PropObject",
+    "Mechanism",
+    "ZoneMarker",
     "LightMarker",
     "Player",
     "EnemyGroup",

@@ -114,6 +114,9 @@ pub struct ViewportSettings {
     pub skin_debug_bone: i32, // -1 = all bones
     pub character_preset_name: String,
     pub character_part: Option<usize>,
+    /// OMP marker categories hidden by the editor checkboxes. No category is
+    /// hidden unless the user checks it here.
+    pub hidden_marker_categories: std::collections::BTreeSet<String>,
 }
 
 impl Default for ViewportSettings {
@@ -146,6 +149,7 @@ impl Default for ViewportSettings {
             skin_debug_bone: -1,
             character_preset_name: "NewCharacter".into(),
             character_part: None,
+            hidden_marker_categories: std::collections::BTreeSet::new(),
         }
     }
 }

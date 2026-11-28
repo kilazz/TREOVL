@@ -126,6 +126,8 @@ pub struct SceneRenderer {
     width: u32,
     height: u32,
     // Viewport options
+    /// Marker categories hidden by the viewport checkboxes.
+    hidden_marker_categories: std::collections::BTreeSet<String>,
     show_grid: bool,
     show_axes: bool,
     wireframe: bool,
@@ -229,6 +231,7 @@ impl SceneRenderer {
             texture_view,
             width: width.max(1),
             height: height.max(1),
+            hidden_marker_categories: std::collections::BTreeSet::new(),
             show_grid: true,
             show_axes: true,
             wireframe: false,
@@ -295,6 +298,16 @@ impl SceneRenderer {
         });
         self.texture_view = self.texture.create_view(&Default::default());
         self.dirty = true;
+    }
+
+    pub fn set_hidden_marker_categories(
+        &mut self,
+        categories: &std::collections::BTreeSet<String>,
+    ) {
+        if &self.hidden_marker_categories != categories {
+            self.hidden_marker_categories = categories.clone();
+            self.dirty = true;
+        }
     }
 
     pub fn set_view_flags(

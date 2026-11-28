@@ -34,7 +34,7 @@ static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
 struct LocatorModels {
     version: u32,
     #[serde(default)]
-    hidden_categories: Vec<String>,
+    editor_categories: Vec<String>,
     #[serde(default)]
     category_meshes: std::collections::HashMap<String, String>,
 }
@@ -81,22 +81,19 @@ fn locator_model(
     Some((asset.chunk_path.clone(), stem))
 }
 
-/// A marker that failed all resolution paths becomes a cube unless its
-/// category is listed in `hidden_categories`. Hiding happens here, after
-/// resolution, so actor/VFX markers with real assets are still drawn.
-fn optional_marker_placeholder(
-    inst: &treovl_core::engine::assets::world::map::MapInstance,
-    label: Option<&str>,
-    kind: Option<&str>,
-) -> Option<crate::scene::LevelPart> {
-    if LOCATOR_MODELS
-        .hidden_categories
-        .iter()
-        .any(|c| c.eq_ignore_ascii_case(&inst.category))
-    {
-        return None;
-    }
-    Some(marker_placeholder(inst, label, kind))
+/// Categories offered as visibility checkboxes in the viewport toolbar.
+/// Visibility is controlled only by those checkboxes, never by the data file.
+pub(crate) fn marker_categories() -> &'static [String] {
+    static CATEGORIES: LazyLock<Vec<String>> = LazyLock::new(|| {
+        let mut out = LOCATOR_MODELS.editor_categories.clone();
+        for category in LOCATOR_MODELS.category_meshes.keys() {
+            if !out.iter().any(|c| c.eq_ignore_ascii_case(category)) {
+                out.push(category.clone());
+            }
+        }
+        out
+    });
+    &CATEGORIES
 }
 
 /// Build a small cube locator for an OMP marker that carries no mesh reference.
@@ -988,7 +985,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 if true {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -1002,7 +999,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 if true {
                                     missing_details
                                         .push(format!("{} [{}]", inst.name, inst.mesh_ref));
@@ -1021,7 +1018,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 continue;
                             }
                         }
@@ -1036,7 +1033,7 @@ impl App {
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
-                                if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                                parts.push(marker_placeholder(inst, template_label, template_kind));
                                 continue;
                             }
                         }
@@ -1047,7 +1044,7 @@ impl App {
                         let emitted = vfx_parts(inst, path, template_label.unwrap_or("vfx"));
                         if emitted.is_empty() {
                             placeholders += 1;
-                            if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                            parts.push(marker_placeholder(inst, template_label, template_kind));
                         } else {
                             vfx_parts_count += emitted.len();
                             parts.extend(emitted);
@@ -1072,7 +1069,7 @@ impl App {
                             continue;
                         }
                         placeholders += 1;
-                        if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                        parts.push(marker_placeholder(inst, template_label, template_kind));
                         if true {
                             missing_details.push(format!(
                                 "{} [{}] cat={} group={:?} ids={:?}",
@@ -1105,7 +1102,7 @@ impl App {
                     else {
                         missing += 1;
                         placeholders += 1;
-                        if let Some(part) = optional_marker_placeholder(inst, template_label, template_kind) { parts.push(part); }
+                        parts.push(marker_placeholder(inst, template_label, template_kind));
                         if true {
                             missing_details.push(format!("{} [{}]", inst.name, inst.mesh_ref));
                         }

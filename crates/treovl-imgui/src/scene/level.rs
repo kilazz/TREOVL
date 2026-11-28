@@ -155,7 +155,16 @@ impl SceneRenderer {
     }
 
     /// Conservative frustum test using the instance AABB in NDC.
-    pub(crate) fn level_part_visible(&self, bounds: &[[f32; 3]; 2]) -> bool {
+    pub(crate) fn level_part_visible(&self, part: &super::LevelPart) -> bool {
+        let category = part.detail.split(" | ").next().unwrap_or_default();
+        if self
+            .hidden_marker_categories
+            .iter()
+            .any(|hidden| hidden.eq_ignore_ascii_case(category))
+        {
+            return false;
+        }
+        let bounds = &part.bounds;
         let mut min = [f32::INFINITY; 2];
         let mut max = [f32::NEG_INFINITY; 2];
         for x in [bounds[0][0], bounds[1][0]] {

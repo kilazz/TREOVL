@@ -606,6 +606,7 @@ impl AppHandler {
                 }
                 s.set_selected(vp.selected_object);
                 s.set_selected_level_part(app.selected_level_part);
+                s.set_hidden_marker_categories(&vp.hidden_marker_categories);
                 if let Some(src) = terrain_source.as_ref() {
                     s.set_terrain_gpu(src.grid_w, src.grid_h, &src.tiles, &src.atlas);
                 }
