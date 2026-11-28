@@ -161,6 +161,7 @@ impl WgpuRenderer {
             is_skinning_enabled,
             debug_lines_len: debug_lines.len(),
             submesh_count: submeshes.len(),
+            terrain_epoch: self.terrain_epoch,
             terrain_bits: submeshes
                 .iter()
                 .enumerate()

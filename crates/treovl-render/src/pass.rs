@@ -165,7 +165,11 @@ impl WgpuRenderer {
                 if dc.terrain && dc.textured {
                     render_pass.set_pipeline(&self.pipelines.terrain_pipeline);
                     render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
-                    render_pass.set_bind_group(1, &dc.bind_group, &[]);
+                    render_pass.set_bind_group(
+                        1,
+                        self.terrain_bind_group.as_ref().unwrap_or(&dc.bind_group),
+                        &[],
+                    );
                 } else if dc.textured {
                     render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
                     render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);

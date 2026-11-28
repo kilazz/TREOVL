@@ -1,0 +1,74 @@
+// Bake terrain tile selection on the GPU. Input tile indices come from the
+// vertex colours; the 4x4 atlas is sampled with a mirrored repeat inside each
+// tile. Output is a diffuse image that terrain.wgsl samples with ordinary UVs.
+
+struct Params {
+    grid_w: u32,
+    grid_h: u32,
+    atlas_w: u32,
+    atlas_h: u32,
+};
+
+@group(0) @binding(0)
+var atlas: texture_2d<f32>;
+@group(0) @binding(1)
+var<storage, read> tiles: array<u32>;
+@group(0) @binding(2)
+var out_image: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(3)
+var<uniform> params: Params;
+
+fn mirror(v: f32, cell: f32) -> f32 {
+    let period = 2.0 * cell;
+    let t = (v % period + period) % period / cell;
+    return select(t, 2.0 - t, t > 1.0);
+}
+
+fn tile_pixel(world: vec2<f32>, index: u32) -> vec3<f32> {
+    let tile = clamp(index, 0u, 15u);
+    let tx = f32(tile % 4u);
+    let ty = f32(tile / 4u);
+    let cell = 64.0;
+    let u = (tx + 0.004 + mirror(world.x, cell) * 0.992) / 4.0;
+    let v = (ty + 0.004 + mirror(world.y, cell) * 0.992) / 4.0;
+    let x = min(u32(u * f32(params.atlas_w)), params.atlas_w - 1u);
+    let y = min(u32(v * f32(params.atlas_h)), params.atlas_h - 1u);
+    return textureLoad(atlas, vec2<i32>(i32(x), i32(y)), 0).rgb;
+}
+
+fn decode(t: u32) -> vec3<f32> {
+    return vec3<f32>(f32(t & 15u) / 15.0, f32((t >> 8u) & 15u) / 15.0, f32((t >> 16u) & 1u));
+}
+
+@compute @workgroup_size(8, 8)
+fn bake(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if gid.x >= params.grid_w * 4u || gid.y >= params.grid_h * 4u {
+        return;
+    }
+    let gx = gid.x / 4u;
+    let gy = gid.y / 4u;
+    let fx = f32(gid.x % 4u) / 4.0;
+    let fy = f32(gid.y % 4u) / 4.0;
+    let x1 = min(gx + 1u, params.grid_w - 1u);
+    let y1 = min(gy + 1u, params.grid_h - 1u);
+    let i00 = gy * params.grid_w + gx;
+    let i10 = gy * params.grid_w + x1;
+    let i01 = y1 * params.grid_w + gx;
+    let i11 = y1 * params.grid_w + x1;
+
+    let c00 = decode(tiles[i00]);
+    let c10 = decode(tiles[i10]);
+    let c01 = decode(tiles[i01]);
+    let c11 = decode(tiles[i11]);
+    let top = mix(c00, c10, vec3<f32>(fx));
+    let bottom = mix(c01, c11, vec3<f32>(fx));
+    let col = mix(top, bottom, vec3<f32>(fy));
+    let main = u32(round(col.r * 15.0));
+    let cliff = u32(round(col.b * 15.0));
+    let blend = clamp(col.g, 0.0, 1.0);
+    let world = vec2<f32>(f32(gx) + fx, f32(gy) + fy) * 2.0;
+    let a = tile_pixel(world, main);
+    let b = tile_pixel(world, cliff);
+    let rgb = mix(a, b, vec3<f32>(blend));
+    textureStore(out_image, vec2<i32>(i32(gid.x), i32(gid.y)), vec4<f32>(rgb, 1.0));
+}

@@ -304,6 +304,15 @@ pub(crate) struct MaterialSpherePreview {
     pub(crate) size: (u32, u32),
 }
 
+/// Terrain data handed to the renderer for GPU-side tile baking.
+pub(crate) struct TerrainSource {
+    pub(crate) grid_w: u32,
+    pub(crate) grid_h: u32,
+    /// main tile | blend<<8 | cliff tile<<16, one u32 per grid vertex.
+    pub(crate) tiles: Vec<u32>,
+    pub(crate) atlas: std::sync::Arc<(u32, u32, Vec<u8>)>,
+}
+
 /// State for the engine class/type browser panel.
 #[derive(Default)]
 pub(crate) struct ClassBrowserState {
@@ -428,6 +437,7 @@ pub(crate) struct App {
     pub(crate) level_explorer_filter: String,
     pub(crate) selected_level_part: Option<usize>,
     pub(crate) level_logic: Option<LevelLogic>,
+    pub(crate) terrain_source: Option<TerrainSource>,
     /// Editable transform of the active entity (Location / Rotation / Scale).
     pub(crate) transform: [[f32; 3]; 3],
     /// Last selection index for which a mesh was auto-loaded into the viewport.
@@ -525,6 +535,7 @@ impl App {
             level_explorer_filter: String::new(),
             selected_level_part: None,
             level_logic: None,
+            terrain_source: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
             last_loaded_selection: None,
             native_leaf: None,

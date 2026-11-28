@@ -47,6 +47,25 @@ impl SceneRenderer {
         self.dirty = true;
     }
 
+    /// Run the GPU terrain tile bake before the next frame is drawn.
+    pub fn set_terrain_gpu(
+        &mut self,
+        grid_w: u32,
+        grid_h: u32,
+        tiles: &[u32],
+        atlas: &std::sync::Arc<(u32, u32, Vec<u8>)>,
+    ) {
+        self.renderer.bake_terrain(
+            grid_w,
+            grid_h,
+            tiles,
+            &atlas.2,
+            atlas.0,
+            atlas.1,
+        );
+        self.dirty = true;
+    }
+
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
         // Frame the whole level instead of leaving the camera at the origin
         // inside the terrain plane.

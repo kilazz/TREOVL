@@ -2712,6 +2712,16 @@ contains 20 vtable records, including `TGCResource` 0x968ecc,
 base `0x95a4ec`. `TGCResourcePackSelection` 0x968fdc has base vtable 0x96b69c,
 identified as `TGCResourceManager` by its name getter at 0x96b6c8.
 
+**2026-11-28 terrain tile bake moved to GPU.** The CPU supersampling pass is
+gone. `terrain_bake.wgsl` is a compute shader that takes packed vertex tile
+indices (`main | blend<<8 | cliff<<16`) plus the atlas texture and writes the
+`grid*4` diffuse image into a storage texture; `terrain.wgsl` samples that
+GPU-owned texture through a dedicated bind group. `WgpuRenderer::bake_terrain`
+uploads the small index/atlas inputs and dispatches the pass once per level
+load. `TerrainSource` carries the data from the level loader to the render
+thread, and the render cache key includes a terrain epoch so rebakes invalidate
+the frame.
+
 **2026-11-28 Class Browser inheritance view.** The `Class Browser` tab now
 has a `Tree` toggle: it renders a parent/child tree built only from
 `engine_classes.json` (`vtables` base links), with an explicit
@@ -2729,8 +2739,11 @@ by `4 * COLOR.w`. `FUN_0051cff0` registers the `TerrainLightMap` and
 not an unpacked asset — there is no lightmap file in `Extract`. The terrain
 palette JSON contains no authored `Terrain Texture Scale` value, so the UV
 scale is a runtime constant. The terrain class vtable (0x96e528) exposes only
-name getters/destructors; the code that writes the vertex streams was not
-located in this bounded pass. Our CPU-baked atlas remains a practical
+name getters/destructors; the code that writes the vertex streams was not located in this bounded pass:
+`FUN_0051cff0` only registers shader constants, `FUN_005255d0` is the terrain
+constructor, and the terrain vtable exposes only name getters/destructors.
+`d3d9.dll` has a single import, so `CreateVertexBuffer` is reached through a COM
+vtable rather than an import, which makes a string/xref-only search insufficient. Our CPU-baked atlas remains a practical
 approximation, not the original game pipeline. These facts are also in the
 Class Browser `doc_facts` entry "Terrain shader streams".
 

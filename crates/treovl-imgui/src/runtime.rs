@@ -553,6 +553,7 @@ impl AppHandler {
             let (t, d, f) = s.timeline();
             (s.is_playing(), t, d, f)
         });
+        let terrain_source = app.terrain_source.take();
         let vp = app.viewport.clone();
         // Applying the rig every frame overwrote the embedded palette set by
         // load_mesh(); only apply it when the user actually picks a rig.
@@ -605,6 +606,9 @@ impl AppHandler {
                 }
                 s.set_selected(vp.selected_object);
                 s.set_selected_level_part(app.selected_level_part);
+                if let Some(src) = terrain_source.as_ref() {
+                    s.set_terrain_gpu(src.grid_w, src.grid_h, &src.tiles, &src.atlas);
+                }
                 s.set_far_plane(vp.far_plane);
                 s.set_fly_speed(vp.camera_speed);
                 // Keep the offscreen texture (and thus camera aspect ratio) in

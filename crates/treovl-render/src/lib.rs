@@ -151,6 +151,7 @@ struct RenderStateKey {
     is_skinning_enabled: bool,
     debug_lines_len: usize,
     submesh_count: usize,
+    terrain_epoch: u64,
     terrain_bits: u64,
     /// Changes whenever `set_particles` uploads a new animation frame.
     particle_epoch: u64,
@@ -207,6 +208,10 @@ pub struct WgpuRenderer {
     batch_vertex_capacity: usize,
     batch_index_capacity: usize,
     texture_cache: HashMap<TextureKey, CachedTextureResource>,
+    /// GPU-baked terrain diffuse and its texture bind group.
+    terrain_output: Option<wgpu::Texture>,
+    terrain_bind_group: Option<wgpu::BindGroup>,
+    terrain_epoch: u64,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
     view_proj: glam::Mat4,
@@ -221,6 +226,155 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
+    /// Bake the terrain tile atlas into a diffuse texture on the GPU.
+    /// `tiles` packs main index in bits 0..3, blend flag in bits 8..11 and
+    /// cliff index in bits 16..19, one u32 per terrain grid vertex.
+    pub fn bake_terrain(
+        &mut self,
+        grid_w: u32,
+        grid_h: u32,
+        tiles: &[u32],
+        atlas_rgba: &[u8],
+        atlas_w: u32,
+        atlas_h: u32,
+    ) {
+        let out_w = grid_w * 4;
+        let out_h = grid_h * 4;
+        let atlas = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Terrain Atlas"),
+            size: wgpu::Extent3d {
+                width: atlas_w,
+                height: atlas_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &atlas,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            atlas_rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(atlas_w * 4),
+                rows_per_image: Some(atlas_h),
+            },
+            wgpu::Extent3d {
+                width: atlas_w,
+                height: atlas_h,
+                depth_or_array_layers: 1,
+            },
+        );
+        let tile_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Terrain Tile Indices"),
+            size: (tiles.len() * 4).max(4) as wgpu::BufferAddress,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
+        let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Terrain Bake Params"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(
+            &param_buffer,
+            0,
+            bytemuck::cast_slice(&[grid_w, grid_h, atlas_w, atlas_h]),
+        );
+        let output = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("GPU Baked Terrain Diffuse"),
+            size: wgpu::Extent3d {
+                width: out_w,
+                height: out_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let atlas_view = atlas.create_view(&Default::default());
+        let output_view = output.create_view(&Default::default());
+        let bake_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Terrain Bake Bind Group"),
+            layout: &self.pipelines.terrain_bake_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Buffer(tile_buffer.as_entire_buffer_binding()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::Buffer(param_buffer.as_entire_buffer_binding()),
+                },
+            ],
+        });
+        let draw_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Terrain Draw Bind Group"),
+            layout: &self.pipelines.texture_bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+            ],
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Terrain Bake Encoder"),
+            });
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Terrain Bake Pass"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.pipelines.terrain_bake_pipeline);
+            pass.set_bind_group(0, &bake_bind, &[]);
+            pass.dispatch_workgroups(out_w.div_ceil(8), out_h.div_ceil(8), 1);
+        }
+        self.queue.submit(std::iter::once(encoder.finish()));
+        self.terrain_output = Some(output);
+        self.terrain_bind_group = Some(draw_bind);
+        self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
+    }
+
     /// Upload one frame of animated VFX particles.
     ///
     /// Empty input clears the pass. Each particle becomes six billboard
@@ -316,6 +470,9 @@ impl WgpuRenderer {
             batch_vertex_capacity: 0,
             batch_index_capacity: 0,
             texture_cache: HashMap::new(),
+            terrain_output: None,
+            terrain_bind_group: None,
+            terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
             view_proj: glam::Mat4::IDENTITY,
@@ -464,6 +621,9 @@ impl WgpuRenderer {
             batch_vertex_capacity: 0,
             batch_index_capacity: 0,
             texture_cache: HashMap::new(),
+            terrain_output: None,
+            terrain_bind_group: None,
+            terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
             view_proj: glam::Mat4::IDENTITY,

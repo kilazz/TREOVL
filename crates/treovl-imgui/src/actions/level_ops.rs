@@ -429,86 +429,26 @@ fn terrain_ground_texture(
     }
     None
 }
-fn atlas_tile_uv(world: (f32, f32), index: u32) -> (f32, f32) {
-    let tile = index.clamp(0, 15);
-    let tx = (tile % 4) as f32;
-    let ty = (tile / 4) as f32;
-    let cell = 64.0f32;
-    let mirror = |v: f32| {
-        let period = 2.0 * cell;
-        let t = (v.rem_euclid(period)) / cell;
-        if t <= 1.0 { t } else { 2.0 - t }
-    };
-    (
-        (tx + 0.004 + mirror(world.0) * 0.992) / 4.0,
-        (ty + 0.004 + mirror(world.1) * 0.992) / 4.0,
-    )
-}
-
-/// Bake one diffuse pixel per terrain grid cell. Selecting the tile per texel
-/// avoids the triangular boundaries produced by a per-triangle flat index.
-fn bake_terrain_diffuse(
+/// Pack terrain vertex colours into the GPU bake input: main tile (0..15),
+/// foliage blend (0..15), cliff tile (0..15).
+fn pack_terrain_tiles(
     geom: &treovl_core::engine::assets::world::terrain::TerrainGeometry,
-    atlas: &(u32, u32, Vec<u8>),
-) -> (u32, u32, Vec<u8>) {
-    let (aw, ah, pixels) = (atlas.0.max(1), atlas.1.max(1), &atlas.2);
-    let sample = |u: f32, v: f32| -> [u8; 3] {
-        let x = (u * aw as f32) as u32 % aw;
-        let y = (v * ah as f32) as u32 % ah;
-        let i = ((y * aw + x) as usize) * 4;
-        [pixels[i], pixels[i + 1], pixels[i + 2]]
-    };
-    // Four baked texels per grid cell keep the atlas detail sharp; one texel
-    // per cell stretched over the whole map looked soapy after filtering.
-    const SS: u32 = 4;
-    let gw = geom.width as u32;
-    let gh = geom.height as u32;
-    let w = gw * SS;
-    let h = gh * SS;
-    let mut out = vec![0u8; (w * h * 4) as usize];
-    let color_at = |x: u32, y: u32| -> [f32; 3] {
-        geom.colors[(y.min(gh - 1) * gw + x.min(gw - 1)) as usize]
-    };
-    for y in 0..h {
-        for x in 0..w {
-            let gx = x / SS;
-            let gy = y / SS;
-            let fx = (x % SS) as f32 / SS as f32;
-            let fy = (y % SS) as f32 / SS as f32;
-            let lerp = |a: f32, b: f32, t: f32| a * (1.0 - t) + b * t;
-            let c00 = color_at(gx, gy);
-            let c10 = color_at(gx + 1, gy);
-            let c01 = color_at(gx, gy + 1);
-            let c11 = color_at(gx + 1, gy + 1);
-            let color: [f32; 3] = std::array::from_fn(|k| {
-                let top = lerp(c00[k], c10[k], fx);
-                let bottom = lerp(c01[k], c11[k], fx);
-                lerp(top, bottom, fy)
-            });
-            let main = (color[0] * 15.0).round() as u32;
-            let cliff = (color[2] * 15.0).round() as u32;
-            let blend = color[1].clamp(0.0, 1.0);
-            let world = ((gx as f32 + fx) * 2.0, (gy as f32 + fy) * 2.0);
-            let (au, av) = atlas_tile_uv(world, main);
-            let (bu, bv) = atlas_tile_uv(world, cliff);
-            let a = sample(au, av);
-            let b = sample(bu, bv);
-            let o = ((y * w + x) * 4) as usize;
-            for k in 0..3 {
-                out[o + k] = (a[k] as f32 * (1.0 - blend) + b[k] as f32 * blend).round() as u8;
-            }
-            out[o + 3] = 255;
-        }
-    }
-    (w, h, out)
+) -> Vec<u32> {
+    geom.colors
+        .iter()
+        .map(|c| {
+            let main = (c[0] * 15.0).round() as u32 & 15;
+            let blend = (c[1] * 15.0).round() as u32 & 15;
+            let cliff = (c[2] * 15.0).round() as u32 & 15;
+            main | (blend << 8) | (cliff << 16)
+        })
+        .collect()
 }
-
-/// Decode the terrain chunk of an OMP into a renderable submesh.
 fn terrain_part(
     omp_bytes: &[u8],
     library: &treovl_core::engine::project::AssetLibrary,
     palette_name: Option<&str>,
-) -> Option<crate::scene::LevelPart> {
+) -> Option<(crate::scene::LevelPart, crate::state::TerrainSource)> {
     use treovl_core::engine::assets::parse_chunk_elements;
     use treovl_core::engine::assets::world::map::find_omp_master_table_offset;
     use treovl_core::engine::assets::world::terrain::parse_terrain_geometry;
@@ -550,13 +490,21 @@ fn terrain_part(
     } else {
         level_log(&format!("TERRAIN_GROUND_MISS palette={palette_name:?}"));
     }
-    // Bake the tile lookup per grid cell, then use ordinary UVs. A flat
-    // per-triangle index produced visible triangular steps at material borders.
-    let baked = ground
-        .as_ref()
-        .map(|(_, tex)| bake_terrain_diffuse(&geom, tex));
-    if let Some((w, h, _)) = baked.as_ref() {
-        level_log(&format!("TERRAIN_BAKED {w}x{h}"));
+    // The tile lookup is baked on the GPU from these packed indices; no CPU
+    // pixels are produced here.
+    let source = ground.as_ref().map(|(_, atlas)| crate::state::TerrainSource {
+        grid_w: geom.width as u32,
+        grid_h: geom.height as u32,
+        tiles: pack_terrain_tiles(&geom),
+        atlas: atlas.clone(),
+    });
+    if let Some(src) = source.as_ref() {
+        level_log(&format!(
+            "TERRAIN_GPU_SOURCE {}x{} tiles={}",
+            src.grid_w,
+            src.grid_h,
+            src.tiles.len()
+        ));
     }
     let uvs: Vec<Vector2> = (0..geom.height)
         .flat_map(|y| {
@@ -657,7 +605,8 @@ fn terrain_part(
         bones: Vec::new(),
         indices: geom.indices,
         uvs,
-        texture: baked.map(|(w, h, rgba)| std::sync::Arc::new((w, h, rgba))),
+        // The GPU bake owns the terrain diffuse; no CPU texture upload here.
+        texture: None,
         normal_texture: None,
         mask_texture: None,
         has_skin_data: false,
@@ -675,7 +624,7 @@ fn terrain_part(
         None => "Heightfield | no ground texture".into(),
     };
     part.bounds_are_world = true;
-    Some(part)
+    source.map(|src| (part, src))
 }
 
 pub(crate) fn level_log(text: &str) {
@@ -865,8 +814,9 @@ impl App {
                         .and_then(|pkg| pkg.environment.terrain_textures);
                 let terrain_loaded =
                     terrain_part(&bytes, &self.asset_library, palette_name.as_deref()).is_some_and(
-                        |part| {
+                        |(part, source)| {
                             level_log(&format!("TERRAIN_GROUND {}", part.detail));
+                            self.terrain_source = Some(source);
                             parts.push(part);
                             true
                         },
@@ -1161,6 +1111,7 @@ impl App {
                 }
                 self.selected_level_part = None;
                 self.level_logic = None;
+                self.terrain_source = None;
                 self.log("[*] Level instances cleared");
             }
             _ => {}

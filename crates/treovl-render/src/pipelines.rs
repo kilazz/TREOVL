@@ -5,6 +5,7 @@ use treovl_core::engine::math::MAX_SKIN_BONES;
 
 const SHADER_SRC: &str = include_str!("../shaders/mesh.wgsl");
 const TERRAIN_SHADER_SRC: &str = include_str!("../shaders/terrain.wgsl");
+const TERRAIN_BAKE_SRC: &str = include_str!("../shaders/terrain_bake.wgsl");
 const PARTICLE_SHADER_SRC: &str = include_str!("../shaders/particles.wgsl");
 const FLAT_SHADER_SRC: &str = include_str!("../shaders/mesh_flat.wgsl");
 
@@ -59,6 +60,9 @@ pub struct Pipelines {
     pub mesh_pipeline: wgpu::RenderPipeline,
     /// Heightfield splat: two atlas tiles blended per pixel.
     pub terrain_pipeline: wgpu::RenderPipeline,
+    /// GPU tile bake from vertex colours + atlas into a diffuse texture.
+    pub terrain_bake_pipeline: wgpu::ComputePipeline,
+    pub terrain_bake_layout: wgpu::BindGroupLayout,
     /// Untextured meshes: no group(1) texture bind group.
     pub mesh_flat_pipeline: wgpu::RenderPipeline,
     pub grid_pipeline: wgpu::RenderPipeline,
@@ -842,6 +846,69 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         cache: None,
     });
 
+    let terrain_bake_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Terrain Bake Shader"),
+        source: wgpu::ShaderSource::Wgsl(TERRAIN_BAKE_SRC.into()),
+    });
+    let terrain_bake_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("TREOVL Terrain Bake Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+        ],
+    });
+    let terrain_bake_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("TREOVL Terrain Bake Pipeline Layout"),
+        bind_group_layouts: &[Some(&terrain_bake_layout)],
+        immediate_size: 0,
+    });
+    let terrain_bake_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("TREOVL Terrain Bake Pipeline"),
+        layout: Some(&terrain_bake_pipeline_layout),
+        module: &terrain_bake_shader,
+        entry_point: Some("bake"),
+        compilation_options: wgpu::PipelineCompilationOptions::default(),
+        cache: None,
+    });
+
     let flat_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("TREOVL Flat Mesh Shader"),
         source: wgpu::ShaderSource::Wgsl(FLAT_SHADER_SRC.into()),
@@ -1268,6 +1335,8 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     Ok(Pipelines {
         mesh_pipeline,
         terrain_pipeline,
+        terrain_bake_pipeline,
+        terrain_bake_layout,
         mesh_flat_pipeline,
         grid_pipeline,
         particle_pipeline,
@@ -1592,7 +1661,7 @@ impl Pipelines {
 }
 #[cfg(test)]
 mod shader_tests {
-    use super::{FLAT_SHADER_SRC, SHADER_SRC, TERRAIN_SHADER_SRC};
+    use super::{FLAT_SHADER_SRC, SHADER_SRC, TERRAIN_BAKE_SRC, TERRAIN_SHADER_SRC};
 
     fn validate(src: &str, name: &str) {
         let module = wgpu::naga::front::wgsl::parse_str(src)
@@ -1610,5 +1679,6 @@ mod shader_tests {
         validate(SHADER_SRC, "mesh.wgsl");
         validate(FLAT_SHADER_SRC, "mesh_flat.wgsl");
         validate(TERRAIN_SHADER_SRC, "terrain.wgsl");
+        validate(TERRAIN_BAKE_SRC, "terrain_bake.wgsl");
     }
 }
