@@ -258,7 +258,11 @@ pub(super) fn probe_object(data: &[u8], filename_hint: &str) -> Option<SniffedAs
     let is_object_family = if data.len() >= 4 {
         let t = u32::from_le_bytes(data[0..4].try_into().unwrap_or_default());
         let hi = t >> 8;
-        hi == 0x004646 || hi == 0x004621 || hi == 0x004650 || t == 0x0041004B
+        hi == 0x004646
+            || hi == 0x004621
+            || hi == 0x004640
+            || hi == 0x004650
+            || t == 0x0041004B
     } else {
         false
     };
@@ -281,7 +285,12 @@ pub(super) fn probe_object(data: &[u8], filename_hint: &str) -> Option<SniffedAs
             || (w[3] == 0x00 && w[2] == 0x46 && (w[1] == 0x50 || w[1] == 0x46 || w[1] == 0x21))
     });
 
-    if !is_object_direct && !is_object_wrapped {
+    // A byte pattern inside arbitrary data (names, floats) is not enough:
+    // require a real Object typed container at a chunk boundary. OMP spawner
+    // records embed object ids in their payload but are not Object assets.
+    if !is_object_direct && !(is_object_wrapped
+        && crate::engine::assets::object::export::find_object_payload(data).is_some())
+    {
         return None;
     }
 

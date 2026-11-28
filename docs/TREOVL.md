@@ -2871,6 +2871,22 @@ fallback, so markers with real references are unaffected. The DONE log now
 reports `locator_models=N`. This is a deliberate editor interpretation, not
 shipped game data.
 
+**2026-11-28 OMP object sniffer false positives fixed.** A full `export-assets`
+pass over a standalone OMP unpack (`F:\zzzzzzzzzzzz`, 661 chunks) initially
+reported 25 processor errors: `TREMechanism` / `TRELightMarker` chunks failed
+with "Failed to locate inner Object typed container payload". Root cause was the
+sniffer's byte-pattern detection: an object type id appearing anywhere in the
+first 512 bytes of an OMP spawner record classified the whole chunk as
+`AssetKind::Object`. `find_object_payload()` in `object/export.rs` is now shared
+with `probe_object`, so a chunk is only an Object when a real typed container
+sits at a chunk boundary. `ActorPlacement` (`hi=0x004640`) was also added to the
+sniffer's direct-object family — it is a genuine object and a regression test
+still requires it to sniff as Object. The same export now completes with zero
+errors: 618 typed chunks validate with 0 trailing bytes and 0 roundtrip
+failures (595 unknown-tag warnings are expected OMP tags); 43 raw scalar/string
+chunks are intentionally not typed containers; `edit/raw_chunks` appears after
+`export-assets` (it is generated, not part of the raw unpack).
+
 **2026-11-28 locator model search (negative).** The white cubes in
 `PlayerMap.omp` were checked against all 176 unpacked projects: neither
 `named_map.json` mesh/model entries nor `edit/meshes` contain assets named

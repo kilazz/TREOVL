@@ -11,6 +11,50 @@ use crate::engine::assets::object::model::*;
 use crate::engine::assets::object::physics::*;
 use crate::engine::assets::object::placement::*;
 use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
+/// Find a genuine Object typed container wrapped in a chunk container.
+/// Shared with the sniffer so a stray object type id somewhere in the payload
+/// does not make an unrelated OMP record look like an Object asset.
+pub fn find_object_payload(data: &[u8]) -> Option<(u32, Vec<u8>)> {
+    let is_object_type = |t: u32| {
+        let hi = t >> 8;
+        matches!(
+            t,
+            0x0041004B
+                | 0x00464621
+                | 0x00464661
+                | 0x00464669
+                | 0x00464665
+                | 0x00462103
+                | 0x00462107
+                | 0x00464181
+                | 0x00464681
+        ) || hi == 0x004650
+            || hi == 0x004646
+            || hi == 0x004640
+            || hi == 0x004621
+    };
+    let (_, root_elements) = parse_chunk_elements(data).ok()?;
+    for (_, chunk_bytes) in &root_elements {
+        if chunk_bytes.len() >= 4 {
+            let t = u32::from_le_bytes(chunk_bytes[0..4].try_into().unwrap_or_default());
+            if is_object_type(t) {
+                return Some((t, chunk_bytes.clone()));
+            }
+        }
+        if let Ok((_, inner_elems)) = parse_chunk_elements(chunk_bytes) {
+            for (_, ic) in inner_elems {
+                if ic.len() >= 4 {
+                    let t = u32::from_le_bytes(ic[0..4].try_into().unwrap_or_default());
+                    if is_object_type(t) {
+                        return Some((t, ic.clone()));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
     if data.len() < 5 {
         bail!("Chunk data too short to be an Object Entity container.");
@@ -38,70 +82,8 @@ pub fn export_object(data: &[u8]) -> Result<ExtractedObject> {
     let (raw_type_id, elements) = if is_known_object {
         parse_typed_container(data)?
     } else {
-        let (_, root_elements) = parse_chunk_elements(data)?;
-        let mut found_payload: Option<Vec<u8>> = None;
-        let mut found_type = 0x00464621;
-
-        for (_, chunk_bytes) in &root_elements {
-            if chunk_bytes.len() >= 4 {
-                let t = u32::from_le_bytes(chunk_bytes[0..4].try_into().unwrap_or_default());
-                let t_hi = t >> 8;
-                if matches!(
-                    t,
-                    0x0041004B
-                        | 0x00464621
-                        | 0x00464661
-                        | 0x00464669
-                        | 0x00464665
-                        | 0x00462103
-                        | 0x00462107
-                        | 0x00464181
-                        | 0x00464681
-                ) || t_hi == 0x004650
-                    || t_hi == 0x004646
-                    || t_hi == 0x004640
-                    || t_hi == 0x004621
-                {
-                    found_type = t;
-                    found_payload = Some(chunk_bytes.clone());
-                    break;
-                }
-            }
-            if let Ok((_, inner_elems)) = parse_chunk_elements(chunk_bytes) {
-                for (_, ic) in inner_elems {
-                    if ic.len() >= 4 {
-                        let t = u32::from_le_bytes(ic[0..4].try_into().unwrap_or_default());
-                        let t_hi = t >> 8;
-                        if matches!(
-                            t,
-                            0x0041004B
-                                | 0x00464621
-                                | 0x00464661
-                                | 0x00464669
-                                | 0x00464665
-                                | 0x00462103
-                                | 0x00462107
-                                | 0x00464181
-                                | 0x00464681
-                        ) || t_hi == 0x004650
-                            || t_hi == 0x004646
-                            || t_hi == 0x004640
-                            || t_hi == 0x004621
-                        {
-                            found_type = t;
-                            found_payload = Some(ic.clone());
-                            break;
-                        }
-                    }
-                }
-            }
-            if found_payload.is_some() {
-                break;
-            }
-        }
-
-        let payload =
-            found_payload.context("Failed to locate inner Object typed container payload")?;
+        let (found_type, payload) =
+            find_object_payload(data).context("Failed to locate inner Object typed container payload")?;
         let (_, elems) = parse_typed_container(&payload)?;
         (found_type, elems)
     };
