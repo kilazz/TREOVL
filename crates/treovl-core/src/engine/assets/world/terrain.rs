@@ -443,6 +443,62 @@ mod terrain_diag {
         let (_, els) = parse_chunk_elements(&omp[off..]).unwrap();
         let (_, chunk) = els.iter().find(|(id, _)| *id == 20).unwrap();
         let g = parse_terrain_geometry(chunk).unwrap();
+        let height_at = |x: f32, z: f32| -> f32 {
+            let gx = (x / 2.0).round() as usize;
+            let gz = (z / 2.0).round() as usize;
+            g.positions
+                .get(gz * g.width + gx)
+                .map(|p| p[1])
+                .unwrap_or(f32::NAN)
+        };
+        let (_, inner) = parse_chunk_elements(chunk).unwrap();
+        let raw_points = inner
+            .iter()
+            .find(|(id, _)| *id == 33)
+            .map(|(_, d)| d)
+            .unwrap();
+        for (x, z) in [(97u32, 164u32), (207u32, 147u32), (122u32, 163u32)] {
+            let idx = (z * 512 + x) as usize;
+            let raw = u32::from_le_bytes(raw_points[idx * 4..idx * 4 + 4].try_into().unwrap());
+            println!(
+                "RAW_POINT grid=({x},{z}) raw=0x{raw:08X} h={:.1}",
+                g.positions[idx][1]
+            );
+        }
+        let mut stats = [[0.0f64; 2]; 5]; // direct, swap, mirror-x, mirror-z, half-grid
+        let mut n = 0usize;
+        for sp in pkg.spawners.iter().filter(|s| s.position[0] > 0.0) {
+            let [x, y, z] = sp.position;
+            let cands = [
+                height_at(x, z),
+                height_at(z, x),
+                height_at(1022.0 - x, z),
+                height_at(x, 1022.0 - z),
+                height_at(x * 0.5, z * 0.5),
+            ];
+            for (s, h) in stats.iter_mut().zip(cands) {
+                if h.is_finite() {
+                    s[0] += (y - h) as f64;
+                    s[1] += ((y - h) * (y - h)) as f64;
+                }
+            }
+            if n < 10 {
+                println!(
+                    "SPAWNER n={n} pos=({:.1},{:.1},{:.1}) h_direct={:.1} h_swap={:.1}",
+                    x, y, z, cands[0], cands[1]
+                );
+            }
+            n += 1;
+        }
+        for (i, s) in stats.iter().enumerate() {
+            if n > 0 {
+                println!(
+                    "ALIGN_STAT map{i} mean={:.2} rms={:.2}",
+                    s[0] / n as f64,
+                    (s[1] / n as f64).sqrt()
+                );
+            }
+        }
         let height_max = g
             .positions
             .iter()
@@ -453,8 +509,8 @@ mod terrain_diag {
             .iter()
             .map(|p| p[2])
             .fold(f32::NEG_INFINITY, f32::max);
-        // OMP is Y-up: spawners carry (x, height, z), so the heightfield must
-        // put elevation on Y and the grid on X/Z with no further correction.
+        // OMP is Y-up: spawners carry (x, height, z), so the heightfield puts
+        // elevation on Y and the grid on X/Z before the loader's -90 X.
         assert!((50.0..=128.0).contains(&height_max));
         assert!((1000.0..=1024.0).contains(&grid_z_max));
         println!(

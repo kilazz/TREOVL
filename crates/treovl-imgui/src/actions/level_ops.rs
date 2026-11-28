@@ -887,10 +887,19 @@ impl App {
                                     .unwrap_or_else(|| inst.mesh_ref.clone())
                             })
                     };
-                    let mut resolved_path: Option<PathBuf> = self
-                        .asset_library
-                        .resolve(&inst.mesh_ref, inst.mesh_ref_ids)
-                        .map(|asset| asset.chunk_path.clone());
+                    // The OMP template reference (dependency, object) is the
+                    // only dependency-scoped identity available. Raw ids from
+                    // field 60 are global chunk indices/ids and collide across
+                    // archives, so they must not outrank the template lookup.
+                    let mut resolved_path: Option<PathBuf> = inst
+                        .template_ref
+                        .and_then(|(dep, object)| template_lookup.get(&(dep, object)).cloned());
+                    if resolved_path.is_none() {
+                        resolved_path = self
+                            .asset_library
+                            .resolve(&inst.mesh_ref, inst.mesh_ref_ids)
+                            .map(|asset| asset.chunk_path.clone());
+                    }
                     if resolved_path.is_none()
                         && let Some(ids) = inst.mesh_ref_ids
                     {

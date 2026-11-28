@@ -2854,6 +2854,20 @@ is a runtime render target (`TerrainLightMap` / `TerrainShadow` constants
 registered by `FUN_0051CFF0`), so no on-disk asset can make it byte-exact;
 our two-light Lambert term in `terrain.wgsl` is a deliberate approximation.
 
+**2026-11-28 OMP mesh resolution audit (wrong objects fixed).** A library-wide
+audit of `Tower_Spawnpit.omp` showed why many placed meshes were wrong: the
+loader resolved `inst.mesh_ref_ids` through a **global** `by_chunk` map first.
+For example `PLAYERSIDE` with ids `[8, 2036427856, 824210021]` resolved to
+`Breakables_Sewers/.../chunk_0008_id0x1.bin`, and `Player 1_3` with
+`[103, 73, 15]` to `Breakables_Sewers/.../chunk_0103_id0x60.bin` — arbitrary
+first-alphabetical matches, not the referenced archive. The OMP template
+reference `(dependency, object)` is dependency-scoped and maps to the correct
+mesh through `build_object_template_index`, but it was reached only after the
+bogus global hit. Level loading now tries the template reference first, then
+the named asset, and only then raw ids; `AssetLibrary::resolve` also prefers a
+named match over global chunk ids. The audit is kept as the ignored test
+`omp_resolution_audit` in `library.rs`.
+
 **2026-11-28 infinite viewport-filling ground grid.** The old grid was a
 finite line buffer whose radius came from the Far slider, so at wide zoom it
 ended in the middle of the viewport. `fs_infinite_grid` in `mesh.wgsl` replaces

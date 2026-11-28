@@ -533,6 +533,12 @@ impl AssetLibrary {
 
     /// Resolve a mesh reference by name or by the chunk ids decoded from OMP.
     pub fn resolve(&self, name: &str, ids: Option<[u32; 3]>) -> Option<&LibraryAsset> {
+        // A named reference is authoritative: raw OMP ids are global chunk
+        // indices and collide across every unpacked archive.
+        let key = normalize_asset_tag(name);
+        if let Some(asset) = self.by_name.get(&key).and_then(|i| self.assets.get(*i)) {
+            return Some(asset);
+        }
         if let Some(ids) = ids {
             for id in ids {
                 // Zero is a marker/template slot in OMP id triples and maps to
@@ -545,8 +551,7 @@ impl AssetLibrary {
                 }
             }
         }
-        let key = normalize_asset_tag(name);
-        self.by_name.get(&key).and_then(|i| self.assets.get(*i))
+        None
     }
 
     /// Pick the character that should be spawned for an OMP actor marker.
@@ -945,5 +950,39 @@ mod tests {
                 .map(|a| a.project.as_str()),
             Some("Test")
         );
+    }
+}
+
+#[cfg(test)]
+mod resolution_audit {
+    use super::*;
+
+    #[test]
+    #[ignore = "scans the whole game library"]
+    fn omp_resolution_audit() {
+        let root = treovl_base::data::test_game_root();
+        let lib = AssetLibrary::scan_unpacked(&root.join("Extract")).unwrap();
+        let omp = std::fs::read(root.join("Maps/Tower/Tower_Spawnpit.omp")).unwrap();
+        let insts = crate::engine::assets::world::map::extract_map_instances(&omp).unwrap();
+        let mut checked = 0usize;
+        for inst in insts.iter().filter(|i| !i.mesh_ref.is_empty()) {
+            let name_hit = lib
+                .by_name
+                .get(&normalize_asset_tag(&inst.mesh_ref))
+                .map(|i| lib.assets[*i].chunk_path.clone());
+            let id_hit = lib
+                .resolve(&inst.mesh_ref, inst.mesh_ref_ids)
+                .map(|a| a.chunk_path.clone());
+            if name_hit.is_some() || id_hit.is_some() {
+                println!(
+                    "RES_AUDIT ref={} ids={:?} by_name={:?} by_resolve={:?}",
+                    inst.mesh_ref, inst.mesh_ref_ids, name_hit, id_hit
+                );
+                checked += 1;
+            }
+            if checked >= 12 {
+                break;
+            }
+        }
     }
 }
