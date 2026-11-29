@@ -2915,9 +2915,10 @@ our OMP parser:
   sampled value becomes the main/cliff blend, so LM sliders change the visible
   material blend live (the bake re-runs on parameter changes). Its uniform
   buffer is 80 bytes (8 u32 + 2 vec4 + u32, padded to 16); a 64-byte buffer
-  caused a GPU validation crash on level open. Six cells of the shipped
-  `TexC_NEW` atlas are empty `(0,16,0)`; `tile_pixel` now detects near-black
-  samples and falls back to tile 0's colour instead of drawing black holes.
+  caused a GPU validation crash on level open. The shipped `TexC_NEW` 4x4
+  diffuse atlas has one truly empty cell (tile 15); the other dark cells are
+  legitimate soil/rock. `tile_pixel` substitutes tile 0 only for index 15, so
+  dark materials are not clobbered.
   The terrain
   WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
