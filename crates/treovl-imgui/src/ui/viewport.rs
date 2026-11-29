@@ -452,16 +452,28 @@ pub(crate) fn draw_object_toolbar(
     let mut msk_inv = vp.mask_debug[5] >= 2.0;
     styled_toggle(ui, "Inv", &mut msk_inv);
     vp.mask_debug[5] = (if msk_flip { 1.0 } else { 0.0 }) + (if msk_inv { 2.0 } else { 0.0 });
-    // ---- TIDX: colour channel scale/offset for TileIndex -----------------
+    // ---- TIDX: per-channel scale/offset, each with exact numeric input ----
     ui.separator();
-    ui.text_colored(theme::accent::GOLD, "TIDX");
-    ui.same_line();
-    dbg_slider("RSc", 0.0, 4.0, &mut vp.tile_debug[0]);
-    dbg_slider("GSc", 0.0, 4.0, &mut vp.tile_debug[1]);
-    dbg_slider("BSc", 0.0, 4.0, &mut vp.tile_debug[2]);
-    dbg_slider("ROf", -1.0, 1.0, &mut vp.tile_debug[3]);
-    dbg_slider("GOf", -1.0, 1.0, &mut vp.tile_debug[4]);
-    dbg_slider("BOf", -1.0, 1.0, &mut vp.tile_debug[5]);
+    let tidx_slider = |label: &str, min: f32, max: f32, value: &mut f32| {
+        ui.text(label);
+        ui.same_line();
+        ui.set_next_item_width(52.0);
+        ui.slider(format!("##tidx_{label}"), min, max, value);
+        ui.same_line();
+        ui.set_next_item_width(52.0);
+        ui.input_float(format!("##tidx_in_{label}"), value);
+        ui.same_line();
+    };
+    for (channel, scale, offset) in [
+        ("R", 0usize, 3usize),
+        ("G", 1, 4),
+        ("B", 2, 5),
+    ] {
+        ui.text_colored(theme::accent::GOLD, channel);
+        ui.same_line();
+        tidx_slider(&format!("{channel}Sc"), 0.0, 4.0, &mut vp.tile_debug[scale]);
+        tidx_slider(&format!("{channel}Of"), -1.0, 1.0, &mut vp.tile_debug[offset]);
+    }
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");

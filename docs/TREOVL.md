@@ -2915,7 +2915,8 @@ our OMP parser:
   (light term only), 19 TileIndex (packed main/cliff/blend values via a storage
   buffer and the flat vertex index). A dedicated `MSK` row controls
   SoilMask/MaskBlend independently of LM (scale/offset/rotation/flip/invert),
-  and a `TIDX` row remaps TileIndex R/G/B scale/offset. The Studio Workspace
+  and a `TIDX` row remaps TileIndex per channel: R/G/B each get a scale and
+  offset, both slider and exact numeric input. The Studio Workspace
   window now forces a 460px height (`Condition::Always`) because `imgui.ini`
   persisted a shorter size and hid the new rows. TileIndex revealed that the bake decoded
   `cliff` as a single bit, forcing mask=1 regions onto empty atlas tile 15;
