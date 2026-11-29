@@ -600,7 +600,11 @@ fn terrain_part(
             let xx = x.min(w as usize - 1);
             let yy = y.min(h as usize - 1);
             let byte = data[yy * (w as usize / 2) + xx / 2];
-            if xx.is_multiple_of(2) { byte >> 4 } else { byte & 0x0F }
+            if xx.is_multiple_of(2) {
+                byte >> 4
+            } else {
+                byte & 0x0F
+            }
         };
         let scale = 4usize;
         let ow = w as usize * scale;

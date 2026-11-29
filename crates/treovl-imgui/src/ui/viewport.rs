@@ -386,8 +386,13 @@ pub(crate) fn draw_object_toolbar(
     let lm_slider = |label: &str, min: f32, max: f32, value: &mut f32| {
         ui.text(label);
         ui.same_line();
-        ui.set_next_item_width(62.0);
+        ui.set_next_item_width(58.0);
         ui.slider(format!("##lm_{label}"), min, max, value);
+        ui.same_line();
+        // Exact numeric entry next to the slider; ImGui sliders also allow
+        // typing on double-click, but this makes it explicit.
+        ui.set_next_item_width(56.0);
+        ui.input_float(format!("##lm_in_{label}"), value);
         ui.same_line();
     };
     lm_slider("SclU", -4.0, 4.0, &mut vp.lightmap_scale[0]);
