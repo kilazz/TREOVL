@@ -926,9 +926,11 @@ pub(crate) fn draw_docked_workspace(
     // inside Dear ImGui. Drag a tab to dock it anywhere.
     let k = keys();
 
-    // No fixed size: the toolbar grew with the MARK and LM rows, and a
-    // persisted 118px height hid the new controls.
-    ui.window(k.studio.label("Studio Workspace")).build(|| {
+    // imgui.ini persists the user-resized height; force enough room for the
+    // MARK / LM / MSK / TIDX rows so the debug controls are never hidden.
+    ui.window(k.studio.label("Studio Workspace"))
+        .size([1100.0, 460.0], dear_imgui_rs::Condition::Always)
+        .build(|| {
         super::workspace::draw_workspace_progress(ui, is_busy, progress_value, progress_label);
         draw_object_toolbar(
             ui,
