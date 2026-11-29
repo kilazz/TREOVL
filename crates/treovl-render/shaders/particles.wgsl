@@ -44,6 +44,11 @@ fn vs_particle(input: ParticleInput) -> ParticleOutput {
 
 @fragment
 fn fs_particle(input: ParticleOutput) -> @location(0) vec4<f32> {
+    // Debug views inspect terrain/mesh buffers; additive VFX must not paint
+    // over them (their yellow specks survived SolidWhite/SolidBlack).
+    if scene.cascade.w > 0.5 {
+        discard;
+    }
     let radius = length(input.uv);
     let falloff = clamp(1.0 - radius, 0.0, 1.0);
     return vec4<f32>(input.color.rgb * falloff, input.color.a * falloff);

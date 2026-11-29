@@ -2911,7 +2911,8 @@ our OMP parser:
   green = base soil, red = cliff, mixed = actual blend weight. The LM/MSK
   toolbar row controls it. Terrain also honours the other `Buf` modes 1–12
   with mesh-like semantics (normal, tangent, linear depth, AO/shadow/SSR
-  placeholders, gloss, source). `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the
+  placeholders, gloss, source). VFX particles discard themselves in any debug
+  mode so their specks do not survive SolidWhite/SolidBlack. `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the
   whole scene solid black or
   white in all vertex pipelines, to isolate geometry from texture/lighting. It
   uses the same transformed UV and invert flag as the lighting term, so LM
