@@ -2923,6 +2923,19 @@ our OMP parser:
 claimed by another processor; the folder is generated, not part of the raw
 unpack. The diagnostic decoders used for this pass were temporary.
 
+**2026-11-28 full OMP field audit (`SlaveCamp.omp`).** Field 11 is the
+dependency **index** for actor markers (values like 61, 41, 5 match the parsed
+dependency records), not a table position — template builders now index both
+spellings, and mesh resolution rose from **0 to 332 of 1285** marked spawners.
+Field 60 triples are not mesh ids either: they are `(small id, ASCII4, ASCII4)`
+name chunks, e.g. `[8, 0x79616C50, 0x31207265]` = `"Play" + "er 1"`,
+`[9, "Half", "ling"]`, `[8, "b_sl", "aves"]`. Tags 22/23 are fixed-point X/Z
+(x2 rounded), so these markers genuinely carry no mesh link. Master field
+`0x24` is 36.0 on Spawning Pit and 16.0 on SlaveCamp, `0x26` is 1 on all five
+maps checked, `0x28` is 1 on all but PlayerMap; semantics remain unknown.
+Environment day/night presets are parsed (`Env Wizard Fight` /
+`Env Wizard Fight red dark`) but lighting presets are still set manually.
+
 **2026-11-28 OMP template reference audit (`SlaveCamp.omp`).** The map has
 1325 spawners, 1285 carrying a field-11 reference, but none resolve to a mesh:
 e.g. `Entity_13` yields `(dep=0, object=58)` while dependency 0

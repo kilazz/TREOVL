@@ -634,20 +634,23 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), PathBuf> {
-        // Field 11 stores the dependency *position* in the OMP table, not the
-        // index value written inside the dependency record.
-        let projects: HashMap<String, u32> = dependencies
+        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
+        // but some markers carry a table position. Index both spellings.
+        let projects: HashMap<String, Vec<u32>> = dependencies
             .iter()
             .enumerate()
             .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename)
-                    .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
+                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
+                    (
+                        stem.to_string_lossy().into_owned(),
+                        vec![dep.index, pos as u32],
+                    )
+                })
             })
             .collect();
         let mut index = HashMap::new();
         for asset in &self.assets {
-            let Some(dep) = projects.get(&asset.project) else {
+            let Some(deps) = projects.get(&asset.project) else {
                 continue;
             };
             let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
@@ -663,7 +666,9 @@ impl AssetLibrary {
                 if let Some(mesh) = self.resolve_identity(&key)
                     && mesh.kind == LibraryKind::Mesh
                 {
-                    index.insert((*dep, object), mesh.chunk_path.clone());
+                    for dep in deps {
+                        index.insert((*dep, object), mesh.chunk_path.clone());
+                    }
                     break;
                 }
             }
@@ -678,20 +683,23 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), String> {
-        // Field 11 stores the dependency *position* in the OMP table, not the
-        // index value written inside the dependency record.
-        let projects: HashMap<String, u32> = dependencies
+        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
+        // but some markers carry a table position. Index both spellings.
+        let projects: HashMap<String, Vec<u32>> = dependencies
             .iter()
             .enumerate()
             .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename)
-                    .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
+                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
+                    (
+                        stem.to_string_lossy().into_owned(),
+                        vec![dep.index, pos as u32],
+                    )
+                })
             })
             .collect();
         let mut labels = HashMap::new();
         for asset in &self.assets {
-            let Some(dep) = projects.get(&asset.project) else {
+            let Some(deps) = projects.get(&asset.project) else {
                 continue;
             };
             let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
@@ -705,7 +713,9 @@ impl AssetLibrary {
             };
             for key in mesh_identity_keys(&bytes) {
                 if let Some(resolved) = self.resolve_identity(&key) {
-                    labels.insert((*dep, object), resolved.display_name.clone());
+                    for dep in deps {
+                        labels.insert((*dep, object), resolved.display_name.clone());
+                    }
                     break;
                 }
             }
@@ -718,20 +728,23 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), PathBuf> {
-        // Field 11 stores the dependency *position* in the OMP table, not the
-        // index value written inside the dependency record.
-        let projects: HashMap<String, u32> = dependencies
+        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
+        // but some markers carry a table position. Index both spellings.
+        let projects: HashMap<String, Vec<u32>> = dependencies
             .iter()
             .enumerate()
             .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename)
-                    .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
+                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
+                    (
+                        stem.to_string_lossy().into_owned(),
+                        vec![dep.index, pos as u32],
+                    )
+                })
             })
             .collect();
         let mut paths = HashMap::new();
         for asset in &self.assets {
-            let Some(dep) = projects.get(&asset.project) else {
+            let Some(deps) = projects.get(&asset.project) else {
                 continue;
             };
             let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
@@ -745,7 +758,9 @@ impl AssetLibrary {
             };
             for key in mesh_identity_keys(&bytes) {
                 if let Some(resolved) = self.resolve_identity(&key) {
-                    paths.insert((*dep, object), resolved.chunk_path.clone());
+                    for dep in deps {
+                        paths.insert((*dep, object), resolved.chunk_path.clone());
+                    }
                     break;
                 }
             }
@@ -759,20 +774,23 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), String> {
-        // Field 11 stores the dependency *position* in the OMP table, not the
-        // index value written inside the dependency record.
-        let projects: HashMap<String, u32> = dependencies
+        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
+        // but some markers carry a table position. Index both spellings.
+        let projects: HashMap<String, Vec<u32>> = dependencies
             .iter()
             .enumerate()
             .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename)
-                    .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
+                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
+                    (
+                        stem.to_string_lossy().into_owned(),
+                        vec![dep.index, pos as u32],
+                    )
+                })
             })
             .collect();
         let mut kinds = HashMap::new();
         for asset in &self.assets {
-            let Some(dep) = projects.get(&asset.project) else {
+            let Some(deps) = projects.get(&asset.project) else {
                 continue;
             };
             let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
@@ -786,7 +804,9 @@ impl AssetLibrary {
             };
             for key in mesh_identity_keys(&bytes) {
                 if let Some(resolved) = self.resolve_identity(&key) {
-                    kinds.insert((*dep, object), format!("{:?}", resolved.kind));
+                    for dep in deps {
+                        kinds.insert((*dep, object), format!("{:?}", resolved.kind));
+                    }
                     break;
                 }
             }
