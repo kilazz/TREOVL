@@ -348,6 +348,10 @@ impl WgpuRenderer {
             inv_view_proj: view_proj.inverse().to_cols_array(),
             lightmap_uv: options.lightmap_uv,
             lightmap_extra: options.lightmap_extra,
+            mask_debug0: options.mask_debug0,
+            mask_debug1: options.mask_debug1,
+            tile_debug0: options.tile_debug0,
+            tile_debug1: options.tile_debug1,
             params: [
                 // Buffer debug views need the full lit path to reach the end of
                 // fs_main, so ignore the Flat/Unlit preset while debugging.

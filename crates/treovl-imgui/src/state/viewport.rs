@@ -124,6 +124,11 @@ pub struct ViewportSettings {
     pub lightmap_tuning: [f32; 4],
     /// Invert the sampled lightmap luminance (flags bit 1 in lightmap_extra.w).
     pub lightmap_invert: bool,
+    /// Dedicated SoilMask/MaskBlend transform: scaleU, scaleV, offU, offV,
+    /// rotation(deg), flags (bit 0 flip V, bit 1 invert).
+    pub mask_debug: [f32; 6],
+    /// TileIndex channel remap: scaleR, scaleG, scaleB, offR, offG, offB.
+    pub tile_debug: [f32; 6],
 }
 
 impl Default for ViewportSettings {
@@ -161,6 +166,8 @@ impl Default for ViewportSettings {
             lightmap_offset: [0.25, 0.0],
             lightmap_tuning: [0.0, 0.0, 0.55, 0.0],
             lightmap_invert: false,
+            mask_debug: [0.5, 1.0, 0.25, 0.0, 0.0, 0.0],
+            tile_debug: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0],
         }
     }
 }

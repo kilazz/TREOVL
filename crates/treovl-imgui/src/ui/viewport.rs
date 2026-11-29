@@ -430,6 +430,38 @@ pub(crate) fn draw_object_toolbar(
     } else if vp.debug_view == 14 || vp.debug_view == 15 {
         vp.debug_view = 0;
     }
+    // ---- MSK: SoilMask / MaskBlend transform, separate from LM ------------
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "MSK");
+    ui.same_line();
+    let dbg_slider = |label: &str, min: f32, max: f32, value: &mut f32| {
+        ui.text(label);
+        ui.same_line();
+        ui.set_next_item_width(56.0);
+        ui.slider(format!("##dbg_{label}"), min, max, value);
+        ui.same_line();
+    };
+    dbg_slider("ScU", -4.0, 4.0, &mut vp.mask_debug[0]);
+    dbg_slider("ScV", -4.0, 4.0, &mut vp.mask_debug[1]);
+    dbg_slider("OfU", -1.0, 1.0, &mut vp.mask_debug[2]);
+    dbg_slider("OfV", -1.0, 1.0, &mut vp.mask_debug[3]);
+    dbg_slider("Rot", -180.0, 180.0, &mut vp.mask_debug[4]);
+    let mut msk_flip = vp.mask_debug[5] % 2.0 >= 0.5;
+    styled_toggle(ui, "Flip", &mut msk_flip);
+    ui.same_line();
+    let mut msk_inv = vp.mask_debug[5] >= 2.0;
+    styled_toggle(ui, "Inv", &mut msk_inv);
+    vp.mask_debug[5] = (if msk_flip { 1.0 } else { 0.0 }) + (if msk_inv { 2.0 } else { 0.0 });
+    // ---- TIDX: colour channel scale/offset for TileIndex -----------------
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "TIDX");
+    ui.same_line();
+    dbg_slider("RSc", 0.0, 4.0, &mut vp.tile_debug[0]);
+    dbg_slider("GSc", 0.0, 4.0, &mut vp.tile_debug[1]);
+    dbg_slider("BSc", 0.0, 4.0, &mut vp.tile_debug[2]);
+    dbg_slider("ROf", -1.0, 1.0, &mut vp.tile_debug[3]);
+    dbg_slider("GOf", -1.0, 1.0, &mut vp.tile_debug[4]);
+    dbg_slider("BOf", -1.0, 1.0, &mut vp.tile_debug[5]);
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");

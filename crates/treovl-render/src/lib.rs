@@ -68,6 +68,10 @@ pub struct RenderOptions {
     pub lightmap_uv: [f32; 4],
     /// rotation(rad), intensity, ambient, flip_v.
     pub lightmap_extra: [f32; 4],
+    pub mask_debug0: [f32; 4],
+    pub mask_debug1: [f32; 4],
+    pub tile_debug0: [f32; 4],
+    pub tile_debug1: [f32; 4],
 }
 
 /// One point light from a level marker.

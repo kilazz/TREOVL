@@ -31,6 +31,10 @@ struct SceneUniform {
     // Editor-controlled lightmap UV transform.
     lightmap_uv: vec4<f32>, // scale_u, scale_v, offset_u, offset_v
     lightmap_extra: vec4<f32>, // rotation, intensity, ambient, flip_v
+    mask_debug0: vec4<f32>, // SoilMask scaleU/V, offsetU/V
+    mask_debug1: vec4<f32>, // rotation, flags, 0, 0
+    tile_debug0: vec4<f32>, // TileIndex R/G/B scale
+    tile_debug1: vec4<f32>, // TileIndex R/G/B offset
 };
 
 struct BonesUniform {
@@ -195,7 +199,7 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
                 f32(packed & 15u) / 15.0,
                 f32((packed >> 16u) & 15u) / 15.0,
                 f32((packed >> 8u) & 15u) / 15.0,
-            );
+            ) * scene.tile_debug0.xyz + scene.tile_debug1.xyz;
         }
         var dbg_out: FragOut;
         dbg_out.color = vec4<f32>(color, 1.0);
@@ -204,9 +208,21 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
         return dbg_out;
     }
     if debug_id == 13u || debug_id == 16u {
-        let sampled = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
+        // Dedicated MSK controls, independent of the LM lighting sliders.
+        let m_centred = in.tex_coords - vec2<f32>(0.5);
+        let m_angle = scene.mask_debug1.x;
+        let m_rot = vec2<f32>(
+            m_centred.x * cos(m_angle) - m_centred.y * sin(m_angle),
+            m_centred.x * sin(m_angle) + m_centred.y * cos(m_angle),
+        );
+        var m_uv = m_rot * scene.mask_debug0.xy + vec2<f32>(0.5) + scene.mask_debug0.zw;
+        let m_flags = u32(scene.mask_debug1.y);
+        if (m_flags & 1u) != 0u {
+            m_uv.y = 1.0 - m_uv.y;
+        }
+        let sampled = textureSampleLevel(t_lightmap, s_lightmap, m_uv, 0.0).r;
         var mask = sampled;
-        if (flags & 2u) != 0u {
+        if (m_flags & 2u) != 0u {
             mask = 1.0 - sampled;
         }
         // 16 shows the semantic choice: green = base soil, red = cliff, mixed

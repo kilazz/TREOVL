@@ -112,6 +112,10 @@ fn update_material_sphere(
     let options = treovl_render::RenderOptions {
         lightmap_uv: [0.5, 1.0, 0.25, 0.0],
         lightmap_extra: [0.0, 0.0, 0.55, 0.0],
+        mask_debug0: [0.5, 1.0, 0.25, 0.0],
+        mask_debug1: [0.0, 0.0, 0.0, 0.0],
+        tile_debug0: [1.0, 1.0, 1.0, 0.0],
+        tile_debug1: [0.0, 0.0, 0.0, 0.0],
         is_skinning_enabled: false,
         show_grid: false,
         show_axes: false,
@@ -623,6 +627,7 @@ impl AppHandler {
                         vp.lightmap_tuning[3],
                     ],
                 );
+                s.set_debug_params(vp.mask_debug, vp.tile_debug);
                 if let Some(src) = terrain_source.as_ref() {
                     s.set_terrain_gpu(
                         src.grid_w,

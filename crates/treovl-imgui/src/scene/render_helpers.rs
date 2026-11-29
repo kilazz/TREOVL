@@ -246,6 +246,10 @@ impl SceneRenderer {
             bounds_max: self.bounds_max,
             lightmap_uv: self.lightmap_uv,
             lightmap_extra: self.lightmap_extra,
+            mask_debug0: [self.mask_debug[0], self.mask_debug[1], self.mask_debug[2], self.mask_debug[3]],
+            mask_debug1: [self.mask_debug[4].to_radians(), self.mask_debug[5], 0.0, 0.0],
+            tile_debug0: [self.tile_debug[0], self.tile_debug[1], self.tile_debug[2], 0.0],
+            tile_debug1: [self.tile_debug[3], self.tile_debug[4], self.tile_debug[5], 0.0],
         }
     }
 }

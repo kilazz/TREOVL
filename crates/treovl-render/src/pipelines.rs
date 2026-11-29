@@ -45,6 +45,10 @@ pub struct SceneUniform {
     pub lightmap_uv: [f32; 4],
     /// rotation(rad), intensity, ambient, flip_v.
     pub lightmap_extra: [f32; 4],
+    pub mask_debug0: [f32; 4],
+    pub mask_debug1: [f32; 4],
+    pub tile_debug0: [f32; 4],
+    pub tile_debug1: [f32; 4],
 }
 
 #[repr(C)]
@@ -1870,7 +1874,7 @@ mod shader_tests {
         assert_eq!(std::mem::offset_of!(SceneUniform, inv_view_proj), 544);
         assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_uv), 608);
         assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_extra), 624);
-        assert_eq!(std::mem::size_of::<SceneUniform>(), 640);
+        assert_eq!(std::mem::size_of::<SceneUniform>(), 704);
     }
 
     #[test]
