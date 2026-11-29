@@ -2926,7 +2926,13 @@ unpack. The diagnostic decoders used for this pass were temporary.
 **2026-11-28 full OMP field audit (`SlaveCamp.omp`).** Field 11 is the
 dependency **index** for actor markers (values like 61, 41, 5 match the parsed
 dependency records), not a table position — template builders now index both
-spellings, and mesh resolution rose from **0 to 332 of 1285** marked spawners.
+spellings, and the template index now also seeds direct `MESH\N` entries
+(field 11 sometimes addresses a mesh, not an OBJ). Mesh resolution rose from
+**0 to 780 of 1285** marked spawners (Entity 351, PlacementObject 206,
+LightMarker 59, Player 1 48, b_thrower1 42, Mechanism 49, Halflings 25).
+The remaining 421 Entity misses all point at dep 0/1 with object 45/52/59 —
+not addressable in those dependency archives; likely a shared character-table
+index rather than an OMP dependency.
 Field 60 triples are not mesh ids either: they are `(small id, ASCII4, ASCII4)`
 name chunks, e.g. `[8, 0x79616C50, 0x31207265]` = `"Play" + "er 1"`,
 `[9, "Half", "ling"]`, `[8, "b_sl", "aves"]`. Tags 22/23 are fixed-point X/Z

@@ -649,6 +649,27 @@ impl AssetLibrary {
             })
             .collect();
         let mut index = HashMap::new();
+        // Some field-11 references point straight at a MESH entry instead of
+        // going through an OBJ asset (e.g. dep 61 object 40 = MESH\40). Seed
+        // those first; OBJ-derived identities below take precedence.
+        for asset in &self.assets {
+            if asset.kind != LibraryKind::Mesh {
+                continue;
+            }
+            let Some(deps) = projects.get(&asset.project) else {
+                continue;
+            };
+            let Some((_, mesh_id)) = asset.key.rsplit_once("MESH\\") else {
+                continue;
+            };
+            if let Ok(mesh_id) = mesh_id.parse::<u32>() {
+                for dep in deps {
+                    index
+                        .entry((*dep, mesh_id))
+                        .or_insert_with(|| asset.chunk_path.clone());
+                }
+            }
+        }
         for asset in &self.assets {
             let Some(deps) = projects.get(&asset.project) else {
                 continue;
