@@ -46,7 +46,18 @@ fn tile_pixel(world: vec2<f32>, index: u32) -> vec3<f32> {
     let v = (ty + 0.004 + mirror(world.y, cell) * 0.992) / 4.0;
     let x = min(u32(u * f32(params.atlas_w)), params.atlas_w - 1u);
     let y = min(u32(v * f32(params.atlas_h)), params.atlas_h - 1u);
-    return textureLoad(atlas, vec2<i32>(i32(x), i32(y)), 0).rgb;
+    let rgb = textureLoad(atlas, vec2<i32>(i32(x), i32(y)), 0).rgb;
+    // Several atlas cells in shipped terrain textures are empty (0,16,0).
+    // Fall back to tile 0's colour at the same world position so those slots
+    // do not punch black holes in the heightfield.
+    if max(rgb.r, max(rgb.g, rgb.b)) < 0.06 {
+        let fu = (0.004 + mirror(world.x, cell) * 0.992) / 4.0;
+        let fv = (0.004 + mirror(world.y, cell) * 0.992) / 4.0;
+        let fx = min(u32(fu * f32(params.atlas_w)), params.atlas_w - 1u);
+        let fy = min(u32(fv * f32(params.atlas_h)), params.atlas_h - 1u);
+        return textureLoad(atlas, vec2<i32>(i32(fx), i32(fy)), 0).rgb;
+    }
+    return rgb;
 }
 
 fn decode(t: u32) -> vec3<f32> {
