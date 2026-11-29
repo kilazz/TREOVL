@@ -69,6 +69,16 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
     if count < min_count {
         return None;
     }
+    // Cheap plausibility pre-check: arbitrary chunks whose length happens to be
+    // a multiple of 144 used to reach the full validator and produce a wall of
+    // "451/456 invalid bone records" warnings. A real skeleton starts with a
+    // printable ASCII bone name and a finite unit quaternion.
+    let first = &slice[..144];
+    let name_hint = first[..16].iter().any(|b| b.is_ascii_alphabetic());
+    let rot_w = f32::from_le_bytes(first[108..112].try_into().unwrap_or_default());
+    if !name_hint || !rot_w.is_finite() || rot_w.abs() > 2.0 {
+        return None;
+    }
 
     let mut bones = Vec::with_capacity(count);
     let mut invalid_count = 0usize;
@@ -282,6 +292,12 @@ pub fn parse_facefx_master_bones(data: &[u8]) -> Option<Vec<ObjectBone>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_arbitrary_144_byte_multiple_data() {
+        let data = vec![0x37u8; 144 * 456];
+        assert!(try_parse_bones(&data, 2).is_none());
+    }
 
     #[test]
     fn parses_facefx_master_bones_at_unaligned_start() {

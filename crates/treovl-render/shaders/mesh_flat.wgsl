@@ -15,6 +15,9 @@ struct SceneUniform {
     point_meta: vec4<f32>, // x/y: count flags, z: camera near, w: camera far
     point_positions: array<vec4<f32>, 8>,
     point_colors: array<vec4<f32>, 8>,
+    inv_view_proj: mat4x4<f32>,
+    lightmap_uv: vec4<f32>,
+    lightmap_extra: vec4<f32>,
 };
 
 struct BonesUniform {
@@ -89,7 +92,9 @@ struct FlatFragOut {
 fn fs_flat(in: VertexOutput) -> FlatFragOut {
     let n = normalize(in.world_normal);
     let light = clamp(dot(n, normalize(vec3<f32>(0.35, 0.8, 0.45))) * 0.55 + 0.45, 0.0, 1.0);
-    let base = vec3<f32>(0.68, 0.72, 0.78) * light * scene.extras.x;
+    // LM Amb is scene-wide: untextured meshes get the same ambient lift.
+    let base = (vec3<f32>(0.68, 0.72, 0.78) + vec3<f32>(scene.lightmap_extra.z))
+        * light * scene.extras.x;
     let src = vec4<f32>(base, 1.0);
 
     let dbg = u32(scene.cascade.w);

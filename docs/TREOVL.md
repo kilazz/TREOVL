@@ -2903,7 +2903,9 @@ our OMP parser:
   a fixed 118px height that hid the MARK/LM rows. Terrain diffuse bake emits
   8 pixels per grid cell (4096x4096 for 512x512); the on-disk lightmap is
   bilinearly upsampled 4x to 2048x2048. Each LM slider has an adjacent
-  `input_float` field for exact numeric entry. `lightmap_extra.w` is a bit
+  `input_float` field for exact numeric entry. The `Amb` value is a scene-wide
+  ambient term: terrain adds it to the baked map, `mesh.wgsl` and
+  `mesh_flat.wgsl` add it to object lighting too. `lightmap_extra.w` is a bit
   field: bit 0 flips V, bit 1 inverts the sampled luminance (`Inv` checkbox). Defaults sample the whole map
   once (scale 1, no rotation), so both halves remain available to experiment.
   The 3D axis gizmo now draws X/Y/Z letters from line-segment glyphs. The old auto-scan of `parent.parent`
@@ -2920,6 +2922,14 @@ our OMP parser:
 `export-assets` emits these under `edit/raw_chunks` only when they are not
 claimed by another processor; the folder is generated, not part of the raw
 unpack. The diagnostic decoders used for this pass were temporary.
+
+**2026-11-28 bone-sniffer false-positive warnings.** Repeated
+`try_parse_bones: 451/456 invalid bone records (first at +0x0)` messages came
+from arbitrary chunks whose byte length happened to be a multiple of the 144
+bone stride (e.g. `Structures Palisade/chunk_0253_id0xF6.bin`, 65,664 bytes =
+456 records of noise). `try_parse_bones` now pre-checks the first record for a
+printable ASCII bone name and a finite quaternion; obvious non-skeletons are
+rejected before the full validator, with a regression test.
 
 **2026-11-28 OMP object sniffer false positives fixed.** A full `export-assets`
 pass over a standalone OMP unpack (`F:\zzzzzzzzzzzz`, 661 chunks) initially

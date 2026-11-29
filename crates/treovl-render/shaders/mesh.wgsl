@@ -12,6 +12,8 @@ struct SceneUniform {
     point_colors: array<vec4<f32>, 8>, // rgb color, a intensity
     // Inverse view-projection for the fullscreen infinite grid.
     inv_view_proj: mat4x4<f32>,
+    lightmap_uv: vec4<f32>,
+    lightmap_extra: vec4<f32>,
 };
 
 struct BonesUniform {
@@ -437,7 +439,10 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         }
         point_light += ndl * color.rgb * color.a * attenuation * mix(0.25, 1.0, light_shadow);
     }
-    let lighting_base = ambient + shadowed_key * key_tint + fill_diff + back_diff + env_base + point_light;
+    // The LM Amb slider is a scene-wide ambient term: terrain adds it to the
+    // baked lightmap, meshes add it directly so untextured objects are lit too.
+    let lighting_base = ambient + vec3<f32>(scene.lightmap_extra.z)
+        + shadowed_key * key_tint + fill_diff + back_diff + env_base + point_light;
     let spec_color = vec3<f32>(spec) * brightness;
     // Reflection-free source for the next frame's SSR resolve.
     let src_color = tex_color.rgb * lighting_base * brightness + spec_color;
