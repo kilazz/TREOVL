@@ -2882,7 +2882,12 @@ our OMP parser:
   of them (e.g. `main_texture_idx=0` averages 1.36, `=1` averages 5.77). This is a
   strong candidate for the per-vertex lighting/occlusion data that the shipped
   `ps_PrimarySoil` samples from `Texels1` — the earlier conclusion that the
-  lightmap exists only as a runtime render target needs revising. The loader
+  lightmap exists only as a runtime render target needs revising. A later
+  statistical pass argues against the lightmap reading: field `0x25` values
+  0 and 15 dominate (219k / 34k of 262k), intermediate values 3/7/8/12/14
+  are ~1.3k each; average terrain slope rises 56.9 (mask 0) → 88.7 (mask 15),
+  and mean distance from map centre falls 201 → 164. This is a per-vertex
+  **soil/cliff blend mask**, not a distance-based LOD and not a lightmap. The loader
   now unpacks field `0x25` to one byte per vertex, uploads it as an Rgba8Unorm
   texture (group 3 of the terrain pipeline), and `terrain.wgsl` samples it at
   the baked terrain UV as the additive `t13` term. Levels without the field
