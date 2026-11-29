@@ -2907,7 +2907,10 @@ our OMP parser:
   additive lighting term defaults to Int 0 / Amb 0.55 — the texture can still
   be sampled via the LM controls for experiments. The `Buf` combo gained a
   `SoilMask` debug view (index 13) that renders field `0x25` in grayscale.
-  `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the whole scene solid black or
+  `MaskBlend` (Buf 16) colours the same transformed mask semantically:
+  green = base soil, red = cliff, mixed = actual blend weight. The LM/MSK
+  toolbar row controls it. `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the
+  whole scene solid black or
   white in all vertex pipelines, to isolate geometry from texture/lighting. It
   uses the same transformed UV and invert flag as the lighting term, so LM
   scale/offset/rotation can be tuned while watching the raw mask. Default

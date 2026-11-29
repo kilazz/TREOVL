@@ -305,6 +305,7 @@ pub(crate) fn draw_object_toolbar(
         "SoilMask",
         "SolidBlack",
         "SolidWhite",
+        "MaskBlend",
     ];
     let mut debug_index = vp.debug_view as usize;
     if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {
@@ -384,7 +385,7 @@ pub(crate) fn draw_object_toolbar(
     }
     // ---- LIGHTMAP: live UV/tiling controls for the on-disk OMP map --------
     ui.separator();
-    ui.text_colored(theme::accent::GOLD, "LM");
+    ui.text_colored(theme::accent::GOLD, "LM/MSK");
     ui.same_line();
     let lm_slider = |label: &str, min: f32, max: f32, value: &mut f32| {
         ui.text(label);

@@ -175,14 +175,21 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     // Debug view 13: show the soil/cliff mask (field 0x25) in grayscale with
     // the same LM scale/offset/rotation/flip/invert the lighting term uses,
     // so the sliders can be tuned while looking at the raw map.
-    if u32(scene.cascade.w) == 13u {
+    let debug_id = u32(scene.cascade.w);
+    if debug_id == 13u || debug_id == 16u {
         let sampled = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
         var mask = sampled;
         if (flags & 2u) != 0u {
             mask = 1.0 - sampled;
         }
+        // 16 shows the semantic choice: green = base soil, red = cliff, mixed
+        // values are the actual blend weight fed to the bake.
+        var color = vec3<f32>(mask);
+        if debug_id == 16u {
+            color = mix(vec3<f32>(0.1, 0.8, 0.2), vec3<f32>(0.9, 0.2, 0.15), mask);
+        }
         var dbg_out: FragOut;
-        dbg_out.color = vec4<f32>(vec3<f32>(mask), 1.0);
+        dbg_out.color = vec4<f32>(color, 1.0);
         dbg_out.normal = vec4<f32>(0.5, 0.5, 1.0, 1.0);
         dbg_out.ssr_color = dbg_out.color;
         return dbg_out;
