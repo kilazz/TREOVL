@@ -301,7 +301,8 @@ impl WgpuRenderer {
             .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
         let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Bake Params"),
-            size: 64,
+            // Params struct: 8 u32 (32B) + 2 vec4 (32B) + u32, padded to 16.
+            size: 80,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -317,7 +318,7 @@ impl WgpuRenderer {
         }
         let use_mask = u32::from(self.terrain_lightmap_view.is_some());
         params.extend_from_slice(&use_mask.to_le_bytes());
-        params.resize(64, 0);
+        params.resize(80, 0);
         self.queue.write_buffer(&param_buffer, 0, &params);
         let output = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("GPU Baked Terrain Diffuse"),

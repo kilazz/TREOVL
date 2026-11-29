@@ -2913,7 +2913,9 @@ our OMP parser:
   half of the 512-wide map. The same transform now runs inside
   `terrain_bake.wgsl`: the soil mask is bound at compute bindings 4/5 and its
   sampled value becomes the main/cliff blend, so LM sliders change the visible
-  material blend live (the bake re-runs on parameter changes). The terrain
+  material blend live (the bake re-runs on parameter changes). Its uniform
+  buffer is 80 bytes (8 u32 + 2 vec4 + u32, padded to 16); a 64-byte buffer
+  caused a GPU validation crash on level open. The terrain
   WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
