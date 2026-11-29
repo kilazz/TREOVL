@@ -2932,7 +2932,11 @@ spellings, and the template index now also seeds direct `MESH\N` entries
 LightMarker 59, Player 1 48, b_thrower1 42, Mechanism 49, Halflings 25).
 The remaining 421 Entity misses all point at dep 0/1 with object 45/52/59 —
 not addressable in those dependency archives; likely a shared character-table
-index rather than an OMP dependency.
+index rather than an OMP dependency. That hypothesis was checked against the
+782-entry library character index: entries 45/52/59 are unrelated actors
+(`Rose`, `Virgin_TowerObject_Dummy`, `Dead Dwarf 1`), so the library's scan
+order is not the game's table either. Resolving these 421 refs needs the
+engine's own character registry, not the unpacked archives.
 Field 60 triples are not mesh ids either: they are `(small id, ASCII4, ASCII4)`
 name chunks, e.g. `[8, 0x79616C50, 0x31207265]` = `"Play" + "er 1"`,
 `[9, "Half", "ling"]`, `[8, "b_sl", "aves"]`. Tags 22/23 are fixed-point X/Z
