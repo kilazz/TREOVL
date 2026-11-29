@@ -195,6 +195,32 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
         return dbg_out;
     }
 
+    // Remaining Buf modes use the same semantics as mesh.wgsl so terrain can
+    // be inspected with the whole debug toolbar, not just soil/cliff masks.
+    if debug_id >= 1u && debug_id <= 12u {
+        var color = shaded;
+        if debug_id == 1u || debug_id == 2u || debug_id == 12u {
+            color = n * 0.5 + vec3<f32>(0.5);
+        } else if debug_id == 3u {
+            color = normalize(vec3<f32>(n.z, 0.0, -n.x)) * 0.5 + vec3<f32>(0.5);
+        } else if debug_id == 4u {
+            let near = max(scene.point_meta.z, 0.0001);
+            let far = max(scene.point_meta.w, near + 0.001);
+            let d = in.clip_position.z / in.clip_position.w;
+            let linear = near * far / max(far - d * (far - near), 0.0001);
+            color = vec3<f32>(clamp(linear / 200.0, 0.0, 1.0));
+        } else if debug_id == 5u || debug_id == 6u || debug_id == 7u {
+            color = vec3<f32>(1.0);
+        } else if debug_id == 9u {
+            color = vec3<f32>(0.5);
+        }
+        var dbg_out: FragOut;
+        dbg_out.color = vec4<f32>(color, 1.0);
+        dbg_out.normal = vec4<f32>(n * 0.5 + vec3<f32>(0.5), 1.0);
+        dbg_out.ssr_color = dbg_out.color;
+        return dbg_out;
+    }
+
     var out: FragOut;
     out.color = vec4<f32>(shaded, 1.0);
     out.normal = vec4<f32>(n * 0.5 + vec3<f32>(0.5), 1.0);

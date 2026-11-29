@@ -2909,7 +2909,9 @@ our OMP parser:
   `SoilMask` debug view (index 13) that renders field `0x25` in grayscale.
   `MaskBlend` (Buf 16) colours the same transformed mask semantically:
   green = base soil, red = cliff, mixed = actual blend weight. The LM/MSK
-  toolbar row controls it. `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the
+  toolbar row controls it. Terrain also honours the other `Buf` modes 1–12
+  with mesh-like semantics (normal, tangent, linear depth, AO/shadow/SSR
+  placeholders, gloss, source). `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the
   whole scene solid black or
   white in all vertex pipelines, to isolate geometry from texture/lighting. It
   uses the same transformed UV and invert flag as the lighting term, so LM
