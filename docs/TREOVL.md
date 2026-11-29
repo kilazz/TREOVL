@@ -2906,8 +2906,9 @@ our OMP parser:
   main/cliff blend weight (fallback: foliage value for older maps), and the
   additive lighting term defaults to Int 0 / Amb 0.55 — the texture can still
   be sampled via the LM controls for experiments. The `Buf` combo gained a
-  `SoilMask` debug view (index 13) that renders field `0x25` in grayscale at
-  the authored terrain UV, bypassing all LM sliders. The terrain WGSL struct must
+  `SoilMask` debug view (index 13) that renders field `0x25` in grayscale. It
+  uses the same transformed UV and invert flag as the lighting term, so LM
+  scale/offset/rotation can be tuned while watching the raw mask. The terrain WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
   `scene_uniform_lightmap_layout`). The Studio Workspace window no longer has

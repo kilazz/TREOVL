@@ -163,10 +163,15 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     let shaded = 4.0 * color_w * (dl0 + dl1 + t13 + vec3<f32>(spec))
         * t0.rgb * scene.extras.x;
 
-    // Debug view 13: show the native soil/cliff mask (field 0x25) in
-    // grayscale at the authored terrain UV, independent of LM sliders.
+    // Debug view 13: show the soil/cliff mask (field 0x25) in grayscale with
+    // the same LM scale/offset/rotation/flip/invert the lighting term uses,
+    // so the sliders can be tuned while looking at the raw map.
     if u32(scene.cascade.w) == 13u {
-        let mask = textureSampleLevel(t_lightmap, s_lightmap, in.tex_coords, 0.0).r;
+        let sampled = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
+        var mask = sampled;
+        if (flags & 2u) != 0u {
+            mask = 1.0 - sampled;
+        }
         var dbg_out: FragOut;
         dbg_out.color = vec4<f32>(vec3<f32>(mask), 1.0);
         dbg_out.normal = vec4<f32>(0.5, 0.5, 1.0, 1.0);
