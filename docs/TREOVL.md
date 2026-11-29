@@ -2931,7 +2931,10 @@ e.g. `Entity_13` yields `(dep=0, object=58)` while dependency 0
 *position* (not the stored `index` field) to library projects, which aligns
 with those references, but the referenced object numbers are still absent —
 either the RPK dependency is not fully unpacked or field 11 is not a template
-reference for these marker categories. The 944 "objects" shown in the viewport
+reference for these marker categories. A fresh per-dependency unpack of all
+nine archives confirmed the source data is complete and still has no `OBJ\58`;
+moreover `Entity_13`..`Entity_20` all carry the *same* field-11 value, which
+points to a category/type constant rather than a unique object link. The 944 "objects" shown in the viewport
 are our `locator_models.json` substitutes, not shipped meshes.
 
 **2026-11-28 bone-sniffer false-positive warnings.** Repeated
