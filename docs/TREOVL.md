@@ -2905,7 +2905,9 @@ our OMP parser:
   finding, field `0x25` native nibbles now feed `pack_terrain_tiles` as the
   main/cliff blend weight (fallback: foliage value for older maps), and the
   additive lighting term defaults to Int 0 / Amb 0.55 — the texture can still
-  be sampled via the LM controls for experiments. The terrain WGSL struct must
+  be sampled via the LM controls for experiments. The `Buf` combo gained a
+  `SoilMask` debug view (index 13) that renders field `0x25` in grayscale at
+  the authored terrain UV, bypassing all LM sliders. The terrain WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
   `scene_uniform_lightmap_layout`). The Studio Workspace window no longer has

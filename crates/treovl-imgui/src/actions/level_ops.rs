@@ -534,9 +534,11 @@ fn pack_terrain_tiles(
             // The authored 4-bit soil/cliff mask replaces the foliage value as
             // the main/cliff blend weight; older maps without field 0x25 keep
             // the previous heuristic.
-            let blend = soil_mask.get(i).copied().unwrap_or_else(|| {
-                ((c[1] * 15.0).round() as u32 & 15) as u8
-            }) as u32
+            let blend = soil_mask
+                .get(i)
+                .copied()
+                .unwrap_or_else(|| ((c[1] * 15.0).round() as u32 & 15) as u8)
+                as u32
                 & 15;
             let cliff = (c[2] * 15.0).round() as u32 & 15;
             main | (blend << 8) | (cliff << 16)
@@ -596,68 +598,68 @@ fn terrain_part(
     let (lightmap, soil_mask) = parse_chunk_elements(terrain)
         .ok()
         .and_then(|(_, inner)| {
-        let (_, data) = inner.iter().find(|(id, _)| *id == 0x25)?;
-        let w = geom.width as u32;
-        let h = geom.height as u32;
-        let needed = (w as usize) * (h as usize) / 2;
-        if data.len() < needed {
-            return None;
-        }
-        // Native 4-bit values, one per grid vertex: the bake uses these as
-        // the main/cliff blend weight.
-        let soil_mask: Vec<u8> = (0..(w as usize) * (h as usize))
-            .map(|i| {
-                let byte = data[i / 2];
-                if i % 2 == 0 { byte >> 4 } else { byte & 0x0F }
-            })
-            .collect();
-        // Native data is 4 bits per grid vertex; upsample 4x with bilinear
-        // interpolation so close-up terrain is not limited to one texel per
-        // 2 world units.
-        let nibble = |x: usize, y: usize| -> u8 {
-            let xx = x.min(w as usize - 1);
-            let yy = y.min(h as usize - 1);
-            let byte = data[yy * (w as usize / 2) + xx / 2];
-            if xx.is_multiple_of(2) {
-                byte >> 4
-            } else {
-                byte & 0x0F
+            let (_, data) = inner.iter().find(|(id, _)| *id == 0x25)?;
+            let w = geom.width as u32;
+            let h = geom.height as u32;
+            let needed = (w as usize) * (h as usize) / 2;
+            if data.len() < needed {
+                return None;
             }
-        };
-        let scale = 4usize;
-        let ow = w as usize * scale;
-        let oh = h as usize * scale;
-        let mut rgba = vec![0u8; ow * oh * 4];
-        for oy in 0..oh {
-            let sy = (oy as f32 + 0.5) / scale as f32 - 0.5;
-            let y0 = sy.floor() as i32;
-            let ty = sy - y0 as f32;
-            for ox in 0..ow {
-                let sx = (ox as f32 + 0.5) / scale as f32 - 0.5;
-                let x0 = sx.floor() as i32;
-                let tx = sx - x0 as f32;
-                let x0 = x0.max(0) as usize;
-                let y0 = y0.max(0) as usize;
-                let a = nibble(x0, y0) as f32;
-                let b = nibble(x0 + 1, y0) as f32;
-                let c = nibble(x0, y0 + 1) as f32;
-                let d = nibble(x0 + 1, y0 + 1) as f32;
-                let value = ((a * (1.0 - tx) + b * tx) * (1.0 - ty)
-                    + (c * (1.0 - tx) + d * tx) * ty)
-                    .round()
-                    .clamp(0.0, 15.0) as u8
-                    * 17;
-                let i = (oy * ow + ox) * 4;
-                rgba[i] = value;
-                rgba[i + 1] = value;
-                rgba[i + 2] = value;
-                rgba[i + 3] = 255;
+            // Native 4-bit values, one per grid vertex: the bake uses these as
+            // the main/cliff blend weight.
+            let soil_mask: Vec<u8> = (0..(w as usize) * (h as usize))
+                .map(|i| {
+                    let byte = data[i / 2];
+                    if i % 2 == 0 { byte >> 4 } else { byte & 0x0F }
+                })
+                .collect();
+            // Native data is 4 bits per grid vertex; upsample 4x with bilinear
+            // interpolation so close-up terrain is not limited to one texel per
+            // 2 world units.
+            let nibble = |x: usize, y: usize| -> u8 {
+                let xx = x.min(w as usize - 1);
+                let yy = y.min(h as usize - 1);
+                let byte = data[yy * (w as usize / 2) + xx / 2];
+                if xx.is_multiple_of(2) {
+                    byte >> 4
+                } else {
+                    byte & 0x0F
+                }
+            };
+            let scale = 4usize;
+            let ow = w as usize * scale;
+            let oh = h as usize * scale;
+            let mut rgba = vec![0u8; ow * oh * 4];
+            for oy in 0..oh {
+                let sy = (oy as f32 + 0.5) / scale as f32 - 0.5;
+                let y0 = sy.floor() as i32;
+                let ty = sy - y0 as f32;
+                for ox in 0..ow {
+                    let sx = (ox as f32 + 0.5) / scale as f32 - 0.5;
+                    let x0 = sx.floor() as i32;
+                    let tx = sx - x0 as f32;
+                    let x0 = x0.max(0) as usize;
+                    let y0 = y0.max(0) as usize;
+                    let a = nibble(x0, y0) as f32;
+                    let b = nibble(x0 + 1, y0) as f32;
+                    let c = nibble(x0, y0 + 1) as f32;
+                    let d = nibble(x0 + 1, y0 + 1) as f32;
+                    let value = ((a * (1.0 - tx) + b * tx) * (1.0 - ty)
+                        + (c * (1.0 - tx) + d * tx) * ty)
+                        .round()
+                        .clamp(0.0, 15.0) as u8
+                        * 17;
+                    let i = (oy * ow + ox) * 4;
+                    rgba[i] = value;
+                    rgba[i + 1] = value;
+                    rgba[i + 2] = value;
+                    rgba[i + 3] = 255;
+                }
             }
-        }
-        Some(((ow as u32, oh as u32, rgba), soil_mask))
-    })
-    .map(|((w, h, rgba), mask)| (Some(std::sync::Arc::new((w, h, rgba))), mask))
-    .unwrap_or((None, Vec::new()));
+            Some(((ow as u32, oh as u32, rgba), soil_mask))
+        })
+        .map(|((w, h, rgba), mask)| (Some(std::sync::Arc::new((w, h, rgba))), mask))
+        .unwrap_or((None, Vec::new()));
     if !soil_mask.is_empty() {
         level_log(&format!("TERRAIN_SOIL_MASK vertices={}", soil_mask.len()));
     }
