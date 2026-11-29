@@ -527,6 +527,12 @@ impl AssetLibrary {
 
     /// Find the indexed asset for an exact chunk path. The engine tag stored
     /// in `key` is what material bindings are indexed by.
+    /// Look up an asset by raw chunk index/id, for diagnostics of OMP fields
+    /// 22/23. Ambiguous across archives; prefer `resolve` for real references.
+    pub fn asset_for_chunk_id(&self, id: u32) -> Option<&LibraryAsset> {
+        self.by_chunk.get(&id).and_then(|i| self.assets.get(*i))
+    }
+
     pub fn asset_for_path(&self, path: &Path) -> Option<&LibraryAsset> {
         self.by_path.get(path).and_then(|i| self.assets.get(*i))
     }

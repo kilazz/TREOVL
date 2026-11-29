@@ -2934,7 +2934,11 @@ either the RPK dependency is not fully unpacked or field 11 is not a template
 reference for these marker categories. A fresh per-dependency unpack of all
 nine archives confirmed the source data is complete and still has no `OBJ\58`;
 moreover `Entity_13`..`Entity_20` all carry the *same* field-11 value, which
-points to a category/type constant rather than a unique object link. The 944 "objects" shown in the viewport
+points to a category/type constant rather than a unique object link. Tags 22
+and 23 were checked too: for `Entity_13` position `(326.217, 29.334, 150.311)`
+they are `652` and `300` — i.e. **fixed-point X/Z coordinates (x2 rounded)**,
+not mesh ids (verified on five consecutive markers). These markers carry no
+mesh reference at all; our substitutes remain the only visible geometry. The 944 "objects" shown in the viewport
 are our `locator_models.json` substitutes, not shipped meshes.
 
 **2026-11-28 bone-sniffer false-positive warnings.** Repeated
