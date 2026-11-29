@@ -110,7 +110,7 @@ fn update_material_sphere(
         mask_texture: tex(&mesh.mask_texture),
     };
     let options = treovl_render::RenderOptions {
-        lightmap_uv: [1.0, 1.0, 0.0, 0.0],
+        lightmap_uv: [0.5, 1.0, 0.25, 0.0],
         lightmap_extra: [0.0, 0.0, 0.55, 0.0],
         is_skinning_enabled: false,
         show_grid: false,

@@ -157,8 +157,8 @@ impl Default for ViewportSettings {
             character_preset_name: "NewCharacter".into(),
             character_part: None,
             hidden_marker_categories: std::collections::BTreeSet::new(),
-            lightmap_scale: [1.0, 1.0],
-            lightmap_offset: [0.0, 0.0],
+            lightmap_scale: [0.5, 1.0],
+            lightmap_offset: [0.25, 0.0],
             lightmap_tuning: [0.0, 0.0, 0.55, 0.0],
             lightmap_invert: false,
         }
