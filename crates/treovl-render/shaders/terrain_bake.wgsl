@@ -51,7 +51,10 @@ fn tile_pixel(world: vec2<f32>, index: u32) -> vec3<f32> {
 }
 
 fn decode(t: u32) -> vec3<f32> {
-    return vec3<f32>(f32(t & 15u) / 15.0, f32((t >> 8u) & 15u) / 15.0, f32((t >> 16u) & 1u));
+    // Full 4-bit cliff index, matching the TileIndex debug view. The old
+    // single-bit decode forced cliff into 0/15 and always hit the empty black
+    // atlas cell for mask=1 regions.
+    return vec3<f32>(f32(t & 15u) / 15.0, f32((t >> 8u) & 15u) / 15.0, f32((t >> 16u) & 15u) / 15.0);
 }
 
 @compute @workgroup_size(8, 8)
