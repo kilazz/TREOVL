@@ -402,9 +402,12 @@ pub(crate) fn draw_object_toolbar(
     lm_slider("Rot", -180.0, 180.0, &mut vp.lightmap_tuning[0]);
     lm_slider("Int", 0.0, 3.0, &mut vp.lightmap_tuning[1]);
     lm_slider("Amb", 0.0, 1.0, &mut vp.lightmap_tuning[2]);
-    let mut flip_v = vp.lightmap_tuning[3] > 0.5;
+    let mut flip_v = vp.lightmap_tuning[3] % 2.0 >= 0.5;
     styled_toggle(ui, "FlipV", &mut flip_v);
-    vp.lightmap_tuning[3] = if flip_v { 1.0 } else { 0.0 };
+    vp.lightmap_tuning[3] = (if flip_v { 1.0 } else { 0.0 })
+        + (if vp.lightmap_invert { 2.0 } else { 0.0 });
+    ui.same_line();
+    styled_toggle(ui, "Inv", &mut vp.lightmap_invert);
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");

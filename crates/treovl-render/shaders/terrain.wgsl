@@ -141,10 +141,15 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
         centred.x * sin(angle) + centred.y * cos(angle),
     );
     var lm_uv = rotated * scene.lightmap_uv.xy + vec2<f32>(0.5) + scene.lightmap_uv.zw;
-    if scene.lightmap_extra.w > 0.5 {
+    // lightmap_extra.w is a bit field: bit 0 = flip V, bit 1 = invert colors.
+    let flags = u32(scene.lightmap_extra.w);
+    if (flags & 1u) != 0u {
         lm_uv.y = 1.0 - lm_uv.y;
     }
-    let lm = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
+    var lm = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
+    if (flags & 2u) != 0u {
+        lm = 1.0 - lm;
+    }
     let t13 = vec3<f32>(scene.lightmap_extra.z + scene.lightmap_extra.y * lm);
 
     let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);

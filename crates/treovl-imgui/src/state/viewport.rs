@@ -122,6 +122,8 @@ pub struct ViewportSettings {
     pub lightmap_offset: [f32; 2],
     /// rotation (degrees), intensity, ambient, flip V.
     pub lightmap_tuning: [f32; 4],
+    /// Invert the sampled lightmap luminance (flags bit 1 in lightmap_extra.w).
+    pub lightmap_invert: bool,
 }
 
 impl Default for ViewportSettings {
@@ -158,6 +160,7 @@ impl Default for ViewportSettings {
             lightmap_scale: [1.0, 1.0],
             lightmap_offset: [0.0, 0.0],
             lightmap_tuning: [0.0, 0.9, 0.05, 0.0],
+            lightmap_invert: false,
         }
     }
 }

@@ -2903,7 +2903,8 @@ our OMP parser:
   a fixed 118px height that hid the MARK/LM rows. Terrain diffuse bake emits
   8 pixels per grid cell (4096x4096 for 512x512); the on-disk lightmap is
   bilinearly upsampled 4x to 2048x2048. Each LM slider has an adjacent
-  `input_float` field for exact numeric entry. Defaults sample the whole map
+  `input_float` field for exact numeric entry. `lightmap_extra.w` is a bit
+  field: bit 0 flips V, bit 1 inverts the sampled luminance (`Inv` checkbox). Defaults sample the whole map
   once (scale 1, no rotation), so both halves remain available to experiment.
   The 3D axis gizmo now draws X/Y/Z letters from line-segment glyphs. The old auto-scan of `parent.parent`
   (which picked `Maps` and overwrote `game_root` with 36 assets) was removed:
