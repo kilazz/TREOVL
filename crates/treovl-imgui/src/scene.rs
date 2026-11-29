@@ -315,8 +315,12 @@ impl SceneRenderer {
     }
 
     pub fn set_lightmap_params(&mut self, uv: [f32; 4], extra: [f32; 4]) {
+        if self.lightmap_uv == uv && self.lightmap_extra == extra {
+            return;
+        }
         self.lightmap_uv = uv;
         self.lightmap_extra = extra;
+        self.renderer.set_terrain_bake_params(uv, extra);
     }
 
     pub fn set_view_flags(

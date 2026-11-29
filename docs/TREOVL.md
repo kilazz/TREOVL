@@ -2910,7 +2910,11 @@ our OMP parser:
   uses the same transformed UV and invert flag as the lighting term, so LM
   scale/offset/rotation can be tuned while watching the raw mask. Default
   lightmap UV is `scale=(0.5, 1.0)`, `offset=(0.25, 0.0)` to centre the useful
-  half of the 512-wide map. The terrain WGSL struct must
+  half of the 512-wide map. The same transform now runs inside
+  `terrain_bake.wgsl`: the soil mask is bound at compute bindings 4/5 and its
+  sampled value becomes the main/cliff blend, so LM sliders change the visible
+  material blend live (the bake re-runs on parameter changes). The terrain
+  WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
   `scene_uniform_lightmap_layout`). The Studio Workspace window no longer has

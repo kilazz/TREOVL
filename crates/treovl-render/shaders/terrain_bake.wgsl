@@ -9,6 +9,13 @@ struct Params {
     atlas_h: u32,
     /// Output pixels per terrain grid cell (bake resolution).
     scale: u32,
+    _pad0: u32,
+    _pad1: u32,
+    _pad2: u32,
+    /// Optional soil mask transform, identical to the terrain LM controls.
+    lm_uv: vec4<f32>,
+    lm_extra: vec4<f32>,
+    use_mask: u32,
 };
 
 @group(0) @binding(0)
@@ -19,6 +26,10 @@ var<storage, read> tiles: array<u32>;
 var out_image: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(3)
 var<uniform> params: Params;
+@group(0) @binding(4)
+var soil_mask: texture_2d<f32>;
+@group(0) @binding(5)
+var soil_sampler: sampler;
 
 fn mirror(v: f32, cell: f32) -> f32 {
     let period = 2.0 * cell;
@@ -67,8 +78,32 @@ fn bake(@builtin(global_invocation_id) gid: vec3<u32>) {
     let col = mix(top, bottom, vec3<f32>(fy));
     let main = u32(round(col.r * 15.0));
     let cliff = u32(round(col.b * 15.0));
-    let blend = clamp(col.g, 0.0, 1.0);
     let world = vec2<f32>(f32(gx) + fx, f32(gy) + fy) * 2.0;
+    var blend = clamp(col.g, 0.0, 1.0);
+    if params.use_mask != 0u {
+        // Sample the authored soil/cliff mask with the same scale/offset/
+        // rotation the LM controls apply to the debug and lighting views.
+        let uv = vec2<f32>(
+            (f32(gx) + fx) / f32(params.grid_w),
+            (f32(gy) + fy) / f32(params.grid_h),
+        );
+        let centred = uv - vec2<f32>(0.5);
+        let angle = params.lm_extra.x;
+        let rotated = vec2<f32>(
+            centred.x * cos(angle) - centred.y * sin(angle),
+            centred.x * sin(angle) + centred.y * cos(angle),
+        );
+        var mask_uv = rotated * params.lm_uv.xy + vec2<f32>(0.5) + params.lm_uv.zw;
+        let flags = u32(params.lm_extra.w);
+        if (flags & 1u) != 0u {
+            mask_uv.y = 1.0 - mask_uv.y;
+        }
+        var mask = textureSampleLevel(soil_mask, soil_sampler, mask_uv, 0.0).r;
+        if (flags & 2u) != 0u {
+            mask = 1.0 - mask;
+        }
+        blend = clamp(mask, 0.0, 1.0);
+    }
     let a = tile_pixel(world, main);
     let b = tile_pixel(world, cliff);
     let rgb = mix(a, b, vec3<f32>(blend));

@@ -130,6 +130,9 @@ struct CachedTextureResource {
     bind_group: wgpu::BindGroup,
 }
 
+/// Cached inputs of the last terrain bake, used when LM controls change.
+type TerrainBakeCache = (u32, u32, Vec<u32>, std::sync::Arc<(u32, u32, Vec<u8>)>);
+
 #[derive(Clone, PartialEq, Eq)]
 struct RenderStateKey {
     width: u32,
@@ -218,6 +221,12 @@ pub struct WgpuRenderer {
     terrain_bind_group: Option<wgpu::BindGroup>,
     /// On-disk lightmap uploaded from OMP field 0x25.
     terrain_lightmap_bind_group: Option<wgpu::BindGroup>,
+    /// Native lightmap view used by the terrain bake's soil-mask binding.
+    terrain_lightmap_view: Option<wgpu::TextureView>,
+    /// Last bake input, kept so LM slider changes can re-bake without a reload.
+    terrain_bake_cache: Option<TerrainBakeCache>,
+    terrain_bake_uv: [f32; 4],
+    terrain_bake_extra: [f32; 4],
     terrain_epoch: u64,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
@@ -292,15 +301,24 @@ impl WgpuRenderer {
             .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
         let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Bake Params"),
-            size: 20,
+            size: 64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        self.queue.write_buffer(
-            &param_buffer,
-            0,
-            bytemuck::cast_slice(&[grid_w, grid_h, atlas_w, atlas_h, bake_scale]),
-        );
+        let mut params = Vec::with_capacity(64);
+        for v in [grid_w, grid_h, atlas_w, atlas_h, bake_scale, 0, 0, 0] {
+            params.extend_from_slice(&v.to_le_bytes());
+        }
+        for v in self.terrain_bake_uv {
+            params.extend_from_slice(&v.to_le_bytes());
+        }
+        for v in self.terrain_bake_extra {
+            params.extend_from_slice(&v.to_le_bytes());
+        }
+        let use_mask = u32::from(self.terrain_lightmap_view.is_some());
+        params.extend_from_slice(&use_mask.to_le_bytes());
+        params.resize(64, 0);
+        self.queue.write_buffer(&param_buffer, 0, &params);
         let output = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("GPU Baked Terrain Diffuse"),
             size: wgpu::Extent3d {
@@ -338,6 +356,18 @@ impl WgpuRenderer {
                     resource: wgpu::BindingResource::Buffer(
                         param_buffer.as_entire_buffer_binding(),
                     ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.terrain_lightmap_view
+                            .as_ref()
+                            .unwrap_or(&self.pipelines.fallback_normal_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
                 },
             ],
         });
@@ -390,7 +420,26 @@ impl WgpuRenderer {
         self.queue.submit(std::iter::once(encoder.finish()));
         self.terrain_output = Some(output);
         self.terrain_bind_group = Some(draw_bind);
+        self.terrain_bake_cache = Some((
+            grid_w,
+            grid_h,
+            tiles.to_vec(),
+            std::sync::Arc::new((atlas_w, atlas_h, atlas_rgba.to_vec())),
+        ));
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
+    }
+
+    /// Update the LM transform used by both debug and material bake, then
+    /// re-run the bake so the visible soil/cliff blend follows the sliders.
+    pub fn set_terrain_bake_params(&mut self, uv: [f32; 4], extra: [f32; 4]) {
+        if self.terrain_bake_uv == uv && self.terrain_bake_extra == extra {
+            return;
+        }
+        self.terrain_bake_uv = uv;
+        self.terrain_bake_extra = extra;
+        if let Some((grid_w, grid_h, tiles, atlas)) = self.terrain_bake_cache.clone() {
+            self.bake_terrain(grid_w, grid_h, &tiles, &atlas.2, atlas.0, atlas.1);
+        }
     }
 
     /// Upload the on-disk terrain lightmap (OMP field 0x25, unpacked to one
@@ -445,7 +494,11 @@ impl WgpuRenderer {
                     },
                 ],
             }));
+        self.terrain_lightmap_view = Some(view);
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
+        if let Some((grid_w, grid_h, tiles, atlas)) = self.terrain_bake_cache.clone() {
+            self.bake_terrain(grid_w, grid_h, &tiles, &atlas.2, atlas.0, atlas.1);
+        }
     }
 
     /// Upload one frame of animated VFX particles.
@@ -546,6 +599,10 @@ impl WgpuRenderer {
             terrain_output: None,
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
+            terrain_lightmap_view: None,
+            terrain_bake_cache: None,
+            terrain_bake_uv: [1.0, 1.0, 0.0, 0.0],
+            terrain_bake_extra: [0.0, 0.0, 0.55, 0.0],
             terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
@@ -698,6 +755,10 @@ impl WgpuRenderer {
             terrain_output: None,
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
+            terrain_lightmap_view: None,
+            terrain_bake_cache: None,
+            terrain_bake_uv: [1.0, 1.0, 0.0, 0.0],
+            terrain_bake_extra: [0.0, 0.0, 0.55, 0.0],
             terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
