@@ -258,6 +258,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -307,6 +317,12 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     );
     let terrain_lightmap_white_view =
         terrain_lightmap_white.create_view(&wgpu::TextureViewDescriptor::default());
+    let dummy_tile_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Dummy Tile Index Buffer"),
+        size: 4,
+        usage: wgpu::BufferUsages::STORAGE,
+        mapped_at_creation: false,
+    });
     let default_terrain_lightmap_bind_group =
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Default Terrain Lightmap Bind Group"),
@@ -319,6 +335,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: wgpu::BindingResource::Sampler(&default_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Buffer(dummy_tile_buffer.as_entire_buffer_binding()),
                 },
             ],
         });

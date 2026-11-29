@@ -223,6 +223,7 @@ pub struct WgpuRenderer {
     terrain_lightmap_bind_group: Option<wgpu::BindGroup>,
     /// Native lightmap view used by the terrain bake's soil-mask binding.
     terrain_lightmap_view: Option<wgpu::TextureView>,
+    terrain_tile_debug_buffer: Option<wgpu::Buffer>,
     /// Last bake input, kept so LM slider changes can re-bake without a reload.
     terrain_bake_cache: Option<TerrainBakeCache>,
     terrain_bake_uv: [f32; 4],
@@ -299,6 +300,40 @@ impl WgpuRenderer {
         });
         self.queue
             .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(tiles));
+        // Same indices exposed to the TileIndex debug view in terrain.wgsl.
+        let tile_debug_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Terrain Tile Debug Buffer"),
+            size: (tiles.len() * 4).max(4) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&tile_debug_buffer, 0, bytemuck::cast_slice(tiles));
+        self.terrain_tile_debug_buffer = Some(tile_debug_buffer);
+        let lightmap_view = self
+            .terrain_lightmap_view
+            .as_ref()
+            .unwrap_or(&self.pipelines.fallback_normal_view);
+        let tile_view = self.terrain_tile_debug_buffer.as_ref().unwrap();
+        let lightmap_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Terrain Lightmap Bind Group"),
+            layout: &self.pipelines.terrain_lightmap_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(lightmap_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Buffer(tile_view.as_entire_buffer_binding()),
+                },
+            ],
+        });
+        self.terrain_lightmap_bind_group = Some(lightmap_group);
         let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Bake Params"),
             // Params struct: 8 u32 (32B) + 2 vec4 (32B) + u32, padded to 16.
@@ -480,21 +515,7 @@ impl WgpuRenderer {
             },
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.terrain_lightmap_bind_group =
-            Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Terrain Lightmap Bind Group"),
-                layout: &self.pipelines.terrain_lightmap_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
-                    },
-                ],
-            }));
+        // The bake rebuilds the bind group with this view and its tile buffer.
         self.terrain_lightmap_view = Some(view);
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
         if let Some((grid_w, grid_h, tiles, atlas)) = self.terrain_bake_cache.clone() {
@@ -601,6 +622,7 @@ impl WgpuRenderer {
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
             terrain_lightmap_view: None,
+            terrain_tile_debug_buffer: None,
             terrain_bake_cache: None,
             terrain_bake_uv: [1.0, 1.0, 0.0, 0.0],
             terrain_bake_extra: [0.0, 0.0, 0.55, 0.0],
@@ -757,6 +779,7 @@ impl WgpuRenderer {
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
             terrain_lightmap_view: None,
+            terrain_tile_debug_buffer: None,
             terrain_bake_cache: None,
             terrain_bake_uv: [1.0, 1.0, 0.0, 0.0],
             terrain_bake_extra: [0.0, 0.0, 0.55, 0.0],

@@ -306,6 +306,9 @@ pub(crate) fn draw_object_toolbar(
         "SolidBlack",
         "SolidWhite",
         "MaskBlend",
+        "Albedo",
+        "LightingOnly",
+        "TileIndex",
     ];
     let mut debug_index = vp.debug_view as usize;
     if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {

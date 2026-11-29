@@ -64,6 +64,8 @@ var shadow_sampler: sampler_comparison;
 var t_lightmap: texture_2d<f32>;
 @group(3) @binding(1)
 var s_lightmap: sampler;
+@group(3) @binding(2)
+var<storage, read> tile_debug: array<u32>;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -79,10 +81,14 @@ struct VertexOutput {
     @location(0) world_normal: vec3<f32>,
     @location(1) tex_coords: vec2<f32>,
     @location(2) world_pos: vec3<f32>,
+    @location(6) @interpolate(flat) vertex_index: u32,
 };
 
 @vertex
-fn vs_terrain(model: VertexInput) -> VertexOutput {
+fn vs_terrain(
+    model: VertexInput,
+    @builtin(vertex_index) vidx: u32,
+) -> VertexOutput {
     var out: VertexOutput;
     // Terrain vertices are baked into world space; convert the baked Z-up
     // basis to the Y-up camera basis, same as the mesh vertex shader.
@@ -92,6 +98,7 @@ fn vs_terrain(model: VertexInput) -> VertexOutput {
     out.world_normal = normalize(world_norm + vec3<f32>(0.0001, 0.0, 0.0));
     out.tex_coords = model.tex_coords;
     out.world_pos = world_pos;
+    out.vertex_index = vidx;
     return out;
 }
 
@@ -176,6 +183,26 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     // the same LM scale/offset/rotation/flip/invert the lighting term uses,
     // so the sliders can be tuned while looking at the raw map.
     let debug_id = u32(scene.cascade.w);
+    if debug_id >= 17u {
+        var color = vec3<f32>(0.0);
+        if debug_id == 17u {
+            color = t0.rgb;
+        } else if debug_id == 18u {
+            color = (dl0 + dl1 + t13 + vec3<f32>(spec)) * 0.25;
+        } else if debug_id == 19u {
+            let packed = tile_debug[in.vertex_index];
+            color = vec3<f32>(
+                f32(packed & 15u) / 15.0,
+                f32((packed >> 16u) & 15u) / 15.0,
+                f32((packed >> 8u) & 15u) / 15.0,
+            );
+        }
+        var dbg_out: FragOut;
+        dbg_out.color = vec4<f32>(color, 1.0);
+        dbg_out.normal = vec4<f32>(n * 0.5 + vec3<f32>(0.5), 1.0);
+        dbg_out.ssr_color = dbg_out.color;
+        return dbg_out;
+    }
     if debug_id == 13u || debug_id == 16u {
         let sampled = textureSampleLevel(t_lightmap, s_lightmap, lm_uv, 0.0).r;
         var mask = sampled;
