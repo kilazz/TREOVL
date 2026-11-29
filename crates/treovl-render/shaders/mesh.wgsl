@@ -238,6 +238,11 @@ fn mesh_out_src(c: vec4<f32>, n: vec3<f32>, src: vec4<f32>) -> MeshFragOut {
 
 @fragment
 fn fs_main(in: VertexOutput) -> MeshFragOut {
+    let buffer_debug = u32(scene.cascade.w);
+    if buffer_debug == 14u || buffer_debug == 15u {
+        let c = vec3<f32>(select(0.0, 1.0, buffer_debug == 15u));
+        return mesh_out(vec4<f32>(c, 1.0), vec3<f32>(0.0, 1.0, 0.0));
+    }
     // Skin-binding debug. `params.w`: 0 = off, 1 = smooth blend of all four
     // bone colors by weight, >=2 = weight heatmap for bone slot u32(w)-2.
     let debug_mode = scene.params.w;

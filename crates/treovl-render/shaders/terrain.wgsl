@@ -118,6 +118,15 @@ struct FragOut {
 
 @fragment
 fn fs_terrain(in: VertexOutput) -> FragOut {
+    let debug = u32(scene.cascade.w);
+    if debug == 14u || debug == 15u {
+        let c = vec3<f32>(select(0.0, 1.0, debug == 15u));
+        var solid: FragOut;
+        solid.color = vec4<f32>(c, 1.0);
+        solid.normal = vec4<f32>(0.5, 0.5, 1.0, 1.0);
+        solid.ssr_color = solid.color;
+        return solid;
+    }
     let t0 = textureSampleLevel(t_diffuse, s_diffuse, in.tex_coords, 0.0);
     let n = soil_normal(normalize(in.world_normal), in.tex_coords);
 

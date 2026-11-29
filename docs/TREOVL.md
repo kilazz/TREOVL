@@ -2906,7 +2906,9 @@ our OMP parser:
   main/cliff blend weight (fallback: foliage value for older maps), and the
   additive lighting term defaults to Int 0 / Amb 0.55 — the texture can still
   be sampled via the LM controls for experiments. The `Buf` combo gained a
-  `SoilMask` debug view (index 13) that renders field `0x25` in grayscale. It
+  `SoilMask` debug view (index 13) that renders field `0x25` in grayscale.
+  `Blk`/`Wht` checkboxes (Buf modes 14/15) paint the whole scene solid black or
+  white in all vertex pipelines, to isolate geometry from texture/lighting. It
   uses the same transformed UV and invert flag as the lighting term, so LM
   scale/offset/rotation can be tuned while watching the raw mask. Default
   lightmap UV is `scale=(0.5, 1.0)`, `offset=(0.25, 0.0)` to centre the useful

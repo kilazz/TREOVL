@@ -303,6 +303,8 @@ pub(crate) fn draw_object_toolbar(
         "SSR Source",
         "BentNormal",
         "SoilMask",
+        "SolidBlack",
+        "SolidWhite",
     ];
     let mut debug_index = vp.debug_view as usize;
     if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {
@@ -409,6 +411,21 @@ pub(crate) fn draw_object_toolbar(
         (if flip_v { 1.0 } else { 0.0 }) + (if vp.lightmap_invert { 2.0 } else { 0.0 });
     ui.same_line();
     styled_toggle(ui, "Inv", &mut vp.lightmap_invert);
+    // Debug painting: cover the viewport with a solid colour to tell whether
+    // bright spots come from geometry, textures or lighting.
+    ui.same_line();
+    let mut solid_black = vp.debug_view == 14;
+    styled_toggle(ui, "Blk", &mut solid_black);
+    ui.same_line();
+    let mut solid_white = vp.debug_view == 15;
+    styled_toggle(ui, "Wht", &mut solid_white);
+    if solid_black {
+        vp.debug_view = 14;
+    } else if solid_white {
+        vp.debug_view = 15;
+    } else if vp.debug_view == 14 || vp.debug_view == 15 {
+        vp.debug_view = 0;
+    }
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Viewport Overlays");
