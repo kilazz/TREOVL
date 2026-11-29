@@ -159,7 +159,7 @@ impl Default for ViewportSettings {
             hidden_marker_categories: std::collections::BTreeSet::new(),
             lightmap_scale: [1.0, 1.0],
             lightmap_offset: [0.0, 0.0],
-            lightmap_tuning: [0.0, 0.9, 0.05, 0.0],
+            lightmap_tuning: [0.0, 0.0, 0.55, 0.0],
             lightmap_invert: false,
         }
     }

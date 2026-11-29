@@ -235,7 +235,7 @@ impl SceneRenderer {
             height: height.max(1),
             hidden_marker_categories: std::collections::BTreeSet::new(),
             lightmap_uv: [1.0, 1.0, 0.0, 0.0],
-            lightmap_extra: [0.0, 0.9, 0.05, 0.0],
+            lightmap_extra: [0.0, 0.0, 0.55, 0.0],
             show_grid: true,
             show_axes: true,
             wireframe: false,

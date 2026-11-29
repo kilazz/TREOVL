@@ -111,7 +111,7 @@ fn update_material_sphere(
     };
     let options = treovl_render::RenderOptions {
         lightmap_uv: [1.0, 1.0, 0.0, 0.0],
-        lightmap_extra: [0.0, 0.9, 0.05, 0.0],
+        lightmap_extra: [0.0, 0.0, 0.55, 0.0],
         is_skinning_enabled: false,
         show_grid: false,
         show_axes: false,

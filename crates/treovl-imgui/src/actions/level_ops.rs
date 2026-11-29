@@ -524,12 +524,20 @@ fn terrain_ground_texture(
 /// foliage blend (0..15), cliff tile (0..15).
 fn pack_terrain_tiles(
     geom: &treovl_core::engine::assets::world::terrain::TerrainGeometry,
+    soil_mask: &[u8],
 ) -> Vec<u32> {
     geom.colors
         .iter()
-        .map(|c| {
+        .enumerate()
+        .map(|(i, c)| {
             let main = (c[0] * 15.0).round() as u32 & 15;
-            let blend = (c[1] * 15.0).round() as u32 & 15;
+            // The authored 4-bit soil/cliff mask replaces the foliage value as
+            // the main/cliff blend weight; older maps without field 0x25 keep
+            // the previous heuristic.
+            let blend = soil_mask.get(i).copied().unwrap_or_else(|| {
+                ((c[1] * 15.0).round() as u32 & 15) as u8
+            }) as u32
+                & 15;
             let cliff = (c[2] * 15.0).round() as u32 & 15;
             main | (blend << 8) | (cliff << 16)
         })
@@ -585,7 +593,9 @@ fn terrain_part(
     // OMP terrain field 0x25 stores a 4-bit value per grid vertex. It is a
     // strong candidate for the lightmap that `ps_PrimarySoil` samples from
     // Texels1; unpack it to RGBA so the GPU can bind it as a normal texture.
-    let lightmap = parse_chunk_elements(terrain).ok().and_then(|(_, inner)| {
+    let (lightmap, soil_mask) = parse_chunk_elements(terrain)
+        .ok()
+        .and_then(|(_, inner)| {
         let (_, data) = inner.iter().find(|(id, _)| *id == 0x25)?;
         let w = geom.width as u32;
         let h = geom.height as u32;
@@ -593,6 +603,14 @@ fn terrain_part(
         if data.len() < needed {
             return None;
         }
+        // Native 4-bit values, one per grid vertex: the bake uses these as
+        // the main/cliff blend weight.
+        let soil_mask: Vec<u8> = (0..(w as usize) * (h as usize))
+            .map(|i| {
+                let byte = data[i / 2];
+                if i % 2 == 0 { byte >> 4 } else { byte & 0x0F }
+            })
+            .collect();
         // Native data is 4 bits per grid vertex; upsample 4x with bilinear
         // interpolation so close-up terrain is not limited to one texel per
         // 2 world units.
@@ -636,8 +654,13 @@ fn terrain_part(
                 rgba[i + 3] = 255;
             }
         }
-        Some(std::sync::Arc::new((ow as u32, oh as u32, rgba)))
-    });
+        Some(((ow as u32, oh as u32, rgba), soil_mask))
+    })
+    .map(|((w, h, rgba), mask)| (Some(std::sync::Arc::new((w, h, rgba))), mask))
+    .unwrap_or((None, Vec::new()));
+    if !soil_mask.is_empty() {
+        level_log(&format!("TERRAIN_SOIL_MASK vertices={}", soil_mask.len()));
+    }
     if let Some(lm) = lightmap.as_ref() {
         level_log(&format!(
             "TERRAIN_LIGHTMAP {}x{} bytes={}",
@@ -659,7 +682,7 @@ fn terrain_part(
     let source = crate::state::TerrainSource {
         grid_w: geom.width as u32,
         grid_h: geom.height as u32,
-        tiles: pack_terrain_tiles(&geom),
+        tiles: pack_terrain_tiles(&geom, &soil_mask),
         atlas,
         lightmap: lightmap.clone(),
     };

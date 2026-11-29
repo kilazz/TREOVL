@@ -2901,7 +2901,11 @@ our OMP parser:
   `Maps`/`Resources` among its ancestors. Lightmap UV is now editor-controlled
   instead of hardcoding a half: the `LM` toolbar row exposes scale U/V, offset
   U/V, rotation, intensity, ambient and flip V, uploaded through
-  `SceneUniform::lightmap_uv` / `lightmap_extra`. The terrain WGSL struct must
+  `SceneUniform::lightmap_uv` / `lightmap_extra`. Following the soil/cliff-mask
+  finding, field `0x25` native nibbles now feed `pack_terrain_tiles` as the
+  main/cliff blend weight (fallback: foliage value for older maps), and the
+  additive lighting term defaults to Int 0 / Amb 0.55 — the texture can still
+  be sampled via the LM controls for experiments. The terrain WGSL struct must
   declare `inv_view_proj` between `point_colors` and these controls or the
   slider bytes land in the wrong uniform slots (regression test
   `scene_uniform_lightmap_layout`). The Studio Workspace window no longer has
