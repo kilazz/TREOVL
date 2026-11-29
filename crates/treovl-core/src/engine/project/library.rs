@@ -628,12 +628,15 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), PathBuf> {
+        // Field 11 stores the dependency *position* in the OMP table, not the
+        // index value written inside the dependency record.
         let projects: HashMap<String, u32> = dependencies
             .iter()
-            .filter_map(|dep| {
+            .enumerate()
+            .filter_map(|(pos, dep)| {
                 Path::new(&dep.rpk_filename)
                     .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
             })
             .collect();
         let mut index = HashMap::new();
@@ -669,12 +672,15 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), String> {
+        // Field 11 stores the dependency *position* in the OMP table, not the
+        // index value written inside the dependency record.
         let projects: HashMap<String, u32> = dependencies
             .iter()
-            .filter_map(|dep| {
+            .enumerate()
+            .filter_map(|(pos, dep)| {
                 Path::new(&dep.rpk_filename)
                     .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
             })
             .collect();
         let mut labels = HashMap::new();
@@ -706,12 +712,15 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), PathBuf> {
+        // Field 11 stores the dependency *position* in the OMP table, not the
+        // index value written inside the dependency record.
         let projects: HashMap<String, u32> = dependencies
             .iter()
-            .filter_map(|dep| {
+            .enumerate()
+            .filter_map(|(pos, dep)| {
                 Path::new(&dep.rpk_filename)
                     .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
             })
             .collect();
         let mut paths = HashMap::new();
@@ -744,12 +753,15 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), String> {
+        // Field 11 stores the dependency *position* in the OMP table, not the
+        // index value written inside the dependency record.
         let projects: HashMap<String, u32> = dependencies
             .iter()
-            .filter_map(|dep| {
+            .enumerate()
+            .filter_map(|(pos, dep)| {
                 Path::new(&dep.rpk_filename)
                     .file_stem()
-                    .map(|stem| (stem.to_string_lossy().into_owned(), dep.index))
+                    .map(|stem| (stem.to_string_lossy().into_owned(), pos as u32))
             })
             .collect();
         let mut kinds = HashMap::new();

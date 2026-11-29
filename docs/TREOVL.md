@@ -2923,6 +2923,17 @@ our OMP parser:
 claimed by another processor; the folder is generated, not part of the raw
 unpack. The diagnostic decoders used for this pass were temporary.
 
+**2026-11-28 OMP template reference audit (`SlaveCamp.omp`).** The map has
+1325 spawners, 1285 carrying a field-11 reference, but none resolve to a mesh:
+e.g. `Entity_13` yields `(dep=0, object=58)` while dependency 0
+(`Character Peasant.rpk`) only has OBJ indices `0,1,2,5,8,10..13,30..35,90,
+96,99,102,103` in the unpacked library. Template builders now map dependency
+*position* (not the stored `index` field) to library projects, which aligns
+with those references, but the referenced object numbers are still absent —
+either the RPK dependency is not fully unpacked or field 11 is not a template
+reference for these marker categories. The 944 "objects" shown in the viewport
+are our `locator_models.json` substitutes, not shipped meshes.
+
 **2026-11-28 bone-sniffer false-positive warnings.** Repeated
 `try_parse_bones: 451/456 invalid bone records (first at +0x0)` messages came
 from arbitrary chunks whose byte length happened to be a multiple of the 144
