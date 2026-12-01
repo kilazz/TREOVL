@@ -464,15 +464,16 @@ pub(crate) fn draw_object_toolbar(
         ui.input_float(format!("##tidx_in_{label}"), value);
         ui.same_line();
     };
-    for (channel, scale, offset) in [
-        ("R", 0usize, 3usize),
-        ("G", 1, 4),
-        ("B", 2, 5),
-    ] {
+    for (channel, scale, offset) in [("R", 0usize, 3usize), ("G", 1, 4), ("B", 2, 5)] {
         ui.text_colored(theme::accent::GOLD, channel);
         ui.same_line();
         tidx_slider(&format!("{channel}Sc"), 0.0, 4.0, &mut vp.tile_debug[scale]);
-        tidx_slider(&format!("{channel}Of"), -1.0, 1.0, &mut vp.tile_debug[offset]);
+        tidx_slider(
+            &format!("{channel}Of"),
+            -1.0,
+            1.0,
+            &mut vp.tile_debug[offset],
+        );
     }
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
