@@ -3,6 +3,42 @@ use serde::{Deserialize, Serialize};
 use crate::engine::math::Vector3;
 pub const OMP_MAGIC: &[u8; 4] = b"OMP\0";
 
+/// Entity records in an OMP share one type-id namespace (`0x0046xxxx`).
+pub const ENTITY_TYPE_PREFIX: u32 = 0x00460000;
+pub const ENTITY_TYPE_PREFIX_MASK: u32 = 0xFFFF0000;
+pub const ENTITY_TYPE_LIST: u32 = 0x00460009;
+pub const ENTITY_TYPE_ZONE_MARKER: u32 = 0x00460015;
+pub const ENTITY_TYPE_PLAYER_SPAWN_GROUP: u32 = 0x0046001F;
+pub const ENTITY_TYPE_ENEMY_GROUP: u32 = 0x00460013;
+pub const ENTITY_TYPE_SPAWNER_NODE: u32 = 0x0046500E;
+pub const ENTITY_TYPE_TOWER_BLOCK: u32 = 0x00465012;
+pub const ENTITY_TYPE_TRIGGER_ZONE: u32 = 0x0046501B;
+pub const ENTITY_TYPE_ACTOR_NODE: u32 = 0x00464016;
+pub const ENTITY_TYPE_DWARF_ACTOR: u32 = 0x00464026;
+pub const ENTITY_TYPE_ENEMY_ACTOR: u32 = 0x0046401A;
+pub const ENTITY_TYPE_PROP_OBJECTS: [u32; 5] = [
+    0x0046200A, 0x0046200C, 0x00462010, 0x0046201A, 0x00462036,
+];
+pub const ENTITY_TYPE_PLACEMENT_OBJECTS: [u32; 4] =
+    [0x00464620, 0x00464626, 0x00464638, 0x0046465E];
+pub const ENTITY_TYPE_MECHANISMS: [u32; 4] =
+    [0x00463010, 0x00463015, 0x00465004, 0x0046300A];
+pub const ENTITY_TYPE_LIGHT_MARKERS: [u32; 4] =
+    [0x00462104, 0x00462107, 0x00462102, 0x0046210A];
+
+/// Field ids used by the placed-entity records.
+pub const FIELD_TEMPLATE_REF: u32 = 11;
+pub const FIELD_POSITION: u32 = 20;
+pub const FIELD_ROTATION: u32 = 21;
+pub const FIELD_TAG22: u32 = 22;
+pub const FIELD_TAG23: u32 = 23;
+pub const FIELD_NAME_31: u32 = 31;
+pub const FIELD_NAME_32: u32 = 32;
+pub const FIELD_GROUP_42: u32 = 42;
+pub const FIELD_GROUP_61: u32 = 61;
+pub const FIELD_NAME_60: u32 = 60;
+pub const FIELD_NAME_62: u32 = 62;
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct OmpHeaderJson {
     pub magic: String,

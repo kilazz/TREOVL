@@ -34,7 +34,7 @@ fn plausible_entity_table(elements: &[(u32, Vec<u8>)]) -> bool {
         .iter()
         .filter(|(_, data)| {
             let (type_id, fields) = extract_fields_from_entry(data);
-            (type_id & 0xFFFF0000) == 0x00460000 && !fields.is_empty()
+            (type_id & ENTITY_TYPE_PREFIX_MASK) == ENTITY_TYPE_PREFIX && !fields.is_empty()
         })
         .count();
     typed >= 2 && typed * 2 >= elements.len()
@@ -108,9 +108,15 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
     for (e_idx, e_chunk) in &entity_table {
         let (type_id, fields) = extract_fields_from_entry(e_chunk);
 
-        if type_id == 0x00460013 || type_id == 0x00460015 || type_id == 0x0046001F {
+        if type_id == ENTITY_TYPE_ENEMY_GROUP
+            || type_id == ENTITY_TYPE_ZONE_MARKER
+            || type_id == ENTITY_TYPE_PLAYER_SPAWN_GROUP
+        {
             for (fid, fdata) in &fields {
-                if (*fid == 60 || *fid == 62 || *fid == 31 || *fid == 32)
+                if (*fid == FIELD_NAME_60
+                    || *fid == FIELD_NAME_62
+                    || *fid == FIELD_NAME_31
+                    || *fid == FIELD_NAME_32)
                     && let Some(name) = read_length_prefixed_string(fdata)
                     && !name.is_empty()
                 {
@@ -126,21 +132,21 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
 
         let mut name = String::new();
         let mut category = match type_id {
-            0x0046500E => String::from("SpawnerNode"),
-            0x00465012 => String::from("TowerBlockMechanism"),
-            0x0046501B => String::from("TriggerZone"),
-            0x00464016 => String::from("ActorNode"),
-            0x00464026 => String::from("DwarfActor"),
-            0x0046401A => String::from("EnemyActor"),
-            0x00460013 => String::from("EnemyGroup"),
-            0x00460015 => String::from("ZoneMarker"),
-            0x0046001F => String::from("PlayerSpawnGroup"),
-            0x0046200A | 0x0046200C | 0x00462010 | 0x0046201A | 0x00462036 => {
-                String::from("PropObject")
+            ENTITY_TYPE_SPAWNER_NODE => String::from("SpawnerNode"),
+            ENTITY_TYPE_TOWER_BLOCK => String::from("TowerBlockMechanism"),
+            ENTITY_TYPE_TRIGGER_ZONE => String::from("TriggerZone"),
+            ENTITY_TYPE_ACTOR_NODE => String::from("ActorNode"),
+            ENTITY_TYPE_DWARF_ACTOR => String::from("DwarfActor"),
+            ENTITY_TYPE_ENEMY_ACTOR => String::from("EnemyActor"),
+            ENTITY_TYPE_ENEMY_GROUP => String::from("EnemyGroup"),
+            ENTITY_TYPE_ZONE_MARKER => String::from("ZoneMarker"),
+            ENTITY_TYPE_PLAYER_SPAWN_GROUP => String::from("PlayerSpawnGroup"),
+            _ if ENTITY_TYPE_PROP_OBJECTS.contains(&type_id) => String::from("PropObject"),
+            _ if ENTITY_TYPE_PLACEMENT_OBJECTS.contains(&type_id) => {
+                String::from("PlacementObject")
             }
-            0x00464620 | 0x00464626 | 0x00464638 | 0x0046465E => String::from("PlacementObject"),
-            0x00463010 | 0x00463015 | 0x00465004 | 0x0046300A => String::from("Mechanism"),
-            0x00462104 | 0x00462107 | 0x00462102 | 0x0046210A => String::from("LightMarker"),
+            _ if ENTITY_TYPE_MECHANISMS.contains(&type_id) => String::from("Mechanism"),
+            _ if ENTITY_TYPE_LIGHT_MARKERS.contains(&type_id) => String::from("LightMarker"),
             _ => String::from("Entity"),
         };
 
@@ -155,7 +161,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
 
         for (fid, fdata) in &fields {
             match *fid {
-                20 if fdata.len() >= 12 => {
+                FIELD_POSITION if fdata.len() >= 12 => {
                     let mut cur = Cursor::new(&fdata[0..12]);
                     let x = cur.read_f32::<LittleEndian>().unwrap_or(0.0);
                     let y = cur.read_f32::<LittleEndian>().unwrap_or(0.0);
@@ -164,7 +170,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                         position = [x, y, z];
                     }
                 }
-                21 if fdata.len() >= 16 => {
+                FIELD_ROTATION if fdata.len() >= 16 => {
                     let mut cur = Cursor::new(&fdata[0..16]);
                     let qx = cur.read_f32::<LittleEndian>().unwrap_or(0.0);
                     let qy = cur.read_f32::<LittleEndian>().unwrap_or(0.0);
@@ -177,27 +183,27 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                         }
                     }
                 }
-                22 if fdata.len() >= 4 => {
+                FIELD_TAG22 if fdata.len() >= 4 => {
                     tag22 = Some(u32::from_le_bytes(fdata[0..4].try_into().unwrap()));
                 }
-                23 if fdata.len() >= 4 => {
+                FIELD_TAG23 if fdata.len() >= 4 => {
                     tag23 = Some(u32::from_le_bytes(fdata[0..4].try_into().unwrap()));
                 }
-                11 if fdata.len() >= 4 => {
+                FIELD_TEMPLATE_REF if fdata.len() >= 4 => {
                     let value = Cursor::new(fdata).read_u32::<LittleEndian>().unwrap_or(0);
                     if value != 0 && value != u32::MAX {
                         // High word: (dependency index) << 6. Low word: object index.
                         template_ref = Some((value >> 22, value & 0xFFFF));
                     }
                 }
-                12 | 31 | 32 | 62 => {
+                12 | FIELD_NAME_31 | FIELD_NAME_32 | FIELD_NAME_62 => {
                     if let Some(s) = read_length_prefixed_string(fdata)
                         && name.is_empty()
                     {
                         name = s;
                     }
                 }
-                60 => {
+                FIELD_NAME_60 => {
                     if let Some(s) = read_length_prefixed_string(fdata)
                         && name.is_empty()
                     {
@@ -220,7 +226,7 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                         mesh_ref_ids = Some([a, b, c]);
                     }
                 }
-                42 | 61 if fdata.len() >= 4 => {
+                FIELD_GROUP_42 | FIELD_GROUP_61 if fdata.len() >= 4 => {
                     let gid = Cursor::new(fdata).read_u32::<LittleEndian>().ok();
                     if group_id.is_none() && gid.is_some() {
                         group_id = gid;
