@@ -135,7 +135,23 @@ struct CachedTextureResource {
 }
 
 /// Cached inputs of the last terrain bake, used when LM controls change.
-type TerrainBakeCache = (u32, u32, Vec<u32>, std::sync::Arc<(u32, u32, Vec<u8>)>);
+pub struct TerrainBakeInput<'a> {
+    pub grid_w: u32,
+    pub grid_h: u32,
+    pub tiles: &'a [u32],
+    pub atlas_rgba: &'a [u8],
+    pub atlas_w: u32,
+    pub atlas_h: u32,
+    pub side: Option<&'a (u32, u32, Vec<u8>)>,
+}
+
+type TerrainBakeCache = (
+    u32,
+    u32,
+    Vec<u32>,
+    std::sync::Arc<(u32, u32, Vec<u8>)>,
+    Option<std::sync::Arc<(u32, u32, Vec<u8>)>>,
+);
 
 #[derive(Clone, PartialEq, Eq)]
 struct RenderStateKey {
@@ -248,17 +264,20 @@ pub struct WgpuRenderer {
 
 impl WgpuRenderer {
     /// Bake the terrain tile atlas into a diffuse texture on the GPU.
-    /// `tiles` packs main index in bits 0..3, blend flag in bits 8..11 and
-    /// cliff index in bits 16..19, one u32 per terrain grid vertex.
-    pub fn bake_terrain(
-        &mut self,
-        grid_w: u32,
-        grid_h: u32,
-        tiles: &[u32],
-        atlas_rgba: &[u8],
-        atlas_w: u32,
-        atlas_h: u32,
-    ) {
+    /// `tiles` packs main index in bits 0..3, soil blend in bits 8..11,
+    /// legacy cliff index in bits 16..19, B1..B4 side index in bits 24..25,
+    /// cover variant in bits 28..30 and the authored ground bit in bit 31.
+    /// `side` is the optional 2x2 atlas of the four cliff diffuse textures.
+    pub fn bake_terrain(&mut self, input: TerrainBakeInput<'_>) {
+        let TerrainBakeInput {
+            grid_w,
+            grid_h,
+            tiles,
+            atlas_rgba,
+            atlas_w,
+            atlas_h,
+            side,
+        } = input;
         // 8 output pixels per grid cell: 512x512 grids bake to 4096x4096.
         let bake_scale = 8u32;
         let out_w = grid_w * bake_scale;
@@ -296,6 +315,47 @@ impl WgpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
+        // Neutral 1x1 side atlas: a missing palette still renders terrain in
+        // its authored atlas tiles rather than sampling uninitialised memory.
+        let neutral_side = vec![128u8, 128, 128, 255];
+        let (side_data, sw, sh) = match side {
+            Some((w, h, rgba)) => (rgba.as_slice(), *w, *h),
+            None => (neutral_side.as_slice(), 1, 1),
+        };
+        let side_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Terrain Side Atlas"),
+            size: wgpu::Extent3d {
+                width: sw,
+                height: sh,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &side_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            side_data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(sw * 4),
+                rows_per_image: Some(sh),
+            },
+            wgpu::Extent3d {
+                width: sw,
+                height: sh,
+                depth_or_array_layers: 1,
+            },
+        );
+        let side_view = side_texture.create_view(&Default::default());
         let tile_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Tile Indices"),
             size: (tiles.len() * 4).max(4) as wgpu::BufferAddress,
@@ -346,7 +406,19 @@ impl WgpuRenderer {
             mapped_at_creation: false,
         });
         let mut params = Vec::with_capacity(64);
-        for v in [grid_w, grid_h, atlas_w, atlas_h, bake_scale, 0, 0, 0] {
+        let side_w = side.map(|s| s.0).unwrap_or(1);
+        let side_h = side.map(|s| s.1).unwrap_or(1);
+        let has_side = u32::from(side.is_some());
+        for v in [
+            grid_w,
+            grid_h,
+            atlas_w,
+            atlas_h,
+            bake_scale,
+            side_w,
+            side_h,
+            has_side,
+        ] {
             params.extend_from_slice(&v.to_le_bytes());
         }
         for v in self.terrain_bake_uv {
@@ -409,6 +481,10 @@ impl WgpuRenderer {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(&side_view),
+                },
             ],
         });
         let draw_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -465,6 +541,7 @@ impl WgpuRenderer {
             grid_h,
             tiles.to_vec(),
             std::sync::Arc::new((atlas_w, atlas_h, atlas_rgba.to_vec())),
+            side.map(|(w, h, rgba)| std::sync::Arc::new((*w, *h, rgba.clone()))),
         ));
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
     }
@@ -477,8 +554,16 @@ impl WgpuRenderer {
         }
         self.terrain_bake_uv = uv;
         self.terrain_bake_extra = extra;
-        if let Some((grid_w, grid_h, tiles, atlas)) = self.terrain_bake_cache.clone() {
-            self.bake_terrain(grid_w, grid_h, &tiles, &atlas.2, atlas.0, atlas.1);
+        if let Some((grid_w, grid_h, tiles, atlas, side)) = self.terrain_bake_cache.clone() {
+            self.bake_terrain(TerrainBakeInput {
+                grid_w,
+                grid_h,
+                tiles: &tiles,
+                atlas_rgba: &atlas.2,
+                atlas_w: atlas.0,
+                atlas_h: atlas.1,
+                side: side.as_deref(),
+            });
         }
     }
 
@@ -522,8 +607,16 @@ impl WgpuRenderer {
         // The bake rebuilds the bind group with this view and its tile buffer.
         self.terrain_lightmap_view = Some(view);
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
-        if let Some((grid_w, grid_h, tiles, atlas)) = self.terrain_bake_cache.clone() {
-            self.bake_terrain(grid_w, grid_h, &tiles, &atlas.2, atlas.0, atlas.1);
+        if let Some((grid_w, grid_h, tiles, atlas, side)) = self.terrain_bake_cache.clone() {
+            self.bake_terrain(TerrainBakeInput {
+                grid_w,
+                grid_h,
+                tiles: &tiles,
+                atlas_rgba: &atlas.2,
+                atlas_w: atlas.0,
+                atlas_h: atlas.1,
+                side: side.as_deref(),
+            });
         }
     }
 

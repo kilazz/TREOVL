@@ -10,14 +10,45 @@ use std::io::Cursor;
 pub struct TerrainPoint {
     pub height: f32,
     pub main_texture_idx: u8,
+    /// High nibble of byte 2: vegetation cover variant.
     pub foliage_value: u8,
+    /// Low nibble of byte 3. Kept for legacy callers; byte 3 is really four
+    /// 2-bit side-texture weights, see `side_weights` / `side_index`.
     pub cliff_texture_idx: u8,
+    /// High nibble of byte 1. Bit 1 marks ground cells, clear on cliff faces.
+    pub flags: u8,
+    /// High nibble of byte 2, exposed under its old name as `foliage_value`.
+    pub cover_variant: u8,
+    /// Byte 3: four 2-bit weights of the side textures B1..B4.
+    pub side_weights: u8,
+}
+
+impl TerrainPoint {
+    pub fn ground(&self) -> bool {
+        self.flags & 0x02 != 0
+    }
+
+    /// The side texture the four weights select; ties go to the earlier slot.
+    pub fn side_index(&self) -> u8 {
+        let mut best = self.side_weights & 0x03;
+        let mut side = 0u8;
+        for slot in 1..4 {
+            let weight = (self.side_weights >> (slot * 2)) & 0x03;
+            if weight > best {
+                best = weight;
+                side = slot as u8;
+            }
+        }
+        side
+    }
 }
 
 impl TerrainPoint {
     pub fn from_u32(raw: u32) -> Self {
         let b0 = raw & 0xFF;
         let b1 = (raw >> 8) & 0xFF;
+        let b2 = (raw >> 16) & 0xFF;
+        let b3 = (raw >> 24) & 0xFF;
 
         let high = (b1 & 0x0F) as i32;
         let mid = ((b0 >> 4) & 0x0F) as i32;
@@ -26,15 +57,18 @@ impl TerrainPoint {
         let packed_height = (high << 8) | (mid << 4) | low;
         let height = packed_height as f32 / 32.0;
 
-        let main_texture_idx = ((raw >> 16) & 0x0F) as u8;
-        let foliage_value = ((raw >> 20) & 0x0F) as u8;
-        let cliff_texture_idx = ((raw >> 24) & 0x0F) as u8;
+        let main_texture_idx = (b2 & 0x0F) as u8;
+        let foliage_value = (b2 >> 4) as u8;
+        let cliff_texture_idx = (b3 & 0x0F) as u8;
 
         Self {
             height,
             main_texture_idx,
             foliage_value,
             cliff_texture_idx,
+            flags: (b1 >> 4) as u8,
+            cover_variant: (b2 >> 4) as u8,
+            side_weights: b3 as u8,
         }
     }
 
@@ -46,13 +80,11 @@ impl TerrainPoint {
         let high = (packed_height >> 8) & 0x0F;
 
         let b0 = (mid << 4) | low;
-        let b1 = high & 0x0F;
+        let b1 = (high & 0x0F) | ((self.flags as u32 & 0x0F) << 4);
+        let b2 = (self.main_texture_idx as u32 & 0x0F) | ((self.foliage_value as u32 & 0x0F) << 4);
+        let b3 = self.side_weights as u32;
 
-        let main_tex = (self.main_texture_idx as u32 & 0x0F) << 16;
-        let foliage = (self.foliage_value as u32 & 0x0F) << 20;
-        let cliff_tex = (self.cliff_texture_idx as u32 & 0x0F) << 24;
-
-        b0 | (b1 << 8) | main_tex | foliage | cliff_tex
+        b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
     }
 }
 
@@ -63,6 +95,10 @@ pub struct TerrainGeometry {
     pub triangle_count: usize,
     pub positions: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 3]>,
+    /// Per-vertex cell flags; bit 1 marks ground, a clear bit is a cliff face.
+    pub cell_flags: Vec<u8>,
+    /// Per-vertex four 2-bit B1..B4 side-texture weights.
+    pub side_weights: Vec<u8>,
     pub indices: Vec<u32>,
     pub min_pos: [f32; 3],
     pub max_pos: [f32; 3],
@@ -175,11 +211,15 @@ pub fn parse_terrain_geometry_with_endian(
     }
 
     let mut colors = Vec::with_capacity(vertex_count);
+    let mut cell_flags = Vec::with_capacity(vertex_count);
+    let mut side_weights = Vec::with_capacity(vertex_count);
     for pt in &points {
         let r = pt.main_texture_idx as f32 / 15.0;
         let g = pt.foliage_value as f32 / 15.0;
         let b = pt.cliff_texture_idx as f32 / 15.0;
         colors.push([r, g, b]);
+        cell_flags.push(pt.flags);
+        side_weights.push(pt.side_weights);
     }
 
     let triangle_count = indices.len() / 3;
@@ -191,6 +231,8 @@ pub fn parse_terrain_geometry_with_endian(
         triangle_count,
         positions,
         colors,
+        cell_flags,
+        side_weights,
         indices,
         min_pos,
         max_pos,
@@ -313,21 +355,27 @@ pub fn import_terrain_heightmap(
     let mut packed_points_data = Vec::with_capacity(total_points * 4);
 
     for (i, &h) in height_grid.iter().take(total_points).enumerate() {
-        let (main_tex, foliage, cliff_tex) = if let Some(orig) = existing_points.get(i) {
-            (
-                orig.main_texture_idx,
-                orig.foliage_value,
-                orig.cliff_texture_idx,
-            )
-        } else {
-            (0, 0, 1)
-        };
+        let (main_tex, foliage, cliff_tex, flags, side_weights) =
+            if let Some(orig) = existing_points.get(i) {
+                (
+                    orig.main_texture_idx,
+                    orig.foliage_value,
+                    orig.cliff_texture_idx,
+                    orig.flags,
+                    orig.side_weights,
+                )
+            } else {
+                (0, 0, 1, 0x02, 0x03)
+            };
 
         let pt = TerrainPoint {
             height: h,
             main_texture_idx: main_tex,
             foliage_value: foliage,
             cliff_texture_idx: cliff_tex,
+            flags,
+            cover_variant: foliage,
+            side_weights,
         };
 
         let raw = pt.to_u32();
@@ -413,6 +461,33 @@ pub fn import_terrain_from_glb(
     }
 
     import_terrain_heightmap(original_chunk, &heights, width, height, endian)
+}
+
+#[cfg(test)]
+mod cell_layout_tests {
+    use super::TerrainPoint;
+
+    #[test]
+    fn ground_flag_and_side_weights_decode_from_the_authored_u32() {
+        // First cell of PlayerMap.omp: 0x0300223f.
+        let point = TerrainPoint::from_u32(0x0300223f);
+        assert!(point.ground());
+        assert_eq!(point.main_texture_idx, 0);
+        assert_eq!(point.foliage_value, 0);
+        assert_eq!(point.flags, 2);
+        assert_eq!(point.side_weights, 3);
+        assert_eq!(point.side_index(), 0);
+        assert_eq!(point.to_u32(), 0x0300223f);
+    }
+
+    #[test]
+    fn side_index_picks_the_largest_two_bit_weight() {
+        // B4 weight 3 wins over B3 weight 2 and B1 weight 1.
+        let weights = 0b11_10_00_01u32;
+        let point = TerrainPoint::from_u32(weights << 24);
+        assert!(!point.ground());
+        assert_eq!(point.side_index(), 3);
+    }
 }
 
 #[cfg(test)]

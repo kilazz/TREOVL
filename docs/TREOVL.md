@@ -4631,3 +4631,23 @@ Quick index of the most referenced identifiers (see §8.4 for open questions):
   detected from `.fxe` version after asset export (§1.4).
 - **Known TLV tags:** material `30/40/41/43` (§6.14), actor `153..167` (§6.14),
   sockets `86/128`, AI actions `88`, effect receptors `117` (§7.8).
+
+## 9. Terrain cell layout (cross-checked with TowerHeart, 2026-12)
+
+TowerHeart (MIT, github.com/FloyDnt/TowerHeart) independently decoded the same
+OMP terrain cells. Its findings were adopted here after checking them against
+Maps/PlayerMap.omp: of 262144 cells, 259548 carry the ground bit.
+
+- Each cell of item 33 is one u32: byte 0 and the low nibble of byte 1 are a
+  12-bit height (units of 1/32); the high nibble of byte 1 holds flags, where
+  bit 1 marks ground and a clear bit marks a cliff face.
+- Byte 2: low nibble = palette tile (0..15), high nibble = vegetation cover
+  variant. Byte 3: four 2-bit weights selecting side textures B1..B4.
+- Item 37 is a 1-bit cover mask of 2x2 samples per cell (1024x1024 bits =
+  131072 bytes), i.e. the same byte count as the old "4-bit soil/cliff mask"
+  interpretation in this document. The layout is proven; the meaning is still
+  a hypothesis. It is used only as a ground-blend control.
+- Palette fields 42..53 are four side-texture sets (colour, normal, specular)
+  for B1..B4: 42/43/44, 45/46/47, 48/49/50, 51/52/53. The GPU bake now uses
+  the four colour maps through a 2x2 side atlas; normal/specular remain
+  unwired.

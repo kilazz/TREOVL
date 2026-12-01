@@ -55,12 +55,21 @@ impl SceneRenderer {
         tiles: &[u32],
         atlas: &std::sync::Arc<(u32, u32, Vec<u8>)>,
         lightmap: Option<&std::sync::Arc<(u32, u32, Vec<u8>)>>,
+        side_atlas: Option<&std::sync::Arc<(u32, u32, Vec<u8>)>>,
     ) {
         if let Some(lm) = lightmap {
             self.renderer.set_terrain_lightmap(lm.0, lm.1, &lm.2);
         }
         self.renderer
-            .bake_terrain(grid_w, grid_h, tiles, &atlas.2, atlas.0, atlas.1);
+            .bake_terrain(treovl_render::TerrainBakeInput {
+                grid_w,
+                grid_h,
+                tiles,
+                atlas_rgba: &atlas.2,
+                atlas_w: atlas.0,
+                atlas_h: atlas.1,
+                side: side_atlas.map(|side| &**side),
+            });
         self.dirty = true;
     }
 

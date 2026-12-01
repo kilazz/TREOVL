@@ -314,6 +314,8 @@ pub(crate) struct TerrainSource {
     /// Optional on-disk lightmap from OMP terrain field 0x25: one 4-bit value
     /// per grid vertex, unpacked to one byte per vertex in row-major order.
     pub(crate) lightmap: Option<std::sync::Arc<(u32, u32, Vec<u8>)>>,
+    /// 2x2 atlas of the four B1..B4 cliff diffuse textures from the palette.
+    pub(crate) side_atlas: Option<std::sync::Arc<(u32, u32, Vec<u8>)>>,
 }
 
 /// State for the engine class/type browser panel.

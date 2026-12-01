@@ -411,10 +411,11 @@ type AtlasTexture = (String, std::sync::Arc<(u32, u32, Vec<u8>)>);
 /// Find the base ground diffuse referenced by the map's terrain palette.
 /// The soil multi-texture is a decal atlas with transparent pixels and must
 /// not be used as the terrain surface.
-fn terrain_ground_texture(
+fn terrain_palette_texture(
     library: &treovl_core::engine::project::AssetLibrary,
     game_root: Option<&std::path::Path>,
     palette_name: Option<&str>,
+    role: &str,
 ) -> Option<AtlasTexture> {
     use treovl_core::engine::project::normalize_asset_tag;
     let name = palette_name?;
@@ -468,7 +469,7 @@ fn terrain_ground_texture(
             let Some(base) = textures.iter().find(|t| {
                 t.get("role")
                     .and_then(|v| v.as_str())
-                    .is_some_and(|r| r.eq_ignore_ascii_case("Base Diffuse"))
+                    .is_some_and(|r| r.eq_ignore_ascii_case(role))
             }) else {
                 continue;
             };
@@ -519,8 +520,66 @@ fn terrain_ground_texture(
     }
     None
 }
+
+fn terrain_ground_texture(
+    library: &treovl_core::engine::project::AssetLibrary,
+    game_root: Option<&std::path::Path>,
+    palette_name: Option<&str>,
+) -> Option<AtlasTexture> {
+    terrain_palette_texture(library, game_root, palette_name, "Base Diffuse")
+}
+
+/// Compose the four B1..B4 cliff diffuse textures into a 2x2 atlas for the
+/// GPU bake. Textures are resampled to a common size when the set stores
+/// different resolutions.
+fn terrain_side_atlas(
+    library: &treovl_core::engine::project::AssetLibrary,
+    game_root: Option<&std::path::Path>,
+    palette_name: Option<&str>,
+) -> Option<(u32, u32, Vec<u8>)> {
+    let roles = [
+        "Cliff B1 Diffuse",
+        "Cliff B2 Diffuse",
+        "Cliff B3 Diffuse",
+        "Cliff B4 Diffuse",
+    ];
+    let sides: Vec<_> = roles
+        .iter()
+        .map(|role| terrain_palette_texture(library, game_root, palette_name, role))
+        .collect();
+    if sides.iter().any(Option::is_none) {
+        return None;
+    }
+    let sides: Vec<_> = sides.into_iter().map(Option::unwrap).collect();
+    let tile = sides
+        .iter()
+        .map(|(_, tex)| tex.0.min(tex.1).max(1))
+        .max()
+        .unwrap_or(1)
+        .min(512);
+    let mut out = vec![0u8; (tile * 2) as usize * (tile * 2) as usize * 4];
+    for (slot, (_, tex)) in sides.iter().enumerate() {
+        let (w, h, rgba) = (&tex.0, &tex.1, &tex.2);
+        let ox = (slot % 2) as u32 * tile;
+        let oy = (slot / 2) as u32 * tile;
+        for y in 0..tile {
+            for x in 0..tile {
+                let sx = (x * w / tile) as usize;
+                let sy = (y * h / tile) as usize;
+                let src = (sy * *w as usize + sx) * 4;
+                let dst = (((oy + y) * tile * 2) + ox + x) as usize * 4;
+                for c in 0..4 {
+                    out[dst + c] = *rgba.get(src + c).unwrap_or(&0);
+                }
+            }
+        }
+    }
+    Some((tile * 2, tile * 2, out))
+}
+
 /// Pack terrain vertex colours into the GPU bake input: main tile (0..15),
-/// foliage blend (0..15), cliff tile (0..15).
+/// soil blend (0..15), legacy cliff tile (0..15), side index (24..25),
+/// cover variant (28..30) and the authored ground bit (31).
 fn pack_terrain_tiles(
     geom: &treovl_core::engine::assets::world::terrain::TerrainGeometry,
     soil_mask: &[u8],
@@ -530,17 +589,39 @@ fn pack_terrain_tiles(
         .enumerate()
         .map(|(i, c)| {
             let main = (c[0] * 15.0).round() as u32 & 15;
-            // The authored 4-bit soil/cliff mask replaces the foliage value as
-            // the main/cliff blend weight; older maps without field 0x25 keep
-            // the previous heuristic.
-            let blend = soil_mask
+            // OMP cell byte 1 bit 1 is authored ground. A clear bit is a cliff
+            // face and must sample a B1..B4 side texture, not an empty atlas
+            // cell. Field 0x25 only tunes the ground/soil transition.
+            let ground = geom
+                .cell_flags
+                .get(i)
+                .is_some_and(|flags| flags & 0x02 != 0);
+            let mask = soil_mask
                 .get(i)
                 .copied()
                 .unwrap_or_else(|| ((c[1] * 15.0).round() as u32 & 15) as u8)
                 as u32
                 & 15;
+            let blend = if ground { mask } else { 15 };
             let cliff = (c[2] * 15.0).round() as u32 & 15;
-            main | (blend << 8) | (cliff << 16)
+            let weights = geom.side_weights.get(i).copied().unwrap_or(3) as u32;
+            // side_index is the winning slot, not its weight.
+            let mut best = weights & 3;
+            let mut side_index = 0u32;
+            for slot in 1..4 {
+                let w = (weights >> (slot * 2)) & 3;
+                if w > best {
+                    best = w;
+                    side_index = slot as u32;
+                }
+            }
+            let cover = ((c[1] * 15.0).round() as u32 & 15) & 7;
+            main
+                | (blend << 8)
+                | (cliff << 16)
+                | (side_index << 24)
+                | (cover << 28)
+                | (u32::from(ground) << 31)
         })
         .collect()
 }
@@ -686,6 +767,7 @@ fn terrain_part(
         tiles: pack_terrain_tiles(&geom, &soil_mask),
         atlas,
         lightmap: lightmap.clone(),
+        side_atlas: terrain_side_atlas(library, game_root, palette_name).map(std::sync::Arc::new),
     };
     level_log(&format!(
         "TERRAIN_GPU_SOURCE {}x{} tiles={}",

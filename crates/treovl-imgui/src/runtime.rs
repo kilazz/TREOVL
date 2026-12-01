@@ -635,6 +635,7 @@ impl AppHandler {
                         &src.tiles,
                         &src.atlas,
                         src.lightmap.as_ref(),
+                        src.side_atlas.as_ref(),
                     );
                 }
                 s.set_far_plane(vp.far_plane);

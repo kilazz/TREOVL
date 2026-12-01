@@ -16,6 +16,9 @@ struct Params {
     lm_uv: vec4<f32>,
     lm_extra: vec4<f32>,
     use_mask: u32,
+    // Packed into the pad u32s of the 80-byte uniform: side atlas width,
+    // height and whether a real B1..B4 atlas was supplied.
+    // (declared below via the original _pad fields)
 };
 
 @group(0) @binding(0)
@@ -30,6 +33,8 @@ var<uniform> params: Params;
 var soil_mask: texture_2d<f32>;
 @group(0) @binding(5)
 var soil_sampler: sampler;
+@group(0) @binding(6)
+var side_atlas: texture_2d<f32>;
 
 fn mirror(v: f32, cell: f32) -> f32 {
     let period = 2.0 * cell;
@@ -48,6 +53,26 @@ fn tile_pixel(world: vec2<f32>, index: u32) -> vec3<f32> {
     let y = min(u32(v * f32(params.atlas_h)), params.atlas_h - 1u);
     // No fallback: an empty/black atlas cell stays black, as authored.
     return textureLoad(atlas, vec2<i32>(i32(x), i32(y)), 0).rgb;
+}
+
+fn side_pixel(index: u32, world: vec2<f32>) -> vec3<f32> {
+    // The four B1..B4 diffuse textures are composed into a 2x2 atlas.
+    let tile = max(params._pad0 / 2u, 1u);
+    let u = fract(world.x / 64.0);
+    let v = fract(world.y / 64.0);
+    let sx = min(u32(u * f32(tile)), tile - 1u);
+    let sy = min(u32(v * f32(tile)), tile - 1u);
+    let ox = (index % 2u) * tile + sx;
+    let oy = (index / 2u) * tile + sy;
+    return textureLoad(side_atlas, vec2<i32>(i32(ox), i32(oy)), 0).rgb;
+}
+
+fn side_index(t: u32) -> u32 {
+    return (t >> 24u) & 3u;
+}
+
+fn is_ground(t: u32) -> bool {
+    return ((t >> 31u) & 1u) != 0u;
 }
 
 fn decode(t: u32) -> vec3<f32> {
@@ -83,8 +108,13 @@ fn bake(@builtin(global_invocation_id) gid: vec3<u32>) {
     let main = u32(round(col.r * 15.0));
     let cliff = u32(round(col.b * 15.0));
     let world = vec2<f32>(f32(gx) + fx, f32(gy) + fy) * 2.0;
+    let authored_ground = is_ground(tiles[i00]);
     var blend = clamp(col.g, 0.0, 1.0);
-    if params.use_mask != 0u {
+    if !authored_ground {
+        // The authored cell flag marks cliff faces; they never take a ground
+        // atlas tile regardless of the soil-mask tuning.
+        blend = 1.0;
+    } else if params.use_mask != 0u {
         // Sample the authored soil/cliff mask with the same scale/offset/
         // rotation the LM controls apply to the debug and lighting views.
         let uv = vec2<f32>(
@@ -109,7 +139,10 @@ fn bake(@builtin(global_invocation_id) gid: vec3<u32>) {
         blend = clamp(mask, 0.0, 1.0);
     }
     let a = tile_pixel(world, main);
-    let b = tile_pixel(world, cliff);
+    var b = tile_pixel(world, cliff);
+    if params._pad2 != 0u && !authored_ground {
+        b = side_pixel(side_index(tiles[i00]), world);
+    }
     let rgb = mix(a, b, vec3<f32>(blend));
     textureStore(out_image, vec2<i32>(i32(gid.x), i32(gid.y)), vec4<f32>(rgb, 1.0));
 }

@@ -42,11 +42,13 @@ Research and format notes: `docs/TREOVL.md`.
   the unpacked archives; those markers use substitute meshes from
   `crates/treovl-imgui/assets/locator_models.json`. 421 references remain
   unresolvable.
-- **Terrain:** only the palette's Base Diffuse atlas is baked. Separate Cliff,
-  Normal, Spec and Mask textures from `terrain_palettes/*.json` are not wired;
-  cliff areas can look black. OMP field `0x25` is treated as a soil/cliff mask,
-  not the game's runtime lightmap. Exact shipped lighting/projected `Texels1`
-  is not reproduced; additive term is off by default.
+- **Terrain:** the GPU bake uses the authored cell ground flag (byte 1, bit 1)
+  and the four 2-bit B1..B4 side-texture weights (byte 3), with the palette's
+  four cliff diffuse textures; normal/specular side maps are not wired yet.
+  OMP field `0x25` is a 1-bit vegetation-cover mask per 2x2 sample (layout
+  proven, meaning a hypothesis), used only to tune the ground blend — it is
+  not a runtime lightmap. Exact shipped lighting/projected `Texels1` is not
+  reproduced; additive term is off by default.
 - **Terrain UV/lightmap:** original vertex `TEXCOORD`/`TEXCOORD1` streams are not
   in the OMP chunk; UVs come from the GPU bake. `LM`/`MSK`/`TIDX` toolbar rows
   exist to tune and inspect the approximation.
