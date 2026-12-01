@@ -2,55 +2,50 @@
 use dear_imgui_rs::Ui;
 
 use super::*;
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_resources(
-    ui: &Ui,
-    resources: &[ResourceEntry],
-    selected: &mut Option<usize>,
-    filter: &mut String,
-    list_height: f32,
-    character: Option<&treovl_core::engine::project::CharacterInfo>,
-    character_filter: &mut bool,
-    auto_filter: &mut usize,
-) {
+pub(crate) struct ResourcesDraw<'a> {
+    pub resources: &'a [ResourceEntry],
+    pub selected: &'a mut Option<usize>,
+    pub filter: &'a mut String,
+    pub list_height: f32,
+    pub character: Option<&'a treovl_core::engine::project::CharacterInfo>,
+    pub character_filter: &'a mut bool,
+    pub auto_filter: &'a mut usize,
+}
+
+pub(crate) fn draw_resources(ui: &Ui, p: &mut ResourcesDraw<'_>) {
     const KIND_FILTERS: &[&str] = &[
         "All", "Mesh", "Anim", "Audio", "Texture", "Shader", "FaceFX", "Event", "Param", "Object",
         "Other",
     ];
     ui.set_next_item_width(110.0);
-    ui.combo("##kind_filter", auto_filter, KIND_FILTERS, |s| {
+    ui.combo("##kind_filter", &mut *p.auto_filter, KIND_FILTERS, |s| {
         std::borrow::Cow::Borrowed(*s)
     });
     ui.same_line();
     // Character filter is opt-in: by default the whole package is listed.
-    if let Some(info) = character {
-        let label = if *character_filter {
+    if let Some(info) = p.character {
+        let label = if *p.character_filter {
             format!("[x] Only: {}", info.name)
         } else {
             "[] All characters".to_owned()
         };
         if wide_button(ui, label) {
-            *character_filter = !*character_filter;
+            *p.character_filter = !*p.character_filter;
         }
         ui.same_line();
     }
     // Filter stays fixed above the scrollable list.
-    ui.input_text("##filter", filter)
+    ui.input_text("##filter", p.filter)
         .hint("(?) Filter resources by name, ID or type...")
         .build();
     ui.separator();
-    let list_h = list_height.max(60.0);
+    let list_h = p.list_height.max(60.0);
+    let character = if *p.character_filter { p.character } else { None };
+    let auto_filter = *p.auto_filter;
     ui.child_window("##resource_list")
         .size([0.0, list_h])
         .build(ui, || {
-            draw_resource_list(
-                ui,
-                resources,
-                selected,
-                filter,
-                if *character_filter { character } else { None },
-                *auto_filter,
-            )
+            draw_resource_list(ui, p.resources, p.selected, p.filter, character, auto_filter)
         });
 }
 

@@ -90,59 +90,59 @@ fn draw_viewport_overlays(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_animation_bar(
-    ui: &Ui,
-    scene_info: Option<(bool, f32, f32, f32)>,
-    face_info: Option<(f32, f32, f32)>,
-    scene: Option<&scene::SceneRenderer>,
-    actions: &Rc<RefCell<Vec<GuiAction>>>,
-    viewport_settings: &ViewportSettings,
-    on_toggle_play: &dyn Fn(),
-    on_set_time: &dyn Fn(f32),
-    anim_h: f32,
-) {
+pub(crate) struct AnimationBar<'a> {
+    pub scene_info: Option<(bool, f32, f32, f32)>,
+    pub face_info: Option<(f32, f32, f32)>,
+    pub scene: Option<&'a scene::SceneRenderer>,
+    pub actions: &'a Rc<RefCell<Vec<GuiAction>>>,
+    pub viewport_settings: &'a ViewportSettings,
+    pub on_toggle_play: &'a dyn Fn(),
+    pub on_set_time: &'a dyn Fn(f32),
+    pub anim_h: f32,
+}
+
+pub(crate) fn draw_animation_bar(ui: &Ui, p: &AnimationBar<'_>) {
     // Animation controls between the 3D view and the terminal log (Blender-style).
-    if scene_info.is_some() {
+    if p.scene_info.is_some() {
         ui.child_window("##animation_bar")
-            .size([0.0, anim_h])
+            .size([0.0, p.anim_h])
             .border(false)
             .build(ui, || {
-                if viewport_settings.nla {
-                    draw_nla_editor(ui, scene, actions);
+                if p.viewport_settings.nla {
+                    draw_nla_editor(ui, p.scene, p.actions);
                     return;
                 }
-                let Some((playing, t, dur, fps)) = scene_info else {
+                let Some((playing, t, dur, fps)) = p.scene_info else {
                     return;
                 };
                 // --- Body timeline: only working controls ---
                 if ui.button_with_size("|<<##tl_start", [34.0, 24.0]) {
-                    on_set_time(0.0);
+                    (p.on_set_time)(0.0);
                 }
                 ui.same_line();
                 if ui.button_with_size("<##tl_prev", [34.0, 24.0]) {
-                    on_set_time(t - 1.0 / fps);
+                    (p.on_set_time)(t - 1.0 / fps);
                 }
                 ui.same_line();
                 if ui.button_with_size(
                     if playing { "||##tl_play" } else { ">##tl_play" },
                     [34.0, 24.0],
                 ) {
-                    on_toggle_play();
+                    (p.on_toggle_play)();
                 }
                 ui.same_line();
                 if ui.button_with_size(">##tl_next", [34.0, 24.0]) {
-                    on_set_time(t + 1.0 / fps);
+                    (p.on_set_time)(t + 1.0 / fps);
                 }
                 ui.same_line();
                 if ui.button_with_size(">|##tl_end", [34.0, 24.0]) {
-                    on_set_time(dur);
+                    (p.on_set_time)(dur);
                 }
                 ui.same_line();
                 let frame = (t * fps).round() as i32;
                 let total = (dur * fps).round() as i32;
                 // One master phase drives body and FaceFX.
-                let counter = if let Some((ft, fdur, ffps)) = face_info {
+                let counter = if let Some((ft, fdur, ffps)) = p.face_info {
                     format!(
                         "Frame {frame} / {total}  |  Face {}/{}",
                         (ft * ffps).round() as i32,
@@ -156,7 +156,7 @@ pub(crate) fn draw_animation_bar(
                 ui.set_next_item_width(ui.content_region_avail_width());
                 let mut scrub = t;
                 if ui.slider("##timeline", 0.0, dur, &mut scrub) {
-                    on_set_time(scrub);
+                    (p.on_set_time)(scrub);
                 }
             });
     }

@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use dear_imgui_rs::{DockLayout, DockSplit, Ui, WindowKey};
 use serde::Deserialize;
 
-use super::workspace::{draw_animation_bar, draw_viewport_content};
+use super::workspace::{AnimationBar, draw_animation_bar, draw_viewport_content};
 use super::*;
 
 struct Keys {
@@ -973,13 +973,15 @@ pub(crate) fn draw_docked_workspace(
     ui.window(k.outliner.label("Asset Browser")).build(|| {
         draw_resources(
             ui,
-            resources,
-            selected,
-            filter,
-            ui.content_region_avail()[1].max(60.0),
-            selected_character.and_then(|i| character_index.characters.get(i)),
-            &mut viewport_settings.flags.character_filter,
-            &mut viewport_settings.auto_filter,
+            &mut ResourcesDraw {
+                resources,
+                selected,
+                filter,
+                list_height: ui.content_region_avail()[1].max(60.0),
+                character: selected_character.and_then(|i| character_index.characters.get(i)),
+                character_filter: &mut viewport_settings.flags.character_filter,
+                auto_filter: &mut viewport_settings.auto_filter,
+            },
         );
     });
 
@@ -1041,14 +1043,16 @@ pub(crate) fn draw_docked_workspace(
     ui.window(k.timeline.label("Timeline / NLA")).build(|| {
         draw_animation_bar(
             ui,
-            scene_info,
-            face_info,
-            scene,
-            actions,
-            viewport_settings,
-            on_toggle_play,
-            on_set_time,
-            ui.content_region_avail()[1].max(80.0),
+            &AnimationBar {
+                scene_info,
+                face_info,
+                scene,
+                actions,
+                viewport_settings,
+                on_toggle_play,
+                on_set_time,
+                anim_h: ui.content_region_avail()[1].max(80.0),
+            },
         );
     });
 
