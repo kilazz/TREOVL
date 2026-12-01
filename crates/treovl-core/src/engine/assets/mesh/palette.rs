@@ -114,14 +114,35 @@ pub fn parse_palette(chunk_data: &[u8]) -> Option<Vec<PaletteBone>> {
 
         let mut matrix = [0.0f32; 16];
         for (i, value) in matrix.iter_mut().enumerate() {
-            *value = f32::from_le_bytes(record[32 + i * 4..36 + i * 4].try_into().unwrap());
+            let base = 32 + i * 4;
+            *value = f32::from_le_bytes([
+                record[base],
+                record[base + 1],
+                record[base + 2],
+                record[base + 3],
+            ]);
         }
         if !matrix.iter().all(|v| v.is_finite()) {
             return None;
         }
 
-        let f = |offset: usize| f32::from_le_bytes(record[offset..offset + 4].try_into().unwrap());
-        let i = |offset: usize| i32::from_le_bytes(record[offset..offset + 4].try_into().unwrap());
+        // Record size is fixed at 160 bytes; all offsets below are <= 148.
+        let f = |offset: usize| {
+            f32::from_le_bytes([
+                record[offset],
+                record[offset + 1],
+                record[offset + 2],
+                record[offset + 3],
+            ])
+        };
+        let i = |offset: usize| {
+            i32::from_le_bytes([
+                record[offset],
+                record[offset + 1],
+                record[offset + 2],
+                record[offset + 3],
+            ])
+        };
 
         let translation = Vector3 {
             x: f(108),

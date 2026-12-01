@@ -184,10 +184,14 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                     }
                 }
                 FIELD_TAG22 if fdata.len() >= 4 => {
-                    tag22 = Some(u32::from_le_bytes(fdata[0..4].try_into().unwrap()));
+                    tag22 = Some(u32::from_le_bytes([
+                        fdata[0], fdata[1], fdata[2], fdata[3],
+                    ]));
                 }
                 FIELD_TAG23 if fdata.len() >= 4 => {
-                    tag23 = Some(u32::from_le_bytes(fdata[0..4].try_into().unwrap()));
+                    tag23 = Some(u32::from_le_bytes([
+                        fdata[0], fdata[1], fdata[2], fdata[3],
+                    ]));
                 }
                 FIELD_TEMPLATE_REF if fdata.len() >= 4 => {
                     let value = Cursor::new(fdata).read_u32::<LittleEndian>().unwrap_or(0);

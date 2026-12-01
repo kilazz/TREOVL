@@ -150,7 +150,11 @@ pub fn discover_all_project_rigs(
                 let name = v["entity_name"]
                     .as_str()
                     .or_else(|| v["group_tag"].as_str())
-                    .unwrap_or_else(|| p.file_stem().unwrap().to_str().unwrap());
+                    .unwrap_or_else(|| {
+                        p.file_stem()
+                            .and_then(|stem| stem.to_str())
+                            .unwrap_or("unknown_rig")
+                    });
 
                 let bones: Vec<ObjectBone> =
                     obj_bones.into_iter().map(|b| b.to_object_bone()).collect();
@@ -158,7 +162,10 @@ pub fn discover_all_project_rigs(
                     name: format!("{} ({} bones)", name, bones.len()),
                     bone_count: bones.len(),
                     bones,
-                    source_file: p.file_name().unwrap().to_string_lossy().to_string(),
+                    source_file: p
+                        .file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_default(),
                 });
             }
         }

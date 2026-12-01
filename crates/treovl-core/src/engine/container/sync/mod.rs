@@ -126,7 +126,7 @@ pub fn export_smart_assets_with_options(
                         glb_entry.source_crc32 = calculate_crc32(&bytes);
                         extra_records
                             .lock()
-                            .unwrap()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .push((format!("edit/animations/{name}"), glb_entry));
                         break;
                     }
@@ -177,7 +177,11 @@ pub fn export_smart_assets_with_options(
             res
         })
         .collect();
-    sync_records.extend(extra_records.into_inner().unwrap());
+    sync_records.extend(
+        extra_records
+            .into_inner()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    );
 
     let mut cache = AssetSyncCache::default();
     for (rel_path, record) in sync_records {

@@ -227,7 +227,12 @@ fn read_file_entry(blob: &[u8], cursor: usize) -> Result<(String, Vec<u8>, usize
     if cursor + 4 > blob.len() {
         return Err("truncated archive".into());
     }
-    let path_len = u32::from_le_bytes(blob[cursor..cursor + 4].try_into().unwrap()) as usize;
+    let path_len = u32::from_le_bytes([
+        blob[cursor],
+        blob[cursor + 1],
+        blob[cursor + 2],
+        blob[cursor + 3],
+    ]) as usize;
     let mut pos = cursor + 4;
     if pos + path_len > blob.len() {
         return Err("truncated path".into());
@@ -237,7 +242,11 @@ fn read_file_entry(blob: &[u8], cursor: usize) -> Result<(String, Vec<u8>, usize
     if pos + 8 > blob.len() {
         return Err("truncated size".into());
     }
-    let data_len = u64::from_le_bytes(blob[pos..pos + 8].try_into().unwrap()) as usize;
+    let data_len = u64::from_le_bytes(
+        blob[pos..pos + 8]
+            .try_into()
+            .map_err(|_| "truncated size".to_string())?,
+    ) as usize;
     pos += 8;
     if pos + data_len > blob.len() {
         return Err("truncated data".into());

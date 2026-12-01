@@ -210,7 +210,7 @@ pub fn sample_translation(keys: &[KeyframeTranslation], time: f32) -> Vec3 {
     if keys.len() == 1 || time <= keys[0].time_seconds {
         return Vec3::new(keys[0].position.x, keys[0].position.y, keys[0].position.z);
     }
-    let last = keys.last().unwrap();
+    let last = &keys[keys.len() - 1];
     if time >= last.time_seconds {
         return Vec3::from(last.position);
     }
@@ -242,7 +242,7 @@ pub fn sample_rotation(keys: &[KeyframeRotation], time: f32) -> Quat {
         let q = &keys[0].rotation_quat;
         return Quat::from_xyzw(q.x, q.y, q.z, q.w).normalize();
     }
-    let last = keys.last().unwrap();
+    let last = &keys[keys.len() - 1];
     if time >= last.time_seconds {
         let q = &last.rotation_quat;
         return Quat::from_xyzw(q.x, q.y, q.z, q.w).normalize();

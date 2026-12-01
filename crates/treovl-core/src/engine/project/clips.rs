@@ -807,7 +807,8 @@ fn name_table_offset(data: &[u8], names: &[String]) -> usize {
     let first = &names[0];
     let pat = first.as_bytes();
     for i in 0..data.len().saturating_sub(pat.len() + 4) {
-        if u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize == pat.len()
+        if u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]) as usize
+            == pat.len()
             && &data[i + 4..i + 4 + pat.len()] == pat
         {
             return i + 4 + pat.len();

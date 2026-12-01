@@ -29,12 +29,11 @@ struct CharacterHintData {
 }
 
 static CHARACTER_HINTS: LazyLock<&'static CharacterHintData> = LazyLock::new(|| {
-    let text = treovl_base::data::load_data(
-        "character_hints.json",
-        include_str!("../../../assets/character_hints.json"),
-    );
+    let embedded = include_str!("../../../assets/character_hints.json");
+    let text = treovl_base::data::load_data("character_hints.json", embedded);
+    let parsed = serde_json::from_str(&text).or_else(|_| serde_json::from_str(embedded));
     Box::leak(Box::new(
-        serde_json::from_str(&text).expect("character_hints.json must be valid"),
+        parsed.expect("embedded character_hints.json must be valid"),
     ))
 });
 

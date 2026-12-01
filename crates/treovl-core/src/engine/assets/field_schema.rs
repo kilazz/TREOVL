@@ -98,12 +98,12 @@ struct SchemaData {
 }
 
 static SCHEMA: LazyLock<&'static SchemaData> = LazyLock::new(|| {
-    let text = treovl_base::data::load_data(
-        "field_schema.json",
-        include_str!("../../../assets/field_schema.json"),
-    );
+    let embedded = include_str!("../../../assets/field_schema.json");
+    let text = treovl_base::data::load_data("field_schema.json", embedded);
+    let parsed = serde_json::from_str(&text).or_else(|_| serde_json::from_str(embedded));
+    // The fallback is compiled in; a malformed TREOVL_DATA_DIR override is ignored.
     Box::leak(Box::new(
-        serde_json::from_str(&text).expect("field_schema.json must be valid"),
+        parsed.expect("embedded field_schema.json must be valid"),
     ))
 });
 
