@@ -28,7 +28,8 @@ Workspace: `treovl-base`, `treovl-facefx`, `treovl-core`, `treovl-cli`,
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
 
 FaceFX tools: `cargo run -p treovl-facefx --bin <facefx_validate|facefx_play|fxgraph_edit|...>`.
-Research and format notes: `docs/TREOVL.md`.
+Research and format notes: `docs/TREOVL.md`. An imported Overlord I knowledge
+base from TowerHeart (MIT, with attribution) lives in `docs/towerheart/`.
 
 ## Known limitations
 
