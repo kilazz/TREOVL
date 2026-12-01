@@ -481,18 +481,29 @@ fn terrain_palette_texture(
                 continue;
             }
             let tex_tag = normalize_asset_tag(texture_name);
-            let Some(file) = std::fs::read_dir(project.join("edit").join("textures"))
+            let candidates = std::fs::read_dir(project.join("edit").join("textures"))
                 .ok()
-                .and_then(|dir| {
-                    dir.flatten().find(|e| {
-                        e.path().is_file()
-                            && normalize_asset_tag(
-                                &e.path().file_name().unwrap_or_default().to_string_lossy(),
-                            )
-                            .contains(&tex_tag)
-                    })
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|e| e.path().is_file())
+                .collect::<Vec<_>>();
+            // Prefer the exact texture name: "B2" also matches "B2_SPEC_TEMP".
+            let file = candidates
+                .iter()
+                .find(|e| {
+                    normalize_asset_tag(&e.path().file_name().unwrap_or_default().to_string_lossy())
+                        == tex_tag
                 })
-            else {
+                .or_else(|| {
+                    candidates.iter().find(|e| {
+                        normalize_asset_tag(
+                            &e.path().file_name().unwrap_or_default().to_string_lossy(),
+                        )
+                        .contains(&tex_tag)
+                    })
+                });
+            let Some(file) = file else {
                 continue;
             };
             let Ok(bytes) = std::fs::read(file.path()) else {
@@ -543,14 +554,19 @@ fn terrain_side_atlas(
         "Cliff B3 Diffuse",
         "Cliff B4 Diffuse",
     ];
+    // A missing side is authored as a black texture in several palettes; keep
+    // the other three working instead of dropping the whole side atlas.
     let sides: Vec<_> = roles
         .iter()
-        .map(|role| terrain_palette_texture(library, game_root, palette_name, role))
+        .map(|role| {
+            terrain_palette_texture(library, game_root, palette_name, role).unwrap_or_else(|| {
+                (
+                    role.to_string(),
+                    std::sync::Arc::new((1u32, 1u32, vec![0u8, 0, 0, 255])),
+                )
+            })
+        })
         .collect();
-    if sides.iter().any(Option::is_none) {
-        return None;
-    }
-    let sides: Vec<_> = sides.into_iter().map(Option::unwrap).collect();
     let tile = sides
         .iter()
         .map(|(_, tex)| tex.0.min(tex.1).max(1))
