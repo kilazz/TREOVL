@@ -50,10 +50,10 @@ pub struct CompiledFaceGraph {
 }
 
 fn u32_at(d: &[u8], o: usize) -> u32 {
-    u32::from_le_bytes(d[o..o + 4].try_into().unwrap())
+    u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
 }
 fn f32_at(d: &[u8], o: usize) -> f32 {
-    f32::from_le_bytes(d[o..o + 4].try_into().unwrap())
+    f32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
 }
 
 /// Reads the `[u32 len][ASCII]` name table starting at `start`.

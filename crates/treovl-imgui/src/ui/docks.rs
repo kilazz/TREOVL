@@ -253,11 +253,11 @@ struct EngineClasses {
 fn engine_classes() -> &'static EngineClasses {
     static CLASSES: std::sync::OnceLock<EngineClasses> = std::sync::OnceLock::new();
     CLASSES.get_or_init(|| {
-        let text = treovl_base::data::load_data(
-            "engine_classes.json",
-            include_str!("../../assets/engine_classes.json"),
-        );
-        serde_json::from_str(&text).expect("engine_classes.json must be valid")
+        let embedded = include_str!("../../assets/engine_classes.json");
+        let text = treovl_base::data::load_data("engine_classes.json", embedded);
+        serde_json::from_str(&text)
+            .or_else(|_| serde_json::from_str(embedded))
+            .expect("embedded engine_classes.json must be valid")
     })
 }
 

@@ -21,12 +21,11 @@ struct MarkerVisuals {
 }
 
 static MARKER_VISUALS: LazyLock<&'static MarkerVisuals> = LazyLock::new(|| {
-    let text = treovl_base::data::load_data(
-        "marker_visuals.json",
-        include_str!("../../assets/marker_visuals.json"),
-    );
+    let embedded = include_str!("../../assets/marker_visuals.json");
+    let text = treovl_base::data::load_data("marker_visuals.json", embedded);
+    let parsed = serde_json::from_str(&text).or_else(|_| serde_json::from_str(embedded));
     Box::leak(Box::new(
-        serde_json::from_str(&text).expect("marker_visuals.json must be valid"),
+        parsed.expect("embedded marker_visuals.json must be valid"),
     ))
 });
 
@@ -43,13 +42,13 @@ struct LocatorModels {
 }
 
 static LOCATOR_MODELS: LazyLock<&'static LocatorModels> = LazyLock::new(|| {
-    let text = treovl_base::data::load_data(
-        "locator_models.json",
-        include_str!("../../assets/locator_models.json"),
-    );
-    let models: LocatorModels =
-        serde_json::from_str(&text).expect("locator_models.json must be valid");
-    assert_eq!(models.version, 1, "unsupported locator_models.json version");
+    let embedded = include_str!("../../assets/locator_models.json");
+    let text = treovl_base::data::load_data("locator_models.json", embedded);
+    let parsed = serde_json::from_str::<LocatorModels>(&text)
+        .ok()
+        .filter(|models| models.version == 1)
+        .or_else(|| serde_json::from_str(embedded).ok());
+    let models = parsed.expect("embedded locator_models.json must be valid");
     Box::leak(Box::new(models))
 });
 

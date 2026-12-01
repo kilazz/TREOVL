@@ -29,10 +29,12 @@ impl Channels {
 }
 
 fn u32_at(data: &[u8], at: usize) -> Result<u32> {
-    let bytes = data
+    let bytes: [u8; 4] = data
         .get(at..at + 4)
-        .ok_or_else(|| anyhow::anyhow!("truncated DDS header"))?;
-    Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
+        .ok_or_else(|| anyhow::anyhow!("truncated DDS header"))?
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("invalid DDS u32"))?;
+    Ok(u32::from_le_bytes(bytes))
 }
 
 fn four_cc(data: &[u8], at: usize) -> Result<u32> {

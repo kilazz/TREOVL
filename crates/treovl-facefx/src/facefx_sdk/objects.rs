@@ -71,7 +71,7 @@ pub fn read_class_registry(data: &[u8]) -> Vec<(u32, u32, String, u16)> {
         if o + 4 > data.len() {
             return out;
         }
-        let len = u32::from_le_bytes(data[o..o + 4].try_into().unwrap()) as usize;
+        let len = u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]) as usize;
         o += 4 + len;
     }
     // u32 1000, u16 1, u32 classCount.
@@ -79,22 +79,28 @@ pub fn read_class_registry(data: &[u8]) -> Vec<(u32, u32, String, u16)> {
         return out;
     }
     o += 6;
-    let count = u32::from_le_bytes(data[o..o + 4].try_into().unwrap()) as usize;
+    let count = u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]) as usize;
     o += 4;
     for _ in 0..count {
         if o + 12 > data.len() {
             break;
         }
-        let bucket = u32::from_le_bytes(data[o..o + 4].try_into().unwrap());
-        let bucket_count = u32::from_le_bytes(data[o + 4..o + 8].try_into().unwrap());
-        let name_len = u32::from_le_bytes(data[o + 8..o + 12].try_into().unwrap()) as usize;
+        let bucket = u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]);
+        let bucket_count =
+            u32::from_le_bytes([data[o + 4], data[o + 5], data[o + 6], data[o + 7]]);
+        let name_len = u32::from_le_bytes([
+            data[o + 8],
+            data[o + 9],
+            data[o + 10],
+            data[o + 11],
+        ]) as usize;
         o += 12;
         if o + name_len + 2 > data.len() {
             break;
         }
         let name = String::from_utf8_lossy(&data[o..o + name_len]).into_owned();
         o += name_len;
-        let version = u16::from_le_bytes(data[o..o + 2].try_into().unwrap());
+        let version = u16::from_le_bytes([data[o], data[o + 1]]);
         o += 2;
         // Re-read and verify the hash bucket against our implementation.
         debug_assert_eq!(bucket, fx_hash(&name) & 0x7f);

@@ -144,13 +144,43 @@ pub fn derive_type_curve_table_static(
     let limit = face_graph.len().saturating_sub(24);
     let mut o = 0usize;
     while o <= limit {
-        let first = u32::from_le_bytes(face_graph[o..o + 4].try_into().unwrap());
-        let second = u32::from_le_bytes(face_graph[o + 4..o + 8].try_into().unwrap());
+        let first = u32::from_le_bytes([
+            face_graph[o],
+            face_graph[o + 1],
+            face_graph[o + 2],
+            face_graph[o + 3],
+        ]);
+        let second = u32::from_le_bytes([
+            face_graph[o + 4],
+            face_graph[o + 5],
+            face_graph[o + 6],
+            face_graph[o + 7],
+        ]);
         let vals = [
-            f32::from_le_bytes(face_graph[o + 8..o + 12].try_into().unwrap()),
-            f32::from_le_bytes(face_graph[o + 12..o + 16].try_into().unwrap()),
-            f32::from_le_bytes(face_graph[o + 16..o + 20].try_into().unwrap()),
-            f32::from_le_bytes(face_graph[o + 20..o + 24].try_into().unwrap()),
+            f32::from_le_bytes([
+                face_graph[o + 8],
+                face_graph[o + 9],
+                face_graph[o + 10],
+                face_graph[o + 11],
+            ]),
+            f32::from_le_bytes([
+                face_graph[o + 12],
+                face_graph[o + 13],
+                face_graph[o + 14],
+                face_graph[o + 15],
+            ]),
+            f32::from_le_bytes([
+                face_graph[o + 16],
+                face_graph[o + 17],
+                face_graph[o + 18],
+                face_graph[o + 19],
+            ]),
+            f32::from_le_bytes([
+                face_graph[o + 20],
+                face_graph[o + 21],
+                face_graph[o + 22],
+                face_graph[o + 23],
+            ]),
         ];
         let finite = vals.iter().all(|v| v.is_finite() && v.abs() < 1.0e3);
         // A contribution has x/y/z deltas of meaningful magnitude and w near -1.
