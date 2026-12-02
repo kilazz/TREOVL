@@ -25,6 +25,18 @@ fn ffmpeg_name() -> &'static str {
     if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }
 }
 
+/// Looks for the sidecar in `root`, `root/bin` and `root/bin/ffmpeg`.
+fn search_roots(root: &Path) -> Option<PathBuf> {
+    let name = ffmpeg_name();
+    [
+        root.join(name),
+        root.join("bin").join(name),
+        root.join("bin").join("ffmpeg").join(name),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
+}
+
 /// A raw RGBA picture decoded from a Bink 1 file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoFrame {
@@ -64,7 +76,8 @@ impl FfmpegSidecar {
     }
 
     /// Finds the sidecar: `TREOVL_FFMPEG`, then next to the running executable
-    /// and in its `bin` folder, then on `PATH`.
+    /// (also `bin/ffmpeg/`), then in the working directory's `bin/ffmpeg/` so
+    /// that `cargo run` finds the repo sidecar, then on `PATH`.
     pub fn locate() -> Option<Self> {
         if let Some(path) = std::env::var_os("TREOVL_FFMPEG") {
             let path = PathBuf::from(path);
@@ -74,12 +87,14 @@ impl FfmpegSidecar {
         }
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
+            && let Some(found) = search_roots(dir)
         {
-            for candidate in [dir.join(ffmpeg_name()), dir.join("bin").join(ffmpeg_name())] {
-                if candidate.is_file() {
-                    return Some(Self::new(candidate));
-                }
-            }
+            return Some(Self::new(found));
+        }
+        if let Ok(cwd) = std::env::current_dir()
+            && let Some(found) = search_roots(&cwd)
+        {
+            return Some(Self::new(found));
         }
         let path = std::env::var_os("PATH")?;
         std::env::split_paths(&path)

@@ -32,7 +32,7 @@ No Slint feature flag.
 | Save slots (`inspect-save`), meta table | works |
 | Audio: IMA ADPCM / MP3 → PCM16 WAV (`decode-audio`) | works |
 | Bink headers (`inspect-video`) | works, no frame decoding |
-| Bink 1 frame image (`decode-video-frame`) | sidecar ffmpeg.exe, optional; Bink 2 refused |
+| Bink 1 frame image (`decode-video-frame`) | sidecar `ffmpeg.exe` (`bin/ffmpeg/`), optional; Bink 2 refused |
 | UI layouts (`inspect-ui-layout`), control trees | works |
 | System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |
 | Add/remove table fields (`add-table-field`, `remove-table-field`) | table rebuilt, payloads preserved |
