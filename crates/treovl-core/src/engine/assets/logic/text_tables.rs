@@ -15,6 +15,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use treovl_base::parse_chunk_elements;
+
+use crate::engine::container::footer::FOOTER_SIZE;
+use crate::engine::container::header::HEADER_SIZE;
 
 /// Magic of an enciphered text file.
 pub const M8LD_MAGIC: &[u8; 4] = b"M8LD";
@@ -142,6 +146,8 @@ pub struct StringRow {
     pub actor: String,
     /// The five languages, in [`Language::ALL`] order.
     pub text: [String; 5],
+    /// Its place among the rows of the sheet.
+    pub sheet_row: usize,
 }
 
 impl StringRow {
@@ -287,7 +293,7 @@ pub fn parse_string_table(xml: &str) -> Result<StringTable> {
     };
 
     let mut lines = Vec::new();
-    for row in &rows[header_index + 1..] {
+    for (sheet_row, row) in rows.iter().enumerate().skip(header_index + 1) {
         let scene = column(row, SCENE_COLUMN);
         let id = column(row, TEXT_COLUMN);
         if scene.is_empty() || id.is_empty() {
@@ -299,6 +305,7 @@ pub fn parse_string_table(xml: &str) -> Result<StringTable> {
             id,
             actor: column(row, ACTOR_COLUMN),
             text,
+            sheet_row,
         });
     }
 
@@ -343,6 +350,130 @@ pub fn normalised_key(key: &str) -> String {
     out
 }
 
+/// One string of a table changed in the text of its workbook.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StringChange {
+    /// The workbook with the one cell changed, every other byte as it was.
+    pub xml: String,
+    pub key: String,
+    pub old_text: String,
+    pub new_text: String,
+    /// Its place among the rows of the sheet.
+    pub row: usize,
+    /// The column of the language, from 0.
+    pub column: usize,
+}
+
+fn row_spans(xml: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut pos = 0usize;
+    while let Some(offset) = xml[pos..].find("<Row") {
+        let start = pos + offset;
+        let Some(close) = xml[start..].find("</Row>") else {
+            break;
+        };
+        let end = start + close + "</Row>".len();
+        spans.push((start, end));
+        pos = end;
+    }
+    spans
+}
+
+fn cell_spans(row: &str) -> Vec<(usize, usize, usize)> {
+    let mut spans = Vec::new();
+    let mut pos = 0usize;
+    let mut column = 0usize;
+    while let Some(offset) = row[pos..].find("<Cell") {
+        let start = pos + offset;
+        let Some(close) = row[start..].find("</Cell>") else {
+            break;
+        };
+        let end = start + close + "</Cell>".len();
+        if let Some(attributes_end) = row[start..end].find('>')
+            && let Some(index) = index_attribute(&row[start..start + attributes_end])
+        {
+            column = index.saturating_sub(1);
+        }
+        spans.push((column, start, end));
+        column += 1;
+        pos = end;
+    }
+    spans
+}
+
+fn index_attribute(open_tag: &str) -> Option<usize> {
+    let at = open_tag.find("Index=\"")? + "Index=\"".len();
+    let rest = &open_tag[at..];
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// The text between `<Data …>` and `</Data>` of a cell.
+fn data_span(cell: &str) -> Option<(usize, usize)> {
+    let open = cell.find("<Data")?;
+    let start = open + cell[open..].find('>')? + 1;
+    let end = start + cell[start..].find("</Data>")?;
+    Some((start, end))
+}
+
+/// The workbook `xml` with one string set in one language: the first row with
+/// both ids, every other byte as it was.
+pub fn set_string(
+    xml: &str,
+    key: &str,
+    language: Language,
+    text: &str,
+) -> Result<StringChange> {
+    let (tag, scene, id) = split_key(key)?;
+    let table = parse_string_table(xml)?;
+    if normalised_key(&table.tag) != normalised_key(&tag) {
+        bail!("the table carries the tag {}, not {tag}", table.tag);
+    }
+    let Some(row) = table.find(&scene, &id) else {
+        bail!(
+            "the table {} has no row with the scene {scene} and the text id {id}",
+            table.tag
+        );
+    };
+    let Some(column) = table
+        .header
+        .iter()
+        .position(|cell| cell == language.column())
+    else {
+        bail!("the table {} has no column {}", table.tag, language.column());
+    };
+
+    let (row_start, row_end) = *row_spans(xml)
+        .get(row.sheet_row)
+        .ok_or_else(|| anyhow::anyhow!("row {} is missing", row.sheet_row))?;
+    let cells = cell_spans(&xml[row_start..row_end]);
+    let Some((_, cell_start, cell_end)) = cells.iter().find(|(index, _, _)| *index == column) else {
+        bail!("row {} has no cell for column {column}", row.sheet_row);
+    };
+    let cell_start = row_start + cell_start;
+    let cell_end = row_start + cell_end;
+    let (data_start, data_end) = data_span(&xml[cell_start..cell_end])
+        .ok_or_else(|| anyhow::anyhow!("the cell holds no Data"))?;
+    let start = cell_start + data_start;
+    let end = cell_start + data_end;
+    let old_text = xml[start..end].to_string();
+    let escaped = quick_xml::escape::escape(text).into_owned();
+    let mut changed = String::with_capacity(xml.len() + escaped.len());
+    changed.push_str(&xml[..start]);
+    changed.push_str(&escaped);
+    changed.push_str(&xml[end..]);
+    Ok(StringChange {
+        xml: changed,
+        key: format!("{}@{}@{}", table.tag, row.scene, row.id),
+        old_text: quick_xml::escape::unescape(&old_text)
+            .map(|text| text.into_owned())
+            .unwrap_or(old_text),
+        new_text: text.to_string(),
+        row: row.sheet_row,
+        column,
+    })
+}
+
 /// Every string table of an installation, addressable by key.
 ///
 /// Tags are not unique (the interface and the system table share `SYSTEM_RPK`),
@@ -375,6 +506,29 @@ impl LocalizationIndex {
             None => language_of(&game_root.join("Language.dat"))?,
         };
         let mut tables = Vec::new();
+        // The packs carry the same tables in the clear; the enciphered copies
+        // come after them, so a key the two answer is read from the pack.
+        let mut packs: Vec<PathBuf> = std::fs::read_dir(game_root.join("Resources"))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|path| {
+                        path.extension().is_some_and(|extension| {
+                            let extension = extension.to_string_lossy();
+                            extension.eq_ignore_ascii_case("prp")
+                                || extension.eq_ignore_ascii_case("psp")
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        packs.sort();
+        for path in packs {
+            if let Ok(found) = read_string_tables(&path) {
+                tables.extend(found);
+            }
+        }
         for path in encrypted_text_files(game_root) {
             tables.extend(read_string_tables(&path)?);
         }
@@ -431,14 +585,92 @@ impl LocalizationIndex {
     }
 }
 
-/// The tables of one file: the one table of an `.8ld` file.
+/// The tables of one file: the one table of an `.8ld` file, or the copies a
+/// pack carries in the clear.
 pub fn read_string_tables(path: &Path) -> Result<Vec<StringTable>> {
     let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
-    let plain = decrypt_8ld(&bytes).with_context(|| format!("decrypt {}", path.display()))?;
-    let xml = String::from_utf8_lossy(&plain);
-    let mut table = parse_string_table(&xml).with_context(|| format!("parse {}", path.display()))?;
-    table.source = path.display().to_string();
-    Ok(vec![table])
+    let source = path.display().to_string();
+    if bytes.starts_with(M8LD_MAGIC) {
+        let plain = decrypt_8ld(&bytes).with_context(|| format!("decrypt {source}"))?;
+        let xml = String::from_utf8_lossy(&plain);
+        let mut table = parse_string_table(&xml).with_context(|| format!("parse {source}"))?;
+        table.source = source;
+        return Ok(vec![table]);
+    }
+    if bytes.starts_with(b"RPK\0") || bytes.starts_with(b"PRP\0") {
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return read_pack_string_tables(&bytes, &file_name, &source);
+    }
+    bail!("{source}: neither a pack nor a .8ld file")
+}
+
+/// Pack items that hold a string table: item 28 of every pack, and the system
+/// pack's own quest, message, tutorial and credit tables.
+pub fn text_items_of(pack_file_name: &str) -> Vec<u32> {
+    let mut items = vec![28];
+    if pack_file_name.eq_ignore_ascii_case("System.psp") {
+        items.extend([82, 83, 84, 85, 90]);
+    }
+    items
+}
+
+/// The top level items of a pack, with their payloads.
+pub fn pack_items(data: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
+    let end = data
+        .len()
+        .checked_sub(FOOTER_SIZE)
+        .ok_or_else(|| anyhow::anyhow!("a pack is longer than its footer"))?;
+    let body = data
+        .get(HEADER_SIZE..end)
+        .ok_or_else(|| anyhow::anyhow!("a pack is longer than its header and footer"))?;
+    let (_, items) = parse_chunk_elements(body)?;
+    Ok(items)
+}
+
+/// The string tables a pack carries in the clear.
+pub fn read_pack_string_tables(
+    data: &[u8],
+    pack_file_name: &str,
+    source: &str,
+) -> Result<Vec<StringTable>> {
+    let items = pack_items(data)?;
+    let mut tables = Vec::new();
+    for item in text_items_of(pack_file_name) {
+        let Some((_, payload)) = items.iter().find(|(id, _)| *id == item) else {
+            continue;
+        };
+        let Ok((_, entries)) = parse_chunk_elements(payload) else {
+            continue;
+        };
+        let find = |id: u32| {
+            entries
+                .iter()
+                .find(|(entry_id, _)| *entry_id == id)
+                .map(|(_, data)| data.as_slice())
+        };
+        let (Some(path), Some(size), Some(text)) = (find(10), find(11), find(12)) else {
+            continue;
+        };
+        if size.len() != 4 || u32::from_le_bytes(size.try_into().unwrap_or_default()) as usize != text.len() {
+            continue;
+        }
+        let mut xml = text;
+        while xml.last() == Some(&0) {
+            xml = &xml[..xml.len() - 1];
+        }
+        let stored = String::from_utf8_lossy(path)
+            .trim_end_matches('\0')
+            .to_string();
+        let Ok(mut table) = parse_string_table(&String::from_utf8_lossy(xml)) else {
+            continue;
+        };
+        table.source = format!("{source} item {item} ({stored})");
+        tables.push(table);
+    }
+    Ok(tables)
 }
 
 /// `Language/*.8ld` and `Language/Apps/*.8ld`, sorted.
@@ -502,6 +734,41 @@ mod tests {
     }
 
     #[test]
+    fn set_string_changes_only_the_one_cell() {
+        let change = set_string(WORKBOOK, "AREA_RPK@AREA@GREETING", Language::German, "Servus").unwrap();
+        assert_eq!(change.key, "AREA_RPK@AREA@GREETING");
+        assert_eq!(change.old_text, "Hallo");
+        assert_eq!(change.row, 2);
+        assert_eq!(change.column, 9);
+        assert!(change.xml.contains("Servus"));
+        assert!(!change.xml.contains(">Hallo<"));
+        assert_eq!(change.xml.len(), WORKBOOK.len() - "Hallo".len() + "Servus".len());
+        assert!(set_string(WORKBOOK, "OTHER@AREA@GREETING", Language::German, "x").is_err());
+        assert!(set_string(WORKBOOK, "AREA_RPK@AREA@MISSING", Language::German, "x").is_err());
+    }
+
+    #[test]
+    fn pack_text_items_name_the_system_tables() {
+        assert_eq!(text_items_of("Character Beetle.prp"), vec![28]);
+        assert_eq!(text_items_of("System.psp"), vec![28, 82, 83, 84, 85, 90]);
+    }
+
+    #[test]
+    fn shipped_pack_carries_the_same_tables_in_the_clear() {
+        let path = treovl_base::data::test_game_root().join("Resources/System.psp");
+        let data = std::fs::read(path).expect("system pack");
+        let tables = read_pack_string_tables(&data, "System.psp", "System.psp")
+            .expect("read the pack tables");
+        println!(
+            "{} tables, {} rows",
+            tables.len(),
+            tables.iter().map(|table| table.rows.len()).sum::<usize>()
+        );
+        assert!(!tables.is_empty());
+        assert!(tables.iter().any(|table| table.tag == "SYSTEM_RPK"));
+    }
+
+    #[test]
     fn index_answers_keys_without_spaces_and_in_any_case() {
         let mut table = parse_string_table(WORKBOOK).unwrap();
         table.tag = "Area RPK".to_string();
@@ -540,8 +807,13 @@ mod tests {
         // 2797 rows over the 50 shipped files, cross-checked row by row
         // against an independent SpreadsheetML reader.
         assert!(index.line_count() > 2_500, "only {} lines", index.line_count());
+        let first = index
+            .tables()
+            .iter()
+            .find(|table| !table.rows.is_empty())
+            .expect("a table with rows");
         let (table, row) = index
-            .find(&format!("{}@{}@{}", index.tables()[0].tag, index.tables()[0].rows[0].scene, index.tables()[0].rows[0].id))
+            .find(&format!("{}@{}@{}", first.tag, first.rows[0].scene, first.rows[0].id))
             .expect("first key resolves");
         assert!(!table.tag.is_empty());
         assert!(!row.scene.is_empty());

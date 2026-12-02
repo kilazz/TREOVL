@@ -398,6 +398,20 @@ pub enum Commands {
         #[arg(long, default_value_t = 20)]
         limit: usize,
     },
+    /// Set one string of a .8ld table and write it enciphered again
+    SetL10nString {
+        /// Language/*.8ld file
+        file: PathBuf,
+        /// TAG@SCENE ID@TEXT ID
+        key: String,
+        /// New text
+        text: String,
+        /// ENGLISH, FRENCH, GERMAN, SPANISH or ITALIAN (default: Language.dat)
+        #[arg(long)]
+        language: Option<String>,
+        /// Output .8ld (may be the input)
+        output: PathBuf,
+    },
     /// Read the shipped string tables (Language/*.8ld) and resolve a key
     InspectL10n {
         /// Game root, or one .8ld file
@@ -1288,7 +1302,7 @@ pub fn handle_cli() -> Result<()> {
                     "ffmpeg sidecar not found: set TREOVL_FFMPEG or put ffmpeg.exe next to the app"
                 )
             })?;
-            sidecar.encode_mp4(&video, &output, duration)?;
+            sidecar.encode_mp4(&video, &output, start, duration, crf, &preset)?;
             let size = fs::metadata(&output).map(|meta| meta.len()).unwrap_or(0);
             println!("[+] MP4 written: {} ({size} bytes)", output.display());
         }
@@ -1348,6 +1362,41 @@ pub fn handle_cli() -> Result<()> {
                     );
                 }
             }
+        }
+        Commands::SetL10nString {
+            file,
+            key,
+            text,
+            language,
+            output,
+        } => {
+            use treovl_core::engine::assets::logic::text_tables::{
+                Language, decrypt_8ld, encrypt_8ld, language_of, seed_of_8ld, set_string,
+            };
+            let bytes = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+            let seed = seed_of_8ld(&bytes)?;
+            let xml = String::from_utf8_lossy(&decrypt_8ld(&bytes)?).into_owned();
+            let chosen = match language {
+                Some(name) => Language::from_name(&name).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "unknown language {name}: ENGLISH, FRENCH, GERMAN, SPANISH or ITALIAN"
+                    )
+                })?,
+                None => file
+                    .parent()
+                    .and_then(std::path::Path::parent)
+                    .and_then(|root| language_of(&root.join("Language.dat")).ok())
+                    .unwrap_or(Language::English),
+            };
+            let change = set_string(&xml, &key, chosen, &text)?;
+            fs::write(&output, encrypt_8ld(change.xml.as_bytes(), seed))?;
+            println!(
+                "[+] {} ({}): {:?} -> {:?}",
+                change.key,
+                chosen.name(),
+                change.old_text,
+                change.new_text
+            );
         }
         Commands::InspectL10n {
             path,
