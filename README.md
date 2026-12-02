@@ -30,6 +30,7 @@ No Slint feature flag.
 | Mod recipes (`capture-mod-recipe`, `apply-mod-recipe`) | byte patches replayable on another install |
 | Save slots (`inspect-save`), meta table | works |
 | Audio: IMA ADPCM / MP3 → PCM16 WAV (`decode-audio`) | works |
+| Bink headers (`inspect-video`) | works, no frame decoding |
 | UI layouts (`inspect-ui-layout`), control trees | works |
 | System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |
 | Add/remove table fields (`add-table-field`, `remove-table-field`) | table rebuilt, payloads preserved |

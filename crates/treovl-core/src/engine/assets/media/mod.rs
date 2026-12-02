@@ -11,3 +11,4 @@ pub use treovl_facefx::{
 pub mod material;
 pub mod texture;
 pub mod vpk;
+pub mod video;

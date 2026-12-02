@@ -4759,3 +4759,11 @@ vendored in `crates/treovl-core/vendor/minimp3` (LICENSE included). A small C
 shim exposes `mp3dec_load_buf` to Rust; `decode_audio` picks WAV or MP3 by the
 first bytes. Verified on a shipped Raising Hell song: a 28 MB PCM16 WAV at
 44.1 kHz stereo. Bink video still needs FFmpeg.
+## 20. Bink headers
+
+`assets::video::probe_bink` reads the 44-byte Bink container header: codec
+signature, width, height, fps numerator/denominator, frame count and audio
+track count. CLI: `TREOVL.exe inspect-video <file.bik>`. Verified on
+`Video/Attract.bik`: `binki`, 1280x720, 30 fps, 1178 frames, 39.3 s, one audio
+track. Frames are not decoded — that needs FFmpeg (LGPL) or a full Bink codec;
+the streams are kept as `.bik`.

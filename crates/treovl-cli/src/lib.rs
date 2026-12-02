@@ -368,6 +368,11 @@ pub enum Commands {
         #[arg(long, default_value_t = 40)]
         limit: usize,
     },
+    /// Probe a Bink video header without decoding frames
+    InspectVideo {
+        /// .bik file
+        video: PathBuf,
+    },
     /// Decode an IMA ADPCM wave file to 16-bit PCM
     DecodeAudio {
         /// Input WAV (possibly tag-17 IMA ADPCM)
@@ -1156,6 +1161,20 @@ pub fn handle_cli() -> Result<()> {
             if saved.meta.len() > limit {
                 println!("  ... {} more", saved.meta.len() - limit);
             }
+        }
+        Commands::InspectVideo { video } => {
+            let mut head = [0u8; 44];
+            use std::io::Read;
+            let mut file = fs::File::open(&video)?;
+            file.read_exact(&mut head)?;
+            let info = treovl_core::engine::assets::video::probe_bink(&head)?;
+            println!("--- BINK VIDEO ---");
+            println!("Codec:     {}", info.codec);
+            println!("Size:      {}x{}", info.width, info.height);
+            println!("FPS:       {:.3}", info.fps);
+            println!("Frames:    {}", info.frame_count);
+            println!("Duration:  {:.1}s", info.duration_seconds);
+            println!("Audio:     {} track(s)", info.audio_tracks);
         }
         Commands::DecodeAudio { input, output } => {
             let bytes = fs::read(&input)?;
