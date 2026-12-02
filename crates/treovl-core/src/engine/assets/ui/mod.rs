@@ -2,6 +2,7 @@
 
 pub mod cptx;
 pub mod font;
+pub mod layout;
 pub mod nodes;
 pub mod ui_sprite;
 

@@ -27,6 +27,7 @@ No Slint feature flag.
 | FaceFX parse/eval/edit/write, graph compile, FXE writer | native, byte-exact on shipped data |
 | Lua 5.0.3 source → game bytecode (`compile-lua`) | native, vendored C (MIT) |
 | Save slots (`inspect-save`), meta table | works |
+| UI layouts (`inspect-ui-layout`), control trees | works |
 | Level terrain GPU bake, soil/cliff mask, debug views | works (approximation, see below) |
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
 

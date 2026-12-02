@@ -4696,3 +4696,11 @@ format note from TowerHeart says the values inside the lists are big endian;
 the shipped slot in `Documents/Overlord` proved the names and values are
 little endian instead, so the parser follows the data. 1680 meta values were
 read from `slot1.osg.tzf`. CLI: `TREOVL.exe inspect-save <slot> [--limit N]`.
+## 14. Interface layouts
+
+`assets::ui::layout::parse_layout` reads window records of `Interface.prp`
+(item 39, class bytes 35,0,113,0). Field 1 -> entry 30 holds a magic-prefixed
+list of control records; each control is a typed container whose class byte
+names the kind (Panel, Label, Button, ListBox, ...). Children live in fields
+20, 61 (tab pages) and 68 (scroll bars). All 69 shipped layouts parse into
+1734 controls. CLI: `TREOVL.exe inspect-ui-layout <chunk> [--limit N]`.

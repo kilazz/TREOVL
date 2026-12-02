@@ -5,6 +5,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use TREOVL::engine::assets::codec::export_asset_to_json;
 use TREOVL::engine::assets::sniffer::{AssetKind, sniff_asset};
+use TREOVL::engine::assets::ui::layout::parse_layout;
 use TREOVL::engine::assets::world::map::parse_omp_spawners;
 use treovl_base::{build_chunk_from_elements, build_typed_container};
 
@@ -198,6 +199,11 @@ fn shipped_chunks_and_mutations_do_not_panic() {
         assert_no_panic(&name, || {
             let _ = sniff_asset(&bytes, &name);
         });
+        if bytes.get(..4) == Some(&[0x23, 0x00, 0x71, 0x00]) {
+            assert_no_panic(&name, || {
+                let _ = parse_layout(&bytes);
+            });
+        }
         let sniffed = sniff_asset(&bytes, &name);
         assert_no_panic(&name, || {
             let _ = export_asset_to_json(sniffed.kind, &bytes, "fuzz");
@@ -212,6 +218,9 @@ fn shipped_chunks_and_mutations_do_not_panic() {
             assert_no_panic(&name, || {
                 let _ = sniff_asset(&mutated, &name);
                 let _ = export_asset_to_json(sniffed.kind, &mutated, "fuzz");
+                if mutated.get(..4) == Some(&[0x23, 0x00, 0x71, 0x00]) {
+                    let _ = parse_layout(&mutated);
+                }
             });
         }
         checked += 1;

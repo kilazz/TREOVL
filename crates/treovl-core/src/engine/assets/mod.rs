@@ -36,7 +36,7 @@ pub use handle::*;
 pub use logic::{event, localization, lua, m8ld, parameter, spf, vfx};
 pub use media::{audio, facefx, facefx_animation, facefx_archive, material, texture, vpk};
 pub use socket::*;
-pub use ui::{cptx, font, ui_sprite};
+pub use ui::{cptx, font, layout, ui_sprite};
 pub use world::{dta, environment, map, terrain, terrain_palette};
 
 // ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@ use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
 use treovl_core::engine::assets::lua::{disassemble_lua_bytecode, inspect_lua_bytecode};
+use treovl_core::engine::assets::ui::layout::UiControl;
 use treovl_core::engine::assets::map::{
     assemble_level_scene_glb, export_level_to_glb, parse_omp_map,
 };
@@ -300,6 +301,14 @@ pub enum Commands {
         /// Keep fractional numerals at double precision instead of the game's float precision
         #[arg(long)]
         double: bool,
+    },
+    /// Inspect an Overlord I window layout record
+    InspectUiLayout {
+        /// Raw layout chunk (type 0x00710023)
+        chunk: PathBuf,
+        /// Maximum number of controls to print
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
     },
     /// Inspect an Overlord I save slot (slotN.osg.tzf)
     InspectSave {
@@ -908,6 +917,41 @@ pub fn handle_cli() -> Result<()> {
                 .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
             fs::write(&output, &bytes)?;
             println!("[+] Lua bytecode written: {} bytes", bytes.len());
+        }
+        Commands::InspectUiLayout { chunk, limit } => {
+            let bytes = fs::read(&chunk)?;
+            let layout = treovl_core::engine::assets::ui::layout::parse_layout(&bytes)?;
+            println!("--- OVERLORD UI LAYOUT ---");
+            println!(
+                "Window: {}  roots={}  controls={}  depth={}",
+                layout.name,
+                layout.roots.len(),
+                layout.control_count(),
+                layout.depth()
+            );
+            fn print_control(control: &UiControl, indent: usize, limit: &mut usize) {
+                if *limit == 0 {
+                    return;
+                }
+                *limit -= 1;
+                println!(
+                    "{}{} {} [{} {} {} {}]",
+                    "  ".repeat(indent),
+                    control.kind,
+                    control.name,
+                    control.left,
+                    control.top,
+                    control.width,
+                    control.height
+                );
+                for child in &control.children {
+                    print_control(child, indent + 1, limit);
+                }
+            }
+            let mut printed = limit;
+            for root in &layout.roots {
+                print_control(root, 0, &mut printed);
+            }
         }
         Commands::InspectSave { slot, limit } => {
             let saved = treovl_core::engine::assets::save::read_slot_file(&slot)?;
