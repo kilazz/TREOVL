@@ -1,4 +1,5 @@
 mod commands;
+mod lua_api;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -299,6 +300,14 @@ pub enum Commands {
         /// Keep fractional numerals at double precision instead of the game's float precision
         #[arg(long)]
         double: bool,
+    },
+    /// Search the imported catalogue of Overlord I script functions
+    LuaApi {
+        /// Function name or fragment (case-insensitive)
+        name: String,
+        /// Print every match instead of the first eight
+        #[arg(long)]
+        all: bool,
     },
     /// Export texture chunk to DDS/TGA
     ExportDds {
@@ -891,6 +900,16 @@ pub fn handle_cli() -> Result<()> {
                 .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
             fs::write(&output, &bytes)?;
             println!("[+] Lua bytecode written: {} bytes", bytes.len());
+        }
+        Commands::LuaApi { name, all } => {
+            let hits = lua_api::search(&name, all);
+            if hits.is_empty() {
+                println!("No function matching {name:?} in the imported catalogue.");
+            }
+            for (page, section) in hits {
+                println!("--- {page} ---");
+                println!("{section}\n");
+            }
         }
         Commands::ExportDds { texture, output } => {
             service::export_texture(&texture, &output)?;

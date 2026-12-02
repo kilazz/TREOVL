@@ -30,6 +30,7 @@ No Slint feature flag.
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
 
 FaceFX tools: `cargo run -p treovl-facefx --bin <facefx_validate|facefx_play|fxgraph_edit|...>`.
+`TREOVL.exe lua-api <name> [--all]` searches the imported script-function catalogue.
 Research and format notes: `docs/TREOVL.md`. An imported Overlord I knowledge
 base from TowerHeart (MIT, with attribution) lives in `docs/towerheart/`.
 
