@@ -12,7 +12,7 @@ use treovl_core::engine::assets::dta::{
 };
 use treovl_core::engine::assets::lua::{disassemble_lua_bytecode, inspect_lua_bytecode};
 use treovl_core::engine::assets::ui::layout::UiControl;
-use treovl_core::engine::format::parse_raw_container_table;
+use treovl_core::engine::format::{extract_slices_from_table, parse_raw_container_table};
 use treovl_core::engine::assets::map::{
     assemble_level_scene_glb, export_level_to_glb, parse_omp_map,
 };
@@ -302,6 +302,28 @@ pub enum Commands {
         /// Keep fractional numerals at double precision instead of the game's float precision
         #[arg(long)]
         double: bool,
+    },
+    /// Add a field to a typed container, rebuilding its table
+    AddTableField {
+        /// Raw chunk file
+        chunk: PathBuf,
+        /// Field id to add
+        field: u32,
+        /// New value: decimal i32, hex bytes (0x...), or f32 with --float
+        value: String,
+        /// Output file
+        output: PathBuf,
+        #[arg(long)]
+        float: bool,
+    },
+    /// Remove a field from a typed container, rebuilding its table
+    RemoveTableField {
+        /// Raw chunk file
+        chunk: PathBuf,
+        /// Field id to remove
+        field: u32,
+        /// Output file
+        output: PathBuf,
     },
     /// Patch one scalar field of a typed container, keeping every other byte
     EditTableField {
@@ -944,6 +966,29 @@ pub fn handle_cli() -> Result<()> {
             fs::write(&output, &bytes)?;
             println!("[+] Lua bytecode written: {} bytes", bytes.len());
         }
+        Commands::AddTableField {
+            chunk,
+            field,
+            value,
+            output,
+            float,
+        } => {
+            let bytes = fs::read(&chunk)?;
+            let new_bytes = parse_field_value(&value, float)?;
+            let rebuilt = rebuild_typed_field(&bytes, field, Some(&new_bytes))?;
+            fs::write(&output, &rebuilt)?;
+            println!("[+] Added field {field} ({} bytes), wrote {}", new_bytes.len(), output.display());
+        }
+        Commands::RemoveTableField {
+            chunk,
+            field,
+            output,
+        } => {
+            let bytes = fs::read(&chunk)?;
+            let rebuilt = rebuild_typed_field(&bytes, field, None)?;
+            fs::write(&output, &rebuilt)?;
+            println!("[+] Removed field {field}, wrote {}", output.display());
+        }
         Commands::EditTableField {
             chunk,
             field,
@@ -952,15 +997,7 @@ pub fn handle_cli() -> Result<()> {
             float,
         } => {
             let bytes = fs::read(&chunk)?;
-            let new_bytes = if float {
-                let number: f32 = value.parse().with_context(|| format!("invalid f32: {value}"))?;
-                number.to_le_bytes().to_vec()
-            } else if let Some(hex) = value.strip_prefix("0x") {
-                hex::decode(hex).with_context(|| format!("invalid hex bytes: {value}"))?
-            } else {
-                let number: i32 = value.parse().with_context(|| format!("invalid i32: {value}"))?;
-                number.to_le_bytes().to_vec()
-            };
+            let new_bytes = parse_field_value(&value, float)?;
             let patched = patch_typed_field(&bytes, field, &new_bytes)?;
             fs::write(&output, &patched)?;
             println!(
@@ -1225,6 +1262,82 @@ fn patch_typed_field(data: &[u8], field_id: u32, value: &[u8]) -> Result<Vec<u8>
     Ok(out)
 }
 
+fn parse_field_value(value: &str, float: bool) -> Result<Vec<u8>> {
+    if float {
+        let number: f32 = value.parse().with_context(|| format!("invalid f32: {value}"))?;
+        Ok(number.to_le_bytes().to_vec())
+    } else if let Some(hex) = value.strip_prefix("0x") {
+        Ok(hex::decode(hex).with_context(|| format!("invalid hex bytes: {value}"))?)
+    } else {
+        let number: i32 = value.parse().with_context(|| format!("invalid i32: {value}"))?;
+        Ok(number.to_le_bytes().to_vec())
+    }
+}
+
+/// Add or remove a field by rebuilding the container table. Field payloads are
+/// preserved, but the table itself is re-encoded (entry order and small/large
+/// flags follow the writer's rules), so byte-for-byte equality is not promised.
+fn rebuild_typed_field(data: &[u8], field_id: u32, value: Option<&[u8]>) -> Result<Vec<u8>> {
+    if data.len() < 5 {
+        anyhow::bail!("chunk is too short to be a typed container");
+    }
+    let table = parse_raw_container_table(data, 4, false)?;
+    let mut entries: Vec<(u32, bool, Vec<u8>)> = extract_slices_from_table(data, &table)
+        .into_iter()
+        .map(|(id, is_large, payload)| (id, is_large, payload.to_vec()))
+        .collect();
+    match value {
+        Some(bytes) => {
+            if entries.iter().any(|(id, _, _)| *id == field_id) {
+                anyhow::bail!("field {field_id} already exists; use edit-table-field");
+            }
+            entries.push((field_id, field_id > 255, bytes.to_vec()));
+        }
+        None => {
+            let before = entries.len();
+            entries.retain(|(id, _, _)| *id != field_id);
+            if entries.len() == before {
+                anyhow::bail!("field {field_id} not found");
+            }
+        }
+    }
+
+    // Compute offsets; a small entry whose payload starts past 255 must be
+    // written as a large entry, exactly like the game's container writer.
+    let mut offsets = Vec::with_capacity(entries.len());
+    let mut offset = 0usize;
+    for (id, is_large, payload) in &entries {
+        let large = *is_large || *id > 255 || offset > 255;
+        offsets.push((*id, large, offset, payload));
+        offset += payload.len();
+    }
+
+    let small_count = offsets.iter().filter(|(_, large, _, _)| !large).count();
+    let large_count = offsets.len() - small_count;
+    let mut out = Vec::with_capacity(data.len() + value.map_or(0, <[u8]>::len));
+    out.extend_from_slice(&data[..4]); // record flag / typed container id
+    out.push((small_count as u8 & 0x7F) | if large_count > 0 { 0x80 } else { 0 });
+    if large_count > 0 {
+        out.extend_from_slice(&(large_count as u32).to_le_bytes());
+    }
+    for (id, large, off, _) in &offsets {
+        if !large {
+            out.push(*id as u8);
+            out.push(*off as u8);
+        }
+    }
+    for (id, large, off, _) in &offsets {
+        if *large {
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&(*off as u32).to_le_bytes());
+        }
+    }
+    for (_, _, _, payload) in &offsets {
+        out.extend_from_slice(payload);
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod table_edit_tests {
     use super::*;
@@ -1252,5 +1365,33 @@ mod table_edit_tests {
     fn refuses_a_size_change() {
         let original = build_typed_container(0x0041004B, &[(21, vec![1, 2, 3, 4])]);
         assert!(patch_typed_field(&original, 21, &[1, 2]).is_err());
+    }
+
+    #[test]
+    fn add_and_remove_a_field_keeps_the_rest() {
+        let original = build_typed_container(
+            0x0041004B,
+            &[(20, vec![1, 2]), (21, vec![3, 4, 5])],
+        );
+        let added = rebuild_typed_field(&original, 30, Some(&[9, 9])).unwrap();
+        let (_, fields) = treovl_core::engine::assets::parse_typed_container(&added).unwrap();
+        assert_eq!(fields.len(), 3);
+        assert_eq!(fields[2], (30, vec![9, 9]));
+        let removed = rebuild_typed_field(&added, 30, None).unwrap();
+        assert_eq!(removed, original);
+    }
+
+    #[test]
+    #[ignore = "set TREOVL_TEST_CHUNK to a typed container"]
+    fn shipped_chunk_fields_survive_rebuild() {
+        let path = std::env::var_os("TREOVL_TEST_CHUNK").expect("TREOVL_TEST_CHUNK is not set");
+        let bytes = std::fs::read(std::path::Path::new(&path)).unwrap();
+        let (type_id, fields) = treovl_core::engine::assets::parse_typed_container(&bytes).unwrap();
+        let rebuilt = build_typed_container(type_id, &fields);
+        // The table encoding may be normalised; the decoded fields must match.
+        assert_eq!(
+            treovl_core::engine::assets::parse_typed_container(&rebuilt).unwrap(),
+            (type_id, fields)
+        );
     }
 }

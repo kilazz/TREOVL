@@ -29,6 +29,7 @@ No Slint feature flag.
 | Save slots (`inspect-save`), meta table | works |
 | UI layouts (`inspect-ui-layout`), control trees | works |
 | System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |
+| Add/remove table fields (`add-table-field`, `remove-table-field`) | table rebuilt, payloads preserved |
 | Level terrain GPU bake, soil/cliff mask, debug views | works (approximation, see below) |
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
 

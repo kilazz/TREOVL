@@ -4719,3 +4719,8 @@ f32 with `--float`, or explicit hex bytes with a `0x` prefix. It must have the
 same byte length as the stored field: the container table is not rewritten, so
 every other byte is preserved. Verified on an unpacked `System.psp` record: a
 4-byte field changed, the rest of the 19-byte chunk stayed identical.
+`add-table-field` and `remove-table-field` rebuild the container table after
+changing the field list. Payloads of untouched fields are preserved, but the
+table is re-encoded by the writer, so byte-for-byte equality of the table is
+not promised; decoded fields are. Use `edit-table-field` when the size of a
+scalar must stay byte-exact.
