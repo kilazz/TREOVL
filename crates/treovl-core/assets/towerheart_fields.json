@@ -1,0 +1,5269 @@
+{
+ "source": "TowerHeart MIT; src/lab/src/schema",
+ "entries": [
+  {
+   "class": "action",
+   "id": 1,
+   "name": "payload",
+   "type": "Byte",
+   "note": "One zero byte on every record of the game; the events sit in field 40."
+  },
+  {
+   "class": "action",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "action",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]<editor group id>\\\\index."
+  },
+  {
+   "class": "action",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the action, Send Minion Voice, Beetle Walk or Death."
+  },
+  {
+   "class": "action",
+   "id": 22,
+   "name": "globalId",
+   "type": "Id",
+   "note": "Global id, the one every namespace record carries; a sound link of a template, a slot of item 78 and "
+  },
+  {
+   "class": "action",
+   "id": 23,
+   "name": "flag",
+   "type": "Byte",
+   "note": "The byte 1 on every record of the game."
+  },
+  {
+   "class": "action",
+   "id": 40,
+   "name": "events",
+   "type": "List",
+   "note": "List {10 next id, 1 -> the event records, 20, 21, 22}."
+  },
+  {
+   "class": "animation",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the clip: the bone tracks, wrapped in item 10."
+  },
+  {
+   "class": "animation",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "animation",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]ANIM\\\\index."
+  },
+  {
+   "class": "animation",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the clip."
+  },
+  {
+   "class": "animation",
+   "id": 30,
+   "name": "framesPerSecond",
+   "type": "Float32",
+   "note": "Frame rate of the clip, stored with rounding error (15.00015 for 15); 96 records leave it out."
+  },
+  {
+   "class": "animation",
+   "id": 31,
+   "name": "duration",
+   "type": "UInt64",
+   "note": "Length of the clip in microseconds."
+  },
+  {
+   "class": "boneMap",
+   "id": 22,
+   "name": "count",
+   "type": "Int32",
+   "note": "Number of entries; always the size of field 23 divided by four."
+  },
+  {
+   "class": "boneMap",
+   "id": 23,
+   "name": "skinIds",
+   "type": "Ints",
+   "note": "Skin ids of the bones the mesh blends, in palette order."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 20,
+   "name": "value20",
+   "type": "Float32",
+   "note": "4.5 in the first two blocks, 12 in the third, 2.5 in the fourth."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 21,
+   "name": "value21",
+   "type": "Float32",
+   "note": "0.25 in the first two blocks, 0.9 in the third, -0.1 in the fourth."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 22,
+   "name": "value22",
+   "type": "Float32",
+   "note": "4.5 in the first two blocks, 6 in the third, 2.5 in the fourth."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 23,
+   "name": "value23",
+   "type": "Float32",
+   "note": "0.25 in the first two blocks, 0.75 in the third, -0.1 in the fourth."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 24,
+   "name": "value24",
+   "type": "Float32",
+   "note": "2.5 in every block."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 25,
+   "name": "value25",
+   "type": "Float32",
+   "note": "2.5 in every block."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 26,
+   "name": "value26",
+   "type": "Float32",
+   "note": "9 in the first two blocks."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 27,
+   "name": "value27",
+   "type": "Float32",
+   "note": "35, 50 in the third block."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 28,
+   "name": "value28",
+   "type": "Float32",
+   "note": "110, 50 in the third block, 0 in the fourth."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 29,
+   "name": "value29",
+   "type": "Float32",
+   "note": "1 in the first two blocks."
+  },
+  {
+   "class": "cameraBlock",
+   "id": 30,
+   "name": "value30",
+   "type": "Float32",
+   "note": "11, 9 in the third block."
+  },
+  {
+   "class": "cameraRail",
+   "id": 10,
+   "name": "id",
+   "type": "Id",
+   "note": "Id of the rail inside its map."
+  },
+  {
+   "class": "cameraRail",
+   "id": 11,
+   "name": "templateId",
+   "type": "Id",
+   "note": "Always 0xFFFFFFFF: a rail has no template."
+  },
+  {
+   "class": "cameraRail",
+   "id": 12,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the rail, C_RAILCAM1."
+  },
+  {
+   "class": "cameraRail",
+   "id": 20,
+   "name": "points",
+   "type": "Records",
+   "note": "The points of the rail, one camera each."
+  },
+  {
+   "class": "cameraRail",
+   "id": 50,
+   "name": "duration",
+   "type": "Float32",
+   "note": "Length of the whole rail in seconds."
+  },
+  {
+   "class": "cameraRailPoint",
+   "id": 50,
+   "name": "camera",
+   "type": "List",
+   "note": "A block {10 -> id}: the camera the point stands at."
+  },
+  {
+   "class": "cameraShake",
+   "id": 20,
+   "name": "iterations",
+   "type": "Byte",
+   "note": "Iterations (1-5), 2."
+  },
+  {
+   "class": "cameraShake",
+   "id": 21,
+   "name": "minFrequency",
+   "type": "Float32",
+   "note": "Min Frequency, 40."
+  },
+  {
+   "class": "cameraShake",
+   "id": 22,
+   "name": "maxFrequency",
+   "type": "Float32",
+   "note": "Max Frequency, 60."
+  },
+  {
+   "class": "cameraShake",
+   "id": 23,
+   "name": "minAmplitude",
+   "type": "Float32",
+   "note": "Min Amplitude, 0.15."
+  },
+  {
+   "class": "cameraShake",
+   "id": 24,
+   "name": "maxAmplitude",
+   "type": "Float32",
+   "note": "Max Amplitude, 0.3."
+  },
+  {
+   "class": "cameraShake",
+   "id": 25,
+   "name": "relaxation",
+   "type": "Float32",
+   "note": "Relaxation, 0.5."
+  },
+  {
+   "class": "cameraShake",
+   "id": 26,
+   "name": "direction",
+   "type": "Vec3",
+   "note": "Direction x y z, zero in all three shakes."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 2,
+   "name": "domainName",
+   "type": "String",
+   "note": "Name of the domain in the editor, Mellow Hills."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 41,
+   "name": "mainMap",
+   "type": "String",
+   "note": "Path of the main map, domain_01\\\\Main Domain\\\\HalflingMain.omp."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 42,
+   "name": "subdomains",
+   "type": "List",
+   "note": "{10 next id, 1 -> the sub maps (94,0,70,0)}; a quest names one by its place in this list."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 44,
+   "name": "mainGateName",
+   "type": "String",
+   "note": "Main Gate Name (Gate 0), Lake Side."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 45,
+   "name": "gate1Name",
+   "type": "String",
+   "note": "Gate 1 Name, on the domains 2 to 5."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 46,
+   "name": "gate2Name",
+   "type": "String",
+   "note": "Gate 2 Name, on the domains 3 and 4."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 49,
+   "name": "domainNameKey",
+   "type": "Ref",
+   "note": "{20 SYSTEM_RPK@DOMAIN_NAMES@D1}: the name the game shows."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 50,
+   "name": "value50",
+   "type": "Byte",
+   "note": "0 on every domain."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 52,
+   "name": "mainGateNameKey",
+   "type": "Ref",
+   "note": "Main Gate Name (Localized), {20 SYSTEM_RPK@GATE_NAMES@D1_G0}."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 53,
+   "name": "gate1NameKey",
+   "type": "Ref",
+   "note": "Gate 1 Name (Localized), an empty byte where the domain has no gate 1."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 54,
+   "name": "gate2NameKey",
+   "type": "Ref",
+   "note": "Gate 2 Name (Localized)."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 55,
+   "name": "gate3NameKey",
+   "type": "Ref",
+   "note": "Gate 3 Name (Localized), empty on every domain."
+  },
+  {
+   "class": "campaignDomain",
+   "id": 56,
+   "name": "gate4NameKey",
+   "type": "Ref",
+   "note": "Gate 4 Name (Localized), empty on every domain."
+  },
+  {
+   "class": "corruptionTitle",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the title, unique over the 35."
+  },
+  {
+   "class": "corruptionTitle",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name the scripts activate it by, ActivateCorruptionTitle(\\\"PLAYER1\\\", \\\"D1_FOOD_GOOD\\\")."
+  },
+  {
+   "class": "corruptionTitle",
+   "id": 42,
+   "name": "corruptionPoints",
+   "type": "Int32",
+   "note": "-2 on the six _GOOD titles, 1 to 15 on the other 29: what the title adds to the corruption of the Overlord."
+  },
+  {
+   "class": "cubeMap",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record: six full mip chains, one face after another."
+  },
+  {
+   "class": "cubeMap",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "cubeMap",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]TX\\\\index."
+  },
+  {
+   "class": "cubeMap",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the reflection map."
+  },
+  {
+   "class": "cutscene",
+   "id": 10,
+   "name": "id",
+   "type": "Id",
+   "note": "Id of the cutscene inside its map."
+  },
+  {
+   "class": "cutscene",
+   "id": 11,
+   "name": "templateId",
+   "type": "Id",
+   "note": "Always 0xFFFFFFFF: a cutscene has no template."
+  },
+  {
+   "class": "cutscene",
+   "id": 12,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the cutscene."
+  },
+  {
+   "class": "cutscene",
+   "id": 20,
+   "name": "steps",
+   "type": "Records",
+   "note": "The steps of the cutscene, one camera move each."
+  },
+  {
+   "class": "cutscene",
+   "id": 21,
+   "name": "camera",
+   "type": "List",
+   "note": "A byte on 137 of the 146 cutscenes; on the other nine a block {10 -> id} of a camera of item 102, on five of "
+  },
+  {
+   "class": "cutscene",
+   "id": 31,
+   "name": "scriptHooks",
+   "type": "List",
+   "note": "Two slots, 30 and 31, of script hooks, each {10 -> {1 -> records (156,0,0,4)}}; 34 hooks over the game, all "
+  },
+  {
+   "class": "cutsceneAnimation",
+   "id": 30,
+   "name": "animation",
+   "type": "List",
+   "note": "The animation record and how it is played."
+  },
+  {
+   "class": "cutsceneAnimation",
+   "id": 33,
+   "name": "actor",
+   "type": "String",
+   "note": "Script name of the entity that plays the animation, C_TROLL."
+  },
+  {
+   "class": "cutsceneAnimation",
+   "id": 34,
+   "name": "target",
+   "type": "String",
+   "note": "Script name of a marker entity, ANIMPOINT, on 23 events."
+  },
+  {
+   "class": "cutsceneAnimation",
+   "id": 35,
+   "name": "mode",
+   "type": "Int32",
+   "note": "0, 1 or 2 on every event; how the animation loops or blends."
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 10,
+   "name": "id",
+   "type": "Id",
+   "note": "Id of the body; an id space of its own, shared with nothing else in the map."
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 11,
+   "name": "templateId",
+   "type": "Id",
+   "note": "Always 0xFFFFFFFF: a cutscene body has no template."
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 12,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the body, CS1_START."
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 20,
+   "name": "tracks",
+   "type": "Records",
+   "note": "The tracks of the scene, (84,6,70,0) records: one on 225 bodies, up to 91 on the biggest body of the tower, "
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 40,
+   "name": "scriptHooks",
+   "type": "List",
+   "note": "Eighteen slots 30 to 47 of script hooks, each {10 -> {1 -> records (156,0,0,4)}}; the game fills 30 to 33 "
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 47,
+   "name": "camera",
+   "type": "List",
+   "note": "A byte on 201 bodies; on 47 a block {10 -> id} of a camera of item 102, 46 of which the map carries."
+  },
+  {
+   "class": "cutsceneBody",
+   "id": 48,
+   "name": "centerEntity",
+   "type": "String",
+   "note": "Script name of an entity of the map, SPAWNING_CENTER or THRONE, on 33 bodies; the scene is centred on it the "
+  },
+  {
+   "class": "cutsceneCamera",
+   "id": 10,
+   "name": "id",
+   "type": "Id",
+   "note": "Id of the camera inside its map."
+  },
+  {
+   "class": "cutsceneCamera",
+   "id": 11,
+   "name": "templateId",
+   "type": "Id",
+   "note": "Always 0xFFFFFFFF: a camera has no template."
+  },
+  {
+   "class": "cutsceneCamera",
+   "id": 12,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the camera, C_CAM_TROLL2."
+  },
+  {
+   "class": "cutsceneCamera",
+   "id": 20,
+   "name": "position",
+   "type": "Vec3",
+   "note": "Where the camera stands."
+  },
+  {
+   "class": "cutsceneCamera",
+   "id": 21,
+   "name": "forward",
+   "type": "Vec3",
+   "note": "Direction the camera looks along."
+  },
+  {
+   "class": "cutsceneCamera",
+   "id": 22,
+   "name": "up",
+   "type": "Vec3",
+   "note": "Up direction of the camera."
+  },
+  {
+   "class": "cutsceneCameraCut",
+   "id": 30,
+   "name": "camera",
+   "type": "List",
+   "note": "A block {10 -> id} of a camera of item 102, 1 883 of 1 916 events; the other 33 carry an empty byte."
+  },
+  {
+   "class": "cutsceneCameraCut",
+   "id": 31,
+   "name": "camera31",
+   "type": "Float32",
+   "note": "-0.1 to 0.3 on 59 events."
+  },
+  {
+   "class": "cutsceneCameraCut",
+   "id": 32,
+   "name": "camera32",
+   "type": "Float32",
+   "note": "1000 or 10000 on 552 of the 568 events that carry it, 1 to 100 on the rest; a speed of the move or a far "
+  },
+  {
+   "class": "cutsceneCameraCut",
+   "id": 33,
+   "name": "fieldOfView",
+   "type": "Float32",
+   "note": "15 to 80 on 218 events, 20 on 105 of them; Field of View (degr) in the camera table of the executable."
+  },
+  {
+   "class": "cutsceneCenter",
+   "id": 50,
+   "name": "entity",
+   "type": "String",
+   "note": "Script name of the entity the scene centres on, CSGATE2."
+  },
+  {
+   "class": "cutsceneDialogue",
+   "id": 40,
+   "name": "line",
+   "type": "List",
+   "note": "The spoken line."
+  },
+  {
+   "class": "cutsceneDialogue",
+   "id": 43,
+   "name": "actor",
+   "type": "String",
+   "note": "Script name of the speaking entity, GNARL, on 52 events."
+  },
+  {
+   "class": "cutsceneFace",
+   "id": 30,
+   "name": "expression",
+   "type": "List",
+   "note": "The face and the clip it plays."
+  },
+  {
+   "class": "cutsceneFace",
+   "id": 32,
+   "name": "actor",
+   "type": "String",
+   "note": "Script name of the entity whose face it is, MINION_MASTER."
+  },
+  {
+   "class": "cutsceneFace",
+   "id": 33,
+   "name": "blendIn",
+   "type": "Float32",
+   "note": "0, 0.1 or 0.2 on 32 events."
+  },
+  {
+   "class": "cutsceneFace",
+   "id": 34,
+   "name": "blendOut",
+   "type": "Float32",
+   "note": "0, 0.1 or 0.2 on eight events."
+  },
+  {
+   "class": "cutsceneFadeIn",
+   "id": 30,
+   "name": "color",
+   "type": "Color",
+   "note": "The colour faded from or to, on 29 fade ins and 28 fade outs: 0xFFFFFF or -1 for white, a few tints; absent "
+  },
+  {
+   "class": "cutsceneFadeIn",
+   "id": 31,
+   "name": "duration",
+   "type": "Float32",
+   "note": "0.1 to 1.5 seconds, 0.5 on most."
+  },
+  {
+   "class": "cutsceneFadeOut",
+   "id": 30,
+   "name": "color",
+   "type": "Color",
+   "note": "The colour faded from or to, on 29 fade ins and 28 fade outs: 0xFFFFFF or -1 for white, a few tints; absent "
+  },
+  {
+   "class": "cutsceneFadeOut",
+   "id": 31,
+   "name": "duration",
+   "type": "Float32",
+   "note": "0.1 to 1.5 seconds, 0.5 on most."
+  },
+  {
+   "class": "cutsceneScript",
+   "id": 30,
+   "name": "chunk",
+   "type": "List",
+   "note": "The Lua chunk of the event, the same {21 source, 22 size, 23 byte code} block a script record of item 25 "
+  },
+  {
+   "class": "cutsceneScript",
+   "id": 32,
+   "name": "scriptHooks",
+   "type": "List",
+   "note": "One slot, 30, of script hooks; empty on every event of the game."
+  },
+  {
+   "class": "cutsceneShake",
+   "id": 50,
+   "name": "shake",
+   "type": "List",
+   "note": "The numbers of the shake."
+  },
+  {
+   "class": "cutsceneSound",
+   "id": 30,
+   "name": "sound",
+   "type": "Ref",
+   "note": "Chunk and name of the sound record, [MINION]SFX\\\\192 Jump01."
+  },
+  {
+   "class": "cutsceneSound",
+   "id": 32,
+   "name": "actor",
+   "type": "String",
+   "note": "Script name of the entity the sound plays at, on 116 events."
+  },
+  {
+   "class": "cutsceneSpawnMinion",
+   "id": 30,
+   "name": "spawnPoint",
+   "type": "String",
+   "note": "Script name of the entity the minions appear at, CSM_4."
+  },
+  {
+   "class": "cutsceneSpawnMinion",
+   "id": 31,
+   "name": "side",
+   "type": "String",
+   "note": "PLAYER1 on every event: the side the minions join."
+  },
+  {
+   "class": "cutsceneSpawnMinion",
+   "id": 33,
+   "name": "count",
+   "type": "Byte",
+   "note": "1 to 128 on 109 events; how many minions."
+  },
+  {
+   "class": "cutsceneSpawnMinion",
+   "id": 34,
+   "name": "minionTypes",
+   "type": "List",
+   "note": "A block of bytes 20 to 24 set to 1, or an int32 packing the same; which colours of minion spawn."
+  },
+  {
+   "class": "cutsceneSpawnMinion",
+   "id": 35,
+   "name": "mode",
+   "type": "Int32",
+   "note": "0 on 135 events, 1 on 15."
+  },
+  {
+   "class": "cutsceneSpawnMinion",
+   "id": 36,
+   "name": "target",
+   "type": "String",
+   "note": "Script name of an entity the minions go to, MINIOSPAWN1 or OL."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 50,
+   "name": "from",
+   "type": "List",
+   "note": "A block {10 -> id}: the camera the step starts at."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 51,
+   "name": "to",
+   "type": "List",
+   "note": "A block {10 -> id}: the camera the step ends at."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 52,
+   "name": "duration",
+   "type": "Float32",
+   "note": "Length of the step in seconds."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 53,
+   "name": "blendIn",
+   "type": "Float32",
+   "note": "0.1 on 380 of the 419 steps that carry it, up to 1.0; a blend time."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 54,
+   "name": "blendOut",
+   "type": "Float32",
+   "note": "0.1 on 369 of the 419 steps that carry it, up to 2.0; a blend time."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 55,
+   "name": "flag55",
+   "type": "Bool8",
+   "note": "A byte, 1 on the 53 steps that carry it."
+  },
+  {
+   "class": "cutsceneStep",
+   "id": 56,
+   "name": "flag56",
+   "type": "Bool8",
+   "note": "A byte, 1 on the 62 steps that carry it."
+  },
+  {
+   "class": "cutsceneTrack",
+   "id": 20,
+   "name": "title",
+   "type": "String",
+   "note": "A title of the track on 228 of the 386 tracks of the game: EVENT0, EVENT1 on the bodies of several tracks, "
+  },
+  {
+   "class": "cutsceneTrack",
+   "id": 21,
+   "name": "description",
+   "type": "String",
+   "note": "A sentence about the track, on 15 tracks."
+  },
+  {
+   "class": "cutsceneTrack",
+   "id": 31,
+   "name": "scriptHooks",
+   "type": "List",
+   "note": "The same eighteen slots of script hooks as field 40 of the body; 34 hooks over the game in the slots 30 to "
+  },
+  {
+   "class": "cutsceneTrack",
+   "id": 32,
+   "name": "script32",
+   "type": "List",
+   "note": "A script block kept as source alone, {21 lines}, on one track of the game (_00_INTRO of the Mellow Hills: "
+  },
+  {
+   "class": "cutsceneTrack",
+   "id": 33,
+   "name": "script33",
+   "type": "List",
+   "note": "The same on the same track (StopCutScene); a zero byte on the other 385."
+  },
+  {
+   "class": "cutsceneTrack",
+   "id": 34,
+   "name": "events",
+   "type": "List",
+   "note": "A block {30 -> {1 -> event records}}: the events of the track in the order of the editor, the last of them "
+  },
+  {
+   "class": "cutsceneVideo",
+   "id": 31,
+   "name": "file",
+   "type": "String",
+   "note": "Name of the video file, Ending_C40.bik."
+  },
+  {
+   "class": "debugCommand",
+   "id": 20,
+   "name": "script",
+   "type": "List",
+   "note": "Lua chunk the command runs."
+  },
+  {
+   "class": "debugCommand",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the command, Unlock Tower Heart or Set Corruption Lvl3."
+  },
+  {
+   "class": "detailPreset",
+   "id": 0,
+   "name": "value0",
+   "type": "Float32",
+   "note": "36 in all four presets."
+  },
+  {
+   "class": "detailPreset",
+   "id": 25,
+   "name": "shadowsEnabled",
+   "type": "Bool8",
+   "note": "1 in presets 2 to 4, absent in the first."
+  },
+  {
+   "class": "detailPreset",
+   "id": 26,
+   "name": "value26",
+   "type": "Float32",
+   "note": "40 in all four presets."
+  },
+  {
+   "class": "detailPreset",
+   "id": 27,
+   "name": "value27",
+   "type": "Float32",
+   "note": "20 in all four presets."
+  },
+  {
+   "class": "detailPreset",
+   "id": 28,
+   "name": "value28",
+   "type": "Float32",
+   "note": "20, 35 and 40 in the first three presets, absent in the fourth."
+  },
+  {
+   "class": "detailPreset",
+   "id": 30,
+   "name": "value30",
+   "type": "Float32",
+   "note": "100 in all four presets."
+  },
+  {
+   "class": "detailPreset",
+   "id": 31,
+   "name": "value31",
+   "type": "Float32",
+   "note": "50 in all four presets."
+  },
+  {
+   "class": "detailPreset",
+   "id": 34,
+   "name": "effect34",
+   "type": "Bool8",
+   "note": "An effect flag, 0 in the first two presets and absent in the others."
+  },
+  {
+   "class": "detailPreset",
+   "id": 35,
+   "name": "effect35",
+   "type": "Bool8",
+   "note": "An effect flag, 0 in the first preset."
+  },
+  {
+   "class": "detailPreset",
+   "id": 36,
+   "name": "effect36",
+   "type": "Bool8",
+   "note": "An effect flag, 0 in the first preset."
+  },
+  {
+   "class": "detailPreset",
+   "id": 37,
+   "name": "effect37",
+   "type": "Bool8",
+   "note": "An effect flag, 0 in the first two presets."
+  },
+  {
+   "class": "detailPreset",
+   "id": 38,
+   "name": "effect38",
+   "type": "Bool8",
+   "note": "An effect flag, 0 in the first preset."
+  },
+  {
+   "class": "detailPreset",
+   "id": 39,
+   "name": "effect39",
+   "type": "Bool8",
+   "note": "An effect flag, 0 in the first preset."
+  },
+  {
+   "class": "detailPreset",
+   "id": 40,
+   "name": "value40",
+   "type": "Int32",
+   "note": "2 in the third preset."
+  },
+  {
+   "class": "detailPreset",
+   "id": 41,
+   "name": "debrisDetail",
+   "type": "Float32",
+   "note": "0.3 in the first preset, 0.6 in the second, 1 by default."
+  },
+  {
+   "class": "detailPreset",
+   "id": 42,
+   "name": "maxParticleDetail",
+   "type": "Float32",
+   "note": "0.3 in the first preset, 0.6 in the second, 1 by default."
+  },
+  {
+   "class": "detailPreset",
+   "id": 43,
+   "name": "value43",
+   "type": "Int32",
+   "note": "1 in the first preset."
+  },
+  {
+   "class": "detailPreset",
+   "id": 44,
+   "name": "value44",
+   "type": "Int32",
+   "note": "0 in the first preset."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the type, unique over the 34."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the type, Battler Beetle."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 20,
+   "name": "screenName",
+   "type": "String",
+   "note": "Screen Name, BROWNBEETLE: the last part of the key in 26."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 23,
+   "name": "minSpawns",
+   "type": "Int32",
+   "note": "Min Spawns (>=1): 2 to 50."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 24,
+   "name": "maxSpawns",
+   "type": "Int32",
+   "note": "Max Spawns (>=1)."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 25,
+   "name": "entryPointAlias",
+   "type": "String",
+   "note": "Entry Point Alias, DUNGEON_OEP_02 on all 34."
+  },
+  {
+   "class": "dungeonEnemyType",
+   "id": 26,
+   "name": "screenNameKey",
+   "type": "Ref",
+   "note": "Screen Name (Localized): {20 SYSTEM_RPK@DUNGEON@BROWNBEETLE}."
+  },
+  {
+   "class": "editorGroup",
+   "id": 10,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the editor folder, Trees or Dwarf SFX."
+  },
+  {
+   "class": "editorGroup",
+   "id": 11,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the folder, 0 to 16; the middle part of the chunk of its records."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the particle type, unique inside its effect; the events name it."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the particle type, Starter, Fire Loop or Sparks Bit."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 20,
+   "name": "nameAgain",
+   "type": "String",
+   "note": "The name once more, on 5 243 records; equal to field 2 on every one."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 21,
+   "name": "position",
+   "type": "Vec3",
+   "note": "Offset of the spawn point (the X, Y, Z of the editor)."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 23,
+   "name": "lifetime",
+   "type": "Float32",
+   "note": "Time (s) of the editor: 1 on 3 378, -1 on 2 291; range -3 to 111."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 24,
+   "name": "positionSpread",
+   "type": "Vec3",
+   "note": "The +- of the spawn point."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 25,
+   "name": "velocity",
+   "type": "Vec3",
+   "note": "vX, vY, vZ of the editor."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 26,
+   "name": "velocitySpread",
+   "type": "Vec3",
+   "note": "The +- of the velocity; the vec3 most often non-zero."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 27,
+   "name": "acceleration",
+   "type": "Vec3",
+   "note": "aX, aY, aZ of the editor."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 28,
+   "name": "accelerationSpread",
+   "type": "Vec3",
+   "note": "The +- of the acceleration."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 29,
+   "name": "sizeMin",
+   "type": "Float32",
+   "note": "Size Min of the editor: 0.5 on 4 234, range 0.005 to 100."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 30,
+   "name": "sizeMax",
+   "type": "Float32",
+   "note": "Size Max of the editor; equal to sizeMin on 5 318 of 13 200."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 32,
+   "name": "moveMode",
+   "type": "Int32",
+   "note": "Move Mode of the editor, 0 to 9: 0 on 8 758, 5 on 3 980, 6 on 1 329; the angle fields 36 to 39 come with 5 "
+  },
+  {
+   "class": "effectEmitter",
+   "id": 34,
+   "name": "lifetimeSpread",
+   "type": "Float32",
+   "note": "Time (+-) of the editor, 0.1 on 12 282 of 14 436."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 42,
+   "name": "angle",
+   "type": "Vec3",
+   "note": "AngleX, AngleY, AngleZ of the editor, radians."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 43,
+   "name": "angleSpread",
+   "type": "Vec3",
+   "note": "The +- of the angles, 3.14 on the first component of many."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 44,
+   "name": "angularVelocity",
+   "type": "Vec3",
+   "note": "vAngleX, vAngleY, vAngleZ of the editor."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 45,
+   "name": "angularVelocitySpread",
+   "type": "Vec3",
+   "note": "The +- of the angular velocity."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 46,
+   "name": "angularAcceleration",
+   "type": "Vec3",
+   "note": "aAngleX, aAngleY, aAngleZ of the editor."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 47,
+   "name": "angularAccelerationSpread",
+   "type": "Vec3",
+   "note": "The +- of the angular acceleration."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 50,
+   "name": "events",
+   "type": "List",
+   "note": "List {10 next id, 1 -> the event records}; the empty form on 3 465."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 52,
+   "name": "imageMin",
+   "type": "Int32",
+   "note": "Image Min of the editor: a cell of the particle map (the CPT_ table of System.psp item 86 over "
+  },
+  {
+   "class": "effectEmitter",
+   "id": 55,
+   "name": "particleType",
+   "type": "Int32",
+   "note": "Particle Type of the editor, 12 to 17: 12 on the starters and the distortion types without a sprite, 13 "
+  },
+  {
+   "class": "effectEmitter",
+   "id": 56,
+   "name": "fadeMin",
+   "type": "Float32",
+   "note": "Fade Min (0-1) of the editor, 1 on 4 245 of 4 946."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 57,
+   "name": "fadeMax",
+   "type": "Float32",
+   "note": "Fade Max (0-1) of the editor, 1 on 9 935 of 13 868."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 58,
+   "name": "colorMin",
+   "type": "Color",
+   "note": "Color Min of the editor, red in the low byte; white on 4 835, orange on the fires, light blue on the water."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 59,
+   "name": "imageMax",
+   "type": "Int32",
+   "note": "Image Max of the editor, a cell of the particle map like imageMin; equal to it on 7 943 of 12 353, 100 "
+  },
+  {
+   "class": "effectEmitter",
+   "id": 64,
+   "name": "farCullDistance",
+   "type": "Float32",
+   "note": "Far Cull Distance of the editor, 40 on 12 637 of 14 189."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 69,
+   "name": "colorMax",
+   "type": "Color",
+   "note": "Color Max of the editor; equal to colorMin on 7 558 of 13 704."
+  },
+  {
+   "class": "effectEmitter",
+   "id": 70,
+   "name": "maxCullDistance",
+   "type": "Float32",
+   "note": "Max Cull Distance of the editor, 100 on 13 595 of 14 799."
+  },
+  {
+   "class": "effectEvent",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the event inside its particle type."
+  },
+  {
+   "class": "effectEvent",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the event, Event1, Spawn Ground or Spawn Smoke."
+  },
+  {
+   "class": "effectEvent",
+   "id": 20,
+   "name": "nameAgain",
+   "type": "String",
+   "note": "The name once more, on 3 641 records; equal to field 2 on every one."
+  },
+  {
+   "class": "effectEvent",
+   "id": 23,
+   "name": "start",
+   "type": "Float32",
+   "note": "Start (s) of the editor: -1 on 4 733, 1 on 3 261, 0.1 on 1 545."
+  },
+  {
+   "class": "effectEvent",
+   "id": 50,
+   "name": "targetEmitter",
+   "type": "Int32",
+   "note": "Effect of the editor: the id of the particle type the event spawns, -1 for none; 11 023 of the 11 737 ids "
+  },
+  {
+   "class": "effectEvent",
+   "id": 54,
+   "name": "particles",
+   "type": "Int32",
+   "note": "Particles of the editor, how many to spawn: 1 on 6 425, up to 100."
+  },
+  {
+   "class": "effectEvent",
+   "id": 61,
+   "name": "soundFrequency",
+   "type": "Int32",
+   "note": "SFX Frequency of the editor in Hz: -1 on 9 756 effect events and 44100 on 28; on the events of the sound "
+  },
+  {
+   "class": "effectEvent",
+   "id": 62,
+   "name": "soundFrequencySpread",
+   "type": "Int32",
+   "note": "SFX Frequency (+-) of the editor: 500 to 8000 on 3 667 events of the sound actions, 3000 on 1 623."
+  },
+  {
+   "class": "effectEvent",
+   "id": 63,
+   "name": "soundVolume",
+   "type": "Float32",
+   "note": "SFX Volume (0-1) of the editor, 1 on 9 742 of 9 832 effect events; 0.2 to 1.3 on the sound actions, 0.9 on 1 "
+  },
+  {
+   "class": "effectEvent",
+   "id": 64,
+   "name": "soundVolumeSpread",
+   "type": "Float32",
+   "note": "SFX Volume (+-) of the editor: 0.01 to 0.5 on 8 003 events of the sound actions, 0.1 on 2 733."
+  },
+  {
+   "class": "effectEvent",
+   "id": 65,
+   "name": "soundMinDistance",
+   "type": "Float32",
+   "note": "SFX Min Distance of the editor, 5 on 9 630 of 9 828 effect events; 1 to 50 on the sound actions, 3 on 2 054."
+  },
+  {
+   "class": "effectEvent",
+   "id": 66,
+   "name": "soundMaxDistance",
+   "type": "Float32",
+   "note": "SFX Max Distance of the editor, 80 on 9 622 of 9 828 effect events; 15 to 800 on the sound actions, 80 on 3 550."
+  },
+  {
+   "class": "effectEvent",
+   "id": 69,
+   "name": "soundPriority",
+   "type": "Int32",
+   "note": "SFX Priority of the editor by the order of its property table: -30000 to 30000 in steps of 10000 on 4 615 "
+  },
+  {
+   "class": "effectEvent",
+   "id": 70,
+   "name": "soundLink",
+   "type": "List",
+   "note": "The sound the event plays: {20 chunk of a sound record, 21 its name} on every event of a sound action; one "
+  },
+  {
+   "class": "effectEvent",
+   "id": 72,
+   "name": "soundFadeTime",
+   "type": "Float32",
+   "note": "SFX FadeInOut Time (s) of the editor: 0.1 to 1.5 on 92 events of the sound actions."
+  },
+  {
+   "class": "effectEvent",
+   "id": 74,
+   "name": "soundLinearFalloff",
+   "type": "Bool8",
+   "note": "SFX LinearFalloff of the editor: the byte 1 on 140 events of the sound actions."
+  },
+  {
+   "class": "effectEvent",
+   "id": 76,
+   "name": "soundLowPassMinDistance",
+   "type": "Float32",
+   "note": "SFX Low Pass Filter Min Distance of the editor: 4 to 80 on 167 events of the sound actions, 70 on 76."
+  },
+  {
+   "class": "effectEvent",
+   "id": 77,
+   "name": "soundLowPassMaxDistance",
+   "type": "Float32",
+   "note": "SFX Low Pass Filter Max Distance of the editor: 60 to 200 on the same 167 events, 200 on 80."
+  },
+  {
+   "class": "effectLink",
+   "id": 22,
+   "name": "bone",
+   "type": "String",
+   "note": "Name of the bone the effect hangs off, L_Elbow or tail_pointer."
+  },
+  {
+   "class": "effectLink",
+   "id": 25,
+   "name": "mode",
+   "type": "Int32",
+   "note": "0, 1 or 2 on every link; what it selects is not settled."
+  },
+  {
+   "class": "effectLink",
+   "id": 40,
+   "name": "target",
+   "type": "List",
+   "note": "List {20 -> the effect reference, 21 offset, 22}."
+  },
+  {
+   "class": "entity",
+   "id": 21,
+   "name": "rotation",
+   "type": "Quaternion",
+   "note": "Turn of the piece about y by a multiple of 90 degrees, on 14 211 of the 29 814 pieces; the game turns a piece "
+  },
+  {
+   "class": "entity",
+   "id": 60,
+   "name": "structureCell",
+   "type": "Ints",
+   "note": "The cell of the position as three int32: x / 4, z / 4 and y / 3, rounded down; 29 814 of the 29 814 pieces."
+  },
+  {
+   "class": "entity",
+   "id": 61,
+   "name": "quarterTurns",
+   "type": "Int32",
+   "note": "The quarter turns about y the game turns the piece by, 0 to 3, about its position (the corner of its block); "
+  },
+  {
+   "class": "entity",
+   "id": 62,
+   "name": "hookSlots",
+   "type": "List",
+   "note": "An empty list on 22 588 of the 29 814 pieces, a list of script hook slots on the rest."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the preset, Halfling Harvest Gold."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 22,
+   "name": "globalId",
+   "type": "Id",
+   "note": "Global id of the record; the reference of a map names it."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3020,
+   "name": "rangeStart",
+   "type": "Float32",
+   "note": "Range Start, 10 to 120: the inner radius of the zone of an Environment Influencer entity that stores no "
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3021,
+   "name": "rangeEnd",
+   "type": "Float32",
+   "note": "Range End, 15 to 200: the outer radius of such a zone."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3022,
+   "name": "fogColor",
+   "type": "Color",
+   "note": "Fog Color."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3023,
+   "name": "fogStart",
+   "type": "Float32",
+   "note": "Fog Start: where the linear fog begins, measured from the eye."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3024,
+   "name": "fogEnd",
+   "type": "Float32",
+   "note": "Fog End: where the linear fog reaches full strength."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3025,
+   "name": "lightAmbient",
+   "type": "Color",
+   "note": "Light Ambient: almost black in every preset."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3026,
+   "name": "light0Color",
+   "type": "Color",
+   "note": "Light 0 Color: the main directional light."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3027,
+   "name": "light0DirX",
+   "type": "Float32",
+   "note": "Light 0 DX."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3028,
+   "name": "light0DirY",
+   "type": "Float32",
+   "note": "Light 0 DY; the main light points down in every record."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3029,
+   "name": "light0DirZ",
+   "type": "Float32",
+   "note": "Light 0 DZ."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3030,
+   "name": "light1Color",
+   "type": "Color",
+   "note": "Light 1 Color: the fill light."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3031,
+   "name": "light1DirX",
+   "type": "Float32",
+   "note": "Light 1 DX."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3032,
+   "name": "light1DirY",
+   "type": "Float32",
+   "note": "Light 1 DY."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3033,
+   "name": "light1DirZ",
+   "type": "Float32",
+   "note": "Light 1 DZ."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3038,
+   "name": "sunAdditiveColor",
+   "type": "Color",
+   "note": "Sun Additive Color, the SunColor of the Sun program: the disc of the sun; stored by 105 of the 210 records."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3039,
+   "name": "glareAdditive",
+   "type": "Float32",
+   "note": "Glare Additive from the property table of the executable, 0.1 to 20; the table lists Red, Green and Blue "
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3042,
+   "name": "avatarLightColor",
+   "type": "Color",
+   "note": "Avatar Light Color: the one colour among the avatar light properties of the executable and the one colour "
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3050,
+   "name": "skyColors",
+   "type": "Colors",
+   "note": "160 bytes, 40 packed colours: the sky grid, five bands from the horizon to the zenith by eight sectors of 45 "
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3057,
+   "name": "waterColor",
+   "type": "Color",
+   "note": "Water Color, the GlobalColor of the Water program."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3058,
+   "name": "waterAlpha",
+   "type": "Float32",
+   "note": "Water Alpha, 0.0 to 1.0."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3059,
+   "name": "waveScaleA",
+   "type": "Float32",
+   "note": "1 to 5, on every record: read as Wave A Scale of the water property cluster, one of the two uv scales "
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3067,
+   "name": "waveScaleB",
+   "type": "Float32",
+   "note": "Stored only when 3059 is not 1 and then always equal to it (89 of 89): read as Wave B Scale."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3070,
+   "name": "waterSpecularColor",
+   "type": "Color",
+   "note": "The SpecColor of the Water program, the colour of the highlight raised to 3071: golden on the sunset "
+  },
+  {
+   "class": "environmentPreset",
+   "id": 3071,
+   "name": "specularPower",
+   "type": "Float32",
+   "note": "Specular Power (1.0-64.0), the exponent of the highlight of the Water program; 2 to 64 over the game."
+  },
+  {
+   "class": "environmentPreset",
+   "id": 4301,
+   "name": "avatarLightRadius",
+   "type": "Float32",
+   "note": "Avatar Light Radius, 1 to 30 and 10 on 173 of 192: the only radius-like number of the avatar run."
+  },
+  {
+   "class": "environmentZone",
+   "id": 63,
+   "name": "rangeStart",
+   "type": "Float32",
+   "note": "Inner radius of the zone in world units, 0 to 1000, stored by 93 of the 128 zones with field 64; a zone "
+  },
+  {
+   "class": "environmentZone",
+   "id": 64,
+   "name": "rangeEnd",
+   "type": "Float32",
+   "note": "Outer radius of the zone, 2 to 2500; equal to 63 on the tower."
+  },
+  {
+   "class": "icon",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record: the pixels, without mip levels."
+  },
+  {
+   "class": "icon",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "icon",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]IMG\\\\index."
+  },
+  {
+   "class": "icon",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name, the picture the icon was imported from."
+  },
+  {
+   "class": "icon",
+   "id": 32,
+   "name": "width",
+   "type": "Int32",
+   "note": "Width in pixels; not a power of two on most pictures."
+  },
+  {
+   "class": "icon",
+   "id": 33,
+   "name": "height",
+   "type": "Int32",
+   "note": "Height in pixels."
+  },
+  {
+   "class": "interfaceImage",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record: the pixels, without mip levels."
+  },
+  {
+   "class": "interfaceImage",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "interfaceImage",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]IMG\\\\index."
+  },
+  {
+   "class": "interfaceImage",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name, the picture the image was imported from."
+  },
+  {
+   "class": "interfaceImage",
+   "id": 32,
+   "name": "width",
+   "type": "Int32",
+   "note": "Width in pixels."
+  },
+  {
+   "class": "interfaceImage",
+   "id": 33,
+   "name": "height",
+   "type": "Int32",
+   "note": "Height in pixels."
+  },
+  {
+   "class": "interfaceLayout",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "The one block of the record: {30 -> the root controls}."
+  },
+  {
+   "class": "interfaceLayout",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "interfaceLayout",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [16281]0\\\\1 in the base pack, [29081]0\\\\N in the patch."
+  },
+  {
+   "class": "interfaceLayout",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the window: AnnounceWin, Options, Forge."
+  },
+  {
+   "class": "interfaceLayout",
+   "id": 22,
+   "name": "globalId",
+   "type": "Id",
+   "note": "The global id every namespace record carries, (pack id << 22) | index."
+  },
+  {
+   "class": "interfaceLayout",
+   "id": 23,
+   "name": "flag",
+   "type": "Bool8",
+   "note": "One byte, 1 on all 160 records."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record: the pixels, without mip levels."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]IMG\\\\index."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name, the picture the image was imported from."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 32,
+   "name": "width",
+   "type": "Int32",
+   "note": "Width in pixels."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 33,
+   "name": "height",
+   "type": "Int32",
+   "note": "Height in pixels."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 40,
+   "name": "colorKey",
+   "type": "Int32",
+   "note": "Colour that stands for transparent, in the same RGB565 as the pixels; 0xF800 on 27 records."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 43,
+   "name": "widthCopy",
+   "type": "Int32",
+   "note": "Copy of the width; equal to field 32 on all 35 records."
+  },
+  {
+   "class": "keyedInterfaceImage",
+   "id": 44,
+   "name": "heightCopy",
+   "type": "Int32",
+   "note": "Copy of the height; equal to field 33 on all 35 records."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 33,
+   "name": "color33",
+   "type": "Color",
+   "note": "A colour, #AAAAAA in nine of the twelve blocks."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 34,
+   "name": "color34",
+   "type": "Color",
+   "note": "A colour, in the first three blocks."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 35,
+   "name": "value35",
+   "type": "Float32",
+   "note": "1, in the first two blocks."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 36,
+   "name": "value36",
+   "type": "Float32",
+   "note": "-5 or -1."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 37,
+   "name": "value37",
+   "type": "Float32",
+   "note": "-1, in the first two blocks."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 38,
+   "name": "color38",
+   "type": "Color",
+   "note": "A colour, in the first three blocks."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 39,
+   "name": "value39",
+   "type": "Float32",
+   "note": "1, in the first two blocks."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 40,
+   "name": "value40",
+   "type": "Float32",
+   "note": "5 or -1."
+  },
+  {
+   "class": "lightingBlock",
+   "id": 41,
+   "name": "value41",
+   "type": "Float32",
+   "note": "2, in the first block."
+  },
+  {
+   "class": "map",
+   "id": 20,
+   "name": "terrain",
+   "type": "List",
+   "note": "The terrain: its grid, its texture set names and its water."
+  },
+  {
+   "class": "map",
+   "id": 21,
+   "name": "objectGroups",
+   "type": "List",
+   "note": "The object groups of the map, one per layer."
+  },
+  {
+   "class": "map",
+   "id": 22,
+   "name": "cameraPosition",
+   "type": "Vec3",
+   "note": "Position of the start camera."
+  },
+  {
+   "class": "map",
+   "id": 23,
+   "name": "cameraForward",
+   "type": "Vec3",
+   "note": "Direction the start camera looks along."
+  },
+  {
+   "class": "map",
+   "id": 24,
+   "name": "cameraUp",
+   "type": "Vec3",
+   "note": "Up direction of the start camera."
+  },
+  {
+   "class": "map",
+   "id": 25,
+   "name": "scripts",
+   "type": "Records",
+   "note": "The Lua chunks of the map."
+  },
+  {
+   "class": "map",
+   "id": 26,
+   "name": "terrainTextureSet",
+   "type": "Ref",
+   "note": "Reference to the terrain texture set: the global id is the truth, the name a stale cache."
+  },
+  {
+   "class": "map",
+   "id": 27,
+   "name": "editorEnvironment",
+   "type": "Ref",
+   "note": "Reference to the environment preset that was picked in the editor when the map was saved."
+  },
+  {
+   "class": "map",
+   "id": 28,
+   "name": "environment",
+   "type": "Ref",
+   "note": "Reference to the environment preset the map is lit by."
+  },
+  {
+   "class": "map",
+   "id": 30,
+   "name": "timers",
+   "type": "List",
+   "note": "Timers of the map."
+  },
+  {
+   "class": "map",
+   "id": 32,
+   "name": "resources",
+   "type": "Records",
+   "note": "The packs the map loads, one record each."
+  },
+  {
+   "class": "map",
+   "id": 33,
+   "name": "scripts33",
+   "type": "List",
+   "note": "A script of the map itself, the block {21 source, 22 size, 23 byte code} with no name, on 29 maps (a zero "
+  },
+  {
+   "class": "map",
+   "id": 34,
+   "name": "mapId",
+   "type": "String",
+   "note": "Id string of the map, D1_SUB1_MAP1."
+  },
+  {
+   "class": "map",
+   "id": 35,
+   "name": "states",
+   "type": "Records",
+   "note": "The map states: which groups a state switches on."
+  },
+  {
+   "class": "map",
+   "id": 36,
+   "name": "scripts36",
+   "type": "List",
+   "note": "A script of the map itself in the shape of item 33, on 36 maps: the post load script by the words of its "
+  },
+  {
+   "class": "map",
+   "id": 45,
+   "name": "scripts45",
+   "type": "List",
+   "note": "A script of the map itself in the shape of item 33, on six maps (a zero byte on 30): the resource pack load "
+  },
+  {
+   "class": "map",
+   "id": 46,
+   "name": "levelXml",
+   "type": "Strings",
+   "note": "An int32 count and that many names of the level xml files the editor wrote, D1_MAIN.xml."
+  },
+  {
+   "class": "map",
+   "id": 100,
+   "name": "spawnGroups",
+   "type": "Records",
+   "note": "The spawn groups of the map."
+  },
+  {
+   "class": "map",
+   "id": 102,
+   "name": "cutsceneCameras",
+   "type": "Records",
+   "note": "The cameras the cutscenes and the rails use."
+  },
+  {
+   "class": "map",
+   "id": 103,
+   "name": "cutscenes",
+   "type": "Records",
+   "note": "Cutscenes and camera rails."
+  },
+  {
+   "class": "map",
+   "id": 120,
+   "name": "cutsceneBodies",
+   "type": "Records",
+   "note": "Bodies of the cutscenes: the timeline of camera cuts, dialogue, animations, scripts and fades."
+  },
+  {
+   "class": "map",
+   "id": 122,
+   "name": "scripts122",
+   "type": "List",
+   "note": "A script of the map itself in the shape of item 33, on two maps: the tower starts its title camera sequence "
+  },
+  {
+   "class": "map",
+   "id": 123,
+   "name": "scripts123",
+   "type": "List",
+   "note": "A script of the map itself in the shape of item 33, on three maps: run when the title camera sequence is "
+  },
+  {
+   "class": "map",
+   "id": 127,
+   "name": "scripts127",
+   "type": "List",
+   "note": "A script of the map itself in the shape of item 33, on 20 maps (a zero byte on 16): the start simulation "
+  },
+  {
+   "class": "mapHeader",
+   "id": 20,
+   "name": "width",
+   "type": "Int32",
+   "note": "Width of the map in cells."
+  },
+  {
+   "class": "mapHeader",
+   "id": 21,
+   "name": "height",
+   "type": "Int32",
+   "note": "Height of the map in cells."
+  },
+  {
+   "class": "mapHeader",
+   "id": 30,
+   "name": "displayName",
+   "type": "String",
+   "note": "Display name of the map; absent on a sub map."
+  },
+  {
+   "class": "mapResource",
+   "id": 30,
+   "name": "packId",
+   "type": "Int32",
+   "note": "Id of the pack the map loads."
+  },
+  {
+   "class": "mapResource",
+   "id": 31,
+   "name": "name",
+   "type": "String",
+   "note": "Title of the pack."
+  },
+  {
+   "class": "mapResource",
+   "id": 32,
+   "name": "file",
+   "type": "String",
+   "note": "File name of the pack, Character Peasant.rpk."
+  },
+  {
+   "class": "mapScript",
+   "id": 10,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the script inside its map."
+  },
+  {
+   "class": "mapScript",
+   "id": 30,
+   "name": "chunk",
+   "type": "List",
+   "note": "The compiled chunk and what it was called."
+  },
+  {
+   "class": "mapStartState",
+   "id": 31,
+   "name": "name",
+   "type": "String",
+   "note": "DEFAULT on every map of the game."
+  },
+  {
+   "class": "mapStartState",
+   "id": 32,
+   "name": "flag32",
+   "type": "Byte",
+   "note": "0 on every map."
+  },
+  {
+   "class": "mapStartState",
+   "id": 33,
+   "name": "flag33",
+   "type": "Byte",
+   "note": "0 on every map."
+  },
+  {
+   "class": "mapStartState",
+   "id": 34,
+   "name": "flag34",
+   "type": "Byte",
+   "note": "0 on every map."
+  },
+  {
+   "class": "mapStartState",
+   "id": 35,
+   "name": "hooks",
+   "type": "List",
+   "note": "Two script slots, 30 and 31, {10 -> 257} and empty on every map but the arcanium mine, whose slot 30 hooks "
+  },
+  {
+   "class": "mapStartState",
+   "id": 50,
+   "name": "music",
+   "type": "String",
+   "note": "File name of a music track on twelve maps, Halfling_Tunnel_Dimly_lit.mp3."
+  },
+  {
+   "class": "mapStartState",
+   "id": 51,
+   "name": "flag51",
+   "type": "Byte",
+   "note": "1 on every map."
+  },
+  {
+   "class": "mapState",
+   "id": 20,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the state, Default or SubConquered."
+  },
+  {
+   "class": "mapState",
+   "id": 21,
+   "name": "layers",
+   "type": "List",
+   "note": "The groups the state switches and the order it switches them in."
+  },
+  {
+   "class": "material",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty: a material keeps no payload."
+  },
+  {
+   "class": "material",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "material",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "material",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "material",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, the only slot that means the same in every shader class; 30 Fill materials leave it empty."
+  },
+  {
+   "class": "material",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0 opaque, 1 alpha blend scaled by field 41, 6 the mode of light beams and fire, 0x7f alpha test; absent on "
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, DiffuseS of the DefaultPPL programs."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 31,
+   "name": "depthWriteMode",
+   "type": "Int32",
+   "note": "Zero whenever present, on 14 records."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0 opaque (381), 1 blend (14), 6 effect (12), 0x7f alpha test (57)."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "Alpha multiplier on 4 blended records."
+  },
+  {
+   "class": "materialDefaultPPL",
+   "id": 50,
+   "name": "normalMap",
+   "type": "Ref",
+   "note": "Normal map, NormalMapS: x in the alpha channel, y in the green one, z rebuilt by the program."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, sampled by the DefaultVL programs as baseTex."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 31,
+   "name": "depthWriteMode",
+   "type": "Int32",
+   "note": "Zero whenever present, on 12 records, mostly the ones of mode 6; named after the one editor property left."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0 opaque (420), 1 blend (124), 6 effect (25), 0x7f alpha test (152)."
+  },
+  {
+   "class": "materialDefaultVL",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "Alpha multiplier, 0.05 to 0.92 on 13 blended records."
+  },
+  {
+   "class": "materialFill",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialFill",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialFill",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialFill",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialFill",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "The one byte empty list on 30 records; the 5 that name a picture use its alpha as the mask of FillMasked."
+  },
+  {
+   "class": "materialFill",
+   "id": 31,
+   "name": "depthWriteMode",
+   "type": "Int32",
+   "note": "Zero on the one record that carries it."
+  },
+  {
+   "class": "materialFill",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0 opaque (30), 1 blend (1), 6 effect (4)."
+  },
+  {
+   "class": "materialFill",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "Alpha of the fill, 0.6 or 3.0 on 5 records."
+  },
+  {
+   "class": "materialFill",
+   "id": 42,
+   "name": "fillColorRed",
+   "type": "Float32",
+   "note": "Red of the FillColor constant; 0.0 on the black materials, absent where the colour stays white."
+  },
+  {
+   "class": "materialFill",
+   "id": 43,
+   "name": "fillColorGreen",
+   "type": "Float32",
+   "note": "Green of the FillColor constant."
+  },
+  {
+   "class": "materialFill",
+   "id": 44,
+   "name": "fillColorBlue",
+   "type": "Float32",
+   "note": "Blue of the FillColor constant."
+  },
+  {
+   "class": "materialLava",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialLava",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialLava",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialLava",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialLava",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, DiffuseS, sampled at the warped coordinates."
+  },
+  {
+   "class": "materialLava",
+   "id": 31,
+   "name": "depthWriteMode",
+   "type": "Int32",
+   "note": "Zero on the 13 records that carry it."
+  },
+  {
+   "class": "materialLava",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "6 effect (13), 0 opaque (8), 1 blend (2)."
+  },
+  {
+   "class": "materialLava",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "0.5 to 0.7 on 6 records."
+  },
+  {
+   "class": "materialLava",
+   "id": 52,
+   "name": "distortionAmplitude",
+   "type": "Float32",
+   "note": "0.01 to 0.1 on all 23 records; the x of DistortionSettings, the size of the warp in texture space."
+  },
+  {
+   "class": "materialLava",
+   "id": 53,
+   "name": "distortionFrequency",
+   "type": "Float32",
+   "note": "0.2 to 15 on all 23 records; the y of DistortionSettings, the wave number over the world position."
+  },
+  {
+   "class": "materialLava",
+   "id": 54,
+   "name": "distortionSpeed",
+   "type": "Float32",
+   "note": "0.3 to 8 on all 23 records; the pace of the warp."
+  },
+  {
+   "class": "materialMetal",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialMetal",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialMetal",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialMetal",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialMetal",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, DiffuseS; its alpha is not read."
+  },
+  {
+   "class": "materialMetal",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0x7f alpha test (197) or 1 blend (27) on the red channel of the mask; absent on 680 records."
+  },
+  {
+   "class": "materialMetal",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "50.0 on the one record that carries it."
+  },
+  {
+   "class": "materialMetal",
+   "id": 42,
+   "name": "normalMap",
+   "type": "Ref",
+   "note": "Normal map, NormalMapS, x in alpha and y in green."
+  },
+  {
+   "class": "materialMetal",
+   "id": 43,
+   "name": "reflectionMap",
+   "type": "Ref",
+   "note": "Cube map of the reflection maps namespace, ReflectionMapS; empty on 20 records."
+  },
+  {
+   "class": "materialMetal",
+   "id": 44,
+   "name": "mask",
+   "type": "Ref",
+   "note": "MaskS: red is the alpha the program writes, green scales the highlight, blue scales the reflection."
+  },
+  {
+   "class": "materialMetal",
+   "id": 45,
+   "name": "fresnelMin",
+   "type": "Float32",
+   "note": "Reflection at a straight view, the y of LocalSettings; 0.1 to 5 on 480 records, below field 52 on 287 of "
+  },
+  {
+   "class": "materialMetal",
+   "id": 46,
+   "name": "specularStrength",
+   "type": "Float32",
+   "note": "Multiplier of highlight, reflection and normal map, the w of LocalSettings; 1.0 on 518 of 882 records."
+  },
+  {
+   "class": "materialMetal",
+   "id": 47,
+   "name": "specularPower",
+   "type": "Float32",
+   "note": "Exponent of the highlight, the x of LocalSettings the program raises to; 0.1 to 100, 8.0 on 463 of 904."
+  },
+  {
+   "class": "materialMetal",
+   "id": 49,
+   "name": "specularColorMap",
+   "type": "Ref",
+   "note": "Colour of the highlight, SpecularMapS."
+  },
+  {
+   "class": "materialMetal",
+   "id": 50,
+   "name": "fadeStart",
+   "type": "Float32",
+   "note": "30 to 800, always equal to field 51 on the 229 records that carry both; the pair the editor calls Material "
+  },
+  {
+   "class": "materialMetal",
+   "id": 51,
+   "name": "fadeRange",
+   "type": "Float32",
+   "note": "The second number of the fade pair, equal to field 50 on every record."
+  },
+  {
+   "class": "materialMetal",
+   "id": 52,
+   "name": "fresnelMax",
+   "type": "Float32",
+   "note": "Reflection at a grazing view, the z of LocalSettings; 0.2 to 10 on 438 records."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map of the armour, DiffuseS."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 42,
+   "name": "normalMap",
+   "type": "Ref",
+   "note": "Normal map, NormalMapS, x in alpha and y in green."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 43,
+   "name": "reflectionMap",
+   "type": "Ref",
+   "note": "The armour cube map of the reflection maps namespace, ReflectionMapS."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 44,
+   "name": "mask",
+   "type": "Ref",
+   "note": "MaskS: green scales the highlight, blue the reflection."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 45,
+   "name": "fresnelMin",
+   "type": "Float32",
+   "note": "0.1 or 0.3 on 16 records; the y of LocalSettings."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 46,
+   "name": "specularStrength",
+   "type": "Float32",
+   "note": "1.0 to 2.0 on all 24 records."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 47,
+   "name": "specularPower",
+   "type": "Float32",
+   "note": "8.0 or 16.0 on all 24 records; the exponent of the highlight."
+  },
+  {
+   "class": "materialOverlord",
+   "id": 52,
+   "name": "fresnelMax",
+   "type": "Float32",
+   "note": "0.5 to 2.0 on 18 records; the z of LocalSettings."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, DiffuseS."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 42,
+   "name": "reflectionMap",
+   "type": "Ref",
+   "note": "Cube map of the reflection maps namespace, ReflectionMapS."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 43,
+   "name": "reflectionMask",
+   "type": "Ref",
+   "note": "Plane picture scaling the reflection, ReflectionMaskS."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 50,
+   "name": "normalMap",
+   "type": "Ref",
+   "note": "Normal map, NormalMapS, x in alpha and y in green."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 51,
+   "name": "fresnelMin",
+   "type": "Float32",
+   "note": "Reflection at a straight view, the x of the FresnelMinMax constant; 0.0, 0.3 or 0.7 on 20 records."
+  },
+  {
+   "class": "materialReflectivePPL",
+   "id": 52,
+   "name": "fresnelMax",
+   "type": "Float32",
+   "note": "Reflection at a grazing view, the y of FresnelMinMax; -1.0 to 1.2 on 36 records."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map; its alpha scales the reflection in the ReflectiveVL program."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0x7f alpha test on 22 records; absent on the other 100."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 42,
+   "name": "reflectionMap",
+   "type": "Ref",
+   "note": "Cube map of the reflection maps namespace, ReflectionMapS."
+  },
+  {
+   "class": "materialReflectiveVL",
+   "id": 43,
+   "name": "reflectionMask",
+   "type": "Ref",
+   "note": "Plane picture scaling the reflection, ReflectionMaskS of the ReflectiveVLEx program; empty on 96 records."
+  },
+  {
+   "class": "materialRelief",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialRelief",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialRelief",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialRelief",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialRelief",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map, DiffuseS, sampled at the relief offset."
+  },
+  {
+   "class": "materialRelief",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0 opaque (392), 1 blend (13), 0x7f alpha test (16) on the mask red."
+  },
+  {
+   "class": "materialRelief",
+   "id": 42,
+   "name": "normalMap",
+   "type": "Ref",
+   "note": "Normal map, NormalMapS, x in alpha and y in green; empty on 4 records."
+  },
+  {
+   "class": "materialRelief",
+   "id": 43,
+   "name": "reflectionMap",
+   "type": "Empty",
+   "note": "The one byte empty list on all 421 records: Relief reflects nothing."
+  },
+  {
+   "class": "materialRelief",
+   "id": 44,
+   "name": "mask",
+   "type": "Ref",
+   "note": "MaskS: red is the alpha the program writes, green scales the highlight, blue is the height the relief offset "
+  },
+  {
+   "class": "materialRelief",
+   "id": 45,
+   "name": "reliefStrength",
+   "type": "Float32",
+   "note": "0.2 to 2, 1.0 on 210 of 372 records; the scale of the relief offset, the y of the C10 constant."
+  },
+  {
+   "class": "materialRelief",
+   "id": 47,
+   "name": "specularPower",
+   "type": "Float32",
+   "note": "Exponent of the highlight, the x of C10; 0.5 to 64, 8.0 on 284 of 421."
+  },
+  {
+   "class": "materialRelief",
+   "id": 49,
+   "name": "specularColorMap",
+   "type": "Ref",
+   "note": "Colour of the highlight, SpecularMapS; empty on 5 records."
+  },
+  {
+   "class": "materialRelief",
+   "id": 50,
+   "name": "fadeStart",
+   "type": "Float32",
+   "note": "30 to 400, equal to field 51 on all 191 records that carry both."
+  },
+  {
+   "class": "materialRelief",
+   "id": 51,
+   "name": "fadeRange",
+   "type": "Float32",
+   "note": "The second number of the fade pair."
+  },
+  {
+   "class": "materialTree",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialTree",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialTree",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialTree",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialTree",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Leaf card colour map, DiffuseTX."
+  },
+  {
+   "class": "materialTree",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0x7f alpha test on all 57 records."
+  },
+  {
+   "class": "materialTree",
+   "id": 52,
+   "name": "shadeStrength",
+   "type": "Float32",
+   "note": "0.0 to 0.8, 0.7 on 30 of 53 records; how much the crown darkens its far side, the w of ShadeParamA."
+  },
+  {
+   "class": "materialTree",
+   "id": 53,
+   "name": "shadeStrengthVariation",
+   "type": "Float32",
+   "note": "0.2 to 1.0 on 17 records; the per vertex variation of the shade, the ShadeParamB constant."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map drawn as it is by the Default program."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 31,
+   "name": "depthWriteMode",
+   "type": "Int32",
+   "note": "Zero on the 2 records that carry it."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0 opaque (19), 1 blend (3), 6 effect (2), 0x7f alpha test (4)."
+  },
+  {
+   "class": "materialUnlit",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "0.5 on the 2 records of mode 6."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map scrolled along v."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 31,
+   "name": "depthWriteMode",
+   "type": "Int32",
+   "note": "Zero on the 6 records that carry it."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "1 blend (16) or 6 effect (4)."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 41,
+   "name": "blendValue",
+   "type": "Float32",
+   "note": "0.9 on 14 of 18 records."
+  },
+  {
+   "class": "materialWaterfall",
+   "id": 50,
+   "name": "scrollSpeed",
+   "type": "Float32",
+   "note": "-1.2 to 0.5 on 19 records, mostly negative; the v offset per second of the ScrollSettings constant."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map of the swaying trunk or branch."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0x7f alpha test (33) or 0 opaque (12)."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 42,
+   "name": "windFrequency",
+   "type": "Float32",
+   "note": "1.0 on the 11 records that state it."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 50,
+   "name": "normalMap",
+   "type": "Ref",
+   "note": "Normal map, NormalMapS, x in alpha and y in green."
+  },
+  {
+   "class": "materialWindPPL",
+   "id": 51,
+   "name": "bumpWeight",
+   "type": "Float32",
+   "note": "1.0 or 1.5 on all 45 records; the number only the per pixel Wind type carries."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MAT\\\\index."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the material."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 30,
+   "name": "diffuseMap",
+   "type": "Ref",
+   "note": "Colour map of the swaying foliage."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 40,
+   "name": "blendMode",
+   "type": "Byte",
+   "note": "0x7f alpha test on 53 records, 1 blend on 3."
+  },
+  {
+   "class": "materialWindVL",
+   "id": 42,
+   "name": "windFrequency",
+   "type": "Float32",
+   "note": "1.0 on the 5 records that state it; Frequency is one of the two numbers of the Wind types."
+  },
+  {
+   "class": "mesh",
+   "id": 1,
+   "name": "geometry",
+   "type": "List",
+   "note": "All geometry of the mesh."
+  },
+  {
+   "class": "mesh",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "mesh",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]MESH\\\\index."
+  },
+  {
+   "class": "mesh",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the mesh, the node it was authored as."
+  },
+  {
+   "class": "mesh",
+   "id": 50,
+   "name": "volumes",
+   "type": "List",
+   "note": "Oriented boxes on 3 832 meshes, one mesh of a model as a rule, 1 to 132 of them. They bound neither the mesh "
+  },
+  {
+   "class": "mesh",
+   "id": 51,
+   "name": "boundingSphere",
+   "type": "Sphere",
+   "note": "Centre and radius on the 3 832 meshes that carry field 50 (the sphere of the first box on 1 874 of them); "
+  },
+  {
+   "class": "meshRef",
+   "id": 31,
+   "name": "mesh",
+   "type": "Ref",
+   "note": "Reference to the mesh record: chunk and name."
+  },
+  {
+   "class": "meshRef",
+   "id": 33,
+   "name": "material",
+   "type": "Ref",
+   "note": "Reference to the material record; empty when the mesh names its own."
+  },
+  {
+   "class": "meshRef",
+   "id": 34,
+   "name": "extraRef",
+   "type": "List",
+   "note": "A third reference block, the empty list on 22 477 of the 26 603 references. Where it is filled, its chunk "
+  },
+  {
+   "class": "mipLevel",
+   "id": 20,
+   "name": "width",
+   "type": "Int32",
+   "note": "Width of the level in pixels."
+  },
+  {
+   "class": "mipLevel",
+   "id": 21,
+   "name": "height",
+   "type": "Int32",
+   "note": "Height of the level in pixels."
+  },
+  {
+   "class": "mipLevel",
+   "id": 22,
+   "name": "pixels",
+   "type": "Bytes",
+   "note": "The pixels, each row padded to eight bytes."
+  },
+  {
+   "class": "mipLevel",
+   "id": 23,
+   "name": "format",
+   "type": "Int32",
+   "note": "Pixel format: 3 RGB 24 bit, 5 BGRA 32 bit, 7 DXT1, 9 DXT3, 11 DXT5."
+  },
+  {
+   "class": "model",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty: a model keeps no payload of its own."
+  },
+  {
+   "class": "model",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "model",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]OBJ\\\\index."
+  },
+  {
+   "class": "model",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the model."
+  },
+  {
+   "class": "model",
+   "id": 30,
+   "name": "meshRefs",
+   "type": "Records",
+   "note": "Mesh references, one record per drawn part."
+  },
+  {
+   "class": "model",
+   "id": 32,
+   "name": "scale",
+   "type": "Vec3",
+   "note": "Scale of the model; (1,1,1) on all but 54 records."
+  },
+  {
+   "class": "model",
+   "id": 33,
+   "name": "skeleton",
+   "type": "List",
+   "note": "Bones of the model; an empty list on a model without one."
+  },
+  {
+   "class": "model",
+   "id": 34,
+   "name": "boundingBox",
+   "type": "Box",
+   "note": "Oriented box of the model."
+  },
+  {
+   "class": "model",
+   "id": 35,
+   "name": "boneMaps",
+   "type": "Records",
+   "note": "One bone map per mesh reference; an empty record means no map."
+  },
+  {
+   "class": "model",
+   "id": 36,
+   "name": "animationRefs",
+   "type": "List",
+   "note": "References to animation records: repeating chunk and name pairs."
+  },
+  {
+   "class": "model",
+   "id": 37,
+   "name": "volumeSphere",
+   "type": "Sphere",
+   "note": "The sphere of field 51 of the mesh that carries the volumes of field 50, copied byte for byte on 3 859 of "
+  },
+  {
+   "class": "moraleLevel",
+   "id": 20,
+   "name": "requiredPoints",
+   "type": "Int32",
+   "note": "10, 20, 40, 70, 110, 150, 200, 250 and 300 over the nine levels."
+  },
+  {
+   "class": "moraleLevel",
+   "id": 21,
+   "name": "moveSpeedBonus",
+   "type": "Byte",
+   "note": "Per cent, 10 to 50 over the levels."
+  },
+  {
+   "class": "moraleLevel",
+   "id": 22,
+   "name": "attackSpeedBonus",
+   "type": "Byte",
+   "note": "Per cent, 20 to 100 over the levels."
+  },
+  {
+   "class": "moraleLevel",
+   "id": 23,
+   "name": "damageBonus",
+   "type": "Int32",
+   "note": "1 to 9 over the nine levels."
+  },
+  {
+   "class": "objectGroup",
+   "id": 31,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the group; BASE holds the static part of the level."
+  },
+  {
+   "class": "objectGroup",
+   "id": 32,
+   "name": "entities",
+   "type": "Records",
+   "note": "The entities the group places."
+  },
+  {
+   "class": "objectTemplate",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "The list {30} that wraps the particle types."
+  },
+  {
+   "class": "objectTemplate",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "objectTemplate",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]<editor group id>\\\\index."
+  },
+  {
+   "class": "objectTemplate",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the effect, Burn_Tree_1 or Weapon Pickup."
+  },
+  {
+   "class": "objectTemplate",
+   "id": 22,
+   "name": "globalId",
+   "type": "Id",
+   "note": "Global id, the one every namespace record carries; a template names it."
+  },
+  {
+   "class": "objectTemplate",
+   "id": 23,
+   "name": "flag",
+   "type": "Byte",
+   "note": "One byte, 1 on every record of the game; what it switches is not settled."
+  },
+  {
+   "class": "pack",
+   "id": 19,
+   "name": "nextGlobalIndex",
+   "type": "Int32",
+   "note": "The next index of the global ids the pack hands out, (pack id << 22) | index: one above the highest index "
+  },
+  {
+   "class": "pack",
+   "id": 20,
+   "name": "packId",
+   "type": "Int32",
+   "note": "Id of the pack, the same number as the header; System.psp leaves it out."
+  },
+  {
+   "class": "pack",
+   "id": 22,
+   "name": "title",
+   "type": "String",
+   "note": "Title of the pack."
+  },
+  {
+   "class": "pack",
+   "id": 26,
+   "name": "records",
+   "type": "Records",
+   "note": "The main asset list: meshes, models, textures, materials and sounds."
+  },
+  {
+   "class": "pack",
+   "id": 28,
+   "name": "editorXml",
+   "type": "List",
+   "note": "The XML block of the editor, a string table of the pack."
+  },
+  {
+   "class": "packNamespace",
+   "id": 20,
+   "name": "number",
+   "type": "String",
+   "note": "Number of the namespace, the same one the chunks of its records carry; every namespace has it."
+  },
+  {
+   "class": "packNamespace",
+   "id": 21,
+   "name": "records",
+   "type": "Records",
+   "note": "The templates and editor objects of the namespace; every namespace has it."
+  },
+  {
+   "class": "packNamespace",
+   "id": 30,
+   "name": "groups",
+   "type": "Records",
+   "note": "The editor folders its records are sorted into, empty in most namespaces; every namespace has it."
+  },
+  {
+   "class": "paletteEntry",
+   "id": 20,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the row: a tile of the atlas, or a tile with its ground cover; 1 420 of the 1 728 rows carry one."
+  },
+  {
+   "class": "paletteEntry",
+   "id": 21,
+   "name": "cover",
+   "type": "Records",
+   "note": "Ground cover of the row; an empty wrapper when the row defines none."
+  },
+  {
+   "class": "paletteEntry",
+   "id": 22,
+   "name": "coverPerSquareMeter",
+   "type": "Byte",
+   "note": "On the rows of the cover blocks: 7, 13 or 4 in the first block, 2 or 3 in the second; SoilCover per Square "
+  },
+  {
+   "class": "paletteEntry",
+   "id": 23,
+   "name": "coverProbability",
+   "type": "Byte",
+   "note": "On the rows of the cover blocks: 50, 60 or 70; SoilCover Probability (%) in the property table."
+  },
+  {
+   "class": "paletteEntry",
+   "id": 24,
+   "name": "coverCopy",
+   "type": "Records",
+   "note": "A second copy of item 21, the same bytes."
+  },
+  {
+   "class": "paletteEntry",
+   "id": 25,
+   "name": "tileIndex",
+   "type": "Int32",
+   "note": "Index of the atlas tile the row paints; absent means zero."
+  },
+  {
+   "class": "paletteEntry",
+   "id": 26,
+   "name": "footstepType",
+   "type": "Int32",
+   "note": "On the tile rows: 1 to 10, grass 1, paths 2, steps 3, forest 4, river bank 7, slime 10; Surface type used for "
+  },
+  {
+   "class": "pixelShader",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "The two builds of the program with their sizes."
+  },
+  {
+   "class": "pixelShader",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "pixelShader",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [SHADERS]VS\\\\index or [TERRAINSHADERS]PS\\\\index."
+  },
+  {
+   "class": "pixelShader",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the program, Metal or DefaultPPL_W2_PL4."
+  },
+  {
+   "class": "pixelShader",
+   "id": 61,
+   "name": "byteCodeSize",
+   "type": "Int32",
+   "note": "Length of the byte code blob."
+  },
+  {
+   "class": "pixelShader",
+   "id": 62,
+   "name": "sourcePath",
+   "type": "String",
+   "note": "Path of the source, VS\\\\Metal.fva or PS\\\\Metal.fpa."
+  },
+  {
+   "class": "pixelShader",
+   "id": 66,
+   "name": "consoleSize",
+   "type": "Int32",
+   "note": "Length of the console blob."
+  },
+  {
+   "class": "pixelShader",
+   "id": 67,
+   "name": "sourcePathCopy",
+   "type": "String",
+   "note": "The same path as field 62 on all 145 records."
+  },
+  {
+   "class": "pointLight",
+   "id": 10,
+   "name": "id",
+   "type": "Id",
+   "note": "Id of the group; its own id space, not the one of the entities."
+  },
+  {
+   "class": "pointLight",
+   "id": 11,
+   "name": "templateId",
+   "type": "Id",
+   "note": "Always 0xFFFFFFFF: a spawn group has no template."
+  },
+  {
+   "class": "pointLight",
+   "id": 12,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the group, HALFLING_THROWER."
+  },
+  {
+   "class": "pointLight",
+   "id": 21,
+   "name": "units",
+   "type": "Records",
+   "note": "The units the group spawns."
+  },
+  {
+   "class": "quest",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the quest, unique, 8 to 98."
+  },
+  {
+   "class": "quest",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the quest; the scene part of its string keys."
+  },
+  {
+   "class": "quest",
+   "id": 43,
+   "name": "description",
+   "type": "Ref",
+   "note": "Description: a block holding the string key ...@DESCRIPTION in its field 20, or a zero byte."
+  },
+  {
+   "class": "quest",
+   "id": 44,
+   "name": "descriptionDone",
+   "type": "Ref",
+   "note": "Description once the quest is done: the key ...@DONE in field 20; a zero byte on 14 quests."
+  },
+  {
+   "class": "quest",
+   "id": 45,
+   "name": "domain",
+   "type": "List",
+   "note": "Link {20 -> int32} to the domain, 1 to 5: the D<n> the name starts with on all 65 quests that carry it, the "
+  },
+  {
+   "class": "quest",
+   "id": 46,
+   "name": "subdomain",
+   "type": "List",
+   "note": "Link {20 -> int32} on 13 quests: the place of the sub map in field 42 of the domain, counted from 0, "
+  },
+  {
+   "class": "quest",
+   "id": 47,
+   "name": "scriptOnEnabled",
+   "type": "List",
+   "note": "Script run when the quest is enabled: an empty script on all 82, written in every record like the other "
+  },
+  {
+   "class": "quest",
+   "id": 48,
+   "name": "scriptOnCompleted",
+   "type": "List",
+   "note": "Lua chunk run when the quest completes, on 28 quests."
+  },
+  {
+   "class": "quest",
+   "id": 49,
+   "name": "scriptOnCounterChanged",
+   "type": "List",
+   "note": "Script run when the counter of the quest changes: an empty script on all 82, the property after Script "
+  },
+  {
+   "class": "quest",
+   "id": 50,
+   "name": "counterMax",
+   "type": "Int32",
+   "note": "The count the quest waits for: 10 servants, 4 hidden keys, 4 gold carts, 4 minion hives, 6 root nodes, two "
+  },
+  {
+   "class": "quest",
+   "id": 51,
+   "name": "value51",
+   "type": "Int32",
+   "note": "1 on eleven quests: the sub map quests of Spree, the hives of the greens and the blues, the slugs and the "
+  },
+  {
+   "class": "quest",
+   "id": 52,
+   "name": "descriptionDoneEvil",
+   "type": "Ref",
+   "note": "Description of the evil ending: the key ...@DONE_EVIL in field 20, on 20 quests; a zero byte on the rest."
+  },
+  {
+   "class": "quest",
+   "id": 54,
+   "name": "showCorruption",
+   "type": "Bool8",
+   "note": "1 on exactly the 20 quests whose completion script activates a corruption title of item 70/84 of "
+  },
+  {
+   "class": "quest",
+   "id": 55,
+   "name": "redemption",
+   "type": "Bool8",
+   "note": "1 on exactly the six quests whose completion script has a redeeming branch, the _GOOD title with -2 "
+  },
+  {
+   "class": "questFile",
+   "id": 1,
+   "name": "quests",
+   "type": "Records",
+   "note": "The quest records of the file."
+  },
+  {
+   "class": "scriptHook",
+   "id": 10,
+   "name": "scriptId",
+   "type": "Id",
+   "note": "Field 10 of a script record of item 25 of the same map."
+  },
+  {
+   "class": "shaderInclude",
+   "id": 1,
+   "name": "payload",
+   "type": "Empty",
+   "note": "Always empty."
+  },
+  {
+   "class": "shaderInclude",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "shaderInclude",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [SHADERS]IS\\\\index."
+  },
+  {
+   "class": "shaderInclude",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "VSTypes, VSProc, PSTypes or PSProc."
+  },
+  {
+   "class": "shaderInclude",
+   "id": 50,
+   "name": "text",
+   "type": "String",
+   "note": "The HLSL include text: structs, functions and defines the programs share."
+  },
+  {
+   "class": "soilCover",
+   "id": 30,
+   "name": "mesh",
+   "type": "Ref",
+   "note": "Chunk and name of a mesh record, [TERRAINTEXTURES_HALFLING_MAIN]MESH\\\\4 grass_small_Soilcover; the namespace "
+  },
+  {
+   "class": "soilCover",
+   "id": 31,
+   "name": "label",
+   "type": "String",
+   "note": "Name of the piece in the editor, grass_small or Flower Purple."
+  },
+  {
+   "class": "soilCover",
+   "id": 32,
+   "name": "weight",
+   "type": "Float32",
+   "note": "0.04 to 1.5; Weight (>=0.0) in the soil cover table of the executable."
+  },
+  {
+   "class": "soilCover",
+   "id": 33,
+   "name": "fadeStart",
+   "type": "Float32",
+   "note": "12 on all 329 records; Fade Start (0.0-24.0) in the table."
+  },
+  {
+   "class": "soilCover",
+   "id": 35,
+   "name": "colorVariation",
+   "type": "Color",
+   "note": "A packed colour, or -1 on 89 records; Color Variation in the table."
+  },
+  {
+   "class": "soilCover",
+   "id": 36,
+   "name": "fadeEnd",
+   "type": "Float32",
+   "note": "24 on all 329 records; Fade End (0.0-24.0) in the table."
+  },
+  {
+   "class": "soilCover",
+   "id": 37,
+   "name": "sizeMin",
+   "type": "Float32",
+   "note": "0.3 to 1.2, never above field 38; Size Min (0.0-10.0) in the table."
+  },
+  {
+   "class": "soilCover",
+   "id": 38,
+   "name": "sizeMax",
+   "type": "Float32",
+   "note": "0.6 to 1.6; Size Max (0.0-10.0) in the table."
+  },
+  {
+   "class": "soundEffect",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record: the audio file itself, RIFF or MP3."
+  },
+  {
+   "class": "soundEffect",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "soundEffect",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]SFX\\\\index."
+  },
+  {
+   "class": "soundEffect",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the sound."
+  },
+  {
+   "class": "soundEffect",
+   "id": 100,
+   "name": "sourceFile",
+   "type": "String",
+   "note": "Name of the file the sound was imported from; its extension matches the magic of the payload on every record."
+  },
+  {
+   "class": "soundEffect",
+   "id": 101,
+   "name": "dataFormat",
+   "type": "Int32",
+   "note": "-1 keeps the payload as the file was; 1 stands on the two records that hold MP3."
+  },
+  {
+   "class": "soundLink",
+   "id": 22,
+   "name": "bone",
+   "type": "String",
+   "note": "Name of the bone the sound plays at, on 1 381 links."
+  },
+  {
+   "class": "soundLink",
+   "id": 25,
+   "name": "mode",
+   "type": "Int32",
+   "note": "0, 1 or 2 on every link; what it selects is not settled."
+  },
+  {
+   "class": "soundLink",
+   "id": 40,
+   "name": "target",
+   "type": "List",
+   "note": "List {20 -> the sound action reference}."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 20,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the unit, Halfling Sword."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 21,
+   "name": "count",
+   "type": "Int32",
+   "note": "1 to 24 on 201 of the 1 081 units; how many copies the unit stands for."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 22,
+   "name": "templateId",
+   "type": "Id",
+   "note": "Global id of the character template of the unit; 1 078 of 1 081 carry it and all of them resolve."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 23,
+   "name": "level23",
+   "type": "List",
+   "note": "A block {20 -> int32}, 0 to 9, or an empty byte; a rank or level of the unit."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 24,
+   "name": "level24",
+   "type": "List",
+   "note": "A block {20 -> int32}, 2 to 8, or an empty byte."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 25,
+   "name": "level25",
+   "type": "List",
+   "note": "A block {20 -> int32}, 0 to 9, or an empty byte."
+  },
+  {
+   "class": "spawnUnit",
+   "id": 26,
+   "name": "scriptHooks",
+   "type": "List",
+   "note": "Five slots 30 to 34 of script hooks, each {10 -> {1 -> records (156,0,0,4)}}; 170 hooks over the game, all "
+  },
+  {
+   "class": "spawnUnit",
+   "id": 27,
+   "name": "scriptHooks27",
+   "type": "List",
+   "note": "One more slot, 30, of the same shape; filled on two units of the game."
+  },
+  {
+   "class": "spawnerLine",
+   "id": 20,
+   "name": "line",
+   "type": "List",
+   "note": "The line: its key (33), its condition (25), its hook slots (24) and more."
+  },
+  {
+   "class": "spawnerLine",
+   "id": 21,
+   "name": "number",
+   "type": "Int32",
+   "note": "The number of the line, 0 to 459."
+  },
+  {
+   "class": "storyBool",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the variable, 2 to 12."
+  },
+  {
+   "class": "storyBool",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name the scripts use, META_BOOL_01 or GOLDMINE01_GATE01."
+  },
+  {
+   "class": "storyInt",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the variable, 1."
+  },
+  {
+   "class": "storyInt",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name the scripts use, META_INT_01."
+  },
+  {
+   "class": "subMap",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the sub map inside its domain, below 42/10 of the domain: on 13 of the 21, every one of the domains 3 and "
+  },
+  {
+   "class": "subMap",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the sub map in the editor, SlaveCamp - Halfling."
+  },
+  {
+   "class": "subMap",
+   "id": 40,
+   "name": "map",
+   "type": "String",
+   "note": "Path of the map, domain_01\\\\Sub 01 - Slave Camp\\\\SlaveCamp.omp."
+  },
+  {
+   "class": "subMap",
+   "id": 43,
+   "name": "nameKey",
+   "type": "Ref",
+   "note": "{20 SYSTEM_RPK@SUB_DOMAIN_NAMES@D1_S1}: the name the game shows."
+  },
+  {
+   "class": "subMap",
+   "id": 44,
+   "name": "autosaveNeeded",
+   "type": "Byte",
+   "note": "0 on every sub map; Autosave needed? by the order of the properties."
+  },
+  {
+   "class": "systemTables",
+   "id": 27,
+   "name": "libraries",
+   "type": "Strings",
+   "note": "34 paths of .CLB libraries, the source files of the editor: the stem of each is the namespace in the chunks "
+  },
+  {
+   "class": "systemTables",
+   "id": 60,
+   "name": "minionSettings",
+   "type": "List",
+   "note": "The minion settings: nine morale levels, the morale numbers, the target priority sets of the objects the "
+  },
+  {
+   "class": "systemTables",
+   "id": 61,
+   "name": "detailPreset1",
+   "type": "List",
+   "note": "The lowest of four graphics detail presets, items 61 to 64, each a detailPreset: every effect flag off (34 "
+  },
+  {
+   "class": "systemTables",
+   "id": 62,
+   "name": "detailPreset2",
+   "type": "List",
+   "note": "The second detail preset: shadows on (25), two effect flags off (34, 37), detail 0.6."
+  },
+  {
+   "class": "systemTables",
+   "id": 63,
+   "name": "detailPreset3",
+   "type": "List",
+   "note": "The third detail preset: every effect on, 28 = 40, 40 = 2."
+  },
+  {
+   "class": "systemTables",
+   "id": 64,
+   "name": "detailPreset4",
+   "type": "List",
+   "note": "The fourth detail preset: the defaults with shadows on."
+  },
+  {
+   "class": "systemTables",
+   "id": 65,
+   "name": "camera",
+   "type": "List",
+   "note": "The camera: 46 f32 60, the field of view by its range, and 47 to 49 three camera shakes of the same "
+  },
+  {
+   "class": "systemTables",
+   "id": 66,
+   "name": "parameters66",
+   "type": "List",
+   "note": "A block of 24 scalars, 0.3 to 50; the section of the executable it belongs to is not established."
+  },
+  {
+   "class": "systemTables",
+   "id": 67,
+   "name": "empty67",
+   "type": "List",
+   "note": "An empty list."
+  },
+  {
+   "class": "systemTables",
+   "id": 68,
+   "name": "parameters68",
+   "type": "List",
+   "note": "{40 u8 55, 41 f32 40, 42 f32 0.015, 43 f32 0.14, 44 to 46 two bytes each}: a block of parameters."
+  },
+  {
+   "class": "systemTables",
+   "id": 69,
+   "name": "forge",
+   "type": "List",
+   "note": "The forge and the armoury of the tower: the price of every upgrade step and the string keys of its "
+  },
+  {
+   "class": "systemTables",
+   "id": 70,
+   "name": "campaign",
+   "type": "List",
+   "note": "The campaign: domains and their sub maps, gates, story variables, morality forks, minion names, the buyables "
+  },
+  {
+   "class": "systemTables",
+   "id": 71,
+   "name": "targetPriorities",
+   "type": "List",
+   "note": "The target priority sets: {40 f32 10, 43 byte, 45 -> {10 next id 11, 1 -> seven records (59,0,70,0)}, 46 f32 "
+  },
+  {
+   "class": "systemTables",
+   "id": 72,
+   "name": "empty72",
+   "type": "List",
+   "note": "An empty list."
+  },
+  {
+   "class": "systemTables",
+   "id": 73,
+   "name": "parameters73",
+   "type": "List",
+   "note": "{30 f32 4, 35 f32 3}: a pair of parameters."
+  },
+  {
+   "class": "systemTables",
+   "id": 74,
+   "name": "playerColors",
+   "type": "List",
+   "note": "Eight packed colours, fields 41 to 47 and 54: red, green, yellow three times, grey, orange twice."
+  },
+  {
+   "class": "systemTables",
+   "id": 75,
+   "name": "parameters75",
+   "type": "List",
+   "note": "{42 f32 20, 46 f32 0.1, 51 f32 5, 53 i32 0, 55 i32 0}."
+  },
+  {
+   "class": "systemTables",
+   "id": 77,
+   "name": "cameraViews",
+   "type": "List",
+   "note": "Four blocks of f32 (36, 37, 38 and 41, each a cameraBlock) and the scalars 39 and 42: the viewpoints of the "
+  },
+  {
+   "class": "systemTables",
+   "id": 78,
+   "name": "actionSlots",
+   "type": "List",
+   "note": "{40 i32 5121}, 57 bound slots among the field ids 41 to 115, each list {20 -> {19 global id, 20 name}}: an "
+  },
+  {
+   "class": "systemTables",
+   "id": 80,
+   "name": "limitsAndPalette",
+   "type": "List",
+   "note": "{31 u8 0, 32 i32 1000, 33 i32 15000, 34 i32 1000, 36 i32 7500, 38 the palette of eleven colours and their "
+  },
+  {
+   "class": "systemTables",
+   "id": 81,
+   "name": "lighting",
+   "type": "List",
+   "note": "{47 f32 0.15} and twelve blocks 48 to 59, each a lightingBlock of colours and f32, nine fields in the first and "
+  },
+  {
+   "class": "systemTables",
+   "id": 82,
+   "name": "questsTable",
+   "type": "List",
+   "note": "System_Quests.xml: the string table of the quests."
+  },
+  {
+   "class": "systemTables",
+   "id": 83,
+   "name": "generalMessages",
+   "type": "List",
+   "note": "Tower_GeneralMessages.xml."
+  },
+  {
+   "class": "systemTables",
+   "id": 84,
+   "name": "tutorialMouse",
+   "type": "List",
+   "note": "TutorialMessages_Mouse.xml."
+  },
+  {
+   "class": "systemTables",
+   "id": 85,
+   "name": "tutorialGamepad",
+   "type": "List",
+   "note": "TutorialMessages_Gamepad.xml."
+  },
+  {
+   "class": "systemTables",
+   "id": 86,
+   "name": "particleMap",
+   "type": "List",
+   "note": "{10 size, 11 table}: the magic CPT_, one byte, then the 95 cells of the particle atlas as sixteen bytes "
+  },
+  {
+   "class": "systemTables",
+   "id": 87,
+   "name": "particleMapConsole",
+   "type": "List",
+   "note": "The same table behind the magic CPTX with 88 cells."
+  },
+  {
+   "class": "systemTables",
+   "id": 88,
+   "name": "multiplayerMaps",
+   "type": "List",
+   "note": "The six paths of the multiplayer maps."
+  },
+  {
+   "class": "systemTables",
+   "id": 89,
+   "name": "parameter89",
+   "type": "List",
+   "note": "{41 {41 f32 2}}: a single parameter."
+  },
+  {
+   "class": "systemTables",
+   "id": 90,
+   "name": "credits",
+   "type": "List",
+   "note": "FE_Credits.xml."
+  },
+  {
+   "class": "systemTables",
+   "id": 91,
+   "name": "parameters91",
+   "type": "List",
+   "note": "{40 {40 f32 2, 41 f32 3, 42 f32 5}}: three parameters."
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the set, 4 to 10 in item 71, where the chase and guard behaviours of the characters name it in their "
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the set, Default Target or Wisp - Minions (BRG) Only."
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 20,
+   "name": "brownPriority",
+   "type": "Int32",
+   "note": "Weight of the brown minions as a target; 1000 in the default set."
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 21,
+   "name": "redPriority",
+   "type": "Int32",
+   "note": "Weight of the red minions; 900 in the default set."
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 22,
+   "name": "greenPriority",
+   "type": "Int32",
+   "note": "Weight of the green minions; 800 in the default set."
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 23,
+   "name": "bluePriority",
+   "type": "Int32",
+   "note": "Weight of the blue minions; 600 in the default set, absent from the set for browns, reds and greens."
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 25,
+   "name": "othersPriority",
+   "type": "Int32",
+   "note": "Weight of the characters that are neither minions nor the Overlord: 1 on the set for a cutscene beast "
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 26,
+   "name": "overlordPriority",
+   "type": "Int32",
+   "note": "Weight of the Overlord; 700 in the default set, 100 where the name says Overlord first, absent where "
+  },
+  {
+   "class": "targetPrioritySet",
+   "id": 32,
+   "name": "flag",
+   "type": "Byte",
+   "note": "One zero byte, on the cutscene set alone of item 71 and on 12 of the 34 of 60/51."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]TS\\\\index."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the set."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 22,
+   "name": "globalId",
+   "type": "Id",
+   "note": "Global id of the record; the reference of a map names it."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 40,
+   "name": "atlasColor",
+   "type": "Ref",
+   "note": "Colour atlas of the terrain: a sheet of four by four tiles, the palette index of a cell picks the tile."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 41,
+   "name": "atlasNormal",
+   "type": "Ref",
+   "note": "Normal map of the same atlas."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 42,
+   "name": "side1Color",
+   "type": "Ref",
+   "note": "Colour of the first cliff side, the default of a slope."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 43,
+   "name": "side1Normal",
+   "type": "Ref",
+   "note": "Normal map of the first cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 44,
+   "name": "side1Specular",
+   "type": "Ref",
+   "note": "Specular map of the first cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 45,
+   "name": "side2Color",
+   "type": "Ref",
+   "note": "Colour of the second cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 46,
+   "name": "side2Normal",
+   "type": "Ref",
+   "note": "Normal map of the second cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 47,
+   "name": "side2Specular",
+   "type": "Ref",
+   "note": "Specular map of the second cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 48,
+   "name": "side3Color",
+   "type": "Ref",
+   "note": "Colour of the third cliff side, a name without a chunk: the record is looked up by name in the same pack."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 49,
+   "name": "side3Normal",
+   "type": "Ref",
+   "note": "Normal map of the third cliff side, by name."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 50,
+   "name": "side3Specular",
+   "type": "Ref",
+   "note": "Specular map of the third cliff side, by name."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 51,
+   "name": "side4Color",
+   "type": "Ref",
+   "note": "Colour of the fourth cliff side; an empty byte in part of the sets."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 52,
+   "name": "side4Normal",
+   "type": "Ref",
+   "note": "Normal map of the fourth cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 53,
+   "name": "side4Specular",
+   "type": "Ref",
+   "note": "Specular map of the fourth cliff side."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 54,
+   "name": "palette",
+   "type": "Records",
+   "note": "The palette table: 64 rows naming the tiles and their ground cover."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 56,
+   "name": "skyTexture56",
+   "type": "Ref",
+   "note": "One of the sky pictures; items 56 to 60 and 63 hold the glare noise, the horizon, the two hemispheres and the "
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 57,
+   "name": "skyTexture57",
+   "type": "Ref",
+   "note": "One of the sky pictures of items 56 to 60 and 63."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 58,
+   "name": "skyTexture58",
+   "type": "Ref",
+   "note": "One of the sky pictures of items 56 to 60 and 63."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 59,
+   "name": "skyTexture59",
+   "type": "Ref",
+   "note": "One of the sky pictures of items 56 to 60 and 63."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 60,
+   "name": "skyTexture60",
+   "type": "Ref",
+   "note": "One of the sky pictures of items 56 to 60 and 63."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 61,
+   "name": "coverSprites",
+   "type": "Ref",
+   "note": "Sheet of the ground cover sprites: grass tufts and flowers."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 62,
+   "name": "minimapImage",
+   "type": "String",
+   "note": "Name of the minimap picture; no record of a pack carries it."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 63,
+   "name": "skyTexture63",
+   "type": "Ref",
+   "note": "One of the sky pictures of items 56 to 60 and 63."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 64,
+   "name": "waterWaves",
+   "type": "Ref",
+   "note": "First wave texture of the water."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 65,
+   "name": "waterWavesB",
+   "type": "Ref",
+   "note": "Second wave texture of the water."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 66,
+   "name": "waterRipple",
+   "type": "Ref",
+   "note": "Ripple texture of the water."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 67,
+   "name": "horizonMesh",
+   "type": "Ref",
+   "note": "Mesh of the horizon: a ring of 40 segments."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 68,
+   "name": "hemisphereMeshA",
+   "type": "Ref",
+   "note": "Mesh of the first sky hemisphere."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 69,
+   "name": "hemisphereMeshB",
+   "type": "Ref",
+   "note": "Mesh of the second sky hemisphere."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 70,
+   "name": "footstepType",
+   "type": "Float32",
+   "note": "Footstep Type from the property table of the executable, 0.0; only four sets store it."
+  },
+  {
+   "class": "terrainTextureSet",
+   "id": 71,
+   "name": "terrainTextureScale",
+   "type": "Float32",
+   "note": "Terrain Texture Scale from the property table of the executable, 4.0; the sets without it live on the same "
+  },
+  {
+   "class": "texture",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "Payload of the record: its own chain of mip levels, with no file header."
+  },
+  {
+   "class": "texture",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1; the marker every record of the game carries."
+  },
+  {
+   "class": "texture",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [namespace]TX\\\\index."
+  },
+  {
+   "class": "texture",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Display name of the texture, usually the file it came from."
+  },
+  {
+   "class": "towerBuyable",
+   "id": 1,
+   "name": "id",
+   "type": "Int32",
+   "note": "Id of the entry, 1 to 57, unique over the 45."
+  },
+  {
+   "class": "towerBuyable",
+   "id": 2,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the entry, Banner 02 R 01 or Block 010 - V1."
+  },
+  {
+   "class": "towerBuyable",
+   "id": 40,
+   "name": "nameKey",
+   "type": "Ref",
+   "note": "String key of the menu entry, SYSTEM_RPK@BUYABLE_MENU_NAME@..."
+  },
+  {
+   "class": "towerBuyable",
+   "id": 41,
+   "name": "descriptionKey",
+   "type": "Ref",
+   "note": "String key of its description, SYSTEM_RPK@BUYABLE_MENU_DESC@..."
+  },
+  {
+   "class": "towerBuyable",
+   "id": 42,
+   "name": "scriptOnBought",
+   "type": "List",
+   "note": "Lua chunk run once the entry is bought: every one of the 45 raises the cutscene event of the entry with the "
+  },
+  {
+   "class": "towerBuyable",
+   "id": 43,
+   "name": "scriptOnSelected",
+   "type": "List",
+   "note": "Lua chunk run when the entry is selected in the menu, the property after Script OnBought: it raises the "
+  },
+  {
+   "class": "towerBuyable",
+   "id": 44,
+   "name": "cost",
+   "type": "Int32",
+   "note": "Cost in gold, 10 to 5000, on 44 of the 45; the one without it is the broken starting banner."
+  },
+  {
+   "class": "towerBuyable",
+   "id": 45,
+   "name": "value45",
+   "type": "Int32",
+   "note": "1 on all 45."
+  },
+  {
+   "class": "track",
+   "id": 20,
+   "name": "boneName",
+   "type": "String",
+   "note": "Name of the bone the track drives."
+  },
+  {
+   "class": "track",
+   "id": 21,
+   "name": "duration",
+   "type": "UInt64",
+   "note": "Length of the track in microseconds; zero on a static track."
+  },
+  {
+   "class": "track",
+   "id": 22,
+   "name": "frameScale",
+   "type": "List",
+   "note": "Frames per microsecond, the frame rate over a million; an empty list on a static track."
+  },
+  {
+   "class": "track",
+   "id": 23,
+   "name": "frameScaleCopy",
+   "type": "List",
+   "note": "Second copy of the frame scale, the one the rotation block goes with."
+  },
+  {
+   "class": "track",
+   "id": 24,
+   "name": "positions",
+   "type": "List",
+   "note": "Position keys of the track."
+  },
+  {
+   "class": "track",
+   "id": 25,
+   "name": "rotations",
+   "type": "List",
+   "note": "Rotation frames of the track, one per frame."
+  },
+  {
+   "class": "uiButton",
+   "id": 50,
+   "name": "frame",
+   "type": "Ref",
+   "note": "The frame of the normal state, drawn where the block carries the chunk beside the name as a panel draws its "
+  },
+  {
+   "class": "uiButton",
+   "id": 51,
+   "name": "background",
+   "type": "Ref",
+   "note": "The ground of the normal state inside the frame, drawn where the block carries the chunk; a name alone draws "
+  },
+  {
+   "class": "uiButton",
+   "id": 54,
+   "name": "undrawnFrame",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a frame the game does not draw (DisplayBtn of Options carries one, drawn as its text)."
+  },
+  {
+   "class": "uiButton",
+   "id": 55,
+   "name": "undrawnBackground",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a ground the game does not draw (AcceptBtn of the display options carries one)."
+  },
+  {
+   "class": "uiButton",
+   "id": 60,
+   "name": "font",
+   "type": "Ref",
+   "note": "{20 name, 21 name} of the font of the caption."
+  },
+  {
+   "class": "uiButton",
+   "id": 63,
+   "name": "textAlignment",
+   "type": "Byte",
+   "note": "Where the caption stands across the button: absent left (78 buttons), 1 centred (600), 2 right (65); gate 10: "
+  },
+  {
+   "class": "uiButton",
+   "id": 64,
+   "name": "highlightName",
+   "type": "Ref",
+   "note": "The frame of the highlighted state, the first of eight pieces (MainInt_ButStretch2.TIF[9] on 677 buttons); not "
+  },
+  {
+   "class": "uiButton",
+   "id": 65,
+   "name": "highlight",
+   "type": "Ref",
+   "note": "The background of the highlighted state (MainInt_ButStretch2.TIF[17] on 501 buttons, the middle piece of the "
+  },
+  {
+   "class": "uiButton",
+   "id": 77,
+   "name": "selectedName",
+   "type": "Ref",
+   "note": "The frame of the selected state, the first of eight pieces (MainInt_ButStretch2.TIF[18] on 184 buttons); not "
+  },
+  {
+   "class": "uiButton",
+   "id": 78,
+   "name": "selected",
+   "type": "Ref",
+   "note": "The background of the selected state."
+  },
+  {
+   "class": "uiButton",
+   "id": 167,
+   "name": "text",
+   "type": "Ref",
+   "note": "{20 text}: the caption, a key of the string tables (SYSTEM_RPK@GENERIC_MENU@BACK) on 527 buttons, a literal "
+  },
+  {
+   "class": "uiEdit",
+   "id": 51,
+   "name": "background",
+   "type": "Ref",
+   "note": "The ground, taken to be drawn as that of a panel: where the block carries the chunk beside the name."
+  },
+  {
+   "class": "uiEdit",
+   "id": 55,
+   "name": "undrawnBackground",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a ground taken not to be drawn, as 55 of a panel."
+  },
+  {
+   "class": "uiEdit",
+   "id": 60,
+   "name": "font",
+   "type": "Ref",
+   "note": "{20 name, 21 name} of the font."
+  },
+  {
+   "class": "uiEdit",
+   "id": 61,
+   "name": "placeholder",
+   "type": "String",
+   "note": "A sample text of the editor (Hello There!!!) on half of the inputs."
+  },
+  {
+   "class": "uiEdit",
+   "id": 64,
+   "name": "textBorderWidth",
+   "type": "Int32",
+   "note": "5 or 10."
+  },
+  {
+   "class": "uiEdit",
+   "id": 65,
+   "name": "textBorderHeight",
+   "type": "Int32",
+   "note": "-3 to 4."
+  },
+  {
+   "class": "uiEdit",
+   "id": 67,
+   "name": "cursorString",
+   "type": "String",
+   "note": "The caret, | on every input that carries it."
+  },
+  {
+   "class": "uiEffect",
+   "id": 83,
+   "name": "effect",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of an effect record, or a zero byte."
+  },
+  {
+   "class": "uiGauge",
+   "id": 62,
+   "name": "max",
+   "type": "Int32",
+   "note": "100 on every gauge."
+  },
+  {
+   "class": "uiGauge",
+   "id": 63,
+   "name": "value",
+   "type": "Int32",
+   "note": "100 on 26 gauges, 50 on 2."
+  },
+  {
+   "class": "uiGauge",
+   "id": 65,
+   "name": "back",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of the first picture of the gauge, or a zero byte on two."
+  },
+  {
+   "class": "uiGauge",
+   "id": 66,
+   "name": "fill",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of the second picture."
+  },
+  {
+   "class": "uiGauge",
+   "id": 67,
+   "name": "front",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of the third picture."
+  },
+  {
+   "class": "uiHScrollBar",
+   "id": 50,
+   "name": "lineBack",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a picture; the bar is drawn from five of them."
+  },
+  {
+   "class": "uiHScrollBar",
+   "id": 53,
+   "name": "lineBackHighlighted",
+   "type": "Ref",
+   "note": "Picture of the bar when highlighted."
+  },
+  {
+   "class": "uiHScrollBar",
+   "id": 55,
+   "name": "lineTab",
+   "type": "Ref",
+   "note": "Picture of the tab that slides."
+  },
+  {
+   "class": "uiHScrollBar",
+   "id": 56,
+   "name": "lineTabHighlighted",
+   "type": "Ref",
+   "note": "Picture of the tab when highlighted."
+  },
+  {
+   "class": "uiHScrollBar",
+   "id": 59,
+   "name": "max",
+   "type": "Int32",
+   "note": "100 on 20 sliders, 200 on 2; Max of the property table."
+  },
+  {
+   "class": "uiHScrollBar",
+   "id": 61,
+   "name": "scrollBackground",
+   "type": "Ref",
+   "note": "Picture behind the bar."
+  },
+  {
+   "class": "uiImage",
+   "id": 50,
+   "name": "picture",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of the picture drawn."
+  },
+  {
+   "class": "uiImage",
+   "id": 51,
+   "name": "tint",
+   "type": "Int32",
+   "note": "16782337 on 315 pictures, absent on 17."
+  },
+  {
+   "class": "uiLabel",
+   "id": 50,
+   "name": "font",
+   "type": "Ref",
+   "note": "{20 name, 21 name} of the font: Overlord, Subtitle or Title, the TrueType files; a zero byte on two labels."
+  },
+  {
+   "class": "uiLabel",
+   "id": 53,
+   "name": "textAlignment",
+   "type": "Byte",
+   "note": "Where the text stands across the label: absent left, 1 centred (696 labels), 2 right (276); gate 10: the titles "
+  },
+  {
+   "class": "uiLabel",
+   "id": 54,
+   "name": "text",
+   "type": "Ref",
+   "note": "{20 text}: a key of the string tables (SYSTEM_RPK@WORLDSTONE_WNDOW@TITLE) on 704 labels, a literal on 67."
+  },
+  {
+   "class": "uiListBox",
+   "id": 51,
+   "name": "background",
+   "type": "Ref",
+   "note": "The ground, taken to be drawn as that of a panel: where the block carries the chunk beside the name."
+  },
+  {
+   "class": "uiListBox",
+   "id": 55,
+   "name": "undrawnBackground",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a ground taken not to be drawn, as 55 of a panel."
+  },
+  {
+   "class": "uiListBox",
+   "id": 60,
+   "name": "font",
+   "type": "Ref",
+   "note": "{20 name, 21 name} of the font of the rows."
+  },
+  {
+   "class": "uiListBox",
+   "id": 66,
+   "name": "itemSpacing",
+   "type": "Int32",
+   "note": "6 or 20; ItemSpacing of the property table."
+  },
+  {
+   "class": "uiListBox",
+   "id": 67,
+   "name": "rowBackground",
+   "type": "Ref",
+   "note": "The picture behind a row; ILLineBack of the property table."
+  },
+  {
+   "class": "uiListBox",
+   "id": 68,
+   "name": "scrollBar",
+   "type": "Records",
+   "note": "The scroll bar of the list, one VScrollBar control, {1 -> records}."
+  },
+  {
+   "class": "uiMemo",
+   "id": 51,
+   "name": "background",
+   "type": "Ref",
+   "note": "The ground, taken to be drawn as that of a panel: where the block carries the chunk beside the name."
+  },
+  {
+   "class": "uiMemo",
+   "id": 55,
+   "name": "undrawnBackground",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a ground taken not to be drawn, as 55 of a panel."
+  },
+  {
+   "class": "uiMemo",
+   "id": 60,
+   "name": "font",
+   "type": "Ref",
+   "note": "{20 name, 21 name} of the font."
+  },
+  {
+   "class": "uiMemo",
+   "id": 65,
+   "name": "textBorderWidth",
+   "type": "Int32",
+   "note": "4, 5 or 20."
+  },
+  {
+   "class": "uiMemo",
+   "id": 66,
+   "name": "textBorderHeight",
+   "type": "Int32",
+   "note": "2, 4 or 5."
+  },
+  {
+   "class": "uiMemo",
+   "id": 67,
+   "name": "rowBackground",
+   "type": "Ref",
+   "note": "A picture behind the lines."
+  },
+  {
+   "class": "uiMemo",
+   "id": 68,
+   "name": "scrollBar",
+   "type": "Records",
+   "note": "The scroll bar of the memo, a VScrollBar control, {1 -> records}."
+  },
+  {
+   "class": "uiModel",
+   "id": 50,
+   "name": "animation",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of an animation record of another pack ([MINION]ANIM\\\\12)."
+  },
+  {
+   "class": "uiModel",
+   "id": 51,
+   "name": "model",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a model record of another pack ([MINION]OBJ\\\\59)."
+  },
+  {
+   "class": "uiModel",
+   "id": 52,
+   "name": "scaleWithViewport",
+   "type": "Int32",
+   "note": "0 or 1; Scale with Viewport of the property table."
+  },
+  {
+   "class": "uiModel",
+   "id": 54,
+   "name": "scale",
+   "type": "Float32",
+   "note": "0.055 to 0.21; Scale of the property table."
+  },
+  {
+   "class": "uiModel",
+   "id": 55,
+   "name": "angles",
+   "type": "Vec3",
+   "note": "Angle X, Y, Z in radians: pi, pi / 2 and -110 degrees occur."
+  },
+  {
+   "class": "uiModel",
+   "id": 56,
+   "name": "lightingSet",
+   "type": "Byte",
+   "note": "1 or 2 on 17 models; Lighting Set Index of the property table."
+  },
+  {
+   "class": "uiPanel",
+   "id": 50,
+   "name": "frame",
+   "type": "Ref",
+   "note": "The frame the game draws, the first of eight pieces, where the block carries the chunk (20) beside the name "
+  },
+  {
+   "class": "uiPanel",
+   "id": 51,
+   "name": "background",
+   "type": "Ref",
+   "note": "The ground the game draws inside the frame, where the block carries the chunk; a name alone draws nothing "
+  },
+  {
+   "class": "uiPanel",
+   "id": 54,
+   "name": "undrawnFrame",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a frame the game does not draw: it draws 50 (gate 10: DisplayPnl names another here)."
+  },
+  {
+   "class": "uiPanel",
+   "id": 55,
+   "name": "undrawnBackground",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a ground the game does not draw: it draws 51 (gates 8 and 10: Column, DisplayPnl)."
+  },
+  {
+   "class": "uiTabControl",
+   "id": 51,
+   "name": "tab",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of the picture of a tab."
+  },
+  {
+   "class": "uiTabControl",
+   "id": 52,
+   "name": "tabSelected",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of the picture of the selected tab."
+  },
+  {
+   "class": "uiTabControl",
+   "id": 54,
+   "name": "font",
+   "type": "Ref",
+   "note": "{20 name, 21 name} of the font of the tab captions."
+  },
+  {
+   "class": "uiTabControl",
+   "id": 60,
+   "name": "tabHighlighted",
+   "type": "Ref",
+   "note": "A picture, the highlighted tab."
+  },
+  {
+   "class": "uiTabControl",
+   "id": 61,
+   "name": "pages",
+   "type": "Records",
+   "note": "The controls of the pages, {1 -> records}; empty on 34 tab controls."
+  },
+  {
+   "class": "uiVScrollBar",
+   "id": 50,
+   "name": "lineBack",
+   "type": "Ref",
+   "note": "{20 chunk, 21 name} of a picture; the bar is drawn from five of them."
+  },
+  {
+   "class": "uiVScrollBar",
+   "id": 53,
+   "name": "lineBackHighlighted",
+   "type": "Ref",
+   "note": "Picture of the bar when highlighted."
+  },
+  {
+   "class": "uiVScrollBar",
+   "id": 55,
+   "name": "lineTab",
+   "type": "Ref",
+   "note": "Picture of the tab that slides."
+  },
+  {
+   "class": "uiVScrollBar",
+   "id": 56,
+   "name": "lineTabHighlighted",
+   "type": "Ref",
+   "note": "Picture of the tab when highlighted."
+  },
+  {
+   "class": "uiVScrollBar",
+   "id": 61,
+   "name": "scrollBackground",
+   "type": "Ref",
+   "note": "Picture behind the bar."
+  },
+  {
+   "class": "vertexShader",
+   "id": 1,
+   "name": "payload",
+   "type": "List",
+   "note": "The two builds of the program with their sizes."
+  },
+  {
+   "class": "vertexShader",
+   "id": 19,
+   "name": "endMarker",
+   "type": "Int32",
+   "note": "Always -1."
+  },
+  {
+   "class": "vertexShader",
+   "id": 20,
+   "name": "chunk",
+   "type": "String",
+   "note": "Chunk of the record, [SHADERS]VS\\\\index or [TERRAINSHADERS]PS\\\\index."
+  },
+  {
+   "class": "vertexShader",
+   "id": 21,
+   "name": "name",
+   "type": "String",
+   "note": "Name of the program, Metal or DefaultPPL_W2_PL4."
+  },
+  {
+   "class": "vertexShader",
+   "id": 61,
+   "name": "byteCodeSize",
+   "type": "Int32",
+   "note": "Length of the byte code blob."
+  },
+  {
+   "class": "vertexShader",
+   "id": 62,
+   "name": "sourcePath",
+   "type": "String",
+   "note": "Path of the source, VS\\\\Metal.fva or PS\\\\Metal.fpa."
+  },
+  {
+   "class": "vertexShader",
+   "id": 66,
+   "name": "consoleSize",
+   "type": "Int32",
+   "note": "Length of the console blob."
+  },
+  {
+   "class": "vertexShader",
+   "id": 67,
+   "name": "sourcePathCopy",
+   "type": "String",
+   "note": "The same path as field 62 on all 145 records."
+  }
+ ]
+}

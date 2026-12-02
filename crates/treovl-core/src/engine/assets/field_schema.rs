@@ -86,6 +86,18 @@ struct Overlord1Data {
 }
 
 #[derive(Deserialize)]
+struct TowerHeartEntry {
+    class: String,
+    id: u32,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct TowerHeartData {
+    entries: Vec<TowerHeartEntry>,
+}
+
+#[derive(Deserialize)]
 struct SchemaData {
     projectile_templates: Vec<TemplateRule>,
     material_templates: Vec<TemplateRule>,
@@ -104,6 +116,18 @@ static SCHEMA: LazyLock<&'static SchemaData> = LazyLock::new(|| {
     // The fallback is compiled in; a malformed TREOVL_DATA_DIR override is ignored.
     Box::leak(Box::new(
         parsed.expect("embedded field_schema.json must be valid"),
+    ))
+});
+
+/// Imported from TowerHeart (MIT) — named fields of Overlord I record classes.
+/// Kept separate from `field_schema.json` so the two research sources stay
+/// distinguishable and can be updated independently.
+static TOWERHEART_FIELDS: LazyLock<&'static TowerHeartData> = LazyLock::new(|| {
+    let embedded = include_str!("../../../assets/towerheart_fields.json");
+    let text = treovl_base::data::load_data("towerheart_fields.json", embedded);
+    let parsed = serde_json::from_str(&text).or_else(|_| serde_json::from_str(embedded));
+    Box::leak(Box::new(
+        parsed.expect("embedded towerheart_fields.json must be valid"),
     ))
 });
 
@@ -178,6 +202,38 @@ fn meaning_rule(
         })
 }
 
+/// Map a TREOVL class/type pair onto the class names used by the imported
+/// TowerHeart schema. Only mappings that are unambiguous are used.
+fn towerheart_class_hint(engine_class: &str, type_id: Option<u32>) -> Option<&'static str> {
+    if !engine_class.is_empty() {
+        return match engine_class {
+            "Object" | "TREObject" => Some("model"),
+            "Material" | "TREMaterial" => Some("material"),
+            "Event" => Some("cutscene"),
+            _ => None,
+        };
+    }
+    match type_id.unwrap_or(0) {
+        0x00410025 | 0x0041004B => Some("model"),
+        0x00410600..=0x004106FF => Some("material"),
+        _ => None,
+    }
+}
+
+/// Look up a field name in the imported TowerHeart record-class tables.
+/// Confidence is downgraded to `Inferred`: these names come from another
+/// researcher's notes, even though they are backed by whole-game statistics.
+pub fn towerheart_meaning(class: &str, id: u32) -> Option<FieldMeaning> {
+    TOWERHEART_FIELDS
+        .entries
+        .iter()
+        .find(|entry| entry.class == class && entry.id == id)
+        .map(|entry| FieldMeaning {
+            name: entry.name.as_str(),
+            confidence: Confidence::Inferred,
+        })
+}
+
 pub fn field_meaning(
     engine_class: Option<&str>,
     type_id: Option<u32>,
@@ -185,7 +241,12 @@ pub fn field_meaning(
 ) -> Option<FieldMeaning> {
     let class = engine_class.unwrap_or_default();
     let template = projectile_template_name(type_id);
-    meaning_rule(&SCHEMA.meanings, class, template, id).map(meaning_from_rule)
+    meaning_rule(&SCHEMA.meanings, class, template, id)
+        .map(meaning_from_rule)
+        .or_else(|| {
+            towerheart_class_hint(class, type_id)
+                .and_then(|hint| towerheart_meaning(hint, id))
+        })
 }
 
 pub fn material_template(type_id: Option<u32>) -> MaterialTemplate {
@@ -428,6 +489,28 @@ mod tests {
 #[cfg(test)]
 mod json_schema_tests {
     use super::*;
+
+    #[test]
+    fn imported_towerheart_fields_fill_gaps_without_overriding_known_names() {
+        // Existing rules still win.
+        assert_eq!(
+            field_meaning(None, None, 20).map(|m| m.name),
+            Some("resource_tag")
+        );
+        // Imported tables fill the gaps for model/material exports.
+        assert_eq!(
+            field_meaning(None, Some(0x0041004B), 32).map(|m| m.name),
+            Some("scale")
+        );
+        assert_eq!(
+            field_meaning(None, Some(0x00410624), 40).map(|m| m.name),
+            Some("blendMode")
+        );
+        assert_eq!(
+            field_meaning(None, Some(0x0041004B), 32).map(|m| m.confidence),
+            Some(Confidence::Inferred)
+        );
+    }
 
     #[test]
     fn semantic_lookups_match_the_recovered_tables() {

@@ -4651,3 +4651,11 @@ Maps/PlayerMap.omp: of 262144 cells, 259548 carry the ground bit.
   for B1..B4: 42/43/44, 45/46/47, 48/49/50, 51/52/53. The GPU bake now uses
   the four colour maps through a 2x2 side atlas; normal/specular remain
   unwired.
+## 10. Imported field-name tables
+
+`assets/towerheart_fields.json` holds 752 named fields over 107 Overlord I
+record classes, extracted from TowerHeart's MIT-licensed `src/lab/src/schema`
+tables (see `docs/towerheart/`). They are separate from the native
+`field_schema.json`: native rules win, and the imported names are only a
+fallback for model/material type ids, marked `Inferred`. The public entry point
+is `field_schema::towerheart_meaning`.
