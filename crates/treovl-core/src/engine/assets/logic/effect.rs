@@ -204,6 +204,30 @@ pub struct ParticleMap {
     pub cells: Vec<AtlasCell>,
 }
 
+/// A behaviour of a character template that names a target priority set.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PriorityLink {
+    pub behaviour_class: u32,
+    pub behaviour_name: String,
+    pub set_id: i32,
+}
+
+/// One slot of item 78 of `System.psp`: an engine event bound to a record.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ActionSlot {
+    pub slot: u32,
+    pub target_id: u32,
+    pub name: String,
+}
+
+/// Item 78 of `System.psp`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ActionSlots {
+    pub version: i32,
+    pub parameters: Vec<Field>,
+    pub entries: Vec<ActionSlot>,
+}
+
 /// An effect or a sound action an object template names.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EffectLink {
@@ -657,6 +681,133 @@ pub fn effect_links_of(template: &[u8]) -> Vec<EffectLink> {
     links
 }
 
+/// The records of one class that a pack contains, in file order.
+///
+/// The namespace items nest their records inside larger containers, so the
+/// class dword is located on the four byte grid and the record is parsed from
+/// there; a match that does not parse as a record of that class is skipped.
+fn records_of_class(data: &[u8], class: u32) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    let mut offset = 0usize;
+    while offset + 4 <= data.len() {
+        if u32_at(data, offset) == Some(class) {
+            found.push(data[offset..].to_vec());
+        }
+        offset += 4;
+    }
+    found
+}
+
+/// The effects a pack contains.
+pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
+    let mut effects = Vec::new();
+    for blob in records_of_class(data, EFFECT_CLASS) {
+        if let Ok(effect) = parse_effect(&blob, "")
+            && effect.flag == 1
+            && !effect.emitters.is_empty()
+        {
+            effects.push(effect);
+        }
+    }
+    Ok(effects)
+}
+
+/// The sound actions a pack contains.
+pub fn actions_of_pack(data: &[u8]) -> Result<Vec<Action>> {
+    let mut actions = Vec::new();
+    for blob in records_of_class(data, ACTION_CLASS) {
+        if let Ok(action) = parse_action(&blob, "")
+            && !action.events.is_empty()
+        {
+            actions.push(action);
+        }
+    }
+    Ok(actions)
+}
+
+/// The behaviours of a template that name a target priority set, in file order.
+pub fn priority_links_of(template: &[u8]) -> Vec<PriorityLink> {
+    let Some(template_record) = record(template) else {
+        return Vec::new();
+    };
+    let Some(payload) = field(&template_record.fields, 112) else {
+        return Vec::new();
+    };
+    let Some(outer) = list(payload) else {
+        return Vec::new();
+    };
+    let Some(list_entry) = field(&outer, 20) else {
+        return Vec::new();
+    };
+    let Some(wrapped) = list(list_entry) else {
+        return Vec::new();
+    };
+    if wrapped.len() != 1 || wrapped[0].0 != 1 || wrapped[0].1.len() <= 1 {
+        return Vec::new();
+    }
+    let Some(records) = list(&wrapped[0].1) else {
+        return Vec::new();
+    };
+    let mut links = Vec::new();
+    for (_, blob) in &records {
+        let Some(behaviour) = record(blob) else {
+            break;
+        };
+        let Some(set) = field(&behaviour.fields, 32) else {
+            continue;
+        };
+        let Some(set) = list(set) else {
+            continue;
+        };
+        let Some(set_id) = field(&set, 20).and_then(read_i32) else {
+            continue;
+        };
+        links.push(PriorityLink {
+            behaviour_class: behaviour.class,
+            behaviour_name: field(&behaviour.fields, 20)
+                .map(read_string)
+                .unwrap_or_default(),
+            set_id,
+        });
+    }
+    links
+}
+
+/// Reads item 78 of `System.psp`: the engine events bound to a record.
+pub fn parse_action_slots(data: &[u8]) -> Result<ActionSlots> {
+    let fields = list(data).ok_or_else(|| anyhow::anyhow!("item 78 is not a list"))?;
+    let mut slots = ActionSlots {
+        version: 0,
+        parameters: Vec::new(),
+        entries: Vec::new(),
+    };
+    for (id, payload) in &fields {
+        if payload.len() <= 4 {
+            let field = read_field(*id, payload);
+            if *id == 40 && payload.len() == 4 {
+                slots.version = field.as_int;
+            }
+            slots.parameters.push(field);
+            continue;
+        }
+        let Some(slot) = list(payload) else {
+            bail!("slot {id} of item 78 is not a list");
+        };
+        let Some(reference) = field(&slot, 20) else {
+            bail!("slot {id} holds no entry 20");
+        };
+        let Some(reference) = list(reference) else {
+            bail!("slot {id}: entry 20 is not a list");
+        };
+        slots.entries.push(ActionSlot {
+            slot: *id,
+            target_id: field(&reference, 19).and_then(read_u32).unwrap_or(0),
+            name: field(&reference, 20).map(read_string).unwrap_or_default(),
+        });
+    }
+    Ok(slots)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -822,6 +973,65 @@ mod tests {
         // game's flag byte and at least one particle type.
         assert!(effects > 130, "only {effects} effects");
         assert!(events > 900, "only {events} events");
+    }
+
+    #[test]
+    fn priority_links_read_the_behaviour_field() {
+        let behaviour = record_bytes(
+            0x0040_003D,
+            &[
+                (20, text("Chase")),
+                (32, table(&[(20, number(4))])),
+            ],
+        );
+        let template = record_bytes(
+            0x0070_0028,
+            &[(112, table(&[(20, table(&[(1, table(&[(1, behaviour)]))]))]))],
+        );
+        let links = priority_links_of(&template);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].set_id, 4);
+        assert_eq!(links[0].behaviour_name, "Chase");
+    }
+
+    #[test]
+    fn shipped_packs_load_effects_actions_and_slots() {
+        use crate::engine::assets::logic::text_tables::pack_items;
+        let root = treovl_base::data::test_game_root();
+        let Ok(fx) = std::fs::read(root.join("Resources/FXlibrary.prp")) else {
+            return;
+        };
+        let effects = effects_of_pack(&fx).expect("read the effect pack");
+        println!("{} effects in the pack", effects.len());
+        assert!(effects.len() > 130, "only {} effects", effects.len());
+        assert!(effects.iter().all(|effect| effect.flag == 1));
+        assert!(
+            effects
+                .iter()
+                .flat_map(|effect| &effect.emitters)
+                .any(|emitter| !emitter.name.is_empty())
+        );
+
+        let Ok(system) = std::fs::read(root.join("Resources/System.psp")) else {
+            return;
+        };
+        let actions = actions_of_pack(&system).expect("read the action pack");
+        println!("{} actions in the pack", actions.len());
+        assert!(!actions.is_empty());
+
+        let items = pack_items(&system).expect("pack items");
+        let slots = items
+            .iter()
+            .find(|(id, _)| *id == 78)
+            .map(|(_, payload)| parse_action_slots(payload).expect("parse item 78"))
+            .expect("item 78");
+        println!(
+            "{} slots, version {}",
+            slots.entries.len(),
+            slots.version
+        );
+        assert!(!slots.entries.is_empty());
+        assert!(slots.entries.iter().any(|slot| !slot.name.is_empty()));
     }
 
     #[test]
