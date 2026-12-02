@@ -89,6 +89,9 @@ fn cp1252_high(code: u32) -> Option<u8> {
 
 /// Convert UTF-8 text to the game's Windows-1252 code page. The line of the
 /// first unrepresentable character is reported, like the upstream compiler.
+/// A character below U+0100 is the byte of its own code, so a chunk whose
+/// strings were read byte for byte compiles back unchanged; the punctuation
+/// that only Windows-1252 places in 0x80..0x9F is mapped below.
 fn encode_source(source: &str) -> Result<Vec<u8>, CompileError> {
     let mut bytes = Vec::with_capacity(source.len());
     for (line, text) in source.split('\n').enumerate() {
@@ -97,20 +100,13 @@ fn encode_source(source: &str) -> Result<Vec<u8>, CompileError> {
         }
         for ch in text.chars() {
             let code = ch as u32;
-            let byte = if code <= 0x7F {
+            let byte = if code <= 0xFF {
                 code as u8
-            } else if (0x80..=0x9F).contains(&code) {
+            } else {
                 cp1252_high(code).ok_or_else(|| CompileError {
                     line: line as u32 + 1,
                     message: format!("character U+{code:04X} is not in Windows-1252"),
                 })?
-            } else if code <= 0xFF {
-                code as u8
-            } else {
-                return Err(CompileError {
-                    line: line as u32 + 1,
-                    message: format!("character U+{code:04X} is not in Windows-1252"),
-                });
             };
             bytes.push(byte);
         }

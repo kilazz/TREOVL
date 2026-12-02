@@ -26,6 +26,7 @@ No Slint feature flag.
 | Composite full (body + cloth + face + attachments) | works |
 | FaceFX parse/eval/edit/write, graph compile, FXE writer | native, byte-exact on shipped data |
 | Lua 5.0.3 source → game bytecode (`compile-lua`) | native, vendored C (MIT) |
+| Lua 5.0 bytecode → source (`decompile-lua`) | native, byte-exact on shipped scripts (TowerHeart port, MIT) |
 | MCP server (`serve`) | stdio JSON-RPC, fenced read-only tools |
 | Mod recipes (`capture-mod-recipe`, `apply-mod-recipe`) | byte patches replayable on another install |
 | Save slots (`inspect-save`), meta table | works |

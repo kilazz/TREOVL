@@ -12,7 +12,9 @@ use treovl_core::engine::assets::animation::{parse_animation_clip, parse_facefx_
 use treovl_core::engine::assets::dta::{
     decompress_dta_payload, export_dta_to_json, import_dta_from_json,
 };
-use treovl_core::engine::assets::lua::{disassemble_lua_bytecode, inspect_lua_bytecode};
+use treovl_core::engine::assets::lua::{
+    decompile_lua_bytecode, disassemble_lua_bytecode, inspect_lua_bytecode,
+};
 use treovl_core::engine::assets::ui::layout::UiControl;
 use treovl_core::engine::format::{extract_slices_from_table, parse_raw_container_table};
 use treovl_core::engine::assets::map::{
@@ -367,6 +369,13 @@ pub enum Commands {
         /// Maximum number of meta values to print
         #[arg(long, default_value_t = 40)]
         limit: usize,
+    },
+    /// Decompile Lua 5.0 bytecode into readable pseudocode
+    DecompileLua {
+        /// Input .luac / Lua chunk
+        script: PathBuf,
+        /// Optional output file
+        out: Option<PathBuf>,
     },
     /// Probe a Bink video header without decoding frames
     InspectVideo {
@@ -1160,6 +1169,15 @@ pub fn handle_cli() -> Result<()> {
             }
             if saved.meta.len() > limit {
                 println!("  ... {} more", saved.meta.len() - limit);
+            }
+        }
+        Commands::DecompileLua { script, out } => {
+            let bytes = fs::read(&script)?;
+            let code = decompile_lua_bytecode(&bytes)?;
+            if let Some(path) = out {
+                fs::write(path, &code)?;
+            } else {
+                println!("{code}");
             }
         }
         Commands::InspectVideo { video } => {

@@ -35,3 +35,4 @@ tempfile = "3.27.0"
 
 [dev-dependencies]
 treovl-base = { path = "crates/treovl-base" }
+treovl-lua = { path = "crates/treovl-lua" }
