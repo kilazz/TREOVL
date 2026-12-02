@@ -1,6 +1,7 @@
 mod commands;
 mod lua_api;
 mod mcp;
+mod mod_recipes;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -366,6 +367,26 @@ pub enum Commands {
         /// Maximum number of meta values to print
         #[arg(long, default_value_t = 40)]
         limit: usize,
+    },
+    /// Capture a mod recipe from an original and an edited file
+    CaptureModRecipe {
+        /// Original file from the installation
+        original: PathBuf,
+        /// Edited file
+        edited: PathBuf,
+        /// Path below the game root, forward slashes
+        file: String,
+        /// Mod folder to write into
+        out: PathBuf,
+    },
+    /// Replay a mod recipe onto a copy of an installation
+    ApplyModRecipe {
+        /// Recipe JSON produced by capture-mod-recipe
+        recipe: PathBuf,
+        /// Game root the recipe is replayed against
+        game_root: PathBuf,
+        /// Folder the patched file is written to (never the game root)
+        out: PathBuf,
     },
     /// Run a minimal MCP server over stdio for read-only tools
     Serve {
@@ -1128,6 +1149,46 @@ pub fn handle_cli() -> Result<()> {
             if saved.meta.len() > limit {
                 println!("  ... {} more", saved.meta.len() - limit);
             }
+        }
+        Commands::CaptureModRecipe {
+            original,
+            edited,
+            file,
+            out,
+        } => {
+            let original = fs::read(&original)?;
+            let edited_bytes = fs::read(&edited)?;
+            let recipe = mod_recipes::capture(&original, &edited_bytes, &file)?;
+            mod_recipes::write_recipe(&out, &edited_bytes, &recipe)?;
+            println!(
+                "[+] Recipe captured: {} patch(es), wrote {}",
+                recipe.patches.len(),
+                out.display()
+            );
+        }
+        Commands::ApplyModRecipe {
+            recipe,
+            game_root,
+            out,
+        } => {
+            if mod_recipes::overlaps(&out, &game_root) {
+                anyhow::bail!("output folder must not overlap the game root");
+            }
+            let recipe = mod_recipes::read_recipe(&recipe)?;
+            let source = mod_recipes::source_path(&game_root, &recipe.file);
+            if source.as_os_str().is_empty() {
+                anyhow::bail!("recipe names a file outside the game root");
+            }
+            let original = fs::read(&source)?;
+            let patched = mod_recipes::apply(&original, &recipe)?;
+            let target = out.join(&recipe.file);
+            fs::create_dir_all(
+                target
+                    .parent()
+                    .ok_or_else(|| anyhow::anyhow!("bad output path"))?,
+            )?;
+            fs::write(&target, &patched)?;
+            println!("[+] Applied recipe to {}", target.display());
         }
         Commands::Serve { game_root, read } => {
             let server = mcp::Server::new(&game_root, None, &read)?;

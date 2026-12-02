@@ -4734,3 +4734,14 @@ runs the corresponding TREOVL command as a child process and returns its
 stdout as MCP text content. Path arguments are canonicalised and fenced to the
 game root and the folders allowed by `--read`; `;` in a path is refused.
 Logs go to stderr.
+## 18. Mod recipes
+
+`capture-mod-recipe <original> <edited> <relative-file> <mod-folder>` writes the
+edited file into a mod folder and a `<file>.recipe.json` beside it. The recipe
+holds version, relative path, original size, first/last 16 bytes and byte-range
+patches. `apply-mod-recipe <recipe> <game-root> <out-folder>` checks the
+baseline and replays the patches into the output folder, never into the game.
+Both sides refuse overlapping game/output folders and paths escaping the root.
+Verified on a real `System.psp` chunk: the reapplied file matched the edited
+bytes exactly. Only same-size edits are supported; structural edits are written
+by the add/remove commands instead.
