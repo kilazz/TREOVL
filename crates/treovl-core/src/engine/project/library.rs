@@ -37,6 +37,7 @@ static CHARACTER_HINTS: LazyLock<&'static CharacterHintData> = LazyLock::new(|| 
     ))
 });
 
+use crate::engine::assets::parse_typed_container;
 use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
 use crate::engine::assets::vpk::{
@@ -623,6 +624,41 @@ impl AssetLibrary {
             .and_then(|index| self.assets.get(*index))
     }
 
+    /// Index every object template of the whole installation by its global id.
+    ///
+    /// A template record has flag byte 2 == 70 (`0x0046xxxx` type ids) and a
+    /// u32 global id in field 22: `(creator pack id << 22) | index`. This is
+    /// the same index TowerHeart builds from all packs; it resolves markers
+    /// whose creator pack differs from the OMP dependency slot.
+    pub fn build_global_template_index(&self) -> HashMap<u32, PathBuf> {
+        self.assets
+            .par_iter()
+            .filter_map(|asset| {
+                let bytes = std::fs::read(&asset.chunk_path).ok()?;
+                let (type_id, fields) = parse_typed_container(&bytes).ok()?;
+                if (type_id >> 16) & 0xFF != 0x46 {
+                    return None;
+                }
+                let (_, id_bytes) = fields
+                    .iter()
+                    .find(|(id, data)| *id == 22 && data.len() >= 4)?;
+                let global_id = u32::from_le_bytes(id_bytes[..4].try_into().ok()?);
+                let mesh = if asset.kind == LibraryKind::Mesh && asset.key.contains("MESH\\") {
+                    asset.chunk_path.clone()
+                } else {
+                    mesh_identity_keys(&bytes)
+                        .iter()
+                        .find_map(|key| {
+                            self.resolve_identity(key)
+                                .filter(|found| found.kind == LibraryKind::Mesh)
+                                .map(|found| found.chunk_path.clone())
+                        })?
+                };
+                Some((global_id, mesh))
+            })
+            .collect()
+    }
+
     /// Follow OMP marker template references to real mesh chunks.
     ///
     /// A marker stores `(dependency index, object index)` in field 11. The
@@ -691,6 +727,25 @@ impl AssetLibrary {
                     }
                     break;
                 }
+            }
+        }
+        // Global-id fallback: the marker's field-11 value already is the
+        // template id. Match its creator pack (high 10 bits) against both the
+        // dependency id and the dependency table position.
+        let global = self.build_global_template_index();
+        for (pos, dep) in dependencies.iter().enumerate() {
+            for (global_id, mesh) in &global {
+                let creator = global_id >> 22;
+                if creator != dep.index && creator != pos as u32 {
+                    continue;
+                }
+                let object = global_id & 0x003F_FFFF;
+                index
+                    .entry((dep.index, object))
+                    .or_insert_with(|| mesh.clone());
+                index
+                    .entry((pos as u32, object))
+                    .or_insert_with(|| mesh.clone());
             }
         }
         index
@@ -876,6 +931,53 @@ mod tests {
             lib.characters.len()
         );
         assert!(lib.characters.iter().any(|c| !c.mesh_parts.is_empty()));
+    }
+
+    #[test]
+    fn global_template_index_resolves_markers_without_dependency_slots() {
+        let root = treovl_base::data::test_game_root();
+        let level = root.join("Maps/domain_01/Sub 01 - Slave Camp/SlaveCamp.omp");
+        if !AssetLibrary::extract_root(&root).is_dir() || !level.is_file() {
+            return;
+        }
+        let scan_started = std::time::Instant::now();
+        let (Ok(bytes), Ok(lib)) = (std::fs::read(&level), AssetLibrary::scan(&root)) else {
+            return;
+        };
+        let scan_secs = scan_started.elapsed().as_secs_f32();
+        let deps = crate::engine::assets::world::map::parse_omp_dependencies(&bytes);
+        let index_started = std::time::Instant::now();
+        let index = lib.build_object_template_index(&deps);
+        let index_secs = index_started.elapsed().as_secs_f32();
+        let global_started = std::time::Instant::now();
+        let global = lib.build_global_template_index();
+        let global_secs = global_started.elapsed().as_secs_f32();
+        let instances =
+            crate::engine::assets::world::map::extract_map_instances(&bytes).unwrap_or_default();
+        let with_ref = instances
+            .iter()
+            .filter(|inst| inst.template_ref.is_some())
+            .count();
+        let resolved = instances
+            .iter()
+            .filter(|inst| {
+                inst.template_ref
+                    .and_then(|key| index.get(&key))
+                    .is_some()
+            })
+            .count();
+        println!(
+            "SLAVE_CAMP template_ref={} resolved={} index={} global={} scan={:.1}s index={:.1}s global={:.1}s",
+            with_ref,
+            resolved,
+            index.len(),
+            global.len(),
+            scan_secs,
+            index_secs,
+            global_secs
+        );
+        assert!(global.len() > 100, "only {} global templates", global.len());
+        assert!(resolved > 0, "no marker resolved through the template index");
     }
 
     #[test]

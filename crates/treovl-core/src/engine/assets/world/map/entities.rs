@@ -197,7 +197,8 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                     let value = Cursor::new(fdata).read_u32::<LittleEndian>().unwrap_or(0);
                     if value != 0 && value != u32::MAX {
                         // High word: (dependency index) << 6. Low word: object index.
-                        template_ref = Some((value >> 22, value & 0xFFFF));
+                        // Global id: (creator pack id << 22) | 22-bit index.
+                        template_ref = Some((value >> 22, value & 0x003F_FFFF));
                     }
                 }
                 12 | FIELD_NAME_31 | FIELD_NAME_32 | FIELD_NAME_62 => {

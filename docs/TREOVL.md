@@ -4675,3 +4675,15 @@ Cross-check: recompiling the source exported from `Character Beetle` reproduces
 the first 649 bytes of the shipped 658-byte chunk exactly; the extra 9 bytes
 are game-specific trailer data stored after the Lua dump in script records,
 not part of the compiler output.
+## 12. Whole-installation template index
+
+Following TowerHeart, `AssetLibrary::build_global_template_index` scans every
+unpacked resource chunk for template records (flag byte 2 == 70, global id in
+field 22). The id is `(creator pack << 22) | 22-bit index`; the marker's field
+11 already carries that value, so the previous 16-bit object mask was wrong.
+`build_object_template_index` now matches both the dependency id and its table
+position against the creator pack and uses the global id as a fallback.
+
+Measured on `SlaveCamp.omp`: 1285 markers with a template reference, 782
+resolved, 1148 global templates in the index. The remaining ~500 references
+still need runtime character-registry data that is not in the unpacked archives.
