@@ -1,0 +1,832 @@
+//! Particle effects and sound actions.
+//!
+//! An effect is a record of class `(52,0,115,0)` whose payload lists particle
+//! types (`(4,0,115,0)`); every particle type keeps numbers and the events
+//! (`(8,0,115,0)`) that spawn another type of the same effect or play a sound.
+//! A sound action (`(176,0,0,4)`) is the same event list under field 40, one
+//! event per recording. Item 71 of `System.psp` holds the target priority sets
+//! and item 86 the particle-map atlas.
+//!
+//! This module follows TowerHeart's `formats/effect/effect.cpp` (MIT).
+
+use anyhow::{Result, bail};
+use serde::Serialize;
+use treovl_base::{parse_chunk_elements, parse_typed_container};
+
+use crate::engine::format::read_length_prefixed_string;
+
+/// Class of an effect record.
+pub const EFFECT_CLASS: u32 = 0x0073_0034;
+/// Class of one particle type of an effect.
+pub const EMITTER_CLASS: u32 = 0x0073_0004;
+/// Class of one event of a particle type or a sound action.
+pub const EVENT_CLASS: u32 = 0x0073_0008;
+/// Class of a sound action record.
+pub const ACTION_CLASS: u32 = 0x0400_00B0;
+/// Class of one target priority set of item 71.
+pub const PRIORITY_SET_CLASS: u32 = 0x0046_003B;
+/// Class of a template link that names an effect.
+pub const EFFECT_LINK_CLASS: u32 = 0x0046_0756;
+/// Class of a template link that names a sound action.
+pub const SOUND_LINK_CLASS: u32 = 0x0046_0758;
+/// Top level item of `System.psp` that holds the particle map.
+pub const PARTICLE_MAP_ITEM: u32 = 86;
+/// Top level item of `System.psp` that holds the target priority sets.
+pub const TARGET_PRIORITIES_ITEM: u32 = 71;
+
+type Fields = Vec<(u32, Vec<u8>)>;
+
+/// One stored field of an emitter or an event, read by its size.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldKind {
+    Number,
+    Vec3,
+    Text,
+    Byte,
+    List,
+    Raw,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Field {
+    pub id: u32,
+    pub kind: FieldKind,
+    pub size: usize,
+    pub as_int: i32,
+    pub as_float: f32,
+    pub vec3: [f32; 3],
+    pub text: String,
+    pub byte: u8,
+}
+
+impl Default for Field {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            kind: FieldKind::Raw,
+            size: 0,
+            as_int: 0,
+            as_float: 0.0,
+            vec3: [0.0; 3],
+            text: String::new(),
+            byte: 0,
+        }
+    }
+}
+
+/// A colour as the records pack it: red in the low byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Event {
+    pub id: i32,
+    pub name: String,
+    pub fields: Vec<Field>,
+    /// Field 50 when it is not -1: the particle type this event spawns.
+    pub target_emitter: Option<i32>,
+    /// Chunk of the sound record the event plays, from field 70.
+    pub sound_chunk: String,
+    pub sound_name: String,
+}
+
+impl Event {
+    pub fn field(&self, id: u32) -> Option<&Field> {
+        find_field(&self.fields, id)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Emitter {
+    pub id: i32,
+    pub name: String,
+    pub fields: Vec<Field>,
+    pub next_event_id: i32,
+    pub events: Vec<Event>,
+}
+
+impl Emitter {
+    pub fn field(&self, id: u32) -> Option<&Field> {
+        find_field(&self.fields, id)
+    }
+
+    /// Cells of the particle map, when the record names one.
+    pub fn image_min(&self) -> Option<i32> {
+        number_of(&self.fields, 52)
+    }
+
+    pub fn image_max(&self) -> Option<i32> {
+        number_of(&self.fields, 59)
+    }
+
+    pub fn color_min(&self) -> Option<Rgb> {
+        number_of(&self.fields, 58).map(unpack_rgb)
+    }
+
+    pub fn color_max(&self) -> Option<Rgb> {
+        number_of(&self.fields, 69).map(unpack_rgb)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Effect {
+    pub name: String,
+    pub global_id: u32,
+    pub flag: u8,
+    pub next_emitter_id: i32,
+    pub emitters: Vec<Emitter>,
+}
+
+impl Effect {
+    pub fn emitter(&self, id: i32) -> Option<&Emitter> {
+        self.emitters.iter().find(|emitter| emitter.id == id)
+    }
+
+    pub fn event_count(&self) -> usize {
+        self.emitters.iter().map(|emitter| emitter.events.len()).sum()
+    }
+}
+
+/// A sound action: the events it is made of, each playing one recording.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Action {
+    pub name: String,
+    pub global_id: u32,
+    pub flag: u8,
+    pub next_event_id: i32,
+    pub max_simultaneous: Option<i32>,
+    pub next_delay: Option<f32>,
+    pub next_delay_spread: Option<f32>,
+    pub events: Vec<Event>,
+}
+
+/// One set of item 71: the weights a character gives its target kinds.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TargetPrioritySet {
+    pub id: i32,
+    pub name: String,
+    pub brown: Option<i32>,
+    pub red: Option<i32>,
+    pub green: Option<i32>,
+    pub blue: Option<i32>,
+    pub others: Option<i32>,
+    pub overlord: Option<i32>,
+    pub fields: Vec<Field>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TargetPriorities {
+    pub range: f32,
+    pub flag: u8,
+    pub next_set_id: i32,
+    pub range_two: f32,
+    pub sets: Vec<TargetPrioritySet>,
+}
+
+/// One cell of the particle map: the left and right u, the bottom and top v,
+/// v growing downwards, each edge half a texel inside the cell.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct AtlasCell {
+    pub left: f32,
+    pub bottom: f32,
+    pub right: f32,
+    pub top: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ParticleMap {
+    pub magic: String,
+    pub cells: Vec<AtlasCell>,
+}
+
+/// An effect or a sound action an object template names.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EffectLink {
+    pub host_field: u32,
+    pub sound: bool,
+    pub global_id: u32,
+    pub name: String,
+    pub bone: String,
+    pub offset: [f32; 3],
+}
+
+fn u32_at(data: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn i32_at(data: &[u8], at: usize) -> Option<i32> {
+    Some(i32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn f32_at(data: &[u8], at: usize) -> Option<f32> {
+    Some(f32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn read_u32(data: &[u8]) -> Option<u32> {
+    u32_at(data, 0)
+}
+
+fn read_i32(data: &[u8]) -> Option<i32> {
+    i32_at(data, 0)
+}
+
+fn read_f32(data: &[u8]) -> Option<f32> {
+    f32_at(data, 0)
+}
+
+fn read_string(data: &[u8]) -> String {
+    read_length_prefixed_string(data).unwrap_or_default()
+}
+
+fn field(fields: &Fields, id: u32) -> Option<&[u8]> {
+    fields
+        .iter()
+        .find(|(field_id, _)| *field_id == id)
+        .map(|(_, payload)| payload.as_slice())
+}
+
+fn find_field(fields: &[Field], id: u32) -> Option<&Field> {
+    fields.iter().find(|field| field.id == id)
+}
+
+fn number_of(fields: &[Field], id: u32) -> Option<i32> {
+    find_field(fields, id)
+        .filter(|field| field.kind == FieldKind::Number)
+        .map(|field| field.as_int)
+}
+
+fn list(payload: &[u8]) -> Option<Fields> {
+    parse_chunk_elements(payload).ok().map(|(_, elements)| elements)
+}
+
+/// The empty wrapped list: a list of one entry holding an empty list.
+fn is_empty_wrapped_list(payload: &[u8]) -> bool {
+    payload == [1, 1, 0, 0]
+}
+
+fn read_field(id: u32, payload: &[u8]) -> Field {
+    let size = payload.len();
+    let mut field = Field {
+        id,
+        size,
+        ..Field::default()
+    };
+    if size == 4 && !is_empty_wrapped_list(payload) {
+        field.kind = FieldKind::Number;
+        field.as_int = read_i32(payload).unwrap_or(0);
+        field.as_float = read_f32(payload).unwrap_or(0.0);
+        return field;
+    }
+    if size == 1 {
+        field.kind = FieldKind::Byte;
+        field.byte = payload[0];
+        return field;
+    }
+    if let Some(text) = read_text(payload) {
+        field.kind = FieldKind::Text;
+        field.text = text;
+        return field;
+    }
+    if size == 12 {
+        field.kind = FieldKind::Vec3;
+        field.vec3 = [
+            f32_at(payload, 0).unwrap_or(0.0),
+            f32_at(payload, 4).unwrap_or(0.0),
+            f32_at(payload, 8).unwrap_or(0.0),
+        ];
+        return field;
+    }
+    if let Some(entries) = list(payload)
+        && !entries.is_empty()
+    {
+        field.kind = FieldKind::List;
+    }
+    field
+}
+
+/// An i32 length followed by that many printable characters, a trailing zero
+/// allowed inside the count.
+fn read_text(payload: &[u8]) -> Option<String> {
+    if payload.len() < 5 {
+        return None;
+    }
+    let length = read_i32(payload)?;
+    if length < 0 || length as usize + 4 != payload.len() {
+        return None;
+    }
+    let mut text = &payload[4..4 + length as usize];
+    while text.last() == Some(&0) {
+        text = &text[..text.len() - 1];
+    }
+    let trimmed = text;
+    if trimmed.is_empty() || !trimmed.iter().all(|byte| byte.is_ascii_graphic() || *byte == b' ') {
+        return None;
+    }
+    Some(String::from_utf8_lossy(trimmed).into_owned())
+}
+
+fn unpack_rgb(packed: i32) -> Rgb {
+    let bits = packed as u32;
+    Rgb {
+        r: (bits & 0xFF) as u8,
+        g: ((bits >> 8) & 0xFF) as u8,
+        b: ((bits >> 16) & 0xFF) as u8,
+    }
+}
+
+/// A record: its class and its fields.
+struct Record {
+    class: u32,
+    fields: Fields,
+}
+
+fn record(blob: &[u8]) -> Option<Record> {
+    let (class, fields) = parse_typed_container(blob).ok()?;
+    Some(Record { class, fields })
+}
+
+/// The records of a wrapped list `{10 next id, 1 -> records}`.
+struct WrappedRecords {
+    next_id: i32,
+    records: Vec<Record>,
+}
+
+fn wrapped_records(payload: &[u8], what: &str) -> Result<WrappedRecords> {
+    let wrapper = list(payload).ok_or_else(|| anyhow::anyhow!("the {what} wrapper is not a list"))?;
+    let next_id = field(&wrapper, 10).and_then(read_i32).unwrap_or(0);
+    let inner = field(&wrapper, 1)
+        .ok_or_else(|| anyhow::anyhow!("the {what} list has no entry 1"))?;
+    if inner.len() <= 1 {
+        return Ok(WrappedRecords {
+            next_id,
+            records: Vec::new(),
+        });
+    }
+    let entries =
+        list(inner).ok_or_else(|| anyhow::anyhow!("the {what} records are not a list"))?;
+    let mut records = Vec::with_capacity(entries.len());
+    for (id, blob) in entries {
+        let parsed = record(&blob)
+            .ok_or_else(|| anyhow::anyhow!("entry {id} of the {what} list is not a record"))?;
+        records.push(parsed);
+    }
+    Ok(WrappedRecords { next_id, records })
+}
+
+fn parse_event(record: Record) -> Result<Event> {
+    if record.class != EVENT_CLASS {
+        bail!("an event record has the class 0x{:08X}", record.class);
+    }
+    let fields: Vec<Field> = record
+        .fields
+        .iter()
+        .map(|(id, payload)| read_field(*id, payload))
+        .collect();
+    let mut event = Event {
+        id: number_of(&fields, 1).unwrap_or(-1),
+        name: find_field(&fields, 2)
+            .filter(|field| field.kind == FieldKind::Text)
+            .map(|field| field.text.clone())
+            .unwrap_or_default(),
+        fields,
+        target_emitter: number_of_current(&record.fields, 50).filter(|id| *id >= 0),
+        sound_chunk: String::new(),
+        sound_name: String::new(),
+    };
+    if let Some(payload) = field(&record.fields, 70)
+        && payload.len() > 1
+        && let Some(link) = list(payload)
+    {
+        event.sound_chunk = field(&link, 20).map(read_string).unwrap_or_default();
+        event.sound_name = field(&link, 21).map(read_string).unwrap_or_default();
+    }
+    Ok(event)
+}
+
+fn number_of_current(fields: &Fields, id: u32) -> Option<i32> {
+    field(fields, id).and_then(read_i32)
+}
+
+fn parse_emitter(record: Record) -> Result<Emitter> {
+    if record.class != EMITTER_CLASS {
+        bail!("a particle type record has the class 0x{:08X}", record.class);
+    }
+    let fields: Vec<Field> = record
+        .fields
+        .iter()
+        .map(|(id, payload)| read_field(*id, payload))
+        .collect();
+    let mut emitter = Emitter {
+        id: number_of(&fields, 1).unwrap_or(-1),
+        name: find_field(&fields, 2)
+            .filter(|field| field.kind == FieldKind::Text)
+            .map(|field| field.text.clone())
+            .unwrap_or_default(),
+        fields,
+        next_event_id: 0,
+        events: Vec::new(),
+    };
+    if let Some(payload) = field(&record.fields, 50)
+        && !is_empty_wrapped_list(payload)
+    {
+        let wrapped = wrapped_records(payload, "event")?;
+        emitter.next_event_id = wrapped.next_id;
+        emitter.events = wrapped
+            .records
+            .into_iter()
+            .map(parse_event)
+            .collect::<Result<_>>()?;
+    }
+    Ok(emitter)
+}
+
+/// Reads an effect record. `name` is the record's cached name, when the caller
+/// has one.
+pub fn parse_effect(data: &[u8], name: &str) -> Result<Effect> {
+    let record = record(data).ok_or_else(|| anyhow::anyhow!("not a typed container"))?;
+    if record.class != EFFECT_CLASS {
+        bail!("0x{:08X} is not an effect record", record.class);
+    }
+    let mut effect = Effect {
+        name: name.to_string(),
+        global_id: field(&record.fields, 22).and_then(read_u32).unwrap_or(0),
+        flag: field(&record.fields, 23)
+            .and_then(|payload| payload.first())
+            .copied()
+            .unwrap_or(0),
+        next_emitter_id: 0,
+        emitters: Vec::new(),
+    };
+    let payload = field(&record.fields, 1)
+        .ok_or_else(|| anyhow::anyhow!("no payload list in field 1"))?;
+    let outer = list(payload).ok_or_else(|| anyhow::anyhow!("field 1 is not a list"))?;
+    let emitters = field(&outer, 30)
+        .ok_or_else(|| anyhow::anyhow!("the payload holds no field 30"))?;
+    let wrapped = wrapped_records(emitters, "particle type")?;
+    effect.next_emitter_id = wrapped.next_id;
+    effect.emitters = wrapped
+        .records
+        .into_iter()
+        .map(parse_emitter)
+        .collect::<Result<_>>()?;
+    Ok(effect)
+}
+
+/// Reads a sound action record.
+pub fn parse_action(data: &[u8], name: &str) -> Result<Action> {
+    let record = record(data).ok_or_else(|| anyhow::anyhow!("not a typed container"))?;
+    if record.class != ACTION_CLASS {
+        bail!("0x{:08X} is not a sound action record", record.class);
+    }
+    let mut action = Action {
+        name: name.to_string(),
+        global_id: field(&record.fields, 22).and_then(read_u32).unwrap_or(0),
+        flag: field(&record.fields, 23)
+            .and_then(|payload| payload.first())
+            .copied()
+            .unwrap_or(0),
+        next_event_id: 0,
+        max_simultaneous: None,
+        next_delay: None,
+        next_delay_spread: None,
+        events: Vec::new(),
+    };
+    let payload = field(&record.fields, 40)
+        .ok_or_else(|| anyhow::anyhow!("no event list in field 40"))?;
+    let holder = list(payload).ok_or_else(|| anyhow::anyhow!("field 40 is not a list"))?;
+    action.max_simultaneous = field(&holder, 20).and_then(read_i32);
+    action.next_delay = field(&holder, 21).and_then(read_f32);
+    action.next_delay_spread = field(&holder, 22).and_then(read_f32);
+    let wrapped = wrapped_records(payload, "event")?;
+    action.next_event_id = wrapped.next_id;
+    action.events = wrapped
+        .records
+        .into_iter()
+        .map(parse_event)
+        .collect::<Result<_>>()?;
+    Ok(action)
+}
+
+fn parse_priority_set(record: Record) -> Result<TargetPrioritySet> {
+    if record.class != PRIORITY_SET_CLASS {
+        bail!("a target priority set has the class 0x{:08X}", record.class);
+    }
+    let fields: Vec<Field> = record
+        .fields
+        .iter()
+        .map(|(id, payload)| read_field(*id, payload))
+        .collect();
+    Ok(TargetPrioritySet {
+        id: number_of(&fields, 1).unwrap_or(-1),
+        name: find_field(&fields, 2)
+            .filter(|field| field.kind == FieldKind::Text)
+            .map(|field| field.text.clone())
+            .unwrap_or_default(),
+        brown: number_of(&fields, 20),
+        red: number_of(&fields, 21),
+        green: number_of(&fields, 22),
+        blue: number_of(&fields, 23),
+        others: number_of(&fields, 25),
+        overlord: number_of(&fields, 26),
+        fields,
+    })
+}
+
+/// Reads item 71 of `System.psp`: `{40 f32, 43 byte, 45 -> {10 next id, 1 -> sets}, 46 f32}`.
+pub fn parse_target_priorities(data: &[u8]) -> Result<TargetPriorities> {
+    let fields = list(data).ok_or_else(|| anyhow::anyhow!("item 71 is not a list"))?;
+    let mut priorities = TargetPriorities {
+        range: field(&fields, 40).and_then(read_f32).unwrap_or(0.0),
+        flag: field(&fields, 43)
+            .and_then(|payload| payload.first())
+            .copied()
+            .unwrap_or(0),
+        next_set_id: 0,
+        range_two: field(&fields, 46).and_then(read_f32).unwrap_or(0.0),
+        sets: Vec::new(),
+    };
+    let sets = field(&fields, 45)
+        .ok_or_else(|| anyhow::anyhow!("item 71 holds no set list in field 45"))?;
+    let wrapped = wrapped_records(sets, "target priority set")?;
+    priorities.next_set_id = wrapped.next_id;
+    priorities.sets = wrapped
+        .records
+        .into_iter()
+        .map(parse_priority_set)
+        .collect::<Result<_>>()?;
+    Ok(priorities)
+}
+
+/// Reads the particle map table: a magic, one byte, then sixteen bytes per cell.
+pub fn parse_particle_map(table: &[u8]) -> Result<ParticleMap> {
+    if table.len() < 5 {
+        bail!("a particle map holds at least a magic and a version byte");
+    }
+    let magic = &table[..4];
+    if !magic.iter().all(|byte| byte.is_ascii_graphic()) {
+        bail!("a particle map starts with a printable magic");
+    }
+    let body = &table[5..];
+    if !body.len().is_multiple_of(16) {
+        bail!(
+            "a particle map holds sixteen bytes per cell, {} bytes do not divide",
+            body.len()
+        );
+    }
+    let cells = body
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .map(|cell| AtlasCell {
+            left: f32_at(cell, 0).unwrap_or(0.0),
+            bottom: f32_at(cell, 4).unwrap_or(0.0),
+            right: f32_at(cell, 8).unwrap_or(0.0),
+            top: f32_at(cell, 12).unwrap_or(0.0),
+        })
+        .collect();
+    Ok(ParticleMap {
+        magic: String::from_utf8_lossy(magic).into_owned(),
+        cells,
+    })
+}
+
+/// Every effect or sound link of an object template record.
+pub fn effect_links_of(template: &[u8]) -> Vec<EffectLink> {
+    let Some(template_record) = record(template) else {
+        return Vec::new();
+    };
+    let mut links = Vec::new();
+    for (host_field, payload) in &template_record.fields {
+        if payload.len() < 8 {
+            continue;
+        }
+        let Some(outer) = list(payload) else {
+            continue;
+        };
+        if outer.len() != 1 || outer[0].0 != 1 || outer[0].1.len() <= 1 {
+            continue;
+        }
+        let Some(records) = list(&outer[0].1) else {
+            continue;
+        };
+        for (_, blob) in &records {
+            let Some(inner) = record(blob) else {
+                break;
+            };
+            let class = inner.class.to_le_bytes();
+            if class[1] != 7 || class[2] != 70 || class[3] != 0 {
+                break;
+            }
+            let sound = inner.class == SOUND_LINK_CLASS;
+            if !sound && inner.class != EFFECT_LINK_CLASS {
+                continue;
+            }
+            let mut link = EffectLink {
+                host_field: *host_field,
+                sound,
+                global_id: 0,
+                name: String::new(),
+                bone: field(&inner.fields, 22).map(read_string).unwrap_or_default(),
+                offset: [0.0; 3],
+            };
+            if let Some(target) = field(&inner.fields, 40)
+                && let Some(target) = list(target)
+            {
+                if let Some(reference) = field(&target, 20)
+                    && let Some(reference) = list(reference)
+                {
+                    link.global_id = field(&reference, 19).and_then(read_u32).unwrap_or(0);
+                    link.name = field(&reference, 20).map(read_string).unwrap_or_default();
+                }
+                if let Some(offset) = field(&target, 21) {
+                    link.offset = [
+                        f32_at(offset, 0).unwrap_or(0.0),
+                        f32_at(offset, 4).unwrap_or(0.0),
+                        f32_at(offset, 8).unwrap_or(0.0),
+                    ];
+                }
+            }
+            links.push(link);
+        }
+    }
+    links
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::assets::{build_chunk_from_elements, build_typed_container};
+
+    fn table(entries: &[(u32, Vec<u8>)]) -> Vec<u8> {
+        build_chunk_from_elements(true, entries)
+    }
+
+    fn record_bytes(class: u32, entries: &[(u32, Vec<u8>)]) -> Vec<u8> {
+        build_typed_container(class, entries)
+    }
+
+    fn text(value: &str) -> Vec<u8> {
+        let mut out = (value.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(value.as_bytes());
+        out
+    }
+
+    fn number(value: i32) -> Vec<u8> {
+        value.to_le_bytes().to_vec()
+    }
+
+    fn wrapper(next: i32, records: Vec<Vec<u8>>) -> Vec<u8> {
+        let records: Vec<_> = records
+            .into_iter()
+            .enumerate()
+            .map(|(index, blob)| (index as u32 + 1, blob))
+            .collect();
+        table(&[(10, number(next)), (1, table(&records))])
+    }
+
+    fn event_record(id: i32, name: &str, target: i32) -> Vec<u8> {
+        record_bytes(
+            EVENT_CLASS,
+            &[
+                (1, number(id)),
+                (2, text(name)),
+                (50, number(target)),
+                (
+                    70,
+                    table(&[(20, text("[OVERLORD]SFX\\304")), (21, text("Hit"))]),
+                ),
+            ],
+        )
+    }
+
+    fn emitter_record(id: i32, name: &str) -> Vec<u8> {
+        record_bytes(
+            EMITTER_CLASS,
+            &[
+                (1, number(id)),
+                (2, text(name)),
+                (52, number(3)),
+                (59, number(4)),
+                (58, number(0x0011_2233)),
+                (50, wrapper(3, vec![event_record(1, "Spawn", 2)])),
+            ],
+        )
+    }
+
+    fn effect_record() -> Vec<u8> {
+        record_bytes(
+            EFFECT_CLASS,
+            &[
+                (22, 77u32.to_le_bytes().to_vec()),
+                (23, vec![1]),
+                (1, table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))])),
+            ],
+        )
+    }
+
+    #[test]
+    fn effect_reads_particle_types_and_events() {
+        let effect = parse_effect(&effect_record(), "Fire").unwrap();
+        assert_eq!(effect.name, "Fire");
+        assert_eq!(effect.global_id, 77);
+        assert_eq!(effect.flag, 1);
+        assert_eq!(effect.next_emitter_id, 2);
+        assert_eq!(effect.emitters.len(), 1);
+        let emitter = &effect.emitters[0];
+        assert_eq!(emitter.id, 2);
+        assert_eq!(emitter.name, "Starter");
+        assert_eq!(emitter.image_min(), Some(3));
+        assert_eq!(
+            emitter.color_min(),
+            Some(Rgb {
+                r: 0x33,
+                g: 0x22,
+                b: 0x11
+            })
+        );
+        assert_eq!(emitter.events.len(), 1);
+        let event = &emitter.events[0];
+        assert_eq!(event.name, "Spawn");
+        assert_eq!(event.target_emitter, Some(2));
+        assert_eq!(event.sound_name, "Hit");
+        assert_eq!(effect.event_count(), 1);
+    }
+
+    #[test]
+    fn action_reads_its_event_list() {
+        let data = record_bytes(
+            ACTION_CLASS,
+            &[
+                (22, 9u32.to_le_bytes().to_vec()),
+                (
+                    40,
+                    table(&[
+                        (10, number(2)),
+                        (20, number(4)),
+                        (21, 0.5f32.to_le_bytes().to_vec()),
+                        (22, 0.25f32.to_le_bytes().to_vec()),
+                        (1, table(&[(1, event_record(1, "Hit", -1))])),
+                    ]),
+                ),
+            ],
+        );
+        let action = parse_action(&data, "Beetle Walk").unwrap();
+        assert_eq!(action.global_id, 9);
+        assert_eq!(action.max_simultaneous, Some(4));
+        assert_eq!(action.next_delay, Some(0.5));
+        assert_eq!(action.next_delay_spread, Some(0.25));
+        assert_eq!(action.next_event_id, 2);
+        assert_eq!(action.events.len(), 1);
+        assert_eq!(action.events[0].name, "Hit");
+    }
+
+    #[test]
+    fn particle_map_reads_sixteen_bytes_per_cell() {
+        let mut table = b"CPT_".to_vec();
+        table.push(0);
+        table.extend_from_slice(&[0.0f32.to_le_bytes(), 1.0f32.to_le_bytes(), 2.0f32.to_le_bytes(), 3.0f32.to_le_bytes()].concat());
+        let map = parse_particle_map(&table).unwrap();
+        assert_eq!(map.magic, "CPT_");
+        assert_eq!(map.cells.len(), 1);
+        assert_eq!(map.cells[0].right, 2.0);
+        assert!(parse_particle_map(&table[..10]).is_err());
+    }
+
+    #[test]
+    fn shipped_effects_parse() {
+        let path = treovl_base::data::test_game_root().join("Resources/FXlibrary.prp");
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
+        let (mut effects, mut events, mut skipped) = (0usize, 0usize, 0usize);
+        let mut offset = 0usize;
+        while offset + 4 <= data.len() {
+            if u32_at(&data, offset) == Some(EFFECT_CLASS) {
+                match parse_effect(&data[offset..], "") {
+                    Ok(effect) if effect.flag == 1 && !effect.emitters.is_empty() => {
+                        effects += 1;
+                        events += effect.event_count();
+                    }
+                    _ => skipped += 1,
+                }
+            }
+            offset += 4;
+        }
+        println!("{effects} effects, {events} events, {skipped} other matches");
+        // 171 aligned effect containers in the file, of which 139 carry the
+        // game's flag byte and at least one particle type.
+        assert!(effects > 130, "only {effects} effects");
+        assert!(events > 900, "only {events} events");
+    }
+
+    #[test]
+    fn effect_refuses_another_class() {
+        let data = record_bytes(EVENT_CLASS, &[(1, number(1))]);
+        assert!(parse_effect(&data, "").is_err());
+    }
+}

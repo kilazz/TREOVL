@@ -382,6 +382,17 @@ pub enum Commands {
         /// .bik file
         video: PathBuf,
     },
+    /// Read particle effects and sound actions of a pack or a record chunk
+    InspectEffect {
+        /// Pack file or one effect / action record
+        file: PathBuf,
+        /// Print JSON instead of a summary
+        #[arg(long)]
+        json: bool,
+        /// Maximum effects and actions to print
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
     /// Read the shipped string tables (Language/*.8ld) and resolve a key
     InspectL10n {
         /// Game root, or one .8ld file
@@ -1253,6 +1264,63 @@ pub fn handle_cli() -> Result<()> {
             sidecar.encode_mp4(&video, &output, duration)?;
             let size = fs::metadata(&output).map(|meta| meta.len()).unwrap_or(0);
             println!("[+] MP4 written: {} ({size} bytes)", output.display());
+        }
+        Commands::InspectEffect { file, json, limit } => {
+            use treovl_core::engine::assets::logic::effect::{
+                ACTION_CLASS, Action, EFFECT_CLASS, Effect, parse_action, parse_effect,
+            };
+            let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+            let mut effects: Vec<Effect> = Vec::new();
+            let mut actions: Vec<Action> = Vec::new();
+            let mut offset = 0usize;
+            while offset + 4 <= data.len() {
+                let class = u32::from_le_bytes(data[offset..offset + 4].try_into()?);
+                if class == EFFECT_CLASS
+                    && let Ok(effect) = parse_effect(&data[offset..], "")
+                    && !effect.emitters.is_empty()
+                {
+                    effects.push(effect);
+                } else if class == ACTION_CLASS
+                    && let Ok(action) = parse_action(&data[offset..], "")
+                    && !action.events.is_empty()
+                {
+                    actions.push(action);
+                }
+                offset += 4;
+            }
+            if json {
+                let value = serde_json::json!({ "effects": effects, "actions": actions });
+                println!("{}", serde_json::to_string_pretty(&value)?);
+            } else {
+                println!("Effects: {}", effects.len());
+                println!("Actions: {}", actions.len());
+                for effect in effects.iter().take(limit) {
+                    println!(
+                        "  effect id={} flag={} emitters={} events={}",
+                        effect.global_id,
+                        effect.flag,
+                        effect.emitters.len(),
+                        effect.event_count()
+                    );
+                    for emitter in &effect.emitters {
+                        println!(
+                            "    particle {:3} {:24} events={}",
+                            emitter.id,
+                            emitter.name,
+                            emitter.events.len()
+                        );
+                    }
+                }
+                for action in actions.iter().take(limit) {
+                    println!(
+                        "  action id={} events={} max={:?} delay={:?}",
+                        action.global_id,
+                        action.events.len(),
+                        action.max_simultaneous,
+                        action.next_delay
+                    );
+                }
+            }
         }
         Commands::InspectL10n {
             path,

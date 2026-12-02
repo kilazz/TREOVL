@@ -34,6 +34,7 @@ No Slint feature flag.
 | Bink headers (`inspect-video`) | works, no frame decoding |
 | Bink 1 frame image (`decode-video-frame`) | sidecar `ffmpeg.exe` (`bin/ffmpeg/`), optional; Bink 2 refused |
 | Bink 1 → MP4 (`encode-video`) | H.264/AAC, sidecar ffmpeg; Bink 2 refused |
+| Particle effects, sound actions (`inspect-effect`) | typed emitters/events, sound links, particle map, target priorities |
 | Shipped string tables (`inspect-l10n`) | `.8ld` cipher, `Language.dat`, `TAG@SCENE ID@TEXT ID` index, 5 languages |
 | UI layouts (`inspect-ui-layout`), control trees | works |
 | System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |

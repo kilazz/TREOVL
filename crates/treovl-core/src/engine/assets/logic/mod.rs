@@ -1,5 +1,6 @@
 //! Logic and scripting assets: event graphs, Lua scripts, 8LD bytecode, parameters and VFX.
 
+pub mod effect;
 pub mod event;
 pub mod localization;
 pub mod lua;
