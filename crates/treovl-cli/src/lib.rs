@@ -12,6 +12,7 @@ use treovl_core::engine::assets::dta::{
 };
 use treovl_core::engine::assets::lua::{disassemble_lua_bytecode, inspect_lua_bytecode};
 use treovl_core::engine::assets::ui::layout::UiControl;
+use treovl_core::engine::format::parse_raw_container_table;
 use treovl_core::engine::assets::map::{
     assemble_level_scene_glb, export_level_to_glb, parse_omp_map,
 };
@@ -301,6 +302,20 @@ pub enum Commands {
         /// Keep fractional numerals at double precision instead of the game's float precision
         #[arg(long)]
         double: bool,
+    },
+    /// Patch one scalar field of a typed container, keeping every other byte
+    EditTableField {
+        /// Raw chunk file inside a System.psp project
+        chunk: PathBuf,
+        /// Field id to replace
+        field: u32,
+        /// New value: decimal i32, or hex bytes (0x...)
+        value: String,
+        /// Output file (the source is never modified)
+        output: PathBuf,
+        /// Read the value as an f32 instead of an integer
+        #[arg(long)]
+        float: bool,
     },
     /// Inspect System.psp data tables with imported field names
     InspectSystemTables {
@@ -929,6 +944,31 @@ pub fn handle_cli() -> Result<()> {
             fs::write(&output, &bytes)?;
             println!("[+] Lua bytecode written: {} bytes", bytes.len());
         }
+        Commands::EditTableField {
+            chunk,
+            field,
+            value,
+            output,
+            float,
+        } => {
+            let bytes = fs::read(&chunk)?;
+            let new_bytes = if float {
+                let number: f32 = value.parse().with_context(|| format!("invalid f32: {value}"))?;
+                number.to_le_bytes().to_vec()
+            } else if let Some(hex) = value.strip_prefix("0x") {
+                hex::decode(hex).with_context(|| format!("invalid hex bytes: {value}"))?
+            } else {
+                let number: i32 = value.parse().with_context(|| format!("invalid i32: {value}"))?;
+                number.to_le_bytes().to_vec()
+            };
+            let patched = patch_typed_field(&bytes, field, &new_bytes)?;
+            fs::write(&output, &patched)?;
+            println!(
+                "[+] Field {field} patched ({} bytes), wrote {}",
+                new_bytes.len(),
+                output.display()
+            );
+        }
         Commands::InspectSystemTables {
             project,
             item,
@@ -1148,4 +1188,69 @@ pub fn handle_cli() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Replace the payload of one field of a typed container. The value must have
+/// exactly the same length, so the container table and every other byte stay
+/// untouched. Used for scalar fields of unpacked System.psp records.
+fn patch_typed_field(data: &[u8], field_id: u32, value: &[u8]) -> Result<Vec<u8>> {
+    if data.len() < 5 {
+        anyhow::bail!("chunk is too short to be a typed container");
+    }
+    let table = parse_raw_container_table(data, 4, false)?;
+    let mut found = None;
+    for (index, entry) in table.entries.iter().enumerate() {
+        if entry.id != field_id {
+            continue;
+        }
+        let start = table.data_start + entry.offset;
+        let end = table
+            .entries
+            .get(index + 1)
+            .map(|next| table.data_start + next.offset)
+            .unwrap_or(data.len());
+        found = Some((start, end));
+        break;
+    }
+    let (start, end) = found.with_context(|| format!("field {field_id} not found"))?;
+    if end - start != value.len() {
+        anyhow::bail!(
+            "field {field_id} holds {} bytes, the new value has {}",
+            end - start,
+            value.len()
+        );
+    }
+    let mut out = data.to_vec();
+    out[start..end].copy_from_slice(value);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod table_edit_tests {
+    use super::*;
+    use treovl_core::engine::assets::build_typed_container;
+
+    #[test]
+    fn patches_one_field_without_touching_the_rest() {
+        let original = build_typed_container(
+            0x0041004B,
+            &[
+                (20, b"\x03\0\0\0old".to_vec()),
+                (21, 42i32.to_le_bytes().to_vec()),
+                (22, vec![1, 2, 3, 4]),
+            ],
+        );
+        let patched = patch_typed_field(&original, 21, &99i32.to_le_bytes()).unwrap();
+        assert_eq!(patched.len(), original.len());
+        assert_ne!(patched, original);
+        let (_, fields) = treovl_core::engine::assets::parse_typed_container(&patched).unwrap();
+        assert_eq!(fields[1], (21, 99i32.to_le_bytes().to_vec()));
+        assert_eq!(fields[2], (22, vec![1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn refuses_a_size_change() {
+        let original = build_typed_container(0x0041004B, &[(21, vec![1, 2, 3, 4])]);
+        assert!(patch_typed_field(&original, 21, &[1, 2]).is_err());
+    }
 }

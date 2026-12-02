@@ -4711,3 +4711,11 @@ The imported `systemTables` field names are now reachable from the CLI:
 It walks `data/0/<item>/...`, parses each typed container and prints its raw
 fields with the table name recovered from the imported schema (for example
 item 60 = `minionSettings`). Editing individual table fields is not ported.
+## 16. Editing System table fields
+
+`TREOVL.exe edit-table-field <chunk> <field-id> <value> <output> [--float]`
+replaces one scalar field of a typed container. The value is a decimal i32, an
+f32 with `--float`, or explicit hex bytes with a `0x` prefix. It must have the
+same byte length as the stored field: the container table is not rewritten, so
+every other byte is preserved. Verified on an unpacked `System.psp` record: a
+4-byte field changed, the rest of the 19-byte chunk stayed identical.

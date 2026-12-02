@@ -28,6 +28,7 @@ No Slint feature flag.
 | Lua 5.0.3 source → game bytecode (`compile-lua`) | native, vendored C (MIT) |
 | Save slots (`inspect-save`), meta table | works |
 | UI layouts (`inspect-ui-layout`), control trees | works |
+| System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |
 | Level terrain GPU bake, soil/cliff mask, debug views | works (approximation, see below) |
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
 
