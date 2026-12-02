@@ -1347,6 +1347,7 @@ pub fn handle_cli() -> Result<()> {
             use treovl_core::engine::assets::logic::effect::{
                 ACTION_CLASS, Action, EFFECT_CLASS, Effect, actions_of_pack, effects_of_pack,
                 parse_action, parse_action_slots, parse_effect, priority_links_of,
+                priority_links_of_pack,
             };
             use treovl_core::engine::assets::logic::text_tables::pack_items;
             let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
@@ -1377,13 +1378,10 @@ pub fn handle_cli() -> Result<()> {
             }
             let template_links = if links {
                 if pack.is_some() {
-                    anyhow::bail!(
-                        "{} is a pack: pass one object template record, since locating \
-                         templates inside packs is not ported yet",
-                        file.display()
-                    );
+                    priority_links_of_pack(&data)?
+                } else {
+                    priority_links_of(&data)
                 }
-                priority_links_of(&data)
             } else {
                 Vec::new()
             };

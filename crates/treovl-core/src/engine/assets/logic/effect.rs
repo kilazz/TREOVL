@@ -696,28 +696,80 @@ pub fn effect_links_of(template: &[u8]) -> Vec<EffectLink> {
     links
 }
 
-/// The records of one class that a pack contains, in file order.
-///
-/// The namespace items nest their records inside larger containers, so the
-/// class dword is located on the four byte grid and the record is parsed from
-/// there; a match that does not parse as a record of that class is skipped.
-fn records_of_class(data: &[u8], class: u32) -> Vec<Vec<u8>> {
-    let mut found = Vec::new();
-    let mut offset = 0usize;
-    while offset + 4 <= data.len() {
-        if u32_at(data, offset) == Some(class) {
-            found.push(data[offset..].to_vec());
-        }
-        offset += 4;
+/// Top level items of a pack that never hold asset records: the string tables,
+/// the editor data and the main record list itself.
+const NAMESPACE_SKIP: [u32; 5] = [19, 20, 22, 26, 28];
+/// Top level item of a pack that holds the main record list.
+const RECORDS_ITEM: u32 = 26;
+
+/// One record stored in a namespace of a pack.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackRecord {
+    /// The record's class dword.
+    pub class: u32,
+    /// Field 21, the name the pack caches for the record, when it has one.
+    pub name: String,
+    /// The record itself, class dword first.
+    pub blob: Vec<u8>,
+}
+
+/// The records of one namespace item: a list `{20 number, 21 -> {1 -> records}}`,
+/// or the main list of item 26. The chunk parser drops the one-entry wrapper
+/// (`01 01 00`), so what is left in both cases is the list of records itself.
+fn records_in_item(payload: &[u8], item_id: u32) -> Vec<PackRecord> {
+    let Some((_, outer)) = parse_chunk_elements(payload).ok() else {
+        return Vec::new();
+    };
+    let entries = if field(&outer, 20).is_some() && field(&outer, 21).is_some() {
+        let Some(records) = field(&outer, 21).and_then(list) else {
+            return Vec::new();
+        };
+        records
+    } else if item_id == RECORDS_ITEM {
+        outer
+    } else {
+        // Other top level items are tables and editor data, not namespaces.
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (_, blob) in &entries {
+        let Some(record) = record(blob) else {
+            continue;
+        };
+        out.push(PackRecord {
+            class: record.class,
+            name: field(&record.fields, 21).map(read_string).unwrap_or_default(),
+            blob: blob.clone(),
+        });
     }
-    found
+    out
+}
+
+/// Every record a pack keeps in its namespaces, in file order.
+///
+/// The namespace items nest their records inside their own containers, so the
+/// containers are walked instead of the bytes being scanned: a record that is
+/// not stored on the four byte grid is still found.
+pub fn records_of_pack(data: &[u8]) -> Result<Vec<PackRecord>> {
+    let items = crate::engine::assets::logic::text_tables::pack_items(data)?;
+    let mut records = Vec::new();
+    for (id, payload) in items {
+        if NAMESPACE_SKIP.contains(&id) {
+            continue;
+        }
+        records.extend(records_in_item(&payload, id));
+    }
+    Ok(records)
 }
 
 /// The effects a pack contains.
 pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
     let mut effects = Vec::new();
-    for blob in records_of_class(data, EFFECT_CLASS) {
-        if let Ok(effect) = parse_effect(&blob, "")
+    for stored in records_of_pack(data)? {
+        if stored.class != EFFECT_CLASS {
+            continue;
+        }
+        if let Ok(effect) = parse_effect(&stored.blob, &stored.name)
             && effect.flag == 1
             && !effect.emitters.is_empty()
         {
@@ -730,8 +782,11 @@ pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
 /// The sound actions a pack contains.
 pub fn actions_of_pack(data: &[u8]) -> Result<Vec<Action>> {
     let mut actions = Vec::new();
-    for blob in records_of_class(data, ACTION_CLASS) {
-        if let Ok(action) = parse_action(&blob, "")
+    for stored in records_of_pack(data)? {
+        if stored.class != ACTION_CLASS {
+            continue;
+        }
+        if let Ok(action) = parse_action(&stored.blob, &stored.name)
             && !action.events.is_empty()
         {
             actions.push(action);
@@ -754,15 +809,14 @@ pub fn priority_links_of(template: &[u8]) -> Vec<PriorityLink> {
     let Some(list_entry) = field(&outer, 20) else {
         return Vec::new();
     };
-    let Some(wrapped) = list(list_entry) else {
+    // The behaviour list is wrapped in a one-entry container; the chunk
+    // parser drops that wrapper, so what is left is the records themselves.
+    let Some(records) = list(list_entry) else {
         return Vec::new();
     };
-    if wrapped.len() != 1 || wrapped[0].0 != 1 || wrapped[0].1.len() <= 1 {
+    if records.is_empty() {
         return Vec::new();
     }
-    let Some(records) = list(&wrapped[0].1) else {
-        return Vec::new();
-    };
     let mut links = Vec::new();
     for (_, blob) in &records {
         let Some(behaviour) = record(blob) else {
@@ -786,6 +840,16 @@ pub fn priority_links_of(template: &[u8]) -> Vec<PriorityLink> {
         });
     }
     links
+}
+
+/// Every behaviour of every template of a pack that names a target priority
+/// set, in file order.
+pub fn priority_links_of_pack(data: &[u8]) -> Result<Vec<PriorityLink>> {
+    let mut links = Vec::new();
+    for stored in records_of_pack(data)? {
+        links.extend(priority_links_of(&stored.blob));
+    }
+    Ok(links)
 }
 
 /// Reads item 78 of `System.psp`: the engine events bound to a record.
@@ -1009,7 +1073,7 @@ mod tests {
         );
         let template = record_bytes(
             0x0070_0028,
-            &[(112, table(&[(20, table(&[(1, table(&[(1, behaviour)]))]))]))],
+            &[(112, table(&[(20, table(&[(1, behaviour)]))]))],
         );
         let links = priority_links_of(&template);
         assert_eq!(links.len(), 1);
