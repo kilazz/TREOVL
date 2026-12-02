@@ -33,6 +33,7 @@ No Slint feature flag.
 | Audio: IMA ADPCM / MP3 → PCM16 WAV (`decode-audio`) | works |
 | Bink headers (`inspect-video`) | works, no frame decoding |
 | Bink 1 frame image (`decode-video-frame`) | sidecar `ffmpeg.exe` (`bin/ffmpeg/`), optional; Bink 2 refused |
+| Bink 1 → MP4 (`encode-video`) | H.264/AAC, sidecar ffmpeg; Bink 2 refused |
 | Shipped string tables (`inspect-l10n`) | `.8ld` cipher, `Language.dat`, `TAG@SCENE ID@TEXT ID` index, 5 languages |
 | UI layouts (`inspect-ui-layout`), control trees | works |
 | System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |

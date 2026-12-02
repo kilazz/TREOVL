@@ -36,7 +36,7 @@ pub use handle::*;
 pub use logic::{event, localization, lua, m8ld, parameter, spf, vfx};
 pub use media::{
     audio, audio_decode, facefx, facefx_animation, facefx_archive, material, texture, video,
-    video_decode, vpk,
+    video_decode, video_encode, vpk,
 };
 pub use socket::*;
 pub use ui::{cptx, font, layout, ui_sprite};

@@ -406,6 +406,16 @@ pub enum Commands {
         /// Output image (binary PPM)
         output: PathBuf,
     },
+    /// Export a Bink 1 video to MP4 through the ffmpeg sidecar
+    EncodeVideo {
+        /// .bik file (Bink 1)
+        video: PathBuf,
+        /// Output .mp4
+        output: PathBuf,
+        /// Export only the first N seconds
+        #[arg(long)]
+        duration: Option<f64>,
+    },
     /// Decode an IMA ADPCM wave file to 16-bit PCM
     DecodeAudio {
         /// Input WAV (possibly tag-17 IMA ADPCM)
@@ -1228,6 +1238,21 @@ pub fn handle_cli() -> Result<()> {
             } else {
                 println!("Decoding:  not Bink 1; only Bink 1 is decoded");
             }
+        }
+        Commands::EncodeVideo {
+            video,
+            output,
+            duration,
+        } => {
+            use treovl_core::engine::assets::video_decode::FfmpegSidecar;
+            let sidecar = FfmpegSidecar::locate().ok_or_else(|| {
+                anyhow::anyhow!(
+                    "ffmpeg sidecar not found: set TREOVL_FFMPEG or put ffmpeg.exe next to the app"
+                )
+            })?;
+            sidecar.encode_mp4(&video, &output, duration)?;
+            let size = fs::metadata(&output).map(|meta| meta.len()).unwrap_or(0);
+            println!("[+] MP4 written: {} ({size} bytes)", output.display());
         }
         Commands::InspectL10n {
             path,
