@@ -224,6 +224,18 @@ impl Instruction {
     }
 }
 
+/// The instructions a CLOSURE is followed by that name the upvalues of the
+/// function it makes; none for every other opcode.
+pub fn closure_upvalues(function: &LuaFunction, instruction: &Instruction) -> usize {
+    if !instruction.known() || instruction.op() != OpCode::Closure {
+        return 0;
+    }
+    function
+        .children
+        .get(instruction.bx as usize)
+        .map_or(0, |child| child.num_upvalues as usize)
+}
+
 pub fn decode_instruction(word: u32) -> Instruction {
     let bx = (word >> 6) & 0x3FFFF;
     Instruction {

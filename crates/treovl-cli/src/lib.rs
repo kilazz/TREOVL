@@ -374,6 +374,9 @@ pub enum Commands {
     LuaCalls {
         /// Input .luac / Lua chunk
         script: PathBuf,
+        /// Report whether each call of the main function runs
+        #[arg(long)]
+        reach: bool,
     },
     /// Decompile Lua 5.0 bytecode into readable pseudocode
     DecompileLua {
@@ -1244,10 +1247,32 @@ pub fn handle_cli() -> Result<()> {
                 println!("  ... {} more", saved.meta.len() - limit);
             }
         }
-        Commands::LuaCalls { script } => {
-            use treovl_core::engine::assets::logic::lua::{call_sites, call_text, parse_lua_chunk};
+        Commands::LuaCalls { script, reach } => {
+            use treovl_core::engine::assets::logic::lua::{
+                CallArgument, Reach, call_flow, call_sites, call_text, parse_lua_chunk, reach_of,
+            };
             let bytes = fs::read(&script)?;
             let chunk = parse_lua_chunk(&bytes)?;
+            if reach {
+                let flow = call_flow(&chunk.main);
+                let pcs: Vec<u32> = flow.calls.iter().map(|call| call.pc).collect();
+                let reaches =
+                    reach_of(&chunk.main, &flow.branches, &pcs, &|_: &CallArgument| None);
+                println!(
+                    "{} call(s) in the main function, {} test(s)",
+                    flow.calls.len(),
+                    flow.branches.len()
+                );
+                for (call, reach) in flow.calls.iter().zip(&reaches) {
+                    let tag = match *reach {
+                        Reach::Never => "never",
+                        Reach::Maybe => "maybe",
+                        Reach::Always => "always",
+                    };
+                    println!("  {tag:6} {:5}  {}", call.line, call_text(call));
+                }
+                return Ok(());
+            }
             let calls = call_sites(&chunk);
             println!("{} call(s)", calls.len());
             for call in &calls {
