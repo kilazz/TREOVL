@@ -7,3 +7,5 @@ __pycache__/
 # Debug symbols and test-only DLLs bundled with HlslDecompiler
 bin/HlslDecompiler/*.pdb
 bin/HlslDecompiler/nunit*.dll
+# Optional ffmpeg sidecar for Bink 1 decoding (~660 MB); install your own here
+bin/ffmpeg/
