@@ -9,6 +9,7 @@ use tempfile::Builder;
 
 pub fn find_luac_executable() -> Option<PathBuf> {
     let candidates = [
+        PathBuf::from("bin/lua/luac50.exe"),
         PathBuf::from("bin/luac50.exe"),
         PathBuf::from("bin/win32/luac50.exe"),
         PathBuf::from("bin/luac.exe"),
@@ -45,6 +46,7 @@ pub fn find_luac_executable() -> Option<PathBuf> {
 
 pub fn find_luadec_executable() -> Option<PathBuf> {
     let candidates = [
+        PathBuf::from("bin/lua/luadec50.exe"),
         PathBuf::from("bin/luadec50.exe"),
         PathBuf::from("bin/win32/luadec50.exe"),
         PathBuf::from("bin/luadec.exe"),
@@ -81,7 +83,7 @@ pub fn find_luadec_executable() -> Option<PathBuf> {
 
 pub fn compile_lua_script(source_path: &Path) -> Result<Vec<u8>> {
     let compiler = find_luac_executable().context(
-        "Lua 5.0 compiler (luac50.exe) not found! Please place luac50.exe into the root folder or 'bin/' folder.",
+        "Lua 5.0 compiler (luac50.exe) not found! Please place luac50.exe into the root folder, 'bin/' or 'bin/lua/'.",
     )?;
 
     let temp_file = Builder::new()
