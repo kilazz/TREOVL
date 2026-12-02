@@ -302,6 +302,17 @@ pub enum Commands {
         #[arg(long)]
         double: bool,
     },
+    /// Inspect System.psp data tables with imported field names
+    InspectSystemTables {
+        /// Unpacked System.psp project directory
+        project: PathBuf,
+        /// Only this top-level item (60..=91), or all tables
+        #[arg(long)]
+        item: Option<u32>,
+        /// Maximum number of records to print
+        #[arg(long, default_value_t = 12)]
+        limit: usize,
+    },
     /// Inspect an Overlord I window layout record
     InspectUiLayout {
         /// Raw layout chunk (type 0x00710023)
@@ -917,6 +928,74 @@ pub fn handle_cli() -> Result<()> {
                 .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
             fs::write(&output, &bytes)?;
             println!("[+] Lua bytecode written: {} bytes", bytes.len());
+        }
+        Commands::InspectSystemTables {
+            project,
+            item,
+            limit,
+        } => {
+            let root = project.join("data/0");
+            let mut dirs: Vec<_> = match item {
+                Some(id) => vec![root.join(id.to_string())],
+                None => (60u32..=91)
+                    .map(|id| root.join(id.to_string()))
+                    .filter(|dir| dir.is_dir())
+                    .collect(),
+            };
+            dirs.retain(|dir| dir.is_dir());
+            let mut files = Vec::new();
+            for dir in dirs {
+                let mut local: Vec<_> = walkdir::WalkDir::new(dir)
+                    .into_iter()
+                    .flatten()
+                    .filter(|entry| entry.file_type().is_file())
+                    .map(|entry| entry.into_path())
+                    .collect();
+                local.sort();
+                files.extend(local);
+            }
+            println!("--- SYSTEM TABLES ---");
+            println!("Records: {} (showing up to {limit})", files.len());
+            for path in files.iter().take(limit) {
+                let Ok(bytes) = fs::read(path) else { continue };
+                let Ok((type_id, fields)) =
+                    treovl_core::engine::assets::parse_typed_container(&bytes)
+                else {
+                    continue;
+                };
+                let item_id = path
+                    .parent()
+                    .and_then(std::path::Path::parent)
+                    .and_then(std::path::Path::file_name)
+                    .and_then(|name| name.to_str())
+                    .and_then(|name| name.parse::<u32>().ok());
+                let table_name = item_id
+                    .and_then(|id| {
+                        treovl_core::engine::assets::field_schema::towerheart_meaning(
+                            "systemTables",
+                            id,
+                        )
+                    })
+                    .map(|meaning| meaning.name)
+                    .unwrap_or("");
+                println!(
+                    "{} item={:?} {} type=0x{:08X} fields={}",
+                    path.strip_prefix(&project).unwrap_or(path.as_path()).display(),
+                    item_id,
+                    table_name,
+                    type_id,
+                    fields.len()
+                );
+                for (id, data) in fields.iter().take(16) {
+                    let preview = data
+                        .iter()
+                        .take(8)
+                        .map(|b| format!("{b:02X}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    println!("  field {:>4} [{}] {}", id, data.len(), preview);
+                }
+            }
         }
         Commands::InspectUiLayout { chunk, limit } => {
             let bytes = fs::read(&chunk)?;

@@ -4704,3 +4704,10 @@ list of control records; each control is a typed container whose class byte
 names the kind (Panel, Label, Button, ListBox, ...). Children live in fields
 20, 61 (tab pages) and 68 (scroll bars). All 69 shipped layouts parse into
 1734 controls. CLI: `TREOVL.exe inspect-ui-layout <chunk> [--limit N]`.
+## 15. System tables
+
+The imported `systemTables` field names are now reachable from the CLI:
+`TREOVL.exe inspect-system-tables <unpacked System.psp project> [--item 60..91]`.
+It walks `data/0/<item>/...`, parses each typed container and prints its raw
+fields with the table name recovered from the imported schema (for example
+item 60 = `minionSettings`). Editing individual table fields is not ported.
