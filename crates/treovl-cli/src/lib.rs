@@ -1159,7 +1159,7 @@ pub fn handle_cli() -> Result<()> {
         }
         Commands::DecodeAudio { input, output } => {
             let bytes = fs::read(&input)?;
-            let pcm = treovl_core::engine::assets::audio_decode::decode_wav_to_pcm(&bytes)?;
+            let pcm = treovl_core::engine::assets::audio_decode::decode_audio(&bytes)?;
             fs::write(&output, &pcm)?;
             println!("[+] PCM16 WAV written: {} bytes", pcm.len());
         }

@@ -4754,3 +4754,8 @@ inputs are rewrapped into a normalised WAV. CLI:
 `Character Beetle` decoded. The first sample comes from the block header
 predictor; the step index sits at byte 2 of a mono block (byte 4/5 for stereo).
 MP3 streams are not decoded yet (the game also ships plain MP3 and Bink video).
+MP3 streams are decoded through the public-domain minimp3 single headers
+vendored in `crates/treovl-core/vendor/minimp3` (LICENSE included). A small C
+shim exposes `mp3dec_load_buf` to Rust; `decode_audio` picks WAV or MP3 by the
+first bytes. Verified on a shipped Raising Hell song: a 28 MB PCM16 WAV at
+44.1 kHz stereo. Bink video still needs FFmpeg.

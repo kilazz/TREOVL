@@ -1,0 +1,5 @@
+minimp3 — https://github.com/lieff/minimp3
+
+This is free and unencumbered software released into the public domain
+(Unlicense / CC0). The two headers vendored here are used unmodified apart
+from the small `shim.c` wrapper written for TREOVL.

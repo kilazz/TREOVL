@@ -18,6 +18,18 @@ const STEP_TABLE: [i32; 89] = [
 
 const INDEX_TABLE: [i8; 16] = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
 
+unsafe extern "C" {
+    fn th_mp3_decode(
+        data: *const u8,
+        len: usize,
+        out: *mut *const i16,
+        channels: *mut i32,
+        sample_rate: *mut i32,
+        samples: *mut i32,
+    ) -> i32;
+    fn th_mp3_free(buffer: *mut i16);
+}
+
 #[derive(Debug, Clone, Default)]
 struct Fmt {
     tag: u16,
@@ -229,6 +241,49 @@ pub fn decode_wav_to_pcm(data: &[u8]) -> Result<Vec<u8>> {
         tag => bail!("unsupported wave format {tag} at {} bits", fmt.bits),
     };
     write_pcm_wav(&fmt, &samples, smpl)
+}
+
+/// Decode a plain MP3 stream (ID3 tag or frame sync) to a PCM16 WAV.
+pub fn decode_mp3_to_pcm(data: &[u8]) -> Result<Vec<u8>> {
+    let mut raw: *const i16 = std::ptr::null();
+    let mut channels = 0i32;
+    let mut sample_rate = 0i32;
+    let mut count = 0i32;
+    let status = unsafe {
+        th_mp3_decode(
+            data.as_ptr(),
+            data.len(),
+            &mut raw,
+            &mut channels,
+            &mut sample_rate,
+            &mut count,
+        )
+    };
+    if status != 0 || raw.is_null() || count <= 0 {
+        bail!("mp3 stream cannot be decoded (status {status})");
+    }
+    let samples = unsafe { std::slice::from_raw_parts(raw, count as usize) }.to_vec();
+    unsafe { th_mp3_free(raw as *mut i16) };
+    let fmt = Fmt {
+        tag: 1,
+        channels: channels as u16,
+        sample_rate: sample_rate as u32,
+        bits: 16,
+        block_align: channels as u16 * 2,
+        samples_per_block: 0,
+    };
+    write_pcm_wav(&fmt, &samples, None)
+}
+
+/// Decode either container by its magic bytes.
+pub fn decode_audio(data: &[u8]) -> Result<Vec<u8>> {
+    if data.starts_with(b"RIFF") {
+        decode_wav_to_pcm(data)
+    } else if data.starts_with(b"ID3") || data.first().is_some_and(|byte| *byte == 0xFF) {
+        decode_mp3_to_pcm(data)
+    } else {
+        bail!("unknown audio container");
+    }
 }
 
 #[cfg(test)]
