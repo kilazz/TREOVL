@@ -138,12 +138,28 @@ pub struct MapInfo {
 pub struct CutsceneTrackJson {
     pub track_type: String,
     pub label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script_code: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animation: Option<String>,
+    /// What the event plays or names, when it is not `animation`: a line text
+    /// key, a sound record, a spawn point, a centre entity or a video file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// Seconds from the start of the scene, when the event carries a time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<f32>,
+    /// Camera event: id of a camera of main list item 102.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_id: Option<u32>,
+    /// Field 22 of the event record, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<i32>,
+    /// Fades and shakes: their length in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

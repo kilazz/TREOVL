@@ -1,189 +1,631 @@
+//! Cutscene bodies authored in an OMP level package.
+//!
+//! A body is a record `(83,6,70,0)` of main list item 120, its tracks are
+//! records `(84,6,70,0)` of the body's field 20, and the events of a track are
+//! records of its field 34, classed by the first byte of the record flag.
+//! Ported from TowerHeart's `parseCutsceneBodies` / `parseCutsceneEvent`
+//! (`src/formats/map/src/map.cpp`, MIT).
+//!
+//! The game ships 248 bodies on 29 maps, 386 tracks and 5 919 events between
+//! them.
+
+use super::package::find_omp_master_table_offset;
 use super::types::*;
+use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
 use crate::engine::format::read_length_prefixed_string;
 
-fn extract_lua_source(data: &[u8]) -> Option<String> {
-    let mut best_script = String::new();
-    let mut pos = 0;
-    while pos < data.len().saturating_sub(4) {
-        let len =
-            u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
-        if len > 10 && len < 500_000 && pos + 4 + len <= data.len() {
-            let slice = &data[pos + 4..pos + 4 + len];
-            let clean = slice.strip_suffix(&[0]).unwrap_or(slice);
+/// Main list item holding the cutscene bodies of a map.
+pub const MAP_ITEM_CUTSCENE_BODIES: u32 = 120;
 
-            if clean
-                .iter()
-                .all(|&b| b.is_ascii_whitespace() || (0x20..=0x7E).contains(&b))
-                && let Ok(s) = std::str::from_utf8(clean)
+/// Body record class, flag bytes `(83,6,70,0)`.
+const BODY_CLASS: u32 = 0x0046_0653;
+/// Track record class, flag bytes `(84,6,70,0)`.
+const TRACK_CLASS: u32 = 0x0046_0654;
+
+/// Record classes of the events on the timeline of a cutscene body. The class
+/// is the first flag byte; the other three are always `6,70,0`.
+pub mod event_class {
+    /// An actor plays an animation record.
+    pub const ANIMATION: u8 = 92;
+    /// A face expression, a FaceFX clip named by a text key.
+    pub const FACE: u8 = 93;
+    /// Camera shake.
+    pub const SHAKE: u8 = 94;
+    /// Fade from a colour.
+    pub const FADE_IN: u8 = 95;
+    /// Cut or move to a camera of item 102.
+    pub const CAMERA: u8 = 96;
+    /// A Lua chunk of its own, source and byte code.
+    pub const SCRIPT: u8 = 97;
+    /// A spoken line, a key of the string tables.
+    pub const DIALOGUE: u8 = 99;
+    /// A sound record plays.
+    pub const SOUND: u8 = 100;
+    /// Fade to a colour.
+    pub const FADE_OUT: u8 = 104;
+    /// The end point: its time is the length of the scene.
+    pub const END: u8 = 106;
+    /// Minions spawn at a named entity.
+    pub const SPAWN_MINION: u8 = 110;
+    /// The scene centres on a named entity.
+    pub const CENTER: u8 = 113;
+    /// A video file plays.
+    pub const VIDEO: u8 = 116;
+}
+
+/// The `{21 source, 22 size, 23 byte code}` block a script event and a script
+/// record of item 25 both store.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CutsceneScript {
+    /// Lua source lines joined with `\n`.
+    pub source: String,
+    /// Lua 5.0 byte code as stored, empty when the block carries none.
+    pub bytecode: Vec<u8>,
+}
+
+impl CutsceneScript {
+    pub fn is_empty(&self) -> bool {
+        self.source.is_empty() && self.bytecode.is_empty()
+    }
+}
+
+/// One event on the timeline of a cutscene body. Every event carries the common
+/// head; the rest is filled by the class and left empty by the others.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CutsceneEvent {
+    /// First flag byte, one of [`event_class`].
+    pub record_class: u8,
+    /// Field 20 is present; the first event of a scene usually carries none.
+    pub has_time: bool,
+    /// Field 20: seconds from the start of the scene.
+    pub time: f32,
+    /// Field 21: the label the editor shows, `Cam_1`, `Script - Preview`.
+    pub name: String,
+    /// Field 22: twice the place of the event among its siblings in the order
+    /// the editor listed them; `0xFFFFFF` on the end point. `-1` when absent.
+    pub order: i32,
+    /// Camera event: field 30 `{10 -> id}` of a camera of item 102.
+    pub camera_id: u32,
+    /// Who the event happens to, by the script name of an entity: the actor of
+    /// an animation (field 33) or a face (32), the speaker of a line (43), the
+    /// entity a sound plays at (32), the entity minions spawn at (36).
+    pub actor: String,
+    /// What the event plays or names: the animation record (30/20/21), the text
+    /// key of a face clip (30/31) or a line (40/20), the sound record (30/21),
+    /// the spawn point (30), the centre entity (50), the video file (31).
+    pub subject: String,
+    /// Chunk of the record `subject` names: an animation (30/20/20) or a sound
+    /// (30/20). Empty for the other classes.
+    pub chunk: String,
+    /// Fades: field 31, seconds. Shakes: field 50/27, seconds.
+    pub duration: f32,
+    /// Fades: field 30, the colour faded from or to.
+    pub color: u32,
+    /// Spawn minion: field 33, one byte between 1 and 128 on 109 events of the
+    /// game, read as how many minions appear - a guess off its range.
+    pub count: u32,
+    /// Script event: the chunk of field 30.
+    pub script: Option<CutsceneScript>,
+}
+
+impl CutsceneEvent {
+    fn new(record_class: u8) -> Self {
+        Self {
+            record_class,
+            order: -1,
+            ..Self::default()
+        }
+    }
+}
+
+/// One track of a cutscene body: a record `(84,6,70,0)` of the body's field 20
+/// with its own events, ending on an end point.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CutsceneTrack {
+    /// Fields 20 and 21: a title (`EVENT0`, `START`) and a sentence of
+    /// description; most tracks carry neither.
+    pub title: String,
+    pub description: String,
+    /// Field 34, in file order, which is the order of the editor.
+    pub events: Vec<CutsceneEvent>,
+}
+
+/// A cutscene body of main list item 120: record `(83,6,70,0)` wrapping the
+/// tracks of the scene.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CutsceneBody {
+    /// Field 10, an id space of its own.
+    pub id: u32,
+    /// Field 12, `CS1_START`, `FATTY`.
+    pub name: String,
+    /// Field 47, a block `{10 -> id}` of a camera of item 102 on 47 bodies of
+    /// the game; zero when the record carries a byte instead.
+    pub camera_id: u32,
+    /// Field 48: the script name of the entity the scene is centred on.
+    pub center_entity: String,
+    /// Field 20: the tracks, in file order. Two bodies of the game wrap none.
+    pub tracks: Vec<CutsceneTrack>,
+}
+
+impl CutsceneBody {
+    pub fn event_count(&self) -> usize {
+        self.tracks.iter().map(|track| track.events.len()).sum()
+    }
+}
+
+type Fields = Vec<(u32, Vec<u8>)>;
+
+fn field(fields: &Fields, id: u32) -> Option<&[u8]> {
+    fields
+        .iter()
+        .find(|(key, _)| *key == id)
+        .map(|(_, payload)| payload.as_slice())
+}
+
+fn read_u32(data: &[u8], pos: usize) -> Option<u32> {
+    let bytes = data.get(pos..pos + 4)?;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+fn read_i32(data: &[u8]) -> Option<i32> {
+    read_u32(data, 0).map(|value| value as i32)
+}
+
+fn read_f32(data: &[u8]) -> Option<f32> {
+    read_u32(data, 0)
+        .map(f32::from_bits)
+        .filter(|value| value.is_finite())
+}
+
+fn read_string(data: &[u8]) -> String {
+    read_length_prefixed_string(data).unwrap_or_default()
+}
+
+/// Parses a chunk table held in a field payload.
+fn list(data: &[u8]) -> Option<Fields> {
+    parse_chunk_elements(data).ok().map(|(_, elements)| elements)
+}
+
+fn is_record_class(class: u32) -> bool {
+    matches!(class, BODY_CLASS | TRACK_CLASS)
+        || (0x0046_065C..=0x0046_0674).contains(&class)
+}
+
+/// Reads one record out of `blob`; `blob` is the record itself, not a wrapper.
+fn record(blob: &[u8]) -> Option<(u32, Fields)> {
+    let (class, fields) = parse_typed_container(blob).ok()?;
+    is_record_class(class).then_some((class, fields))
+}
+
+/// Collects the records of a list, unwrapping the one-record wrappers the map
+/// stores around them at any depth (`34 -> {30 -> {1 -> events}}`).
+fn collect_records(blob: &[u8], depth: u8, out: &mut Vec<(u32, Fields)>) {
+    if depth > 4 {
+        return;
+    }
+    if let Some(record) = record(blob) {
+        out.push(record);
+        return;
+    }
+    if let Some(entries) = list(blob) {
+        for (_, inner) in entries {
+            collect_records(&inner, depth + 1, out);
+        }
+    }
+}
+
+/// Reads a `{10 -> id}` field that may be either a byte or a reference.
+fn read_ref(payload: &[u8]) -> Option<u32> {
+    let fields = list(payload)?;
+    read_u32(field(&fields, 10)?, 0)
+}
+
+/// Reads a `{20 chunk, 21 name}` record pair.
+fn record_pair(payload: &[u8]) -> (String, String) {
+    let Some(fields) = list(payload) else {
+        return (String::new(), String::new());
+    };
+    (
+        field(&fields, 20).map(read_string).unwrap_or_default(),
+        field(&fields, 21).map(read_string).unwrap_or_default(),
+    )
+}
+
+/// Field 21 of a script block: a line count followed by the lines.
+fn script_source(payload: &[u8]) -> Option<String> {
+    let count = read_i32(payload)?;
+    if !(0..=4096).contains(&count) {
+        return None;
+    }
+    let mut pos = 4;
+    let mut lines = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let len = read_u32(payload, pos)? as usize;
+        let start = pos.checked_add(4)?;
+        let end = start.checked_add(len)?;
+        let line = payload.get(start..end)?;
+        lines.push(String::from_utf8_lossy(line).trim_end_matches('\0').to_string());
+        pos = end;
+    }
+    Some(lines.join("\n"))
+}
+
+fn script_block(fields: &Fields) -> CutsceneScript {
+    CutsceneScript {
+        source: field(fields, 21).and_then(script_source).unwrap_or_default(),
+        bytecode: field(fields, 23).map(<[u8]>::to_vec).unwrap_or_default(),
+    }
+}
+
+fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
+    let mut event = CutsceneEvent::new((class & 0xFF) as u8);
+    if let Some(payload) = field(fields, 20)
+        && let Some(time) = read_f32(payload)
+    {
+        event.time = time;
+        event.has_time = true;
+    }
+    event.name = field(fields, 21).map(read_string).unwrap_or_default();
+    if let Some(payload) = field(fields, 22) {
+        event.order = read_i32(payload).unwrap_or(-1);
+    }
+
+    match event.record_class {
+        event_class::ANIMATION => {
+            if let Some(payload) = field(fields, 30)
+                && let Some(pair) = list(payload)
+                && let Some(reference) = field(&pair, 20)
+                && let Some(inner) = list(reference)
             {
-                let is_code = s.contains("--")
-                    || s.contains("function ")
-                    || s.contains("SetState")
-                    || s.contains("if ")
-                    || s.contains("GetMeta")
-                    || s.contains("Print(");
-                if is_code && s.len() > best_script.len() {
-                    best_script = s.trim().to_string();
-                }
+                event.chunk = field(&inner, 20).map(read_string).unwrap_or_default();
+                event.subject = field(&inner, 21).map(read_string).unwrap_or_default();
             }
+            event.actor = field(fields, 33).map(read_string).unwrap_or_default();
         }
-        pos += 1;
-    }
-
-    if !best_script.is_empty() {
-        Some(best_script)
-    } else {
-        None
-    }
-}
-
-pub fn extract_all_cutscenes(data: &[u8]) -> Vec<CutsceneSequenceJson> {
-    let mut cutscenes = Vec::new();
-    let cs_marker = b"\x53\x06\x46\x00"; // 0x00460653 (Cutscene Container)
-    let mut pos = 0;
-
-    while let Some(rel) = data[pos..].windows(4).position(|w| w == cs_marker) {
-        let abs_start = pos + rel;
-        let end_pos = (abs_start + 64_000).min(data.len());
-        let cs_data = &data[abs_start..end_pos];
-
-        let mut seq_id = String::new();
-
-        for i in 0..cs_data.len().saturating_sub(10) {
-            if let Some(s) = read_length_prefixed_string(&cs_data[i..])
-                && (s.ends_with("_CS") || s.starts_with("CS_") || s.contains("_PREVIEW"))
+        event_class::FACE => {
+            if let Some(payload) = field(fields, 30)
+                && let Some(inner) = list(payload)
             {
-                seq_id = s;
-                break;
+                event.subject = field(&inner, 31).map(read_string).unwrap_or_default();
+            }
+            event.actor = field(fields, 32).map(read_string).unwrap_or_default();
+        }
+        event_class::SHAKE => {
+            if let Some(payload) = field(fields, 50)
+                && let Some(inner) = list(payload)
+            {
+                event.duration = field(&inner, 27).and_then(read_f32).unwrap_or(0.0);
             }
         }
-
-        if seq_id.is_empty() {
-            seq_id = format!("Cutscene_{:08X}", abs_start);
+        event_class::FADE_IN | event_class::FADE_OUT => {
+            event.color = field(fields, 30)
+                .and_then(|payload| read_u32(payload, 0))
+                .unwrap_or(0);
+            event.duration = field(fields, 31).and_then(read_f32).unwrap_or(0.0);
         }
-
-        let ev_marker = b"\x54\x06\x46\x00";
-        let mut events = Vec::new();
-        let mut ev_pos = 0;
-
-        while let Some(ev_rel) = cs_data[ev_pos..].windows(4).position(|w| w == ev_marker) {
-            let ev_abs = ev_pos + ev_rel;
-            let ev_end = (ev_abs + 8000).min(cs_data.len());
-            let ev_chunk = &cs_data[ev_abs..ev_end];
-
-            if let Some(ev) = parse_cutscene_event(ev_chunk) {
-                events.push(ev);
+        event_class::CAMERA => {
+            event.camera_id = field(fields, 30).and_then(read_ref).unwrap_or(0);
+        }
+        event_class::SCRIPT => {
+            event.script = field(fields, 30).and_then(list).map(|inner| script_block(&inner));
+        }
+        event_class::DIALOGUE => {
+            if let Some(payload) = field(fields, 40)
+                && let Some(inner) = list(payload)
+            {
+                event.subject = field(&inner, 20).map(read_string).unwrap_or_default();
             }
-            ev_pos = ev_abs + 4;
+            event.actor = field(fields, 43).map(read_string).unwrap_or_default();
         }
-
-        cutscenes.push(CutsceneSequenceJson { id: seq_id, events });
-        pos = abs_start + 4;
+        event_class::SOUND => {
+            if let Some(payload) = field(fields, 30) {
+                let (chunk, name) = record_pair(payload);
+                event.chunk = chunk;
+                event.subject = name;
+            }
+            event.actor = field(fields, 32).map(read_string).unwrap_or_default();
+        }
+        event_class::SPAWN_MINION => {
+            event.subject = field(fields, 30).map(read_string).unwrap_or_default();
+            event.actor = field(fields, 36).map(read_string).unwrap_or_default();
+            event.count = field(fields, 33)
+                .and_then(|payload| payload.first())
+                .copied()
+                .unwrap_or(0) as u32;
+        }
+        event_class::CENTER => {
+            event.subject = field(fields, 50).map(read_string).unwrap_or_default();
+        }
+        event_class::VIDEO => {
+            event.subject = field(fields, 31).map(read_string).unwrap_or_default();
+        }
+        _ => {}
     }
 
-    cutscenes
+    event
 }
 
-fn parse_cutscene_event(data: &[u8]) -> Option<CutsceneEventJson> {
-    let mut name = String::new();
-    let description = None;
-    let mut tracks = Vec::new();
+fn parse_body(fields: &Fields) -> CutsceneBody {
+    let mut body = CutsceneBody {
+        id: field(fields, 10).and_then(|payload| read_u32(payload, 0)).unwrap_or(0),
+        name: field(fields, 12).map(read_string).unwrap_or_default(),
+        camera_id: field(fields, 47).and_then(read_ref).unwrap_or(0),
+        center_entity: field(fields, 48).map(read_string).unwrap_or_default(),
+        tracks: Vec::new(),
+    };
 
-    for i in 0..data.len().saturating_sub(10) {
-        if let Some(s) = read_length_prefixed_string(&data[i..])
-            && (s.starts_with("CS_")
-                || s.starts_with("Event_")
-                || s.contains("WIZARD")
-                || s.contains("Gnarl")
-                || s.len() < 35)
-            && !s.contains("Animation")
-            && !s.contains("Script")
-            && !s.contains("Camera")
-        {
-            name = s;
-            break;
-        }
+    if let Some(payload) = field(fields, 20) {
+        let mut records = Vec::new();
+        collect_records(payload, 1, &mut records);
+        body.tracks = records
+            .iter()
+            .filter(|(class, _)| *class == TRACK_CLASS)
+            .map(|(_, fields)| parse_track(fields))
+            .collect();
     }
+    body
+}
 
-    let mut tr_pos = 4;
-    while tr_pos < data.len().saturating_sub(4) {
-        let b = &data[tr_pos..tr_pos + 4];
-        if b[1] == 0x06 && b[2] == 0x46 && b[3] == 0x00 && (0x50..=0x75).contains(&b[0]) {
-            let tr_end = (tr_pos + 1500).min(data.len());
-            let tr_chunk = &data[tr_pos..tr_end];
-            if let Some(track) = parse_cutscene_track(tr_chunk) {
-                tracks.push(track);
-            }
-        }
-        tr_pos += 1;
+fn parse_track(fields: &Fields) -> CutsceneTrack {
+    let mut track = CutsceneTrack {
+        title: field(fields, 20).map(read_string).unwrap_or_default(),
+        description: field(fields, 21).map(read_string).unwrap_or_default(),
+        events: Vec::new(),
+    };
+    if let Some(payload) = field(fields, 34) {
+        let mut records = Vec::new();
+        collect_records(payload, 1, &mut records);
+        track.events = records
+            .into_iter()
+            .filter(|(class, _)| is_record_class(*class) && *class != BODY_CLASS && *class != TRACK_CLASS)
+            .map(|(class, fields)| parse_event(class, &fields))
+            .collect();
     }
+    track
+}
 
-    if name.is_empty() && tracks.is_empty() {
-        None
+/// Parses the bodies chunk of main list item 120.
+pub fn parse_cutscene_body_chunk(chunk: &[u8]) -> Vec<CutsceneBody> {
+    let mut records = Vec::new();
+    collect_records(chunk, 0, &mut records);
+    records
+        .iter()
+        .filter(|(class, _)| *class == BODY_CLASS)
+        .map(|(_, fields)| parse_body(fields))
+        .collect()
+}
+
+/// Parses every cutscene body of a level package. `data` may be a whole `.omp`
+/// file or the container payload that follows its header.
+pub fn parse_cutscene_bodies(data: &[u8]) -> Vec<CutsceneBody> {
+    let offset = if data.starts_with(OMP_MAGIC) {
+        find_omp_master_table_offset(data)
     } else {
-        if name.is_empty() {
-            name = String::from("CutsceneEvent");
-        }
-        Some(CutsceneEventJson {
-            name,
-            description,
-            tracks,
-        })
-    }
+        0
+    };
+    let Some(payload) = data.get(offset..) else {
+        return Vec::new();
+    };
+    let Ok((_, elements)) = parse_chunk_elements(payload) else {
+        return Vec::new();
+    };
+    let Some((_, chunk)) = elements
+        .iter()
+        .find(|(id, _)| *id == MAP_ITEM_CUTSCENE_BODIES)
+    else {
+        return Vec::new();
+    };
+    parse_cutscene_body_chunk(chunk)
 }
 
-fn parse_cutscene_track(data: &[u8]) -> Option<CutsceneTrackJson> {
-    let type_id = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
-    let mut label = String::new();
-    let mut script_code = None;
-    let mut target = None;
-    let mut animation = None;
-
-    let track_type = match type_id {
-        0x00460660 => "CameraPosition",
-        0x00460661 => "LuaScript",
-        0x00460663 => "DialogueLine",
-        0x0046065C => "ActorAnimation",
-        0x0046065D => "FaceExpression",
-        0x0046065E => "CameraShake",
-        0x0046065F => "FadeIn",
-        0x00460668 => "FadeOut",
-        0x0046066A => "EndPoint",
-        0x0046066E => "SpawnCharacter",
-        0x00460664 => "SoundEffect",
+fn track_type(class: u8) -> &'static str {
+    match class {
+        event_class::ANIMATION => "ActorAnimation",
+        event_class::FACE => "FaceExpression",
+        event_class::SHAKE => "CameraShake",
+        event_class::FADE_IN => "FadeIn",
+        event_class::CAMERA => "CameraPosition",
+        event_class::SCRIPT => "LuaScript",
+        event_class::DIALOGUE => "DialogueLine",
+        event_class::SOUND => "SoundEffect",
+        event_class::FADE_OUT => "FadeOut",
+        event_class::END => "EndPoint",
+        event_class::SPAWN_MINION => "SpawnCharacter",
+        event_class::CENTER => "CenterOn",
+        event_class::VIDEO => "Video",
         _ => "TrackAction",
     }
-    .to_string();
+}
 
-    let mut i = 4;
-    while i < data.len().saturating_sub(4) {
-        if let Some(s) = read_length_prefixed_string(&data[i..]) {
-            if label.is_empty() && !s.contains("Animation") && !s.contains("Script") {
-                label = s;
-            } else if target.is_none() {
-                target = Some(s);
-            } else if animation.is_none() && (s.contains('\\') || s.contains('_')) {
-                animation = Some(s);
-            }
-        }
-        i += 1;
-    }
+fn non_empty(value: &str) -> Option<String> {
+    (!value.is_empty()).then(|| value.to_string())
+}
 
-    if (track_type == "LuaScript"
-        || type_id == 0x00460661
-        || data
-            .windows(6)
-            .any(|w| w == b"SetState" || w == b"PlaySo" || w == b"MoveCh"))
-        && let Some(src) = extract_lua_source(data)
-    {
-        script_code = Some(src);
-    }
-
-    Some(CutsceneTrackJson {
-        track_type,
+fn event_track_json(event: &CutsceneEvent) -> CutsceneTrackJson {
+    let track_type = track_type(event.record_class);
+    // An animation record is named by its chunk (`[MINION_MASTER]ANIM\1`),
+    // which is the identity the actor bindings key on.
+    let label = match event.record_class {
+        event_class::ANIMATION if !event.chunk.is_empty() => event.chunk.clone(),
+        event_class::ANIMATION if !event.subject.is_empty() => event.subject.clone(),
+        _ if !event.name.is_empty() => event.name.clone(),
+        _ => track_type.to_string(),
+    };
+    CutsceneTrackJson {
+        track_type: track_type.to_string(),
         label,
-        script_code,
-        target,
-        animation,
-    })
+        script_code: event
+            .script
+            .as_ref()
+            .map(|script| script.source.clone())
+            .filter(|source| !source.is_empty()),
+        target: non_empty(&event.actor),
+        animation: match event.record_class {
+            event_class::ANIMATION | event_class::FACE => non_empty(&event.subject),
+            _ => None,
+        },
+        subject: non_empty(&event.subject),
+        time: event.has_time.then_some(event.time),
+        camera_id: (event.camera_id != 0).then_some(event.camera_id),
+        order: (event.order != -1).then_some(event.order),
+        duration: (event.duration != 0.0).then_some(event.duration),
+    }
+}
+
+/// Cutscene bodies in the JSON shape the level panel consumes: one sequence per
+/// body, one event per track.
+pub fn extract_all_cutscenes(data: &[u8]) -> Vec<CutsceneSequenceJson> {
+    parse_cutscene_bodies(data)
+        .into_iter()
+        .map(|body| CutsceneSequenceJson {
+            id: if body.name.is_empty() {
+                format!("Cutscene_{}", body.id)
+            } else {
+                body.name.clone()
+            },
+            events: body
+                .tracks
+                .iter()
+                .map(|track| CutsceneEventJson {
+                    name: if track.title.is_empty() {
+                        body.name.clone()
+                    } else {
+                        track.title.clone()
+                    },
+                    description: non_empty(&track.description),
+                    tracks: track.events.iter().map(event_track_json).collect(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::assets::{build_chunk_from_elements, build_typed_container};
+
+    fn text(value: &str) -> Vec<u8> {
+        let mut out = (value.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(value.as_bytes());
+        out
+    }
+
+    fn f32_bytes(value: f32) -> Vec<u8> {
+        value.to_bits().to_le_bytes().to_vec()
+    }
+
+    fn table(entries: &[(u32, Vec<u8>)]) -> Vec<u8> {
+        build_chunk_from_elements(true, entries)
+    }
+
+    fn animation_event() -> Vec<u8> {
+        let pair = table(&[(20, text("[MINION_MASTER]ANIM\\1")), (21, text("d1_main@1@1"))]);
+        let payload = table(&[(20, pair)]);
+        build_typed_container(
+            0x0046_065C,
+            &[
+                (20, f32_bytes(2.5)),
+                (21, text("Anim")),
+                (22, 4i32.to_le_bytes().to_vec()),
+                (30, payload),
+                (33, text("minionmaster")),
+            ],
+        )
+    }
+
+    fn end_event() -> Vec<u8> {
+        build_typed_container(
+            0x0046_066A,
+            &[(20, f32_bytes(90.0)), (21, text("End")), (22, vec![0xFF, 0xFF, 0xFF, 0xFF])],
+        )
+    }
+
+    fn body_chunk() -> Vec<u8> {
+        let events = table(&[(30, table(&[(1, animation_event()), (2, end_event())]))]);
+        let track = build_typed_container(
+            TRACK_CLASS,
+            &[(20, text("EVENT0")), (21, text("start")), (34, events)],
+        );
+        let body = build_typed_container(
+            BODY_CLASS,
+            &[
+                (10, 7u32.to_le_bytes().to_vec()),
+                (12, text("CS1_START")),
+                (20, table(&[(0, track)])),
+                (47, table(&[(10, 42u32.to_le_bytes().to_vec())])),
+                (48, text("THRONE")),
+            ],
+        );
+        table(&[(0, body)])
+    }
+
+    #[test]
+    fn reads_body_tracks_and_events() {
+        let bodies = parse_cutscene_body_chunk(&body_chunk());
+        assert_eq!(bodies.len(), 1);
+        let body = &bodies[0];
+        assert_eq!(body.id, 7);
+        assert_eq!(body.name, "CS1_START");
+        assert_eq!(body.camera_id, 42);
+        assert_eq!(body.center_entity, "THRONE");
+        assert_eq!(body.tracks.len(), 1);
+        assert_eq!(body.event_count(), 2);
+
+        let track = &body.tracks[0];
+        assert_eq!(track.title, "EVENT0");
+        assert_eq!(track.description, "start");
+
+        let animation = &track.events[0];
+        assert_eq!(animation.record_class, event_class::ANIMATION);
+        assert!(animation.has_time);
+        assert_eq!(animation.time, 2.5);
+        assert_eq!(animation.order, 4);
+        assert_eq!(animation.actor, "minionmaster");
+        assert_eq!(animation.subject, "d1_main@1@1");
+        assert_eq!(animation.chunk, "[MINION_MASTER]ANIM\\1");
+
+        let end = &track.events[1];
+        assert_eq!(end.record_class, event_class::END);
+        assert_eq!(end.order, -1);
+        assert_eq!(end.time, 90.0);
+    }
+
+    #[test]
+    fn script_events_carry_source_and_bytecode() {
+        let mut source = 1i32.to_le_bytes().to_vec();
+        source.extend_from_slice(&text("SetState(\"A\")"));
+        let event = build_typed_container(
+            event_class::SCRIPT as u32 + 0x0046_0600,
+            &[
+                (21, text("Script")),
+                (30, table(&[(21, source), (23, b"\x1bLua".to_vec())])),
+            ],
+        );
+        let bodies =
+            parse_cutscene_body_chunk(&table(&[(0, build_typed_container(BODY_CLASS, &[(20, table(&[(0, build_typed_container(TRACK_CLASS, &[(34, table(&[(30, table(&[(1, event)]))]))]))]))]))]));
+        let script = bodies[0].tracks[0].events[0]
+            .script
+            .as_ref()
+            .expect("script block");
+        assert_eq!(script.source, "SetState(\"A\")");
+        assert_eq!(script.bytecode, b"\x1bLua");
+    }
+
+    #[test]
+    fn json_adapter_maps_tracks() {
+        let sequences = extract_all_cutscenes(&table(&[(MAP_ITEM_CUTSCENE_BODIES, body_chunk())]));
+        assert_eq!(sequences.len(), 1);
+        assert_eq!(sequences[0].id, "CS1_START");
+        assert_eq!(sequences[0].events.len(), 1);
+        let tracks = &sequences[0].events[0].tracks;
+        assert_eq!(tracks[0].track_type, "ActorAnimation");
+        assert_eq!(tracks[0].label, "[MINION_MASTER]ANIM\\1");
+        assert_eq!(tracks[0].target.as_deref(), Some("minionmaster"));
+        assert_eq!(tracks[0].animation.as_deref(), Some("d1_main@1@1"));
+        assert_eq!(tracks[0].time, Some(2.5));
+        assert_eq!(tracks[1].track_type, "EndPoint");
+        assert_eq!(tracks[1].time, Some(90.0));
+        assert_eq!(tracks[1].order, None);
+    }
 }
