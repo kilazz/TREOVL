@@ -1,5 +1,6 @@
 mod commands;
 mod lua_api;
+mod mcp;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -365,6 +366,14 @@ pub enum Commands {
         /// Maximum number of meta values to print
         #[arg(long, default_value_t = 40)]
         limit: usize,
+    },
+    /// Run a minimal MCP server over stdio for read-only tools
+    Serve {
+        /// Game root (the folder holding Resources)
+        game_root: PathBuf,
+        /// Extra folder the calls may read
+        #[arg(long)]
+        read: Vec<PathBuf>,
     },
     /// Search the imported catalogue of Overlord I script functions
     LuaApi {
@@ -1119,6 +1128,10 @@ pub fn handle_cli() -> Result<()> {
             if saved.meta.len() > limit {
                 println!("  ... {} more", saved.meta.len() - limit);
             }
+        }
+        Commands::Serve { game_root, read } => {
+            let server = mcp::Server::new(&game_root, None, &read)?;
+            server.serve()?;
         }
         Commands::LuaApi { name, all } => {
             let hits = lua_api::search(&name, all);

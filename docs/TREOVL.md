@@ -4724,3 +4724,13 @@ changing the field list. Payloads of untouched fields are preserved, but the
 table is re-encoded by the writer, so byte-for-byte equality of the table is
 not promised; decoded fields are. Use `edit-table-field` when the size of a
 scalar must stay byte-exact.
+## 17. MCP server
+
+`TREOVL.exe serve <game root> [--read <folder>]...` starts a stdio JSON-RPC
+server (one message per line). It answers `initialize`, `ping`, `tools/list`
+and `tools/call`. Five read-only tools are exposed: `inspect_map`,
+`inspect_save`, `inspect_ui_layout`, `lua_api` and `list_commands`. A tool call
+runs the corresponding TREOVL command as a child process and returns its
+stdout as MCP text content. Path arguments are canonicalised and fenced to the
+game root and the folders allowed by `--read`; `;` in a path is refused.
+Logs go to stderr.
