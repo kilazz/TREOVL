@@ -428,9 +428,18 @@ pub enum Commands {
         video: PathBuf,
         /// Output .mp4
         output: PathBuf,
-        /// Export only the first N seconds
+        /// Start at N seconds
+        #[arg(long)]
+        start: Option<f64>,
+        /// Export only N seconds
         #[arg(long)]
         duration: Option<f64>,
+        /// x264 CRF (0-51, lower is better)
+        #[arg(long, default_value_t = 20)]
+        crf: u8,
+        /// x264 preset (ultrafast … veryslow)
+        #[arg(long, default_value = "medium")]
+        preset: String,
     },
     /// Decode an IMA ADPCM wave file to 16-bit PCM
     DecodeAudio {
@@ -1268,7 +1277,10 @@ pub fn handle_cli() -> Result<()> {
         Commands::EncodeVideo {
             video,
             output,
+            start,
             duration,
+            crf,
+            preset,
         } => {
             use treovl_core::engine::assets::video_decode::FfmpegSidecar;
             let sidecar = FfmpegSidecar::locate().ok_or_else(|| {

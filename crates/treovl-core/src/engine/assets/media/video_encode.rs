@@ -13,17 +13,20 @@ use anyhow::{Context, Result, bail};
 use super::video_decode::{FfmpegSidecar, is_bink1};
 
 impl FfmpegSidecar {
-    /// Re-encodes a Bink 1 file into an MP4. `duration` limits the export to
-    /// the first seconds of the movie.
+    /// Re-encodes a Bink 1 file into an MP4. `start` and `duration` cut the
+    /// movie, `crf` and `preset` tune x264.
     pub fn encode_mp4(
         &self,
         input: &Path,
         output: &Path,
+        start: Option<f64>,
         duration: Option<f64>,
+        crf: u8,
+        preset: &str,
     ) -> Result<()> {
         ensure_bink1(input)?;
         let result = Command::new(self.program())
-            .args(encode_args(input, output, duration))
+            .args(encode_args(input, output, start, duration, crf, preset))
             .output()
             .with_context(|| format!("run {}", self.program().display()))?;
         if !result.status.success() {
@@ -38,26 +41,38 @@ impl FfmpegSidecar {
 }
 
 /// ffmpeg arguments that write `output` as MP4 from `input`.
-pub fn encode_args(input: &Path, output: &Path, duration: Option<f64>) -> Vec<OsString> {
+pub fn encode_args(
+    input: &Path,
+    output: &Path,
+    start: Option<f64>,
+    duration: Option<f64>,
+    crf: u8,
+    preset: &str,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "-v".into(),
         "error".into(),
         "-nostdin".into(),
         "-y".into(),
-        "-i".into(),
-        input.as_os_str().to_owned(),
     ];
+    if let Some(seconds) = start {
+        args.push("-ss".into());
+        args.push(format!("{seconds:.3}").into());
+    }
+    args.push("-i".into());
+    args.push(input.as_os_str().to_owned());
     if let Some(seconds) = duration {
         args.push("-t".into());
         args.push(format!("{seconds:.3}").into());
     }
+    let crf = crf.to_string();
     for arg in [
         "-c:v",
         "libx264",
         "-preset",
-        "medium",
+        preset,
         "-crf",
-        "20",
+        crf.as_str(),
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -99,7 +114,10 @@ mod tests {
         let args = encode_args(
             Path::new("clip.bik"),
             Path::new("clip.mp4"),
+            Some(2.0),
             Some(1.5),
+            18,
+            "slow",
         );
         let text: Vec<String> = args
             .iter()
@@ -108,7 +126,12 @@ mod tests {
         assert!(text.contains(&"libx264".to_string()));
         assert!(text.contains(&"aac".to_string()));
         assert!(text.contains(&"+faststart".to_string()));
+        assert!(text.contains(&"2.000".to_string()));
         assert!(text.contains(&"1.500".to_string()));
+        assert!(text.contains(&"18".to_string()));
+        assert!(text.contains(&"slow".to_string()));
+        assert!(text.iter().position(|arg| arg == "-ss").unwrap()
+            < text.iter().position(|arg| arg == "-i").unwrap());
         assert_eq!(text.last().unwrap(), "clip.mp4");
     }
 
@@ -123,7 +146,7 @@ mod tests {
         };
         let out = std::env::temp_dir().join("treovl_encode_test.mp4");
         sidecar
-            .encode_mp4(&path, &out, Some(1.0))
+            .encode_mp4(&path, &out, Some(0.5), Some(1.0), 23, "medium")
             .expect("encode one second");
         let size = std::fs::metadata(&out).expect("written mp4").len();
         let _ = std::fs::remove_file(&out);
