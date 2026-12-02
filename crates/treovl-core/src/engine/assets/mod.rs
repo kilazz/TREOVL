@@ -14,6 +14,7 @@ pub mod socket;
 
 // 2. Logic & Scripting
 pub mod logic;
+pub mod save;
 
 // 3. Media & Resources
 pub mod media;

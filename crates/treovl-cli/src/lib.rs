@@ -301,6 +301,14 @@ pub enum Commands {
         #[arg(long)]
         double: bool,
     },
+    /// Inspect an Overlord I save slot (slotN.osg.tzf)
+    InspectSave {
+        /// Save slot file
+        slot: PathBuf,
+        /// Maximum number of meta values to print
+        #[arg(long, default_value_t = 40)]
+        limit: usize,
+    },
     /// Search the imported catalogue of Overlord I script functions
     LuaApi {
         /// Function name or fragment (case-insensitive)
@@ -900,6 +908,17 @@ pub fn handle_cli() -> Result<()> {
                 .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
             fs::write(&output, &bytes)?;
             println!("[+] Lua bytecode written: {} bytes", bytes.len());
+        }
+        Commands::InspectSave { slot, limit } => {
+            let saved = treovl_core::engine::assets::save::read_slot_file(&slot)?;
+            println!("--- OVERLORD SAVE SLOT ---");
+            println!("Meta values: {}", saved.meta.len());
+            for entry in saved.meta.iter().take(limit) {
+                println!("  {} = {}", entry.name, entry.value);
+            }
+            if saved.meta.len() > limit {
+                println!("  ... {} more", saved.meta.len() - limit);
+            }
         }
         Commands::LuaApi { name, all } => {
             let hits = lua_api::search(&name, all);

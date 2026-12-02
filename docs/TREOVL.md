@@ -4687,3 +4687,12 @@ position against the creator pack and uses the global id as a fallback.
 Measured on `SlaveCamp.omp`: 1285 markers with a template reference, 782
 resolved, 1148 global templates in the index. The remaining ~500 references
 still need runtime character-registry data that is not in the unpacked archives.
+## 13. Save slots
+
+`assets::save::parse_save_slot` reads `slotN.osg.tzf`: the little-endian inflated
+length, a zlib stream, big-endian version 1 and `OSG\0`, then the game record.
+Field 20 -> field 20 holds the meta table (`GetMetaInt`/`SetMetaInt`). The
+format note from TowerHeart says the values inside the lists are big endian;
+the shipped slot in `Documents/Overlord` proved the names and values are
+little endian instead, so the parser follows the data. 1680 meta values were
+read from `slot1.osg.tzf`. CLI: `TREOVL.exe inspect-save <slot> [--limit N]`.
