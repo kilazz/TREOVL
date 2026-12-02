@@ -400,6 +400,12 @@ pub enum Commands {
         /// Maximum effects and actions to print
         #[arg(long, default_value_t = 20)]
         limit: usize,
+        /// Print the target priority links of an object template record
+        #[arg(long)]
+        links: bool,
+        /// Print item 78 of System.psp: the engine events bound to a record
+        #[arg(long)]
+        slots: bool,
     },
     /// Set one string of a .8ld table and write it enciphered again
     SetL10nString {
@@ -1331,31 +1337,76 @@ pub fn handle_cli() -> Result<()> {
             let size = fs::metadata(&output).map(|meta| meta.len()).unwrap_or(0);
             println!("[+] MP4 written: {} ({size} bytes)", output.display());
         }
-        Commands::InspectEffect { file, json, limit } => {
+        Commands::InspectEffect {
+            file,
+            json,
+            limit,
+            links,
+            slots,
+        } => {
             use treovl_core::engine::assets::logic::effect::{
-                ACTION_CLASS, Action, EFFECT_CLASS, Effect, parse_action, parse_effect,
+                ACTION_CLASS, Action, EFFECT_CLASS, Effect, actions_of_pack, effects_of_pack,
+                parse_action, parse_action_slots, parse_effect, priority_links_of,
             };
+            use treovl_core::engine::assets::logic::text_tables::pack_items;
             let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+            let pack = pack_items(&data).ok();
             let mut effects: Vec<Effect> = Vec::new();
             let mut actions: Vec<Action> = Vec::new();
-            let mut offset = 0usize;
-            while offset + 4 <= data.len() {
-                let class = u32::from_le_bytes(data[offset..offset + 4].try_into()?);
+            if pack.is_some() {
+                effects = effects_of_pack(&data)?;
+                actions = actions_of_pack(&data)?;
+            } else {
+                let class = data
+                    .get(..4)
+                    .and_then(|head| head.try_into().ok())
+                    .map(u32::from_le_bytes)
+                    .unwrap_or(0);
                 if class == EFFECT_CLASS
-                    && let Ok(effect) = parse_effect(&data[offset..], "")
+                    && let Ok(effect) = parse_effect(&data, "")
+                    && effect.flag == 1
                     && !effect.emitters.is_empty()
                 {
                     effects.push(effect);
                 } else if class == ACTION_CLASS
-                    && let Ok(action) = parse_action(&data[offset..], "")
+                    && let Ok(action) = parse_action(&data, "")
                     && !action.events.is_empty()
                 {
                     actions.push(action);
                 }
-                offset += 4;
             }
+            let template_links = if links {
+                if pack.is_some() {
+                    anyhow::bail!(
+                        "{} is a pack: pass one object template record, since locating \
+                         templates inside packs is not ported yet",
+                        file.display()
+                    );
+                }
+                priority_links_of(&data)
+            } else {
+                Vec::new()
+            };
+            let action_slots = if slots {
+                let items = pack.as_ref().ok_or_else(|| {
+                    anyhow::anyhow!("{} is not a pack, so it carries no item 78", file.display())
+                })?;
+                let payload = items
+                    .iter()
+                    .find(|(id, _)| *id == 78)
+                    .map(|(_, payload)| payload)
+                    .ok_or_else(|| anyhow::anyhow!("the pack keeps no item 78"))?;
+                Some(parse_action_slots(payload)?)
+            } else {
+                None
+            };
             if json {
-                let value = serde_json::json!({ "effects": effects, "actions": actions });
+                let value = serde_json::json!({
+                    "effects": effects,
+                    "actions": actions,
+                    "links": template_links,
+                    "slots": action_slots,
+                });
                 println!("{}", serde_json::to_string_pretty(&value)?);
             } else {
                 println!("Effects: {}", effects.len());
@@ -1385,6 +1436,28 @@ pub fn handle_cli() -> Result<()> {
                         action.max_simultaneous,
                         action.next_delay
                     );
+                }
+                if links {
+                    println!("Priority links: {}", template_links.len());
+                    for link in template_links.iter().take(limit) {
+                        println!(
+                            "  behaviour class=0x{:08X} {:24} set={}",
+                            link.behaviour_class, link.behaviour_name, link.set_id
+                        );
+                    }
+                }
+                if let Some(slots) = &action_slots {
+                    println!(
+                        "Action slots: {} (version {})",
+                        slots.entries.len(),
+                        slots.version
+                    );
+                    for slot in slots.entries.iter().take(limit) {
+                        println!(
+                            "  slot {:3} target={:5} {}",
+                            slot.slot, slot.target_id, slot.name
+                        );
+                    }
                 }
             }
         }

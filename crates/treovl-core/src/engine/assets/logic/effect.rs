@@ -148,7 +148,10 @@ impl Effect {
     }
 
     pub fn event_count(&self) -> usize {
-        self.emitters.iter().map(|emitter| emitter.events.len()).sum()
+        self.emitters
+            .iter()
+            .map(|emitter| emitter.events.len())
+            .sum()
     }
 }
 
@@ -285,7 +288,9 @@ fn number_of(fields: &[Field], id: u32) -> Option<i32> {
 }
 
 fn list(payload: &[u8]) -> Option<Fields> {
-    parse_chunk_elements(payload).ok().map(|(_, elements)| elements)
+    parse_chunk_elements(payload)
+        .ok()
+        .map(|(_, elements)| elements)
 }
 
 /// The empty wrapped list: a list of one entry holding an empty list.
@@ -348,7 +353,11 @@ fn read_text(payload: &[u8]) -> Option<String> {
         text = &text[..text.len() - 1];
     }
     let trimmed = text;
-    if trimmed.is_empty() || !trimmed.iter().all(|byte| byte.is_ascii_graphic() || *byte == b' ') {
+    if trimmed.is_empty()
+        || !trimmed
+            .iter()
+            .all(|byte| byte.is_ascii_graphic() || *byte == b' ')
+    {
         return None;
     }
     Some(String::from_utf8_lossy(trimmed).into_owned())
@@ -381,10 +390,11 @@ struct WrappedRecords {
 }
 
 fn wrapped_records(payload: &[u8], what: &str) -> Result<WrappedRecords> {
-    let wrapper = list(payload).ok_or_else(|| anyhow::anyhow!("the {what} wrapper is not a list"))?;
+    let wrapper =
+        list(payload).ok_or_else(|| anyhow::anyhow!("the {what} wrapper is not a list"))?;
     let next_id = field(&wrapper, 10).and_then(read_i32).unwrap_or(0);
-    let inner = field(&wrapper, 1)
-        .ok_or_else(|| anyhow::anyhow!("the {what} list has no entry 1"))?;
+    let inner =
+        field(&wrapper, 1).ok_or_else(|| anyhow::anyhow!("the {what} list has no entry 1"))?;
     if inner.len() <= 1 {
         return Ok(WrappedRecords {
             next_id,
@@ -438,7 +448,10 @@ fn number_of_current(fields: &Fields, id: u32) -> Option<i32> {
 
 fn parse_emitter(record: Record) -> Result<Emitter> {
     if record.class != EMITTER_CLASS {
-        bail!("a particle type record has the class 0x{:08X}", record.class);
+        bail!(
+            "a particle type record has the class 0x{:08X}",
+            record.class
+        );
     }
     let fields: Vec<Field> = record
         .fields
@@ -486,11 +499,11 @@ pub fn parse_effect(data: &[u8], name: &str) -> Result<Effect> {
         next_emitter_id: 0,
         emitters: Vec::new(),
     };
-    let payload = field(&record.fields, 1)
-        .ok_or_else(|| anyhow::anyhow!("no payload list in field 1"))?;
+    let payload =
+        field(&record.fields, 1).ok_or_else(|| anyhow::anyhow!("no payload list in field 1"))?;
     let outer = list(payload).ok_or_else(|| anyhow::anyhow!("field 1 is not a list"))?;
-    let emitters = field(&outer, 30)
-        .ok_or_else(|| anyhow::anyhow!("the payload holds no field 30"))?;
+    let emitters =
+        field(&outer, 30).ok_or_else(|| anyhow::anyhow!("the payload holds no field 30"))?;
     let wrapped = wrapped_records(emitters, "particle type")?;
     effect.next_emitter_id = wrapped.next_id;
     effect.emitters = wrapped
@@ -520,8 +533,8 @@ pub fn parse_action(data: &[u8], name: &str) -> Result<Action> {
         next_delay_spread: None,
         events: Vec::new(),
     };
-    let payload = field(&record.fields, 40)
-        .ok_or_else(|| anyhow::anyhow!("no event list in field 40"))?;
+    let payload =
+        field(&record.fields, 40).ok_or_else(|| anyhow::anyhow!("no event list in field 40"))?;
     let holder = list(payload).ok_or_else(|| anyhow::anyhow!("field 40 is not a list"))?;
     action.max_simultaneous = field(&holder, 20).and_then(read_i32);
     action.next_delay = field(&holder, 21).and_then(read_f32);
@@ -655,7 +668,9 @@ pub fn effect_links_of(template: &[u8]) -> Vec<EffectLink> {
                 sound,
                 global_id: 0,
                 name: String::new(),
-                bone: field(&inner.fields, 22).map(read_string).unwrap_or_default(),
+                bone: field(&inner.fields, 22)
+                    .map(read_string)
+                    .unwrap_or_default(),
                 offset: [0.0; 3],
             };
             if let Some(target) = field(&inner.fields, 40)
@@ -875,7 +890,10 @@ mod tests {
             &[
                 (22, 77u32.to_le_bytes().to_vec()),
                 (23, vec![1]),
-                (1, table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))])),
+                (
+                    1,
+                    table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))]),
+                ),
             ],
         )
     }
@@ -940,7 +958,15 @@ mod tests {
     fn particle_map_reads_sixteen_bytes_per_cell() {
         let mut table = b"CPT_".to_vec();
         table.push(0);
-        table.extend_from_slice(&[0.0f32.to_le_bytes(), 1.0f32.to_le_bytes(), 2.0f32.to_le_bytes(), 3.0f32.to_le_bytes()].concat());
+        table.extend_from_slice(
+            &[
+                0.0f32.to_le_bytes(),
+                1.0f32.to_le_bytes(),
+                2.0f32.to_le_bytes(),
+                3.0f32.to_le_bytes(),
+            ]
+            .concat(),
+        );
         let map = parse_particle_map(&table).unwrap();
         assert_eq!(map.magic, "CPT_");
         assert_eq!(map.cells.len(), 1);
@@ -979,10 +1005,7 @@ mod tests {
     fn priority_links_read_the_behaviour_field() {
         let behaviour = record_bytes(
             0x0040_003D,
-            &[
-                (20, text("Chase")),
-                (32, table(&[(20, number(4))])),
-            ],
+            &[(20, text("Chase")), (32, table(&[(20, number(4))]))],
         );
         let template = record_bytes(
             0x0070_0028,
@@ -1025,11 +1048,7 @@ mod tests {
             .find(|(id, _)| *id == 78)
             .map(|(_, payload)| parse_action_slots(payload).expect("parse item 78"))
             .expect("item 78");
-        println!(
-            "{} slots, version {}",
-            slots.entries.len(),
-            slots.version
-        );
+        println!("{} slots, version {}", slots.entries.len(), slots.version);
         assert!(!slots.entries.is_empty());
         assert!(slots.entries.iter().any(|slot| !slot.name.is_empty()));
     }
