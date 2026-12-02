@@ -4745,3 +4745,12 @@ Both sides refuse overlapping game/output folders and paths escaping the root.
 Verified on a real `System.psp` chunk: the reapplied file matched the edited
 bytes exactly. Only same-size edits are supported; structural edits are written
 by the add/remove commands instead.
+## 19. Audio decoding
+
+`assets::audio_decode::decode_wav_to_pcm` expands the game's 4-bit IMA ADPCM
+waves (fmt tag 17) to 16-bit PCM, preserving the `smpl` loop chunk. PCM16
+inputs are rewrapped into a normalised WAV. CLI:
+`TREOVL.exe decode-audio <input.wav> <output.wav>`. All 51 shipped clips of
+`Character Beetle` decoded. The first sample comes from the block header
+predictor; the step index sits at byte 2 of a mono block (byte 4/5 for stereo).
+MP3 streams are not decoded yet (the game also ships plain MP3 and Bink video).

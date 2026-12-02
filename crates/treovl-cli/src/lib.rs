@@ -368,6 +368,13 @@ pub enum Commands {
         #[arg(long, default_value_t = 40)]
         limit: usize,
     },
+    /// Decode an IMA ADPCM wave file to 16-bit PCM
+    DecodeAudio {
+        /// Input WAV (possibly tag-17 IMA ADPCM)
+        input: PathBuf,
+        /// Output PCM16 WAV
+        output: PathBuf,
+    },
     /// Capture a mod recipe from an original and an edited file
     CaptureModRecipe {
         /// Original file from the installation
@@ -1149,6 +1156,12 @@ pub fn handle_cli() -> Result<()> {
             if saved.meta.len() > limit {
                 println!("  ... {} more", saved.meta.len() - limit);
             }
+        }
+        Commands::DecodeAudio { input, output } => {
+            let bytes = fs::read(&input)?;
+            let pcm = treovl_core::engine::assets::audio_decode::decode_wav_to_pcm(&bytes)?;
+            fs::write(&output, &pcm)?;
+            println!("[+] PCM16 WAV written: {} bytes", pcm.len());
         }
         Commands::CaptureModRecipe {
             original,
