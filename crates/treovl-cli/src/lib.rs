@@ -290,6 +290,16 @@ pub enum Commands {
         /// Optional output file path
         out: Option<PathBuf>,
     },
+    /// Compile Lua source into Overlord I game-format bytecode
+    CompileLua {
+        /// UTF-8 Lua source file
+        source: PathBuf,
+        /// Output .luac file
+        output: PathBuf,
+        /// Keep fractional numerals at double precision instead of the game's float precision
+        #[arg(long)]
+        double: bool,
+    },
     /// Export texture chunk to DDS/TGA
     ExportDds {
         /// Input texture chunk (.bin)
@@ -865,6 +875,22 @@ pub fn handle_cli() -> Result<()> {
             } else {
                 println!("{}", disasm);
             }
+        }
+        Commands::CompileLua {
+            source,
+            output,
+            double,
+        } => {
+            let text = fs::read_to_string(&source)?;
+            let mode = if double {
+                treovl_lua::Numerals::Double
+            } else {
+                treovl_lua::Numerals::Game
+            };
+            let bytes = treovl_lua::compile(&text, mode)
+                .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
+            fs::write(&output, &bytes)?;
+            println!("[+] Lua bytecode written: {} bytes", bytes.len());
         }
         Commands::ExportDds { texture, output } => {
             service::export_texture(&texture, &output)?;

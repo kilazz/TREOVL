@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 treovl-core = { path = "../treovl-core" }
+treovl-lua = { path = "../treovl-lua" }
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 walkdir = "2.5.1"

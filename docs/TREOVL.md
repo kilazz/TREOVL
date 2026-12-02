@@ -4659,3 +4659,19 @@ tables (see `docs/towerheart/`). They are separate from the native
 `field_schema.json`: native rules win, and the imported names are only a
 fallback for model/material type ids, marked `Inferred`. The public entry point
 is `field_schema::towerheart_meaning`.
+## 11. Lua compiler
+
+`crates/treovl-lua` vendors the unmodified Lua 5.0.3 core (MIT, see
+`vendor/lua50/COPYRIGHT`) plus a small C shim that dumps a compiled `Proto`
+straight into the game's chunk layout: 32-bit ints/size_t/instructions,
+8-byte doubles, an empty chunk name (one NUL byte) and the game's float
+numeral rule (fractional literals are rounded to float, integral ids stay
+exact). `Numerals::Double` reproduces the few shipped chunks built by a tool
+that kept fractions as doubles.
+
+CLI: `TREOVL.exe compile-lua script.lua out.luac [--double]`.
+
+Cross-check: recompiling the source exported from `Character Beetle` reproduces
+the first 649 bytes of the shipped 658-byte chunk exactly; the extra 9 bytes
+are game-specific trailer data stored after the Lua dump in script records,
+not part of the compiler output.

@@ -12,8 +12,9 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-Workspace: `treovl-base`, `treovl-facefx`, `treovl-core`, `treovl-cli`,
-`treovl-render`, `treovl-imgui`, root `TREOVL` (CLI). No Slint feature flag.
+Workspace: `treovl-base`, `treovl-facefx`, `treovl-lua`, `treovl-core`,
+`treovl-cli`, `treovl-render`, `treovl-imgui`, root `TREOVL` (CLI).
+No Slint feature flag.
 
 ## Works
 
@@ -24,6 +25,7 @@ Workspace: `treovl-base`, `treovl-facefx`, `treovl-core`, `treovl-cli`,
 | 3D viewport: meshes, skinning, textures, skeleton, anim/NLA | works |
 | Composite full (body + cloth + face + attachments) | works |
 | FaceFX parse/eval/edit/write, graph compile, FXE writer | native, byte-exact on shipped data |
+| Lua 5.0.3 source → game bytecode (`compile-lua`) | native, vendored C (MIT) |
 | Level terrain GPU bake, soil/cliff mask, debug views | works (approximation, see below) |
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
 
