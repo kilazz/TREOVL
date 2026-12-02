@@ -382,6 +382,20 @@ pub enum Commands {
         /// .bik file
         video: PathBuf,
     },
+    /// Read the shipped string tables (Language/*.8ld) and resolve a key
+    InspectL10n {
+        /// Game root, or one .8ld file
+        path: PathBuf,
+        /// Key TAG@SCENE ID@TEXT ID to print in every language
+        #[arg(long)]
+        key: Option<String>,
+        /// ENGLISH, FRENCH, GERMAN, SPANISH or ITALIAN (default: Language.dat)
+        #[arg(long)]
+        language: Option<String>,
+        /// Maximum tables to list
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
     /// Decode one frame of a Bink 1 video through the ffmpeg sidecar
     DecodeVideoFrame {
         /// .bik file (Bink 1)
@@ -1213,6 +1227,55 @@ pub fn handle_cli() -> Result<()> {
                 println!("Decoding:  Bink 1, ffmpeg sidecar: {sidecar}");
             } else {
                 println!("Decoding:  not Bink 1; only Bink 1 is decoded");
+            }
+        }
+        Commands::InspectL10n {
+            path,
+            key,
+            language,
+            limit,
+        } => {
+            use treovl_core::engine::assets::logic::text_tables::{
+                Language, LocalizationIndex, read_string_tables,
+            };
+            let wanted = match language {
+                Some(name) => Some(Language::from_name(&name).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "unknown language {name}: ENGLISH, FRENCH, GERMAN, SPANISH or ITALIAN"
+                    )
+                })?),
+                None => None,
+            };
+            let index = if path.is_dir() {
+                LocalizationIndex::build(&path, wanted)?
+            } else {
+                let tables = read_string_tables(&path)?;
+                LocalizationIndex::from_tables(tables, wanted.unwrap_or(Language::English))
+            };
+            if let Some(key) = key {
+                let Some((table, row)) = index.find(&key) else {
+                    anyhow::bail!("no string for {key}");
+                };
+                println!("Table:    {} ({})", table.tag, table.source);
+                println!("Key:      {}@{}@{}", table.tag, row.scene, row.id);
+                if !row.actor.is_empty() {
+                    println!("Actor:    {}", row.actor);
+                }
+                for language in Language::ALL {
+                    println!("{:9} {}", language.name(), row.in_language(language));
+                }
+            } else {
+                println!("Tables:   {}", index.tables().len());
+                println!("Lines:    {}", index.line_count());
+                println!("Language: {}", index.language().name());
+                for table in index.tables().iter().take(limit) {
+                    println!(
+                        "  {:28} {:5} rows  {}",
+                        table.tag,
+                        table.rows.len(),
+                        table.source
+                    );
+                }
             }
         }
         Commands::DecodeVideoFrame {
