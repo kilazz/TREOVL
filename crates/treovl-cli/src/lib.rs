@@ -382,6 +382,16 @@ pub enum Commands {
         /// .bik file
         video: PathBuf,
     },
+    /// Decode one frame of a Bink 1 video through the ffmpeg sidecar
+    DecodeVideoFrame {
+        /// .bik file (Bink 1)
+        video: PathBuf,
+        /// Zero-based frame index
+        #[arg(long, default_value_t = 0)]
+        frame: u32,
+        /// Output image (binary PPM)
+        output: PathBuf,
+    },
     /// Decode an IMA ADPCM wave file to 16-bit PCM
     DecodeAudio {
         /// Input WAV (possibly tag-17 IMA ADPCM)
@@ -1193,6 +1203,39 @@ pub fn handle_cli() -> Result<()> {
             println!("Frames:    {}", info.frame_count);
             println!("Duration:  {:.1}s", info.duration_seconds);
             println!("Audio:     {} track(s)", info.audio_tracks);
+            let decodable = treovl_core::engine::assets::video_decode::is_bink1(&head);
+            if decodable {
+                let sidecar = treovl_core::engine::assets::video_decode::FfmpegSidecar::locate()
+                    .map(|sidecar| sidecar.program().display().to_string())
+                    .unwrap_or_else(|| {
+                        "not found (set TREOVL_FFMPEG or put ffmpeg.exe next to the app)".into()
+                    });
+                println!("Decoding:  Bink 1, ffmpeg sidecar: {sidecar}");
+            } else {
+                println!("Decoding:  not Bink 1; only Bink 1 is decoded");
+            }
+        }
+        Commands::DecodeVideoFrame {
+            video,
+            frame,
+            output,
+        } => {
+            use treovl_core::engine::assets::video_decode::FfmpegSidecar;
+            let sidecar = FfmpegSidecar::locate().ok_or_else(|| {
+                anyhow::anyhow!(
+                    "ffmpeg sidecar not found: set TREOVL_FFMPEG or put ffmpeg.exe next to the app"
+                )
+            })?;
+            let picture = sidecar.frame(&video, frame)?;
+            let ppm = picture.to_ppm();
+            fs::write(&output, &ppm)?;
+            println!(
+                "[+] {}x{} frame {frame} written to {} ({} bytes)",
+                picture.width,
+                picture.height,
+                output.display(),
+                ppm.len()
+            );
         }
         Commands::DecodeAudio { input, output } => {
             let bytes = fs::read(&input)?;
