@@ -370,6 +370,11 @@ pub enum Commands {
         #[arg(long, default_value_t = 40)]
         limit: usize,
     },
+    /// List the calls of a Lua 5.0 chunk with their literal arguments
+    LuaCalls {
+        /// Input .luac / Lua chunk
+        script: PathBuf,
+    },
     /// Decompile Lua 5.0 bytecode into readable pseudocode
     DecompileLua {
         /// Input .luac / Lua chunk
@@ -1214,6 +1219,16 @@ pub fn handle_cli() -> Result<()> {
             }
             if saved.meta.len() > limit {
                 println!("  ... {} more", saved.meta.len() - limit);
+            }
+        }
+        Commands::LuaCalls { script } => {
+            use treovl_core::engine::assets::logic::lua::{call_sites, call_text, parse_lua_chunk};
+            let bytes = fs::read(&script)?;
+            let chunk = parse_lua_chunk(&bytes)?;
+            let calls = call_sites(&chunk);
+            println!("{} call(s)", calls.len());
+            for call in &calls {
+                println!("  {:5}  {}", call.line, call_text(call));
             }
         }
         Commands::DecompileLua { script, out } => {
