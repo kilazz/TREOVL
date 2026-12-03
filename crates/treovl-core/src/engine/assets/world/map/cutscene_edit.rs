@@ -7,11 +7,93 @@
 
 use anyhow::{Result, bail};
 
-use crate::engine::format::{parse_raw_container_table, read_length_prefixed_string};
+use crate::engine::assets::parse_chunk_elements;
+use crate::engine::format::{
+    Endian, extract_slices_from_table, parse_raw_container_table, read_length_prefixed_string,
+    serialize_container_payload_with_endian,
+};
+use super::package::find_omp_master_table_offset;
 
 /// Event record classes `(class,6,70,0)`; class 0x5C..0x74.
 fn is_event_class(class: u8) -> bool {
     (0x5C..=0x74).contains(&class)
+}
+
+const TRACK_CLASS: u32 = 0x0046_0654;
+
+/// Rebuild `main list item N` of an OMP master list with `new_payload`,
+/// preserving every other element byte-for-byte and the table encoding.
+/// With an empty replacement identical to the original, output equals input.
+pub fn replace_master_item(data: &[u8], item_id: u32, new_payload: &[u8]) -> Result<Vec<u8>> {
+    let master_offset = find_omp_master_table_offset(data);
+    let table = parse_raw_container_table(data, master_offset, true)?;
+    let table_start = master_offset + if table.has_magic { 3 } else { 0 };
+    let slices = extract_slices_from_table(data, &table);
+    let mut entries: Vec<(u32, bool, Vec<u8>)> = Vec::with_capacity(table.entries.len());
+    let mut found = false;
+    for (entry, (_, _, payload)) in table.entries.iter().zip(slices.iter()) {
+        let payload = if entry.id == item_id {
+            found = true;
+            new_payload.to_vec()
+        } else {
+            payload.to_vec()
+        };
+        entries.push((entry.id, entry.is_large, payload));
+    }
+    if !found {
+        bail!("OMP has no master item {item_id}");
+    }
+    let serialized = serialize_container_payload_with_endian(
+        entries
+            .iter()
+            .map(|(id, force_large, payload)| (*id, *force_large, payload.as_slice())),
+        Endian::Little,
+    );
+    let mut output = data[..table_start].to_vec();
+    output.extend_from_slice(&serialized);
+    Ok(output)
+}
+
+/// An event record preserved byte-for-byte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawEvent {
+    pub class: u32,
+    pub bytes: Vec<u8>,
+}
+
+fn collect_raw_events(blob: &[u8], depth: u8, out: &mut Vec<RawEvent>) {
+    if depth > 4 {
+        return;
+    }
+    if let Ok((class, _)) = crate::engine::assets::parse_typed_container(blob)
+        && is_event_class((class & 0xFF) as u8)
+    {
+        out.push(RawEvent {
+            class,
+            bytes: blob.to_vec(),
+        });
+        return;
+    }
+    if let Ok((_, entries)) = parse_chunk_elements(blob) {
+        for (_, inner) in entries {
+            collect_raw_events(&inner, depth + 1, out);
+        }
+    }
+}
+
+/// The raw event records of one track `(84,6,70,0)`, in file order.
+pub fn raw_events_in_track(track: &[u8]) -> Vec<RawEvent> {
+    let Ok((class, fields)) = crate::engine::assets::parse_typed_container(track) else {
+        return Vec::new();
+    };
+    if class != TRACK_CLASS {
+        return Vec::new();
+    }
+    let mut events = Vec::new();
+    if let Some((_, payload)) = fields.iter().find(|(id, _)| *id == 34) {
+        collect_raw_events(payload, 1, &mut events);
+    }
+    events
 }
 
 /// Patch the time field (field 20, f32 seconds) of a named cutscene event.
@@ -102,6 +184,24 @@ mod tests {
         // Only the 4 bytes of field 20 change.
         assert!(patched.windows(4).any(|w| w == 3.25f32.to_le_bytes()));
         assert!(patched.windows(4).any(|w| w == (-1i32).to_le_bytes()));
+    }
+
+    #[test]
+    #[ignore = "requires shipped game map"]
+    fn noop_replace_master_item120_is_byte_exact() {
+        let root = treovl_base::data::test_game_root();
+        let path = root.join("Maps/Tower/Tower.omp");
+        let data = std::fs::read(path).unwrap();
+        let master_offset = find_omp_master_table_offset(&data);
+        let table = parse_raw_container_table(&data, master_offset, true).unwrap();
+        let slices = extract_slices_from_table(&data, &table);
+        let payload = slices
+            .iter()
+            .find(|(id, _, _)| *id == 120)
+            .map(|(_, _, payload)| *payload)
+            .expect("no item 120");
+        let rebuilt = replace_master_item(&data, 120, payload).unwrap();
+        assert_eq!(rebuilt, data);
     }
 
     #[test]
