@@ -4822,3 +4822,11 @@ short-circuit and return the original bytes; `replace_master_item` no-op is
 byte-exact. Still not claimed: byte-exactness for unknown/nested fields we do
 not model, no-op equality for every original wrapper. `RawEvent::*`
 constructors now build every event class.
+A scan of every shipped OMP under `Maps` found 35 maps, 248 bodies, 386 tracks,
+5919 events. No-op rebuild held for every body, track and `item 120`, and
+`replace_master_item(120, ...)` reproduced every OMP byte-for-byte. Real field
+sets are broader than the typed view. Unmodeled but preserved raw fields:
+- event common extras: 23, 24, 34, 35 (in addition to known 20/21/22);
+- track extras: 30, 31, 32, 33 (in addition to 20/21/34);
+- body extras: 11, 40, 41, 42, 43, 45, 46, 49 (in addition to 10/12/20/47/48).
+Their meanings are not asserted; raw retention is not full semantic modeling.

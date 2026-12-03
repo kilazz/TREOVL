@@ -625,6 +625,66 @@ mod tests {
 
     #[test]
     #[ignore = "requires shipped game map"]
+    fn scan_shipped_cutscene_structure() {
+        fn walk_omps(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk_omps(&path, out);
+                } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("omp")) {
+                    out.push(path);
+                }
+            }
+        }
+        let root = treovl_base::data::test_game_root();
+        let mut omps = Vec::new();
+        walk_omps(&root.join("Maps"), &mut omps);
+        let mut event_fields: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>> = std::collections::BTreeMap::new();
+        let mut track_fields = std::collections::BTreeSet::new();
+        let mut body_fields = std::collections::BTreeSet::new();
+        let (mut maps, mut bodies, mut tracks, mut events) = (0usize, 0usize, 0usize, 0usize);
+        for path in omps {
+            let Ok(data) = std::fs::read(&path) else { continue };
+            let Ok(item120) = extract_master_item(&data, 120) else { continue };
+            maps += 1;
+            let raw_bodies = raw_bodies_in_item120(&item120);
+            assert_eq!(rebuild_item120_preserving(&item120, &raw_bodies), item120, "item120 no-op {}", path.display());
+            assert_eq!(replace_master_item(&data, 120, &item120).unwrap(), data, "omp no-op {}", path.display());
+            for body in &raw_bodies {
+                bodies += 1;
+                if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(body) {
+                    for (id, _) in fields { body_fields.insert(id); }
+                }
+                let raw_tracks = raw_tracks_in_body(body);
+                assert_eq!(rebuild_body_tracks(body, &raw_tracks).unwrap(), *body, "body no-op {}", path.display());
+                for track in &raw_tracks {
+                    tracks += 1;
+                    if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(track) {
+                        for (id, _) in fields { track_fields.insert(id); }
+                    }
+                    let raw_events = raw_events_in_track(track);
+                    assert_eq!(rebuild_track_events(track, &raw_events).unwrap(), *track, "track no-op {}", path.display());
+                    for event in &raw_events {
+                        events += 1;
+                        if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(&event.bytes) {
+                            for (id, _) in fields {
+                                event_fields.entry(event.class).or_default().insert(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("CUTSCENE_SCAN maps={maps} bodies={bodies} tracks={tracks} events={events}");
+        println!("BODY_FIELDS={body_fields:?}");
+        println!("TRACK_FIELDS={track_fields:?}");
+        println!("EVENT_FIELDS={event_fields:?}");
+        assert!(maps > 0);
+    }
+
+    #[test]
+    #[ignore = "requires shipped game map"]
     fn noop_replace_master_item120_is_byte_exact() {
         let root = treovl_base::data::test_game_root();
         let path = root.join("Maps/Tower/Tower.omp");
