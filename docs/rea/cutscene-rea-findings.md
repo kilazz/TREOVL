@@ -30,9 +30,9 @@ Recovered string names (`search_strings`):
   `TFadeInCSTI`(95), `TCameraPositionCSTI`(96), `TScriptCSTI`(97),
   `TDialogueCSTI`(99), `TSoundFXCSTI`(100), `TFadeOutCSTI`(104),
   `TEndCSTI`(106), `TSpawnMinionCSTI`(110), `TCenterCSTI`(113),
-  `TVideoCSTI`(116), `TCameraShake*`, `TCameraPositionCSTI`.
+  `TVideoCSTI`(116).
   (`TCameraShakeLink`, `TCameraShakeManager`, `TCFaceExpressions`,
-  `TMultimediaFaceExpressionItem` are support types.)
+  `TMultimediaFaceExpressionItem` are support types, not event classes.)
 
 ## Observed + corroborated by TowerHeart (MIT reference, `F:\TowerHeart`)
 
