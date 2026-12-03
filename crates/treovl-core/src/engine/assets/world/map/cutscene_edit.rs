@@ -1,9 +1,8 @@
-//! Same-size editing of OMP cutscene events.
+//! Cutscene structure editing for OMP levels.
 //!
-//! Full structure editing (adding/removing tracks or events) would require
-//! rebuilding nested OMP lists and recomputing offsets. The safe subset
-//! implemented here patches field 20 (`time`, 4 bytes) in an event record
-//! that already carries it, preserving every other byte.
+//! `set_cutscene_event_time` is a same-size 4-byte patch. Structural ops keep
+//! raw event/track/body records byte-for-byte, rebuild nested lists and OMP
+//! `item 120`, and write back through `pack_omp_with_item120`.
 
 use anyhow::{Result, bail};
 
