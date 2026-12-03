@@ -137,6 +137,43 @@ pub struct ScriptHook {
 /// Record class `(156,0,0,4)` of a script-hook record.
 pub const SCRIPT_HOOK_CLASS: u32 = 0x0400_009C;
 
+/// OMP `item 103`: a cut list / camera rail.
+pub const MAP_ITEM_CUTSCENES: u32 = 103;
+/// Record class of a cut list (`cutscene`).
+pub const CUTSCENE_SEQUENCE_CLASS: u32 = 49;
+/// Record class of a camera rail.
+pub const CUTSCENE_RAIL_CLASS: u32 = 59;
+
+/// One cut list (class 49) or camera rail (class 59) of OMP `item 103`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CutsceneSequence {
+    /// `true` for camera rail class 59, `false` for cut list class 49.
+    pub rail: bool,
+    /// Field 10: id.
+    pub id: u32,
+    /// Field 12: name.
+    pub name: String,
+    /// Field 50: duration (f32), rail only.
+    pub duration: f32,
+    /// Field 21: camera reference `{10 id}` on a few; 0 otherwise.
+    pub camera_id: u32,
+    /// Field 31: script hooks.
+    pub hooks: Vec<ScriptHook>,
+    /// Field 20: steps (`CutsceneShot`).
+    pub shots: Vec<CutsceneShot>,
+}
+
+/// One step of a cut list / camera rail (record in field 20).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct CutsceneShot {
+    /// Field 50: from-camera `{10 id}`.
+    pub from_camera: u32,
+    /// Field 51: to-camera `{10 id}`.
+    pub to_camera: u32,
+    /// Field 52: duration (f32 seconds).
+    pub duration: f32,
+}
+
 /// One track of a cutscene body: a record `(84,6,70,0)` of the body's field 20
 /// with its own events, ending on an end point.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -463,6 +500,75 @@ pub fn parse_cutscene_body_chunk(chunk: &[u8]) -> Vec<CutsceneBody> {
         .collect()
 }
 
+/// Parses OMP `item 103` cut lists (class 49) and camera rails (class 59).
+pub fn parse_cutscene_sequences(chunk: &[u8]) -> Vec<CutsceneSequence> {
+    fn collect(blob: &[u8], depth: u8, out: &mut Vec<(u32, Fields)>) {
+        if depth > 4 {
+            return;
+        }
+        if let Ok((class, fields)) = parse_typed_container(blob)
+            && matches!(class, CUTSCENE_SEQUENCE_CLASS | CUTSCENE_RAIL_CLASS)
+        {
+            out.push((class, fields));
+            return;
+        }
+        if let Some(entries) = list(blob) {
+            for (_, inner) in entries {
+                collect(&inner, depth + 1, out);
+            }
+        }
+    }
+    let mut records = Vec::new();
+    collect(chunk, 0, &mut records);
+    records
+        .into_iter()
+        .map(|(class, fields)| {
+            let rail = class == CUTSCENE_RAIL_CLASS;
+            let mut seq = CutsceneSequence {
+                rail,
+                id: field(&fields, 10).and_then(|payload| read_u32(payload, 0)).unwrap_or(0),
+                name: field(&fields, 12).map(read_string).unwrap_or_default(),
+                duration: 0.0,
+                camera_id: 0,
+                hooks: field(&fields, 31).map(parse_script_hooks).unwrap_or_default(),
+                shots: Vec::new(),
+            };
+            if rail
+                && let Some(payload) = field(&fields, 50)
+                && payload.len() >= 4
+            {
+                seq.duration = read_f32(payload).unwrap_or(0.0);
+            }
+            if let Some(payload) = field(&fields, 21)
+                && payload.len() > 1
+            {
+                seq.camera_id = read_ref(payload).unwrap_or(0);
+            }
+            if let Some(steps) = field(&fields, 20) {
+                let mut step_records = Vec::new();
+                // unwrap any wrappers, accept any record class for steps
+                fn collect_steps(blob: &[u8], depth: u8, out: &mut Vec<Fields>) {
+                    if depth > 4 { return; }
+                    if let Ok((_, fields)) = parse_typed_container(blob) { out.push(fields); return; }
+                    if let Some(entries) = list(blob) {
+                        for (_, inner) in entries { collect_steps(&inner, depth + 1, out); }
+                    }
+                }
+                collect_steps(steps, 1, &mut step_records);
+                seq.shots = step_records
+                    .into_iter()
+                    .map(|f| CutsceneShot {
+                        from_camera: field(&f, 50).and_then(read_ref).unwrap_or(0),
+                        to_camera: field(&f, 51).and_then(read_ref).unwrap_or(0),
+                        duration: field(&f, 52).filter(|p| p.len() >= 4).and_then(read_f32).unwrap_or(0.0),
+                    })
+                    .collect();
+            }
+            seq
+        })
+        .collect()
+}
+
 /// Parses every cutscene body of a level package. `data` may be a whole `.omp`
 /// file or the container payload that follows its header.
 pub fn parse_cutscene_bodies(data: &[u8]) -> Vec<CutsceneBody> {
@@ -725,5 +831,64 @@ mod tests {
             }
         }
         println!("HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond}");
+    }
+
+    #[test]
+    #[ignore = "scan shipped install"]
+    fn scan_shipped_cutscene_sequences() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, out); }
+                else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("omp")) { out.push(p); }
+            }
+        }
+        let root = treovl_base::data::test_game_root();
+        let mut omps = Vec::new(); walk(&root, &mut omps);
+        let (mut seqs, mut rails, mut shots, mut hooks, mut maps) = (0, 0, 0, 0, 0);
+        let mut have103 = 0;
+        for p in omps {
+            let Ok(d) = std::fs::read(&p) else { continue };
+            let Ok(item103) = crate::engine::assets::world::map::extract_master_item(&d, MAP_ITEM_CUTSCENES) else { continue };
+            have103 += 1;
+            let parsed = parse_cutscene_sequences(&item103);
+            if parsed.is_empty() { continue; }
+            maps += 1;
+            for s in &parsed {
+                if s.rail { rails += 1; } else { seqs += 1; }
+                shots += s.shots.len(); hooks += s.hooks.len();
+            }
+        }
+        println!("SEQ_SCAN have103={have103} maps={maps} cut_lists={seqs} rails={rails} shots={shots} hooks={hooks}");
+    }
+
+    #[test]
+    fn parses_synthetic_cut_list_and_rail() {
+        // camera rail class 59 with field10 id, field50 duration, field21 camera ref,
+        // field20 steps {50 from,51 to,52 duration}, field31 hooks.
+        let cam1 = build_chunk_from_elements(true, &[(10, 1u32.to_le_bytes().to_vec())]);
+        let cam2 = build_chunk_from_elements(true, &[(10, 2u32.to_le_bytes().to_vec())]);
+        let shot = build_typed_container(0, &[(50, cam1), (51, cam2), (52, 1.5f32.to_le_bytes().to_vec())]);
+        let steps = build_chunk_from_elements(true, &[(0, shot)]);
+        let rail = build_typed_container(CUTSCENE_RAIL_CLASS, &[
+            (10, 7u32.to_le_bytes().to_vec()),
+            (12, vec![1, 0, 0, 0, b'R']),
+            (50, 9.0f32.to_le_bytes().to_vec()),
+            (20, steps),
+        ]);
+        let seqs = parse_cutscene_sequences(&rail);
+        assert_eq!(seqs.len(), 1);
+        let s = &seqs[0];
+        assert!(s.rail && s.id == 7 && s.name == "R" && s.duration == 9.0);
+        assert_eq!(s.shots.len(), 1);
+        assert_eq!(s.shots[0].from_camera, 1);
+        assert_eq!(s.shots[0].to_camera, 2);
+        assert_eq!(s.shots[0].duration, 1.5);
+        // cut list class 49, not a rail
+        let cut = build_typed_container(CUTSCENE_SEQUENCE_CLASS, &[(10, 3u32.to_le_bytes().to_vec())]);
+        let seqs = parse_cutscene_sequences(&cut);
+        assert_eq!(seqs.len(), 1);
+        assert!(!seqs[0].rail && seqs[0].id == 3);
     }
 }

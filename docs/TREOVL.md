@@ -4853,6 +4853,11 @@ FACE(93)/SPAWN_MINION(110). Per-class observed field sets:
 Field 31 (track) and field 40 (body) are script hooks `(156,0,0,4)`
 `TScriptControlCSTI`, hook id field 10, exposed as `hooks`. Unmodeled but
 preserved raw track fields: 30,32,33 (plus known 20/21/31/34).
-Unmodeled but preserved raw body fields: 11,41,42,43,45,46,49,51 (plus known
+**OMP item 103** cut lists (class 49) / camera rails (class 59) are parsed by
+`parse_cutscene_sequences` into `CutsceneSequence`/`CutsceneShot` (field `10`
+id, `12` name, `50` duration, `21` camera ref, `31` hooks, `20` steps `{50
+from,51 to,52 duration}`; `kCutscenes=103`). Not present in shipped Overlord
+item-103 chunks (empty); verified with a synthetic record. Unmodeled but
+preserved raw body fields: 11,41,42,43,45,46,49,51 (plus known
 10/12/20/40/47/48; field 51 seen in `Expansion`). Their meanings are not asserted;
 raw retention is not full semantic modeling.
