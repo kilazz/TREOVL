@@ -229,6 +229,91 @@ pub fn raw_bodies_in_item120(chunk: &[u8]) -> Vec<Vec<u8>> {
     bodies
 }
 
+/// Append a raw body `(83,6,70,0)`.
+pub fn add_body(bodies: &[Vec<u8>], body: &[u8]) -> Vec<Vec<u8>> {
+    let mut bodies = bodies.to_vec();
+    bodies.push(body.to_vec());
+    bodies
+}
+
+/// Remove the body at `index`.
+pub fn remove_body(bodies: &[Vec<u8>], index: usize) -> Result<Vec<Vec<u8>>> {
+    let mut bodies = bodies.to_vec();
+    if index >= bodies.len() {
+        bail!("no body at index {index}");
+    }
+    bodies.remove(index);
+    Ok(bodies)
+}
+
+/// Rename a body (field 12), preserving everything else.
+pub fn rename_body(body: &[u8], name: &str) -> Result<Vec<u8>> {
+    let (class, mut fields) = crate::engine::assets::parse_typed_container(body)?;
+    if class != BODY_CLASS {
+        bail!("not a cutscene body");
+    }
+    fields.retain(|(id, _)| *id != 12);
+    fields.push((12, crate::engine::format::write_length_prefixed_string(name)));
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Set a body's camera (field 47 `{10 -> id}`), preserving everything else.
+pub fn set_body_camera(body: &[u8], camera_id: u32) -> Result<Vec<u8>> {
+    let (class, mut fields) = crate::engine::assets::parse_typed_container(body)?;
+    if class != BODY_CLASS {
+        bail!("not a cutscene body");
+    }
+    let camera = build_chunk_from_elements(false, &[(10, camera_id.to_le_bytes().to_vec())]);
+    fields.retain(|(id, _)| *id != 47);
+    fields.push((47, camera));
+    Ok(build_typed_container(class, &fields))
+}
+
+const EVENT_SCRIPT: u32 = 0x0046_0661;
+
+/// Build a `{21 source,22 size,23 bytecode}` Lua script block.
+fn build_script_block(source: &str, bytecode: &[u8]) -> Vec<u8> {
+    let mut source_block = (source.split('\n').count() as u32).to_le_bytes().to_vec();
+    for line in source.split('\n') {
+        source_block.extend_from_slice(&(line.len() as u32).to_le_bytes());
+        source_block.extend_from_slice(line.as_bytes());
+    }
+    build_chunk_from_elements(
+        false,
+        &[
+            (21, source_block),
+            (22, (bytecode.len() as u32).to_le_bytes().to_vec()),
+            (23, bytecode.to_vec()),
+        ],
+    )
+}
+
+/// Set the Lua source/script block (field 30) of a SCRIPT event `(97,6,70,0)`.
+pub fn set_cutscene_script(
+    track: &[u8],
+    event_index: usize,
+    source: &str,
+    bytecode: &[u8],
+) -> Result<Vec<u8>> {
+    let mut events = raw_events_in_track(track);
+    let event = events
+        .get(event_index)
+        .ok_or_else(|| anyhow::anyhow!("no event at index {event_index}"))?
+        .clone();
+    let (class, mut fields) = crate::engine::assets::parse_typed_container(&event.bytes)?;
+    if class != EVENT_SCRIPT {
+        bail!("event at index {event_index} is not a SCRIPT event");
+    }
+    fields.retain(|(id, _)| *id != 30);
+    fields.push((30, build_script_block(source, bytecode)));
+    let patched = RawEvent {
+        class,
+        bytes: build_typed_container(class, &fields),
+    };
+    events[event_index] = patched;
+    rebuild_track_events(track, &events)
+}
+
 /// Rebuild OMP `item 120` from raw bodies.
 pub fn rebuild_item120(bodies: &[Vec<u8>]) -> Vec<u8> {
     let pairs: Vec<(u32, Vec<u8>)> = bodies
@@ -359,6 +444,33 @@ mod tests {
         assert_eq!(raw_tracks_in_body(&one).len(), 1);
         let back = remove_track(&one, 0).unwrap();
         assert!(raw_tracks_in_body(&back).is_empty());
+    }
+
+    #[test]
+    fn add_remove_body_rename_and_set_camera() {
+        let track = build_typed_container(TRACK_CLASS, &[]);
+        let body = build_typed_container(BODY_CLASS, &[(12, write_length_prefixed_string("CS"))]);
+        let one = add_body(&[], &body);
+        assert_eq!(one.len(), 1);
+        assert!(remove_body(&one, 0).unwrap().is_empty());
+        let renamed = rename_body(&body, "CS2").unwrap();
+        assert!(renamed.windows(3).any(|w| w == b"CS2"));
+        let _with_cam = set_body_camera(&body, 33554464).unwrap();
+        let _ = track;
+    }
+
+    #[test]
+    fn set_script_on_a_script_event() {
+        let event = build_typed_container(EVENT_SCRIPT, &[(21, write_length_prefixed_string("Script"))]);
+        let raw = RawEvent { class: EVENT_SCRIPT, bytes: event };
+        let track = rebuild_track_events(
+            &build_typed_container(TRACK_CLASS, &[(20, vec![0])]),
+            &[raw],
+        ).unwrap();
+        let patched = set_cutscene_script(&track, 0, "Print(\"hi\")", &[]).unwrap();
+        let events = raw_events_in_track(&patched);
+        assert_eq!(events.len(), 1);
+        assert!(events[0].bytes.windows(8).any(|w| w == b"Print(\"h"));
     }
 
     #[test]
