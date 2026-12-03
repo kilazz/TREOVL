@@ -4825,8 +4825,25 @@ constructors now build every event class.
 A scan of every shipped OMP under `Maps` found 35 maps, 248 bodies, 386 tracks,
 5919 events. No-op rebuild held for every body, track and `item 120`, and
 `replace_master_item(120, ...)` reproduced every OMP byte-for-byte. Real field
-sets are broader than the typed view. Unmodeled but preserved raw fields:
-- event common extras: 23, 24, 34, 35 (in addition to known 20/21/22);
-- track extras: 30, 31, 32, 33 (in addition to 20/21/34);
-- body extras: 11, 40, 41, 42, 43, 45, 46, 49 (in addition to 10/12/20/47/48).
-Their meanings are not asserted; raw retention is not full semantic modeling.
+sets are broader than the typed view. Base event fields are 20 (time),
+21 (name), 22 (order); the typed view does not model, and raw rebuild
+preserves: field 24 on every event; field 23 on CAMERA(96)/DIALOGUE(99);
+fields 34/35 on ANIMATION(92)/FACE(93)/SPAWN_MINION(110); field 36 on
+FACE(93)/SPAWN_MINION(110). Per-class observed field sets:
+- 92 ANIMATION {20,21,22,24,30,33,34,35}
+- 93 FACE {20,21,22,24,30,32,33,34,35,36}
+- 94 SHAKE {20,21,22,24,50}
+- 95 FADE_IN {20,21,22,24,30,31}
+- 96 CAMERA {20,21,22,23,24,30,31,32,33}
+- 97 SCRIPT {20,21,22,24,30,32}
+- 99 DIALOGUE {20,21,22,23,24,40,43}
+- 100 SOUND {20,21,22,24,30,32,33}
+- 104 FADE_OUT {20,21,22,24,30,31}
+- 106 END {20,21,22,24}
+- 110 SPAWN_MINION {20,21,22,24,30,31,33,34,35,36}
+- 113 CENTER {20,21,22,24,50}
+- 116 VIDEO {20,21,22,24,31}
+Unmodeled but preserved raw track fields: 30,31,32,33 (plus known 20/21/34).
+Unmodeled but preserved raw body fields: 11,40,41,42,43,45,46,49 (plus known
+10/12/20/47/48). Their meanings are not asserted; raw retention is not full
+semantic modeling.

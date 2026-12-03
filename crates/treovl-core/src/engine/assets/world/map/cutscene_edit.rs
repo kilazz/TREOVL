@@ -82,11 +82,11 @@ fn string_payload(text: &str) -> Vec<u8> {
 
 fn event_record(class: u8, time: f32, name: &str, extra: Vec<(u32, Vec<u8>)>) -> RawEvent {
     let class_id = CUTSCENE_EVENT_BASE | class as u32;
-    let mut fields = vec![
-        (20, time.to_le_bytes().to_vec()),
-        (21, string_payload(name)),
-        (22, (-1i32).to_le_bytes().to_vec()),
-    ];
+    let mut fields = vec![(20, time.to_le_bytes().to_vec()), (21, string_payload(name))];
+    // Field 22 (order); an `extra` field 22 replaces the default.
+    if !extra.iter().any(|(id, _)| *id == 22) {
+        fields.push((22, (-1i32).to_le_bytes().to_vec()));
+    }
     fields.extend(extra);
     RawEvent {
         class: class_id,
