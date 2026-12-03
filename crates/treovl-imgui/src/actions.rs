@@ -484,7 +484,7 @@ impl App {
             self.log(format!("[!] cutscene edit failed: {error}"));
             return;
         }
-        let item120 = m::rebuild_item120(&bodies);
+        let item120 = m::rebuild_item120_preserving(&item120, &bodies);
         match m::pack_omp_with_item120(&data, &item120) {
             Ok(patched) => match std::fs::write(&path, &patched) {
                 Ok(()) => {

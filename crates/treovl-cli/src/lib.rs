@@ -1966,10 +1966,10 @@ fn cutscene_edit_omp(
 ) -> anyhow::Result<()> {
     use treovl_core::engine::assets::world::map as m;
     let data = fs::read(map)?;
-    let item120 = m::extract_master_item(&data, 120)?;
-    let mut bodies = m::raw_bodies_in_item120(&item120);
+    let original120 = m::extract_master_item(&data, 120)?;
+    let mut bodies = m::raw_bodies_in_item120(&original120);
     edit(&mut bodies)?;
-    let item120 = m::rebuild_item120(&bodies);
+    let item120 = m::rebuild_item120_preserving(&original120, &bodies);
     let patched = m::pack_omp_with_item120(&data, &item120)?;
     fs::write(output, &patched)?;
     Ok(())
