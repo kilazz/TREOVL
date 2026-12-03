@@ -42,6 +42,7 @@ No Slint feature flag.
 | Add/remove table fields (`add-table-field`, `remove-table-field`) | table rebuilt, payloads preserved |
 | Level terrain GPU bake, soil/cliff mask, debug views | works (approximation, see below) |
 | Class Browser (200 classes), Material Editor, Level Explorer | works |
+| Cutscene structure editing (`set-cutscene-event-time`, `cutscene-*`, ImGui `Logic` editor) | raw-preserving rebuild of OMP item 120 |
 
 FaceFX tools: `cargo run -p treovl-facefx --bin <facefx_validate|facefx_play|fxgraph_edit|...>`.
 `TREOVL.exe lua-api <name> [--all]` searches the imported script-function catalogue.

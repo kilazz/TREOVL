@@ -4805,3 +4805,17 @@ but the decompiler rejects `TFORPREP` (for-in) and `CLOSURE` (nested functions
 `and/or` imperfectly in one tested case, and the vendored Lua 5.0.3 rejected
 `...` varargs in a named function. The 877-script result above is therefore not
 a claim of universal Lua roundtrip.
+## 24. Cutscene structure editing
+
+OMP cutscene bodies `(83,6,70,0)`, tracks `(84,6,70,0)` and events
+`(class,6,70,0)` can now be edited. `set-cutscene-event-time` is a same-size
+4-byte patch. Structural operations keep raw event/track/body bytes, rebuild
+`track 34`, `body 20`, `item 120`, and write back through `pack_omp_with_item120`.
+CLI: `cutscene-add-event`, `cutscene-remove-event`, `cutscene-add-track`,
+`cutscene-remove-track`, `cutscene-add-body`, `cutscene-remove-body`,
+`cutscene-rename-body`, `cutscene-set-camera`, `cutscene-set-script`.
+ImGui: `Logic -> Cutscene editor` with body/track/event indices, name, title,
+camera, time, multiline script and buttons; `level_logic` refreshes after save.
+
+Not claimed: byte-exactness for unknown/nested fields we do not model, no-op
+equality for every original wrapper, or construction of every event class.
