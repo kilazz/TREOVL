@@ -4767,3 +4767,34 @@ track count. CLI: `TREOVL.exe inspect-video <file.bik>`. Verified on
 `Video/Attract.bik`: `binki`, 1280x720, 30 fps, 1178 frames, 39.3 s, one audio
 track. Frames are not decoded — that needs FFmpeg (LGPL) or a full Bink codec;
 the streams are kept as `.bik`.
+## 21. Effects, sound actions and string tables
+
+`assets::logic::effect` reads particle effects `(52,0,115,0)`, their emitters
+and events, sound actions `(176,0,0,4)`, item 71 target priorities and item 78
+engine event slots. CLI: `TREOVL.exe inspect-effect [--json|--links|--slots]`.
+`assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
+`Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
+write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow
+TowerHeart's MIT modules.
+
+## 22. Lua call sites, reach and structured decompiler
+
+`lua-calls [--reach]` reports a function's callees with literal arguments,
+`<JOIN>` for registers written on several paths and `?` for values it cannot
+vouch for. `reach` decides which instructions can run without executing the
+script. `decompile-lua` now reconstructs `if/end` blocks and nested calls
+instead of linear `goto` pseudocode.
+
+A full roundtrip over all 877 shipped `.luac` files in `Extract` found 126
+byte-identical results and 751 whose decoded compiler dump matched every byte;
+the rest of each shipped chunk is a trailer (4 to 1956 bytes) stored after the
+Lua dump, not part of it. No chunk differed inside the dump and no call failed.
+
+## 23. Bink video and MP4
+
+`decode-video-frame <bik> <ppm> [--frame N]` and
+`encode-video <bik> <mp4> [--start N] [--duration N] [--crf N]` use an external
+`ffmpeg` found via `TREOVL_FFMPEG`, next to the app, in `bin/ffmpeg/` or on
+`PATH`. Only Bink 1 (`BIKi`) is supported; Bink 2 is refused. The local
+`bin/ffmpeg/` binaries are optional, gitignored, and carry their own LGPL
+obligations — they are not shipped with the source.
