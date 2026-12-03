@@ -1957,6 +1957,44 @@ fn rebuild_typed_field(data: &[u8], field_id: u32, value: Option<&[u8]>) -> Resu
     Ok(out)
 }
 
+
+#[allow(clippy::ptr_arg)] // callers replace the whole body list (add/remove body)
+fn cutscene_edit_omp(
+    map: &std::path::Path,
+    output: &std::path::Path,
+    edit: impl FnOnce(&mut Vec<Vec<u8>>) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    use treovl_core::engine::assets::world::map as m;
+    let data = fs::read(map)?;
+    let item120 = m::extract_master_item(&data, 120)?;
+    let mut bodies = m::raw_bodies_in_item120(&item120);
+    edit(&mut bodies)?;
+    let item120 = m::rebuild_item120(&bodies);
+    let patched = m::pack_omp_with_item120(&data, &item120)?;
+    fs::write(output, &patched)?;
+    Ok(())
+}
+
+#[allow(clippy::ptr_arg)] // edit in place inside the owned list
+fn edit_track(
+    bodies: &mut Vec<Vec<u8>>,
+    body: usize,
+    track: usize,
+    edit_track_fn: impl FnOnce(&[u8]) -> anyhow::Result<Vec<u8>>,
+) -> anyhow::Result<()> {
+    use treovl_core::engine::assets::world::map as m;
+    let body_ref = bodies
+        .get_mut(body)
+        .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+    let body_bytes = body_ref.clone();
+    let mut tracks = m::raw_tracks_in_body(&body_bytes);
+    let track_ref = tracks
+        .get_mut(track)
+        .ok_or_else(|| anyhow::anyhow!("no track at index {track}"))?;
+    *track_ref = edit_track_fn(track_ref)?;
+    *body_ref = m::rebuild_body_tracks(&body_bytes, &tracks)?;
+    Ok(())
+}
 #[cfg(test)]
 mod table_edit_tests {
     use super::*;
@@ -2014,39 +2052,4 @@ mod table_edit_tests {
         );
     }
 }
-
-fn cutscene_edit_omp(
-    map: &std::path::Path,
-    output: &std::path::Path,
-    edit: impl FnOnce(&mut Vec<Vec<u8>>) -> anyhow::Result<()>,
-) -> anyhow::Result<()> {
-    use treovl_core::engine::assets::world::map as m;
-    let data = fs::read(map)?;
-    let item120 = m::extract_master_item(&data, 120)?;
-    let mut bodies = m::raw_bodies_in_item120(&item120);
-    edit(&mut bodies)?;
-    let item120 = m::rebuild_item120(&bodies);
-    let patched = m::pack_omp_with_item120(&data, &item120)?;
-    fs::write(output, &patched)?;
-    Ok(())
-}
-
-fn edit_track(
-    bodies: &mut Vec<Vec<u8>>,
-    body: usize,
-    track: usize,
-    edit_track_fn: impl FnOnce(&[u8]) -> anyhow::Result<Vec<u8>>,
-) -> anyhow::Result<()> {
-    use treovl_core::engine::assets::world::map as m;
-    let body_ref = bodies
-        .get_mut(body)
-        .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
-    let body_bytes = body_ref.clone();
-    let mut tracks = m::raw_tracks_in_body(&body_bytes);
-    let track_ref = tracks
-        .get_mut(track)
-        .ok_or_else(|| anyhow::anyhow!("no track at index {track}"))?;
-    *track_ref = edit_track_fn(track_ref)?;
-    *body_ref = m::rebuild_body_tracks(&body_bytes, &tracks)?;
-    Ok(())
-}
+
