@@ -14,7 +14,7 @@ use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
 mod actions;
 mod viewport;
 
-pub(crate) use actions::{GuiAction, QuestField};
+pub(crate) use actions::{CutsceneOp, GuiAction, QuestField};
 pub(crate) use viewport::*;
 #[derive(Default)]
 pub(crate) struct LogBuffer {

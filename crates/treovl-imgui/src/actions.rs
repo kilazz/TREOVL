@@ -400,6 +400,100 @@ impl App {
         ));
     }
 
+    fn apply_cutscene_op(&mut self, op: crate::state::CutsceneOp) {
+        use treovl_core::engine::assets::world::map as m;
+        let Some(path) = self.loaded_level.clone() else {
+            self.log("[!] Load an .omp first");
+            return;
+        };
+        let data = match std::fs::read(&path) {
+            Ok(data) => data,
+            Err(error) => {
+                self.log(format!("[!] read OMP failed: {error}"));
+                return;
+            }
+        };
+        let item120 = match m::extract_master_item(&data, 120) {
+            Ok(item) => item,
+            Err(error) => {
+                self.log(format!("[!] no cutscene item 120: {error}"));
+                return;
+            }
+        };
+        let mut bodies = m::raw_bodies_in_item120(&item120);
+        let result = (|| -> anyhow::Result<()> {
+            match op {
+                crate::state::CutsceneOp::AddBody { name } => {
+                    let name = treovl_core::engine::format::write_length_prefixed_string(&name);
+                    let body = treovl_core::engine::assets::build_typed_container(
+                        0x0046_0653, &[(12, name)]);
+                    bodies = m::add_body(&bodies, &body);
+                }
+                crate::state::CutsceneOp::RemoveBody { body } => bodies = m::remove_body(&bodies, body)?,
+                crate::state::CutsceneOp::RenameBody { body, name } => {
+                    let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::rename_body(target, &name)?;
+                }
+                crate::state::CutsceneOp::SetCamera { body, camera_id } => {
+                    let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::set_body_camera(target, camera_id)?;
+                }
+                crate::state::CutsceneOp::AddTrack { body, title } => {
+                    let title = treovl_core::engine::format::write_length_prefixed_string(&title);
+                    let track = treovl_core::engine::assets::build_typed_container(
+                        0x0046_0654, &[(20, title)]);
+                    let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::add_track(target, &track)?;
+                }
+                crate::state::CutsceneOp::RemoveTrack { body, track } => {
+                    let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::remove_track(target, track)?;
+                }
+                crate::state::CutsceneOp::AddEvent { body, track, time } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        let event = treovl_core::engine::assets::build_typed_container(
+                            0x0046_066A,
+                            &[(20, time.to_le_bytes().to_vec()), (22, 0x00FF_FFFFi32.to_le_bytes().to_vec())],
+                        );
+                        m::add_raw_event(track_bytes, &m::RawEvent { class: 0x0046_066A, bytes: event })
+                    })?;
+                }
+                crate::state::CutsceneOp::RemoveEvent { body, track, event } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| m::remove_raw_event(track_bytes, event))?;
+                }
+                crate::state::CutsceneOp::SetEventTime { body, track, event, time } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        let mut events = m::raw_events_in_track(track_bytes);
+                        let raw = events.get_mut(event).ok_or_else(|| anyhow::anyhow!("no event"))?.clone();
+                        let (class, mut fields) = treovl_core::engine::assets::parse_typed_container(&raw.bytes)?;
+                        fields.retain(|(id, _)| *id != 20);
+                        fields.push((20, time.to_le_bytes().to_vec()));
+                        events[event] = m::RawEvent { class, bytes: treovl_core::engine::assets::build_typed_container(class, &fields) };
+                        m::rebuild_track_events(track_bytes, &events)
+                    })?;
+                }
+                crate::state::CutsceneOp::SetScript { body, track, event, source } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        m::set_cutscene_script(track_bytes, event, &source, &[])
+                    })?;
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.log(format!("[!] cutscene edit failed: {error}"));
+            return;
+        }
+        let item120 = m::rebuild_item120(&bodies);
+        match m::pack_omp_with_item120(&data, &item120) {
+            Ok(patched) => match std::fs::write(&path, &patched) {
+                Ok(()) => self.log(format!("[+] Cutscene saved: {}", path.display())),
+                Err(error) => self.log(format!("[!] write OMP failed: {error}")),
+            },
+            Err(error) => self.log(format!("[!] rebuild OMP failed: {error}")),
+        }
+    }
+
     pub(crate) fn perform_action(&mut self, action: GuiAction) {
         use treovl_core::engine::container::authoring::{add_container, add_leaf};
         use treovl_core::engine::container::sync::clean_rebuild_project;
@@ -550,6 +644,8 @@ impl App {
                     self.active_entity = Some(index);
                 }
             }
+            GuiAction::CutsceneOp(op) => self.apply_cutscene_op(op),
+
             GuiAction::LoadCubemap(path) => match std::fs::read(&path) {
                 Ok(bytes) => match self.scene.as_mut() {
                     Some(s) => match s.load_cubemap(&bytes) {
@@ -655,6 +751,23 @@ impl App {
             }
         }
     }
+}
+
+#[allow(clippy::ptr_arg)] // edit in place inside the owned list
+fn edit_omp_track(
+    bodies: &mut Vec<Vec<u8>>,
+    body: usize,
+    track: usize,
+    edit_track_fn: impl FnOnce(&[u8]) -> anyhow::Result<Vec<u8>>,
+) -> anyhow::Result<()> {
+    use treovl_core::engine::assets::world::map as m;
+    let body_ref = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body"))?;
+    let body_bytes = body_ref.clone();
+    let mut tracks = m::raw_tracks_in_body(&body_bytes);
+    let track_ref = tracks.get_mut(track).ok_or_else(|| anyhow::anyhow!("no track"))?;
+    *track_ref = edit_track_fn(track_ref)?;
+    *body_ref = m::rebuild_body_tracks(&body_bytes, &tracks)?;
+    Ok(())
 }
 
 #[cfg(test)]

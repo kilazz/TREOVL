@@ -1199,6 +1199,32 @@ pub(crate) fn draw_docked_workspace(
                             }
                             drop(_id);
                         }
+                        if loaded_level.is_some() {
+                            ui.separator();
+                            ui.text_colored(theme::accent::GOLD, "Cutscene editor");
+                            if wide_button(ui, "Add body") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::AddBody { name: "CS".to_string() },
+                                ));
+                            }
+                            if wide_button(ui, "Add track") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::AddTrack { body: 0, title: "START".to_string() },
+                                ));
+                            }
+                            if wide_button(ui, "Add event") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::AddEvent { body: 0, track: 0, time: 1.0 },
+                                ));
+                            }
+                            if wide_button(ui, "Remove last body") {
+                                let body = logic.cutscenes.len().saturating_sub(1);
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::RemoveBody { body },
+                                ));
+                            }
+                            ui.text_disabled("Saves back to the loaded .omp; track/event ops target body 0 track 0");
+                        }
                     } else {
                         ui.text_disabled("Load an .omp to inspect its logic");
                     }
