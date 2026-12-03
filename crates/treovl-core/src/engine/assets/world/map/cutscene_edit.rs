@@ -7,7 +7,9 @@
 
 use anyhow::{Result, bail};
 
-use crate::engine::assets::parse_chunk_elements;
+use crate::engine::assets::{
+    build_chunk_from_elements, build_typed_container, parse_chunk_elements,
+};
 use crate::engine::format::{
     Endian, extract_slices_from_table, parse_raw_container_table, read_length_prefixed_string,
     serialize_container_payload_with_endian,
@@ -94,6 +96,46 @@ pub fn raw_events_in_track(track: &[u8]) -> Vec<RawEvent> {
         collect_raw_events(payload, 1, &mut events);
     }
     events
+}
+
+/// Rebuild `track field 34` as `{30 -> {1 -> events}}`, the shipped wrapper.
+pub fn rebuild_event_list(events: &[RawEvent]) -> Vec<u8> {
+    let event_pairs: Vec<(u32, Vec<u8>)> = events
+        .iter()
+        .enumerate()
+        .map(|(index, event)| (index as u32, event.bytes.clone()))
+        .collect();
+    let events_blob = build_chunk_from_elements(true, &event_pairs);
+    let inner = build_chunk_from_elements(true, &[(1, events_blob)]);
+    build_chunk_from_elements(false, &[(30, inner)])
+}
+
+/// Re-emit a track with a replaced event list, preserving all other fields.
+pub fn rebuild_track_events(track: &[u8], events: &[RawEvent]) -> Result<Vec<u8>> {
+    let (class, mut fields) = crate::engine::assets::parse_typed_container(track)?;
+    if class != TRACK_CLASS {
+        bail!("not a cutscene track");
+    }
+    fields.retain(|(id, _)| *id != 34);
+    fields.push((34, rebuild_event_list(events)));
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Append a raw event to a track.
+pub fn add_raw_event(track: &[u8], event: &RawEvent) -> Result<Vec<u8>> {
+    let mut events = raw_events_in_track(track);
+    events.push(event.clone());
+    rebuild_track_events(track, &events)
+}
+
+/// Remove the event at `index` from a track.
+pub fn remove_raw_event(track: &[u8], index: usize) -> Result<Vec<u8>> {
+    let mut events = raw_events_in_track(track);
+    if index >= events.len() {
+        bail!("no event at index {index}");
+    }
+    events.remove(index);
+    rebuild_track_events(track, &events)
 }
 
 /// Patch the time field (field 20, f32 seconds) of a named cutscene event.
@@ -184,6 +226,23 @@ mod tests {
         // Only the 4 bytes of field 20 change.
         assert!(patched.windows(4).any(|w| w == 3.25f32.to_le_bytes()));
         assert!(patched.windows(4).any(|w| w == (-1i32).to_le_bytes()));
+    }
+
+    #[test]
+    fn add_and_remove_raw_events_roundtrip() {
+        let event = build_typed_container(
+            0x0046_0661,
+            &[(20, 1.0f32.to_le_bytes().to_vec()), (21, write_length_prefixed_string("Cam_1"))],
+        );
+        let raw = RawEvent { class: 0x0046_0661, bytes: event };
+        let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
+        let one = add_raw_event(&track, &raw).unwrap();
+        assert_eq!(raw_events_in_track(&one).len(), 1);
+        let back = remove_raw_event(&one, 0).unwrap();
+        assert!(raw_events_in_track(&back).is_empty());
+        // A no-op rebuild keeps the event bytes intact.
+        let rebuilt = rebuild_track_events(&one, &raw_events_in_track(&one)).unwrap();
+        assert_eq!(raw_events_in_track(&rebuilt).len(), 1);
     }
 
     #[test]
