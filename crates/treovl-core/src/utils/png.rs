@@ -82,6 +82,7 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     }
     let mut pos = 8usize;
     let (mut w, mut h, mut color_type) = (0u32, 0u32, 0u8);
+    let mut bit_depth = 8u8;
     let mut idat: Vec<u8> = Vec::new();
     let mut plte: Vec<u8> = Vec::new();
     let mut trns: Vec<u8> = Vec::new();
@@ -93,10 +94,10 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             b"IHDR" => {
                 w = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 h = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
-                let bit_depth = chunk[8];
+                bit_depth = chunk[8];
                 color_type = chunk[9];
                 let interlace = chunk[12];
-                if bit_depth != 8 { anyhow::bail!("unsupported PNG bit depth {bit_depth}"); }
+                if bit_depth != 8 && bit_depth != 16 { anyhow::bail!("unsupported PNG bit depth {bit_depth}"); }
                 if interlace != 0 { anyhow::bail!("interlaced PNG unsupported"); }
             }
             b"IDAT" => idat.extend_from_slice(chunk),
@@ -117,10 +118,14 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     if color_type == 3 && plte.is_empty() {
         anyhow::bail!("indexed PNG missing PLTE");
     }
+    if color_type == 3 && bit_depth != 8 {
+        anyhow::bail!("indexed PNG requires bit_depth 8");
+    }
     let mut raw = Vec::new();
     ZlibDecoder::new(&idat[..]).read_to_end(&mut raw).context("PNG zlib inflate")?;
-    let stride = w as usize * channels;
-    let bpp = channels;
+    let bps = if bit_depth == 16 { 2usize } else { 1usize };
+    let stride = w as usize * channels * bps;
+    let bpp = channels * bps;
     let mut out = vec![0u8; stride * h as usize];
     let mut prev = vec![0u8; stride];
     let mut cur = vec![0u8; stride];
@@ -148,22 +153,23 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             };
             cur[x] = (recon & 0xFF) as u8;
         }
-        // expand to RGBA8
+        // expand to RGBA8 (8-bit samples; 16-bit -> high byte)
         for px in 0..w as usize {
-            let s = &cur[px * channels..px * channels + channels];
+            let base = px * channels * bps;
+            let sample = |i: usize| -> u8 { cur[base + i * bps] }; // MSB for 16-bit BE
             let d = &mut out[y * w as usize * 4 + px * 4..y * w as usize * 4 + px * 4 + 4];
             match color_type {
-                0 => { d[0] = s[0]; d[1] = s[0]; d[2] = s[0]; d[3] = 255; }
-                2 => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255; }
+                0 => { let g = sample(0); d[0] = g; d[1] = g; d[2] = g; d[3] = 255; }
+                2 => { d[0] = sample(0); d[1] = sample(1); d[2] = sample(2); d[3] = 255; }
                 3 => {
-                    let idx = s[0] as usize;
-                    let base = idx * 3;
-                    if base + 2 < plte.len() {
-                        d[0] = plte[base]; d[1] = plte[base + 1]; d[2] = plte[base + 2];
+                    let idx = cur[base] as usize;
+                    let p = idx * 3;
+                    if p + 2 < plte.len() {
+                        d[0] = plte[p]; d[1] = plte[p + 1]; d[2] = plte[p + 2];
                     } else { d[0] = 0; d[1] = 0; d[2] = 0; }
                     d[3] = trns.get(idx).copied().unwrap_or(255);
                 }
-                _ => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3]; }
+                _ => { d[0] = sample(0); d[1] = sample(1); d[2] = sample(2); d[3] = sample(3); }
             }
         }
         std::mem::swap(&mut prev, &mut cur);
