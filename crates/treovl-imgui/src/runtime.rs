@@ -917,6 +917,7 @@ impl AppHandler {
                 level_explorer_filter: &mut app.level_explorer_filter,
                 selected_level_part: &mut app.selected_level_part,
                 level_logic: app.level_logic.as_ref(),
+                cutscene_editor: &mut app.cutscene_editor,
                 on_orbit: &on_orbit,
                 on_zoom: &on_zoom,
                 on_pan: &on_pan,

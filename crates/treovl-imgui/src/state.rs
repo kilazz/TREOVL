@@ -268,6 +268,19 @@ pub(crate) struct LevelLogic {
     pub(crate) quests: Vec<treovl_core::engine::assets::world::map::QuestConditionJson>,
 }
 
+/// Editable fields of the in-level cutscene editor.
+#[derive(Default)]
+pub(crate) struct CutsceneEditorState {
+    pub body_index: i32,
+    pub track_index: i32,
+    pub event_index: i32,
+    pub name_input: String,
+    pub camera_id: i32,
+    pub time_input: f32,
+    pub script_input: String,
+    pub track_title: String,
+}
+
 /// State for the texture preview shown in the inspector.
 #[derive(Default)]
 pub(crate) struct TexturePreview {
@@ -446,6 +459,7 @@ pub(crate) struct App {
     pub(crate) level_explorer_filter: String,
     pub(crate) selected_level_part: Option<usize>,
     pub(crate) level_logic: Option<LevelLogic>,
+    pub(crate) cutscene_editor: CutsceneEditorState,
     pub(crate) terrain_source: Option<TerrainSource>,
     /// Editable transform of the active entity (Location / Rotation / Scale).
     pub(crate) transform: [[f32; 3]; 3],
@@ -545,6 +559,7 @@ impl App {
             level_explorer_filter: String::new(),
             selected_level_part: None,
             level_logic: None,
+            cutscene_editor: CutsceneEditorState::default(),
             terrain_source: None,
             transform: [[0.0; 3], [0.0; 3], [1.0; 3]],
             last_loaded_selection: None,

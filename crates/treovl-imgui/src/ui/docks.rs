@@ -893,6 +893,7 @@ pub(crate) fn draw_docked_workspace(
     on_apply_element: &dyn Fn(usize, String),
     on_restore_element: &dyn Fn(usize),
     level_logic: Option<&crate::state::LevelLogic>,
+    cutscene_editor: &mut crate::state::CutsceneEditorState,
     asset_library: &treovl_core::engine::project::AssetLibrary,
     library_root: Option<&PathBuf>,
     library_filter: &mut String,
@@ -1202,28 +1203,70 @@ pub(crate) fn draw_docked_workspace(
                         if loaded_level.is_some() {
                             ui.separator();
                             ui.text_colored(theme::accent::GOLD, "Cutscene editor");
+                            let body = cutscene_editor.body_index.max(0) as usize;
+                            let track = cutscene_editor.track_index.max(0) as usize;
+                            let event = cutscene_editor.event_index.max(0) as usize;
+                            ui.input_int("body##cutscene_body", &mut cutscene_editor.body_index);
+                            ui.input_int("track##cutscene_track", &mut cutscene_editor.track_index);
+                            ui.input_int("event##cutscene_event", &mut cutscene_editor.event_index);
+                            ui.input_text("##cutscene_name", &mut cutscene_editor.name_input).build();
+                            ui.input_text("track title##cutscene_title", &mut cutscene_editor.track_title).build();
+                            ui.input_text_multiline("script##cutscene_script", &mut cutscene_editor.script_input, [0.0, 80.0]).build();
+                            ui.input_int("camera id##cutscene_camera", &mut cutscene_editor.camera_id);
+                            ui.input_float("time##cutscene_time", &mut cutscene_editor.time_input);
                             if wide_button(ui, "Add body") {
+                                let name = if cutscene_editor.name_input.is_empty() { "CS".to_string() } else { cutscene_editor.name_input.clone() };
                                 actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::AddBody { name: "CS".to_string() },
+                                    crate::state::CutsceneOp::AddBody { name },
                                 ));
                             }
-                            if wide_button(ui, "Add track") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::AddTrack { body: 0, title: "START".to_string() },
-                                ));
-                            }
-                            if wide_button(ui, "Add event") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::AddEvent { body: 0, track: 0, time: 1.0 },
-                                ));
-                            }
-                            if wide_button(ui, "Remove last body") {
-                                let body = logic.cutscenes.len().saturating_sub(1);
+                            if wide_button(ui, "Remove body") {
                                 actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
                                     crate::state::CutsceneOp::RemoveBody { body },
                                 ));
                             }
-                            ui.text_disabled("Saves back to the loaded .omp; track/event ops target body 0 track 0");
+                            if wide_button(ui, "Rename body") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::RenameBody { body, name: cutscene_editor.name_input.clone() },
+                                ));
+                            }
+                            if wide_button(ui, "Set camera") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::SetCamera { body, camera_id: cutscene_editor.camera_id.max(0) as u32 },
+                                ));
+                            }
+                            if wide_button(ui, "Add track") {
+                                let title = if cutscene_editor.track_title.is_empty() { "START".to_string() } else { cutscene_editor.track_title.clone() };
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::AddTrack { body, title },
+                                ));
+                            }
+                            if wide_button(ui, "Remove track") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::RemoveTrack { body, track },
+                                ));
+                            }
+                            if wide_button(ui, "Add event") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::AddEvent { body, track, time: cutscene_editor.time_input },
+                                ));
+                            }
+                            if wide_button(ui, "Remove event") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::RemoveEvent { body, track, event },
+                                ));
+                            }
+                            if wide_button(ui, "Set event time") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::SetEventTime { body, track, event, time: cutscene_editor.time_input },
+                                ));
+                            }
+                            if wide_button(ui, "Set script") {
+                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
+                                    crate::state::CutsceneOp::SetScript { body, track, event, source: cutscene_editor.script_input.clone() },
+                                ));
+                            }
+                            ui.text_disabled("Saves back to the loaded .omp");
                         }
                     } else {
                         ui.text_disabled("Load an .omp to inspect its logic");

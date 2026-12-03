@@ -487,7 +487,14 @@ impl App {
         let item120 = m::rebuild_item120(&bodies);
         match m::pack_omp_with_item120(&data, &item120) {
             Ok(patched) => match std::fs::write(&path, &patched) {
-                Ok(()) => self.log(format!("[+] Cutscene saved: {}", path.display())),
+                Ok(()) => {
+                    // Refresh the displayed logic from the bytes just saved.
+                    self.level_logic = Some(crate::state::LevelLogic {
+                        cutscenes: m::extract_all_cutscenes(&patched),
+                        quests: m::extract_quest_logic(&patched),
+                    });
+                    self.log(format!("[+] Cutscene saved: {}", path.display()));
+                }
                 Err(error) => self.log(format!("[!] write OMP failed: {error}")),
             },
             Err(error) => self.log(format!("[!] rebuild OMP failed: {error}")),
