@@ -4798,3 +4798,10 @@ Lua dump, not part of it. No chunk differed inside the dump and no call failed.
 `PATH`. Only Bink 1 (`BIKi`) is supported; Bink 2 is refused. The local
 `bin/ffmpeg/` binaries are optional, gitignored, and carry their own LGPL
 obligations — they are not shipped with the source.
+Synthetic constructs outside the shipped scripts are the known edge: `while`,
+`repeat`, `for i=a,b,c`, `if/elseif/else`, `repeat...until` roundtrip exactly,
+but the decompiler rejects `TFORPREP` (for-in) and `CLOSURE` (nested functions
+/ upvalues) because they are not used by Overlord's shipped scripts, reconstructs
+`and/or` imperfectly in one tested case, and the vendored Lua 5.0.3 rejected
+`...` varargs in a named function. The 877-script result above is therefore not
+a claim of universal Lua roundtrip.
