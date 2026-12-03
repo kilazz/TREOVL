@@ -83,6 +83,8 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     let mut pos = 8usize;
     let (mut w, mut h, mut color_type) = (0u32, 0u32, 0u8);
     let mut idat: Vec<u8> = Vec::new();
+    let mut plte: Vec<u8> = Vec::new();
+    let mut trns: Vec<u8> = Vec::new();
     while pos + 12 <= data.len() {
         let len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
         let tag = &data[pos + 4..pos + 8];
@@ -98,6 +100,8 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
                 if interlace != 0 { anyhow::bail!("interlaced PNG unsupported"); }
             }
             b"IDAT" => idat.extend_from_slice(chunk),
+            b"PLTE" => plte = chunk.to_vec(),
+            b"tRNS" => trns = chunk.to_vec(),
             b"IEND" => break,
             _ => {}
         }
@@ -106,9 +110,13 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     let channels = match color_type {
         0 => 1usize,
         2 => 3,
+        3 => 1, // indexed; bit_depth 8 subset only
         6 => 4,
         other => anyhow::bail!("unsupported PNG color type {other}"),
     };
+    if color_type == 3 && plte.is_empty() {
+        anyhow::bail!("indexed PNG missing PLTE");
+    }
     let mut raw = Vec::new();
     ZlibDecoder::new(&idat[..]).read_to_end(&mut raw).context("PNG zlib inflate")?;
     let stride = w as usize * channels;
@@ -147,6 +155,14 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             match color_type {
                 0 => { d[0] = s[0]; d[1] = s[0]; d[2] = s[0]; d[3] = 255; }
                 2 => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255; }
+                3 => {
+                    let idx = s[0] as usize;
+                    let base = idx * 3;
+                    if base + 2 < plte.len() {
+                        d[0] = plte[base]; d[1] = plte[base + 1]; d[2] = plte[base + 2];
+                    } else { d[0] = 0; d[1] = 0; d[2] = 0; }
+                    d[3] = trns.get(idx).copied().unwrap_or(255);
+                }
                 _ => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3]; }
             }
         }
