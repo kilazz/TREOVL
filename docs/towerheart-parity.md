@@ -1,0 +1,57 @@
+# TowerHeart format parity (honest gap analysis)
+
+TowerHeart `F:\TowerHeart` (MIT) `src/formats/*` vs TREOVL. **Not 1:1.**
+TowerHeart is a reference; TREOVL is a separate Rust reimplementation.
+"covered" = parsed/roundtripped at least the shipped subset; not full semantic
+modeling; not in-engine verified.
+
+## formats/* inventory
+
+- `audio` (9): TowerHeart `audio.hpp`, `codecs`, minimp3 shim.
+  TREOVL: audio clips, Bink1/MP4 sidecar, minimp3 vendored; **not** full codec
+  parity; **Bink 2 refused**; FFmpeg optional (not tracked, LGPL).
+- `effect` (3): `effect.hpp`. TREOVL effects (`add/remove/edit-table-field`,
+  `.8ld` effects); partial.
+- `geometry` (8): `model.hpp`, `loader`, `placement`, `material_class`.
+  TREOVL mesh/`.PRP`, skeletons, FaceFX; not full geometry parity.
+- `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
+  TREOVL image decode subset; not full image-format parity.
+- `interface` (3): `layout.hpp`. TREOVL UI layouts; partial.
+- `map` (21): `map.hpp`, `map_file`, `texture_set`, `quests`, `references`,
+  `reach`, `stage`, `slot`, `spreadsheet`, `material_class`. TREOVL OMP terrain
+  `0x21`, `0x25`, B1..B4, side atlas, item 120 cutscenes + class49/59 item103,
+  quests; **unknown map fields raw-preserved**, not full parity.
+- `save` (3): `slot.hpp`. TREOVL save slots; partial.
+- `script` (12): `lua50`, `compile`, `script_calls`, `script_index`,
+  `template_index`. TREOVL Lua 5.0.3 compiler + structured decompiler + 
+  `lua-calls`; **not full source-level** (`TFORPREP`,`CLOSURE`/upvalues,
+  varargs, `and/or`); external `luadec50.exe`. `.luac` roundtrip on shipped 877
+  + synthetic edges.
+- `shader` (6): `shader.hpp`. TREOVL `.PSP`/PSP shader, no HLSL recompile;
+  partial.
+- `text` (7): `localisation`, `spreadsheet`, `template_index`. TREOVL string
+  tables/system tables/localization; partial.
+- `video` (9): `video`, `ffmpeg`, `codecs`. TREOVL Bink1 sidecar + optional
+  FFmpeg; **Bink 2 refused**; MP4 needs FFmpeg; not full video parity.
+
+## Unknown fields / byte-exactness
+
+- Unknown event/track/body fields are **raw-preserved**; `structural_edit_
+  preserves_unknown_raw_fields` proves retained under edit.
+- **No-op byte-exact** holds for every original (short-circuit + shipped scan).
+- **Not** 100% byte-exact after structural edit for **unknown nested wrapper**
+  structure (rebuilt `field30`/`field34` lists, `item120`, etc.). Semantics of
+  unknown ids not asserted. This boundary stays.
+
+## In-engine / runtime
+
+- **No in-engine verification** in this work; static + (attempted read-only
+  Frida) only.
+- **Runtime character registry 421/503 unresolved**; not recovered statically.
+- `testapp.exe`/`Overlord.exe.unpacked.exe` read-only runtime checks confirmed
+  layout + class names, not cutscene semantics.
+
+## Not ported
+
+- TowerHeart C++ apps (`app`,`cli`,`core`,`export`,`lab`,`project`,`render`,
+  `container`) not copied; `THIRD_PARTY` extras not vendored.

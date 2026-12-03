@@ -563,6 +563,29 @@ mod tests {
     }
 
     #[test]
+    fn structural_edit_preserves_unknown_raw_fields() {
+        // Unknown field ids inside event/track/body survive structural rebuilds.
+        let event = build_typed_container(
+            0x0046_066A,
+            &[(20, 1.0f32.to_le_bytes().to_vec()), (21, write_length_prefixed_string("End Point")), (9999, vec![1, 2, 3, 4])],
+        );
+        let raw = RawEvent { class: 0x0046_066A, bytes: event };
+        let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START")), (9998, vec![9, 9])]);
+        let body = build_typed_container(BODY_CLASS, &[(12, write_length_prefixed_string("CS")), (9997, vec![7])]);
+
+        let with = add_raw_event(&track, &raw).unwrap();
+        let events = raw_events_in_track(&with);
+        let (_, ev_fields) = crate::engine::assets::parse_typed_container(&events[0].bytes).unwrap();
+        assert!(ev_fields.iter().any(|(id, _)| *id == 9999), "unknown event field lost");
+        let (_, tr_fields) = crate::engine::assets::parse_typed_container(&with).unwrap();
+        assert!(tr_fields.iter().any(|(id, _)| *id == 9998), "unknown track field lost");
+
+        let body_with = add_track(&body, &track).unwrap();
+        let (_, bd_fields) = crate::engine::assets::parse_typed_container(&body_with).unwrap();
+        assert!(bd_fields.iter().any(|(id, _)| *id == 9997), "unknown body field lost");
+    }
+
+    #[test]
     fn add_and_remove_tracks_roundtrip() {
         let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
         let body = build_typed_container(BODY_CLASS, &[(12, write_length_prefixed_string("CS1"))]);
