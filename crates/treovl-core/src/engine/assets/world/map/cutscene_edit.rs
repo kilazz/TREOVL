@@ -128,6 +128,10 @@ pub fn rebuild_track_events(track: &[u8], events: &[RawEvent]) -> Result<Vec<u8>
     if class != TRACK_CLASS {
         bail!("not a cutscene track");
     }
+    // No structural change: keep the original track bytes verbatim.
+    if events == raw_events_in_track(track) {
+        return Ok(track.to_vec());
+    }
     fields.retain(|(id, _)| *id != 34);
     fields.push((34, rebuild_event_list(events)));
     Ok(build_typed_container(class, &fields))
@@ -187,6 +191,9 @@ pub fn rebuild_body_tracks(body: &[u8], tracks: &[Vec<u8>]) -> Result<Vec<u8>> {
     let (class, mut fields) = crate::engine::assets::parse_typed_container(body)?;
     if class != BODY_CLASS {
         bail!("not a cutscene body");
+    }
+    if tracks == raw_tracks_in_body(body) {
+        return Ok(body.to_vec());
     }
     let track_pairs: Vec<(u32, Vec<u8>)> = tracks
         .iter()
