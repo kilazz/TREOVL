@@ -3,6 +3,7 @@
 
 pub mod animation_bindings;
 pub mod cutscenes;
+pub mod cutscene_edit;
 pub mod entities;
 pub mod omp_pack;
 pub mod package;
@@ -13,6 +14,7 @@ pub mod workspace;
 
 pub use animation_bindings::*;
 pub use cutscenes::*;
+pub use cutscene_edit::*;
 pub use entities::*;
 pub use omp_pack::*;
 pub use package::*;

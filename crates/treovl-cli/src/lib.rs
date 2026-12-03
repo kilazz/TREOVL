@@ -471,6 +471,20 @@ pub enum Commands {
         /// Output PCM16 WAV
         output: PathBuf,
     },
+    /// Set the time field of a named OMP cutscene event (same-size patch)
+    SetCutsceneEventTime {
+        /// Input .omp
+        map: PathBuf,
+        /// Event name (field 21), e.g. Cam_1
+        event_name: String,
+        /// New time in seconds
+        seconds: f32,
+        /// Output .omp
+        output: PathBuf,
+        /// Occurrence index when several events share the name
+        #[arg(long, default_value_t = 0)]
+        match_index: usize,
+    },
     /// Capture a mod recipe from an original and an edited file
     CaptureModRecipe {
         /// Original file from the installation
@@ -1570,6 +1584,23 @@ pub fn handle_cli() -> Result<()> {
             let pcm = treovl_core::engine::assets::audio_decode::decode_audio(&bytes)?;
             fs::write(&output, &pcm)?;
             println!("[+] PCM16 WAV written: {} bytes", pcm.len());
+        }
+        Commands::SetCutsceneEventTime {
+            map,
+            event_name,
+            seconds,
+            output,
+            match_index,
+        } => {
+            let bytes = fs::read(&map)?;
+            let patched = treovl_core::engine::assets::world::map::set_cutscene_event_time(
+                &bytes,
+                &event_name,
+                seconds,
+                match_index,
+            )?;
+            fs::write(&output, &patched)?;
+            println!("[+] Set cutscene event {event_name:?} time={seconds}, wrote {}", output.display());
         }
         Commands::CaptureModRecipe {
             original,
