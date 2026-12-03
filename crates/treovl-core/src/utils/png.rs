@@ -59,3 +59,113 @@ pub fn encode_rgba_to_png(width: u32, height: u32, rgba_pixels: &[u8]) -> Result
 
     Ok(out)
 }
+
+fn paeth(a: i32, b: i32, c: i32) -> i32 {
+    let p = a + b - c;
+    let pa = (p - a).abs();
+    let pb = (p - b).abs();
+    let pc = (p - c).abs();
+    if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
+}
+
+/// Decode a non-interlaced 8-bit PNG to `(width, height, RGBA8)`.
+/// Supports color types 0 (gray), 2 (RGB), 6 (RGBA) and filters 0-4.
+/// **Not** a full PNG implementation (no 16-bit, palette/tRNS, interlace,
+/// low bit-depths, or gAMA/color management). Honest partial.
+pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
+    use flate2::read::ZlibDecoder;
+    use std::io::Read;
+
+    const SIG: &[u8; 8] = &[137, 80, 78, 71, 13, 10, 26, 10];
+    if data.len() < 8 || &data[..8] != SIG {
+        anyhow::bail!("not a PNG");
+    }
+    let mut pos = 8usize;
+    let (mut w, mut h, mut color_type) = (0u32, 0u32, 0u8);
+    let mut idat: Vec<u8> = Vec::new();
+    while pos + 12 <= data.len() {
+        let len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
+        let tag = &data[pos + 4..pos + 8];
+        let chunk = &data[pos + 8..(pos + 8 + len).min(data.len())];
+        match tag {
+            b"IHDR" => {
+                w = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                h = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+                let bit_depth = chunk[8];
+                color_type = chunk[9];
+                let interlace = chunk[12];
+                if bit_depth != 8 { anyhow::bail!("unsupported PNG bit depth {bit_depth}"); }
+                if interlace != 0 { anyhow::bail!("interlaced PNG unsupported"); }
+            }
+            b"IDAT" => idat.extend_from_slice(chunk),
+            b"IEND" => break,
+            _ => {}
+        }
+        pos += 12 + len;
+    }
+    let channels = match color_type {
+        0 => 1usize,
+        2 => 3,
+        6 => 4,
+        other => anyhow::bail!("unsupported PNG color type {other}"),
+    };
+    let mut raw = Vec::new();
+    ZlibDecoder::new(&idat[..]).read_to_end(&mut raw).context("PNG zlib inflate")?;
+    let stride = w as usize * channels;
+    let bpp = channels;
+    let mut out = vec![0u8; stride * h as usize];
+    let mut prev = vec![0u8; stride];
+    let mut cur = vec![0u8; stride];
+    let mut in_pos = 0usize;
+    for y in 0..h as usize {
+        let filter = *raw.get(in_pos).unwrap_or(&0);
+        in_pos += 1;
+        let line = &raw[in_pos..(in_pos + stride).min(raw.len())];
+        in_pos += stride;
+        cur.clear();
+        cur.resize(stride, 0);
+        cur[..line.len().min(stride)].copy_from_slice(&line[..line.len().min(stride)]);
+        for x in 0..stride {
+            let a = if x >= bpp { cur[x - bpp] as i32 } else { 0 };
+            let b = prev[x] as i32;
+            let c = if x >= bpp { prev[x - bpp] as i32 } else { 0 };
+            let v = cur[x] as i32;
+            let recon = match filter {
+                0 => v,
+                1 => v + a,
+                2 => v + b,
+                3 => v + ((a + b) / 2),
+                4 => v + paeth(a, b, c),
+                other => anyhow::bail!("unknown PNG filter {other}"),
+            };
+            cur[x] = (recon & 0xFF) as u8;
+        }
+        // expand to RGBA8
+        for px in 0..w as usize {
+            let s = &cur[px * channels..px * channels + channels];
+            let d = &mut out[y * w as usize * 4 + px * 4..y * w as usize * 4 + px * 4 + 4];
+            match color_type {
+                0 => { d[0] = s[0]; d[1] = s[0]; d[2] = s[0]; d[3] = 255; }
+                2 => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255; }
+                _ => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3]; }
+            }
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    Ok((w, h, out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_then_decode_rgba8_roundtrip() {
+        let (w, h) = (3, 2);
+        let px: Vec<u8> = (0..w * h * 4).map(|i| (i * 7 % 256) as u8).collect();
+        let png = encode_rgba_to_png(w, h, &px).unwrap();
+        let (dw, dh, out) = decode_png_rgba8(&png).unwrap();
+        assert_eq!((dw, dh), (w, h));
+        assert_eq!(out, px);
+    }
+}
