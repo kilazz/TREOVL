@@ -432,6 +432,14 @@ pub fn set_cutscene_script(
     rebuild_track_events(track, &events)
 }
 
+/// No-op rebuild preserves the original `item 120` bytes verbatim.
+pub fn rebuild_item120_preserving(original: &[u8], bodies: &[Vec<u8>]) -> Vec<u8> {
+    if bodies == raw_bodies_in_item120(original) {
+        return original.to_vec();
+    }
+    rebuild_item120(bodies)
+}
+
 /// Rebuild OMP `item 120` from raw bodies.
 pub fn rebuild_item120(bodies: &[Vec<u8>]) -> Vec<u8> {
     let pairs: Vec<(u32, Vec<u8>)> = bodies
