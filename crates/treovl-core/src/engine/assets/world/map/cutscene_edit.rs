@@ -21,6 +21,7 @@ fn is_event_class(class: u8) -> bool {
     (0x5C..=0x74).contains(&class)
 }
 
+const BODY_CLASS: u32 = 0x0046_0653;
 const TRACK_CLASS: u32 = 0x0046_0654;
 
 /// Rebuild `main list item N` of an OMP master list with `new_payload`,
@@ -138,6 +139,111 @@ pub fn remove_raw_event(track: &[u8], index: usize) -> Result<Vec<u8>> {
     rebuild_track_events(track, &events)
 }
 
+fn collect_raw_tracks(blob: &[u8], depth: u8, out: &mut Vec<Vec<u8>>) {
+    if depth > 4 {
+        return;
+    }
+    if let Ok((class, _)) = crate::engine::assets::parse_typed_container(blob)
+        && class == TRACK_CLASS
+    {
+        out.push(blob.to_vec());
+        return;
+    }
+    if let Ok((_, entries)) = parse_chunk_elements(blob) {
+        for (_, inner) in entries {
+            collect_raw_tracks(&inner, depth + 1, out);
+        }
+    }
+}
+
+/// The raw tracks `(84,6,70,0)` of one body `(83,6,70,0)`.
+pub fn raw_tracks_in_body(body: &[u8]) -> Vec<Vec<u8>> {
+    let Ok((class, fields)) = crate::engine::assets::parse_typed_container(body) else {
+        return Vec::new();
+    };
+    if class != BODY_CLASS {
+        return Vec::new();
+    }
+    let mut tracks = Vec::new();
+    if let Some((_, payload)) = fields.iter().find(|(id, _)| *id == 20) {
+        collect_raw_tracks(payload, 1, &mut tracks);
+    }
+    tracks
+}
+
+/// Rebuild `body field 20` with a replaced track list, preserving other fields.
+pub fn rebuild_body_tracks(body: &[u8], tracks: &[Vec<u8>]) -> Result<Vec<u8>> {
+    let (class, mut fields) = crate::engine::assets::parse_typed_container(body)?;
+    if class != BODY_CLASS {
+        bail!("not a cutscene body");
+    }
+    let track_pairs: Vec<(u32, Vec<u8>)> = tracks
+        .iter()
+        .enumerate()
+        .map(|(index, track)| (index as u32, track.clone()))
+        .collect();
+    let list = build_chunk_from_elements(true, &track_pairs);
+    fields.retain(|(id, _)| *id != 20);
+    fields.push((20, list));
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Append a raw track `(84,6,70,0)` to a body.
+pub fn add_track(body: &[u8], track: &[u8]) -> Result<Vec<u8>> {
+    let mut tracks = raw_tracks_in_body(body);
+    tracks.push(track.to_vec());
+    rebuild_body_tracks(body, &tracks)
+}
+
+/// Remove the track at `index` from a body.
+pub fn remove_track(body: &[u8], index: usize) -> Result<Vec<u8>> {
+    let mut tracks = raw_tracks_in_body(body);
+    if index >= tracks.len() {
+        bail!("no track at index {index}");
+    }
+    tracks.remove(index);
+    rebuild_body_tracks(body, &tracks)
+}
+
+fn collect_raw_bodies(blob: &[u8], depth: u8, out: &mut Vec<Vec<u8>>) {
+    if depth > 4 {
+        return;
+    }
+    if let Ok((class, _)) = crate::engine::assets::parse_typed_container(blob)
+        && class == BODY_CLASS
+    {
+        out.push(blob.to_vec());
+        return;
+    }
+    if let Ok((_, entries)) = parse_chunk_elements(blob) {
+        for (_, inner) in entries {
+            collect_raw_bodies(&inner, depth + 1, out);
+        }
+    }
+}
+
+/// The raw bodies `(83,6,70,0)` of OMP `item 120`.
+pub fn raw_bodies_in_item120(chunk: &[u8]) -> Vec<Vec<u8>> {
+    let mut bodies = Vec::new();
+    collect_raw_bodies(chunk, 0, &mut bodies);
+    bodies
+}
+
+/// Rebuild OMP `item 120` from raw bodies.
+pub fn rebuild_item120(bodies: &[Vec<u8>]) -> Vec<u8> {
+    let pairs: Vec<(u32, Vec<u8>)> = bodies
+        .iter()
+        .enumerate()
+        .map(|(index, body)| (index as u32, body.clone()))
+        .collect();
+    build_chunk_from_elements(true, &pairs)
+}
+
+/// Rebuild an OMP with an edited `item 120` cutscene chunk.
+pub fn pack_omp_with_item120(data: &[u8], item120: &[u8]) -> Result<Vec<u8>> {
+    replace_master_item(data, 120, item120)
+}
+
 /// Patch the time field (field 20, f32 seconds) of a named cutscene event.
 /// `match_index` selects among events with the same name; the original bytes
 /// are never modified in place.
@@ -243,6 +349,16 @@ mod tests {
         // A no-op rebuild keeps the event bytes intact.
         let rebuilt = rebuild_track_events(&one, &raw_events_in_track(&one)).unwrap();
         assert_eq!(raw_events_in_track(&rebuilt).len(), 1);
+    }
+
+    #[test]
+    fn add_and_remove_tracks_roundtrip() {
+        let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
+        let body = build_typed_container(BODY_CLASS, &[(12, write_length_prefixed_string("CS1"))]);
+        let one = add_track(&body, &track).unwrap();
+        assert_eq!(raw_tracks_in_body(&one).len(), 1);
+        let back = remove_track(&one, 0).unwrap();
+        assert!(raw_tracks_in_body(&back).is_empty());
     }
 
     #[test]
