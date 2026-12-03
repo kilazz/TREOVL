@@ -148,10 +148,7 @@ fn draw_level_explorer(
                 if matches.is_empty() {
                     continue;
                 }
-                if ui
-                    .tree_node(format!("{group} ({})", matches.len()))
-                    .is_some()
-                {
+                if let Some(_node) = ui.tree_node(format!("{group} ({})", matches.len())) {
                     for i in matches {
                         let p = &parts[i];
                         let label = if p.detail.is_empty() {
@@ -172,23 +169,21 @@ fn draw_level_explorer(
                 }
             }
             if !entities.is_empty()
-                && ui
-                    .tree_node(format!("Scene entities ({})", entities.len()))
-                    .is_some()
+                && let Some(_node) = ui.tree_node(format!("Scene entities ({})", entities.len()))
             {
-                for (i, entity) in entities.iter().enumerate() {
-                    let label = format!("{}  {}", entity.kind, entity.name);
-                    let _id = ui.push_id(1000 + i as i32);
-                    if ui
-                        .selectable_config(&label)
-                        .selected(active_entity == Some(i))
-                        .build()
-                    {
-                        actions.borrow_mut().push(GuiAction::SelectEntity(i));
+                    for (i, entity) in entities.iter().enumerate() {
+                        let label = format!("{}  {}", entity.kind, entity.name);
+                        let _id = ui.push_id(1000 + i as i32);
+                        if ui
+                            .selectable_config(&label)
+                            .selected(active_entity == Some(i))
+                            .build()
+                        {
+                            actions.borrow_mut().push(GuiAction::SelectEntity(i));
+                        }
+                        drop(_id);
                     }
-                    drop(_id);
                 }
-            }
         });
 
     ui.separator();
@@ -330,13 +325,10 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                         .map(|s| s.as_str())
                         .unwrap_or("base")
                 );
-                if ui
-                    .tree_node(format!(
-                        "{root_label} ({})",
-                        children.get("base 0x95a4ec (unnamed)").map_or(0, Vec::len)
-                    ))
-                    .is_some()
-                {
+                if let Some(_node) = ui.tree_node(format!(
+                    "{root_label} ({})",
+                    children.get("base 0x95a4ec (unnamed)").map_or(0, Vec::len)
+                )) {
                     let nodes = children
                         .remove("base 0x95a4ec (unnamed)")
                         .unwrap_or_default();
@@ -355,12 +347,9 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                     }
                 }
                 for (parent, nodes) in children {
-                    if ui
-                        .tree_node(format!("{parent} ({})", nodes.len()))
-                        .is_none()
-                    {
+                    let Some(_node) = ui.tree_node(format!("{parent} ({})", nodes.len())) else {
                         continue;
-                    }
+                    };
                     for name in nodes {
                         if let Some(i) = data.classes.iter().position(|(n, _)| n == &name) {
                             let _id = ui.push_id(5000 + i as i32);
@@ -377,12 +366,9 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                 }
             } else {
                 for (group, indices) in groups {
-                    if ui
-                        .tree_node(format!("{group} ({})", indices.len()))
-                        .is_none()
-                    {
+                    let Some(_node) = ui.tree_node(format!("{group} ({})", indices.len())) else {
                         continue;
-                    }
+                    };
                     for i in indices {
                         let (name, address) = &data.classes[i];
                         let label = if state.show_addresses {
@@ -413,25 +399,23 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
                 .map(|(i, _)| i)
                 .collect();
             if !doc_matches.is_empty()
-                && ui
-                    .tree_node(format!("Doc RE facts ({})", doc_matches.len()))
-                    .is_some()
+                && let Some(_node) = ui.tree_node(format!("Doc RE facts ({})", doc_matches.len()))
             {
-                for i in doc_matches {
-                    let fact = &data.doc_facts[i];
-                    let name = fact.get("name").and_then(|v| v.as_str()).unwrap_or("?");
-                    let _id = ui.push_id(10000 + i as i32);
-                    if ui
-                        .selectable_config(name)
-                        .selected(state.doc_selected == Some(i))
-                        .build()
-                    {
-                        state.doc_selected = Some(i);
-                        state.selected = None;
+                    for i in doc_matches {
+                        let fact = &data.doc_facts[i];
+                        let name = fact.get("name").and_then(|v| v.as_str()).unwrap_or("?");
+                        let _id = ui.push_id(10000 + i as i32);
+                        if ui
+                            .selectable_config(name)
+                            .selected(state.doc_selected == Some(i))
+                            .build()
+                        {
+                            state.doc_selected = Some(i);
+                            state.selected = None;
+                        }
+                        drop(_id);
                     }
-                    drop(_id);
                 }
-            }
         });
 
     ui.separator();
@@ -1140,7 +1124,7 @@ pub(crate) fn draw_docked_workspace(
                         ui.separator();
                         for (i, seq) in logic.cutscenes.iter().enumerate() {
                             let _id = ui.push_id(i as i32);
-                            if ui.tree_node(seq.id.clone()).is_some() {
+                            if let Some(_node) = ui.tree_node(seq.id.clone()) {
                                 for ev in &seq.events {
                                     ui.text(format!(
                                         "  {} - {}",
@@ -1148,14 +1132,24 @@ pub(crate) fn draw_docked_workspace(
                                         ev.description.as_deref().unwrap_or("")
                                     ));
                                     for track in &ev.tracks {
+                                        let mut line = format!("    [{}] {}", track.track_type, track.label);
+                                        if let Some(time) = track.time {
+                                            line += &format!("  t={time:.2}s");
+                                        }
+                                        if let Some(duration) = track.duration {
+                                            line += &format!("  +{duration:.2}s");
+                                        }
+                                        if let Some(camera) = track.camera_id {
+                                            line += &format!("  cam={camera}");
+                                        }
+                                        if let Some(subject) = &track.subject {
+                                            line += &format!("  {subject}");
+                                        }
+                                        if let Some(animation) = &track.animation {
+                                            line += &format!("  anim={animation}");
+                                        }
+                                        ui.text_colored(theme::accent::MINT, line);
                                         if let Some(script) = &track.script_code {
-                                            ui.text_colored(
-                                                theme::accent::MINT,
-                                                format!(
-                                                    "    [{}] {}",
-                                                    track.track_type, track.label
-                                                ),
-                                            );
                                             ui.text_wrapped(script);
                                         }
                                     }
@@ -1166,7 +1160,7 @@ pub(crate) fn draw_docked_workspace(
                         ui.separator();
                         for (i, quest) in logic.quests.iter().enumerate() {
                             let _id = ui.push_id(1000 + i as i32);
-                            if ui.tree_node(quest.context.clone()).is_some() {
+                            if let Some(_node) = ui.tree_node(quest.context.clone()) {
                                 ui.text_colored(
                                     theme::accent::MINT,
                                     quest.event_tag.as_deref().unwrap_or("no event tag"),
