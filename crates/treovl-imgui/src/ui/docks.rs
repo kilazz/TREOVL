@@ -1157,6 +1157,36 @@ pub(crate) fn draw_docked_workspace(
                             }
                             drop(_id);
                         }
+                        if !logic.cutscenes.is_empty() {
+                            ui.separator();
+                            ui.text_colored(theme::accent::GOLD, "Cutscene timeline (read-only)");
+                            ui.child_window("##cutscene_timeline")
+                                .size([0.0, 160.0])
+                                .build(ui, || {
+                                    for seq in &logic.cutscenes {
+                                        let mut rows: Vec<(f32, String)> = Vec::new();
+                                        for ev in &seq.events {
+                                            for track in &ev.tracks {
+                                                rows.push((
+                                                    track.time.unwrap_or(0.0),
+                                                    format!(
+                                                        "[{}] {} {}",
+                                                        ev.name, track.track_type, track.label
+                                                    ),
+                                                ));
+                                            }
+                                        }
+                                        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+                                        if rows.is_empty() {
+                                            continue;
+                                        }
+                                        ui.text_colored(theme::accent::MINT, seq.id.clone());
+                                        for (time, label) in rows {
+                                            ui.text(format!("{time:7.2}s  {label}"));
+                                        }
+                                    }
+                                });
+                        }
                         ui.separator();
                         for (i, quest) in logic.quests.iter().enumerate() {
                             let _id = ui.push_id(1000 + i as i32);
