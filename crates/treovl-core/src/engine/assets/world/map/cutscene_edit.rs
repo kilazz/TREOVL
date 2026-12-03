@@ -639,7 +639,7 @@ mod tests {
         }
         let root = treovl_base::data::test_game_root();
         let mut omps = Vec::new();
-        walk_omps(&root.join("Maps"), &mut omps);
+        walk_omps(&root, &mut omps);
         let mut event_fields: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>> = std::collections::BTreeMap::new();
         let mut track_fields = std::collections::BTreeSet::new();
         let mut body_fields = std::collections::BTreeSet::new();

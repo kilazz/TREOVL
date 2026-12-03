@@ -4827,8 +4827,9 @@ byte-exact; no-op equality holds for every original wrapper. After a structural
 edit, unmodeled raw fields are retained but byte-exactness of rebuilt containers
 is not claimed for unknown nested wrappers. `RawEvent::*` constructors now build
 every event class (constructable, not byte-identical to shipped layouts).
-A scan of every shipped OMP under `Maps` found 35 maps, 248 bodies, 386 tracks,
-5919 events. No-op rebuild held for every body, track and `item 120`, and
+A scan of every shipped OMP in the install (`Maps`, `Expansion`, rest of the
+root; 58 OMP files, 57 with cutscene `item 120`) found 431 bodies, 717 tracks,
+11337 events. No-op rebuild held for every body, track and `item 120`, and
 `replace_master_item(120, ...)` reproduced every OMP byte-for-byte. Real field
 sets are broader than the typed view. Base event fields are 20 (time),
 21 (name), 22 (order); the typed view does not model, and raw rebuild
@@ -4849,6 +4850,6 @@ FACE(93)/SPAWN_MINION(110). Per-class observed field sets:
 - 113 CENTER {20,21,22,24,50}
 - 116 VIDEO {20,21,22,24,31}
 Unmodeled but preserved raw track fields: 30,31,32,33 (plus known 20/21/34).
-Unmodeled but preserved raw body fields: 11,40,41,42,43,45,46,49 (plus known
-10/12/20/47/48). Their meanings are not asserted; raw retention is not full
-semantic modeling.
+Unmodeled but preserved raw body fields: 11,40,41,42,43,45,46,49,51 (plus known
+10/12/20/47/48; field 51 seen in `Expansion`). Their meanings are not asserted;
+raw retention is not full semantic modeling.
