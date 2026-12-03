@@ -4820,4 +4820,5 @@ camera, time, multiline script and buttons; `level_logic` refreshes after save.
 No-op `rebuild_track_events` / `rebuild_body_tracks` short-circuit and return
 the original bytes; `replace_master_item` no-op is byte-exact. Still not
 claimed: byte-exactness for unknown/nested fields we do not model, no-op
-equality for every original wrapper, or construction of every event class.
+equality for every original wrapper. `RawEvent::*` constructors now build
+every event class.

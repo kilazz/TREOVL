@@ -13,6 +13,7 @@ use crate::engine::format::{
     Endian, extract_slices_from_table, parse_raw_container_table, read_length_prefixed_string,
     serialize_container_payload_with_endian,
 };
+use super::cutscenes::event_class;
 use super::package::find_omp_master_table_offset;
 
 /// Event record classes `(class,6,70,0)`; class 0x5C..0x74.
@@ -73,6 +74,104 @@ pub fn extract_master_item(data: &[u8], item_id: u32) -> Result<Vec<u8>> {
 pub struct RawEvent {
     pub class: u32,
     pub bytes: Vec<u8>,
+}
+
+fn string_payload(text: &str) -> Vec<u8> {
+    crate::engine::format::write_length_prefixed_string(text)
+}
+
+fn event_record(class: u8, time: f32, name: &str, extra: Vec<(u32, Vec<u8>)>) -> RawEvent {
+    let class_id = CUTSCENE_EVENT_BASE | class as u32;
+    let mut fields = vec![
+        (20, time.to_le_bytes().to_vec()),
+        (21, string_payload(name)),
+        (22, (-1i32).to_le_bytes().to_vec()),
+    ];
+    fields.extend(extra);
+    RawEvent {
+        class: class_id,
+        bytes: build_typed_container(class_id, &fields),
+    }
+}
+
+impl RawEvent {
+    /// AnimActor `(92,6,70,0)`.
+    pub fn animation(actor: &str, chunk: &str, subject: &str, time: f32) -> RawEvent {
+        let reference = build_chunk_from_elements(
+            false,
+            &[(20, string_payload(chunk)), (21, string_payload(subject))],
+        );
+        let field30 = build_chunk_from_elements(false, &[(20, reference)]);
+        event_record(event_class::ANIMATION, time, "", vec![(30, field30), (33, string_payload(actor))])
+    }
+
+    /// FaceExpression `(93,6,70,0)`.
+    pub fn face(actor: &str, subject: &str, time: f32) -> RawEvent {
+        let field30 = build_chunk_from_elements(false, &[(31, string_payload(subject))]);
+        event_record(event_class::FACE, time, "Face Expression", vec![(30, field30), (32, string_payload(actor))])
+    }
+
+    /// CameraShake `(94,6,70,0)`.
+    pub fn shake(duration: f32, time: f32) -> RawEvent {
+        let field50 = build_chunk_from_elements(false, &[(27, duration.to_le_bytes().to_vec())]);
+        event_record(event_class::SHAKE, time, "Shake", vec![(50, field50)])
+    }
+
+    /// FadeIn `(95,6,70,0)`.
+    pub fn fade_in(color: u32, duration: f32, time: f32) -> RawEvent {
+        event_record(event_class::FADE_IN, time, "FadeIn", vec![(30, color.to_le_bytes().to_vec()), (31, duration.to_le_bytes().to_vec())])
+    }
+
+    /// FadeOut `(104,6,70,0)`.
+    pub fn fade_out(color: u32, duration: f32, time: f32) -> RawEvent {
+        event_record(event_class::FADE_OUT, time, "FadeOut", vec![(30, color.to_le_bytes().to_vec()), (31, duration.to_le_bytes().to_vec())])
+    }
+
+    /// CameraPosition `(96,6,70,0)`.
+    pub fn camera(camera_id: u32, time: f32) -> RawEvent {
+        let field30 = build_chunk_from_elements(false, &[(10, camera_id.to_le_bytes().to_vec())]);
+        event_record(event_class::CAMERA, time, "Camera Position", vec![(30, field30)])
+    }
+
+    /// LuaScript `(97,6,70,0)`.
+    pub fn script(source: &str, bytecode: &[u8], time: f32) -> RawEvent {
+        event_record(event_class::SCRIPT, time, "Script", vec![(30, build_script_block(source, bytecode))])
+    }
+
+    /// DialogueLine `(99,6,70,0)`.
+    pub fn dialogue(actor: &str, subject: &str, time: f32) -> RawEvent {
+        let field40 = build_chunk_from_elements(false, &[(20, string_payload(subject))]);
+        event_record(event_class::DIALOGUE, time, "Dialogue", vec![(40, field40), (43, string_payload(actor))])
+    }
+
+    /// SoundEffect `(100,6,70,0)`.
+    pub fn sound(actor: &str, chunk: &str, subject: &str, time: f32) -> RawEvent {
+        let field30 = build_chunk_from_elements(
+            false,
+            &[(20, string_payload(chunk)), (21, string_payload(subject))],
+        );
+        event_record(event_class::SOUND, time, "SFX", vec![(30, field30), (32, string_payload(actor))])
+    }
+
+    /// EndPoint `(106,6,70,0)`.
+    pub fn end_point(time: f32) -> RawEvent {
+        event_record(event_class::END, time, "End Point", vec![(22, 0x00FF_FFFFi32.to_le_bytes().to_vec())])
+    }
+
+    /// SpawnCharacter `(110,6,70,0)`.
+    pub fn spawn_minion(actor: &str, subject: &str, count: u8, time: f32) -> RawEvent {
+        event_record(event_class::SPAWN_MINION, time, "Spawn Minion", vec![(30, string_payload(subject)), (33, vec![count]), (36, string_payload(actor))])
+    }
+
+    /// CenterOn `(113,6,70,0)`.
+    pub fn center(subject: &str, time: f32) -> RawEvent {
+        event_record(event_class::CENTER, time, "CenterOn", vec![(50, string_payload(subject))])
+    }
+
+    /// Video `(116,6,70,0)`.
+    pub fn video(subject: &str, time: f32) -> RawEvent {
+        event_record(event_class::VIDEO, time, "Video", vec![(31, string_payload(subject))])
+    }
 }
 
 fn collect_raw_events(blob: &[u8], depth: u8, out: &mut Vec<RawEvent>) {
@@ -288,6 +387,7 @@ pub fn set_body_camera(body: &[u8], camera_id: u32) -> Result<Vec<u8>> {
 }
 
 const EVENT_SCRIPT: u32 = 0x0046_0661;
+const CUTSCENE_EVENT_BASE: u32 = 0x0046_0600;
 
 /// Build a `{21 source,22 size,23 bytecode}` Lua script block.
 fn build_script_block(source: &str, bytecode: &[u8]) -> Vec<u8> {
@@ -489,6 +589,30 @@ mod tests {
         let events = raw_events_in_track(&patched);
         assert_eq!(events.len(), 1);
         assert!(events[0].bytes.windows(8).any(|w| w == b"Print(\"h"));
+    }
+
+    #[test]
+    fn constructs_every_event_class_as_raw_events() {
+        let events = vec![
+            RawEvent::animation("A", "MESH\\1", "idle", 0.0),
+            RawEvent::face("A", "Smile", 0.0),
+            RawEvent::shake(0.5, 0.0),
+            RawEvent::fade_in(0xFF, 1.0, 0.0),
+            RawEvent::fade_out(0xFF, 1.0, 0.0),
+            RawEvent::camera(1, 0.0),
+            RawEvent::script("Print(1)", &[], 0.0),
+            RawEvent::dialogue("A", "TAG@1@1", 0.0),
+            RawEvent::sound("A", "SFX\\1", "sound", 0.0),
+            RawEvent::end_point(1.0),
+            RawEvent::spawn_minion("WP", "Unit", 1, 0.0),
+            RawEvent::center("E", 0.0),
+            RawEvent::video("movie.bik", 0.0),
+        ];
+        let track = rebuild_track_events(
+            &build_typed_container(TRACK_CLASS, &[(20, vec![0])]),
+            &events,
+        ).unwrap();
+        assert_eq!(raw_events_in_track(&track).len(), 13);
     }
 
     #[test]
