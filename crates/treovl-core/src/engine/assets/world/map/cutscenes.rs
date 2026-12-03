@@ -104,6 +104,11 @@ pub struct CutsceneEvent {
     /// Spawn minion: field 33, one byte between 1 and 128 on 109 events of the
     /// game, read as how many minions appear - a guess off its range.
     pub count: u32,
+    /// Field 24: present on every event. `[0]` on most; a few carry an embedded
+    /// `TScriptControlCSTI` conditional-script block. This flag reports a
+    /// non-trivial payload; the block itself stays raw-preserved, semantics
+    /// not fully asserted.
+    pub conditional_script: bool,
     /// Script event: the chunk of field 30.
     pub script: Option<CutsceneScript>,
 }
@@ -118,6 +123,20 @@ impl CutsceneEvent {
     }
 }
 
+/// A script hook `TScriptControlCSTI`: record `(156,0,0,4)` with hook id in
+/// field 10, stored in a slot list. Attached on cutscene body field 40, track
+/// field 31, and cutscene field 31.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScriptHook {
+    /// Slot id (key of the slot in the list).
+    pub slot: u32,
+    /// Field 10: hook id.
+    pub hook_id: u32,
+}
+
+/// Record class `(156,0,0,4)` of a script-hook record.
+pub const SCRIPT_HOOK_CLASS: u32 = 0x0400_009C;
+
 /// One track of a cutscene body: a record `(84,6,70,0)` of the body's field 20
 /// with its own events, ending on an end point.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -126,6 +145,8 @@ pub struct CutsceneTrack {
     /// description; most tracks carry neither.
     pub title: String,
     pub description: String,
+    /// Field 31: script hooks `(156,0,0,4)`.
+    pub hooks: Vec<ScriptHook>,
     /// Field 34, in file order, which is the order of the editor.
     pub events: Vec<CutsceneEvent>,
 }
@@ -143,6 +164,8 @@ pub struct CutsceneBody {
     pub camera_id: u32,
     /// Field 48: the script name of the entity the scene is centred on.
     pub center_entity: String,
+    /// Field 40: script hooks `(156,0,0,4)`.
+    pub hooks: Vec<ScriptHook>,
     /// Field 20: the tracks, in file order. Two bodies of the game wrap none.
     pub tracks: Vec<CutsceneTrack>,
 }
@@ -214,6 +237,44 @@ fn collect_records(blob: &[u8], depth: u8, out: &mut Vec<(u32, Fields)>) {
     }
 }
 
+/// Parses script hooks (`TScriptControlCSTI`, `(156,0,0,4)`, hook id field 10)
+/// from a slot list, unwrapping one-record wrappers at any depth.
+fn parse_script_hooks(payload: &[u8]) -> Vec<ScriptHook> {
+    let mut out = Vec::new();
+    let Some(slots) = list(payload) else {
+        return out;
+    };
+    for (slot, slot_payload) in slots {
+        let Some(inner) = list(&slot_payload) else {
+            continue;
+        };
+        for (id, ten) in inner.iter().filter(|(id, _)| *id == 10) {
+            let _ = id;
+            collect_hook(ten, slot, 0, &mut out);
+        }
+    }
+    out
+}
+
+fn collect_hook(blob: &[u8], slot: u32, depth: u8, out: &mut Vec<ScriptHook>) {
+    if depth > 4 {
+        return;
+    }
+    if let Ok((class, fields)) = parse_typed_container(blob)
+        && class == SCRIPT_HOOK_CLASS
+    {
+        if let Some(hook_id) = field(&fields, 10).and_then(|payload| read_u32(payload, 0)) {
+            out.push(ScriptHook { slot, hook_id });
+        }
+        return;
+    }
+    if let Some(entries) = list(blob) {
+        for (_, inner) in entries {
+            collect_hook(&inner, slot, depth + 1, out);
+        }
+    }
+}
+
 /// Reads a `{10 -> id}` field that may be either a byte or a reference.
 fn read_ref(payload: &[u8]) -> Option<u32> {
     let fields = list(payload)?;
@@ -269,6 +330,11 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
     if let Some(payload) = field(fields, 22) {
         event.order = read_i32(payload).unwrap_or(-1);
     }
+    // Field 24: `[0]` on most; non-trivial payload = embedded script control.
+    event.conditional_script = match field(fields, 24) {
+        Some(payload) => payload.len() > 1 || payload.first().is_some_and(|byte| *byte != 0),
+        None => false,
+    };
 
     match event.record_class {
         event_class::ANIMATION => {
@@ -351,6 +417,7 @@ fn parse_body(fields: &Fields) -> CutsceneBody {
         name: field(fields, 12).map(read_string).unwrap_or_default(),
         camera_id: field(fields, 47).and_then(read_ref).unwrap_or(0),
         center_entity: field(fields, 48).map(read_string).unwrap_or_default(),
+        hooks: field(fields, 40).map(parse_script_hooks).unwrap_or_default(),
         tracks: Vec::new(),
     };
 
@@ -370,6 +437,7 @@ fn parse_track(fields: &Fields) -> CutsceneTrack {
     let mut track = CutsceneTrack {
         title: field(fields, 20).map(read_string).unwrap_or_default(),
         description: field(fields, 21).map(read_string).unwrap_or_default(),
+        hooks: field(fields, 31).map(parse_script_hooks).unwrap_or_default(),
         events: Vec::new(),
     };
     if let Some(payload) = field(fields, 34) {
@@ -627,5 +695,35 @@ mod tests {
         assert_eq!(tracks[1].track_type, "EndPoint");
         assert_eq!(tracks[1].time, Some(90.0));
         assert_eq!(tracks[1].order, None);
+    }
+
+    #[test]
+    #[ignore = "scan shipped install"]
+    fn scan_shipped_hooks_and_conditional() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, out); }
+                else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("omp")) { out.push(p); }
+            }
+        }
+        let root = treovl_base::data::test_game_root();
+        let mut omps = Vec::new(); walk(&root, &mut omps);
+        let (mut hooks_b, mut hooks_t, mut cond, mut maps) = (0, 0, 0, 0);
+        for p in omps {
+            let Ok(d) = std::fs::read(&p) else { continue };
+            let bodies = parse_cutscene_bodies(&d);
+            if bodies.is_empty() { continue; }
+            maps += 1;
+            for b in &bodies {
+                hooks_b += b.hooks.len();
+                for t in &b.tracks {
+                    hooks_t += t.hooks.len();
+                    for e in &t.events { if e.conditional_script { cond += 1; } }
+                }
+            }
+        }
+        println!("HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond}");
     }
 }

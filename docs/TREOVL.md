@@ -4833,7 +4833,8 @@ root; 58 OMP files, 57 with cutscene `item 120`) found 431 bodies, 717 tracks,
 `replace_master_item(120, ...)` reproduced every OMP byte-for-byte. Real field
 sets are broader than the typed view. Base event fields are 20 (time),
 21 (name), 22 (order); the typed view does not model, and raw rebuild
-preserves: field 24 on every event; field 23 on CAMERA(96)/DIALOGUE(99);
+preserves: field 24 on every event (`conditional_script` flags a non-trivial
+`TScriptControlCSTI` payload; raw-preserved); field 23 on CAMERA(96)/DIALOGUE(99);
 fields 34/35 on ANIMATION(92)/FACE(93)/SPAWN_MINION(110); field 36 on
 FACE(93)/SPAWN_MINION(110). Per-class observed field sets:
 - 92 ANIMATION {20,21,22,24,30,33,34,35}
@@ -4849,7 +4850,9 @@ FACE(93)/SPAWN_MINION(110). Per-class observed field sets:
 - 110 SPAWN_MINION {20,21,22,24,30,31,33,34,35,36}
 - 113 CENTER {20,21,22,24,50}
 - 116 VIDEO {20,21,22,24,31}
-Unmodeled but preserved raw track fields: 30,31,32,33 (plus known 20/21/34).
-Unmodeled but preserved raw body fields: 11,40,41,42,43,45,46,49,51 (plus known
-10/12/20/47/48; field 51 seen in `Expansion`). Their meanings are not asserted;
+Field 31 (track) and field 40 (body) are script hooks `(156,0,0,4)`
+`TScriptControlCSTI`, hook id field 10, exposed as `hooks`. Unmodeled but
+preserved raw track fields: 30,32,33 (plus known 20/21/31/34).
+Unmodeled but preserved raw body fields: 11,41,42,43,45,46,49,51 (plus known
+10/12/20/40/47/48; field 51 seen in `Expansion`). Their meanings are not asserted;
 raw retention is not full semantic modeling.
