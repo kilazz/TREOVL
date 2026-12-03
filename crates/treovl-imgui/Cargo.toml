@@ -24,5 +24,6 @@ glam = "0.34"
 wgpu = { version = "30.0.2", features = ["wgsl"] }
 treovl-base = { path = "../treovl-base" }
 treovl-core = { path = "../treovl-core" }
+treovl-lua = { path = "../treovl-lua" }
 treovl-render = { path = "../treovl-render" }
 treovl-facefx = { path = "../treovl-facefx" }

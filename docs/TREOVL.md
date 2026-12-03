@@ -4814,6 +4814,10 @@ OMP cutscene bodies `(83,6,70,0)`, tracks `(84,6,70,0)` and events
 CLI: `cutscene-add-event`, `cutscene-remove-event`, `cutscene-add-track`,
 `cutscene-remove-track`, `cutscene-add-body`, `cutscene-remove-body`,
 `cutscene-rename-body`, `cutscene-set-camera`, `cutscene-set-script`.
+`cutscene-set-script` (CLI) and `Set script` (ImGui) recompile Lua 5.0.3 source
+to bytecode with the built-in compiler; a compile error fails the edit instead
+of storing empty bytecode. Core `set_cutscene_script` itself takes pre-compiled
+bytecode.
 ImGui: `Logic -> Cutscene editor` with body/track/event indices, name, title,
 camera, time, multiline script and buttons; `level_logic` refreshes after save.
 

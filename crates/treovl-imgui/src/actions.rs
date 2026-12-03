@@ -473,8 +473,11 @@ impl App {
                     })?;
                 }
                 crate::state::CutsceneOp::SetScript { body, track, event, source } => {
+                    // Recompile Lua 5.0.3 source to bytecode with the built-in compiler.
+                    let bytecode = treovl_lua::compile(&source, treovl_lua::Numerals::Game)
+                        .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
                     edit_omp_track(&mut bodies, body, track, |track_bytes| {
-                        m::set_cutscene_script(track_bytes, event, &source, &[])
+                        m::set_cutscene_script(track_bytes, event, &source, &bytecode)
                     })?;
                 }
             }

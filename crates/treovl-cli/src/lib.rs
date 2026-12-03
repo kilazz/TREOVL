@@ -1673,9 +1673,12 @@ pub fn handle_cli() -> Result<()> {
             })?;
         }
         Commands::CutsceneSetScript { map, body, track, event, source, output } => {
+            // Recompile Lua 5.0.3 source to bytecode with the built-in compiler.
+            let bytecode = treovl_lua::compile(&source, treovl_lua::Numerals::Game)
+                .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                edit_track(bodies, body, track, |track_bytes| m::set_cutscene_script(track_bytes, event, &source, &[]))
+                edit_track(bodies, body, track, |track_bytes| m::set_cutscene_script(track_bytes, event, &source, &bytecode))
             })?;
         }
         Commands::SetCutsceneEventTime {
