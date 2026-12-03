@@ -485,6 +485,24 @@ pub enum Commands {
         #[arg(long, default_value_t = 0)]
         match_index: usize,
     },
+    /// Add a minimal end-point event to a cutscene track
+    CutsceneAddEvent { map: PathBuf, body: usize, track: usize, time: f32, output: PathBuf },
+    /// Remove a cutscene event by index
+    CutsceneRemoveEvent { map: PathBuf, body: usize, track: usize, event: usize, output: PathBuf },
+    /// Add a minimal cutscene track
+    CutsceneAddTrack { map: PathBuf, body: usize, title: String, output: PathBuf },
+    /// Remove a cutscene track by index
+    CutsceneRemoveTrack { map: PathBuf, body: usize, track: usize, output: PathBuf },
+    /// Add a minimal cutscene body
+    CutsceneAddBody { map: PathBuf, name: String, output: PathBuf },
+    /// Remove a cutscene body by index
+    CutsceneRemoveBody { map: PathBuf, body: usize, output: PathBuf },
+    /// Rename a cutscene body
+    CutsceneRenameBody { map: PathBuf, body: usize, name: String, output: PathBuf },
+    /// Set a cutscene body's camera id
+    CutsceneSetCamera { map: PathBuf, body: usize, camera_id: u32, output: PathBuf },
+    /// Set Lua source of a SCRIPT event
+    CutsceneSetScript { map: PathBuf, body: usize, track: usize, event: usize, source: String, output: PathBuf },
     /// Capture a mod recipe from an original and an edited file
     CaptureModRecipe {
         /// Original file from the installation
@@ -1585,6 +1603,81 @@ pub fn handle_cli() -> Result<()> {
             fs::write(&output, &pcm)?;
             println!("[+] PCM16 WAV written: {} bytes", pcm.len());
         }
+        Commands::CutsceneAddEvent { map, body, track, time, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                let event = treovl_core::engine::assets::build_typed_container(
+                    0x0046_066A,
+                    &[(20, time.to_le_bytes().to_vec()), (22, 0x00FF_FFFFi32.to_le_bytes().to_vec())],
+                );
+                let raw = m::RawEvent { class: 0x0046_066A, bytes: event };
+                edit_track(bodies, body, track, |track_bytes| m::add_raw_event(track_bytes, &raw))
+            })?;
+        }
+        Commands::CutsceneRemoveEvent { map, body, track, event, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                edit_track(bodies, body, track, |track_bytes| m::remove_raw_event(track_bytes, event))
+            })?;
+        }
+        Commands::CutsceneAddTrack { map, body, title, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                let title_bytes = treovl_core::engine::format::write_length_prefixed_string(&title);
+                let track = treovl_core::engine::assets::build_typed_container(
+                    0x0046_0654, &[(20, title_bytes)]);
+                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                *target = m::add_track(target, &track)?;
+                Ok(())
+            })?;
+        }
+        Commands::CutsceneRemoveTrack { map, body, track, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                *target = m::remove_track(target, track)?;
+                Ok(())
+            })?;
+        }
+        Commands::CutsceneAddBody { map, name, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                let name_bytes = treovl_core::engine::format::write_length_prefixed_string(&name);
+                let new_body = treovl_core::engine::assets::build_typed_container(
+                    0x0046_0653, &[(12, name_bytes)]);
+                *bodies = m::add_body(bodies, &new_body);
+                Ok(())
+            })?;
+        }
+        Commands::CutsceneRemoveBody { map, body, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                *bodies = m::remove_body(bodies, body)?;
+                Ok(())
+            })?;
+        }
+        Commands::CutsceneRenameBody { map, body, name, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                *target = m::rename_body(target, &name)?;
+                Ok(())
+            })?;
+        }
+        Commands::CutsceneSetCamera { map, body, camera_id, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                *target = m::set_body_camera(target, camera_id)?;
+                Ok(())
+            })?;
+        }
+        Commands::CutsceneSetScript { map, body, track, event, source, output } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                edit_track(bodies, body, track, |track_bytes| m::set_cutscene_script(track_bytes, event, &source, &[]))
+            })?;
+        }
         Commands::SetCutsceneEventTime {
             map,
             event_name,
@@ -1920,4 +2013,40 @@ mod table_edit_tests {
             (type_id, fields)
         );
     }
+}
+
+fn cutscene_edit_omp(
+    map: &std::path::Path,
+    output: &std::path::Path,
+    edit: impl FnOnce(&mut Vec<Vec<u8>>) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    use treovl_core::engine::assets::world::map as m;
+    let data = fs::read(map)?;
+    let item120 = m::extract_master_item(&data, 120)?;
+    let mut bodies = m::raw_bodies_in_item120(&item120);
+    edit(&mut bodies)?;
+    let item120 = m::rebuild_item120(&bodies);
+    let patched = m::pack_omp_with_item120(&data, &item120)?;
+    fs::write(output, &patched)?;
+    Ok(())
+}
+
+fn edit_track(
+    bodies: &mut Vec<Vec<u8>>,
+    body: usize,
+    track: usize,
+    edit_track_fn: impl FnOnce(&[u8]) -> anyhow::Result<Vec<u8>>,
+) -> anyhow::Result<()> {
+    use treovl_core::engine::assets::world::map as m;
+    let body_ref = bodies
+        .get_mut(body)
+        .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+    let body_bytes = body_ref.clone();
+    let mut tracks = m::raw_tracks_in_body(&body_bytes);
+    let track_ref = tracks
+        .get_mut(track)
+        .ok_or_else(|| anyhow::anyhow!("no track at index {track}"))?;
+    *track_ref = edit_track_fn(track_ref)?;
+    *body_ref = m::rebuild_body_tracks(&body_bytes, &tracks)?;
+    Ok(())
 }

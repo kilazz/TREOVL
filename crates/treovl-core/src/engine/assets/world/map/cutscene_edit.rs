@@ -56,6 +56,18 @@ pub fn replace_master_item(data: &[u8], item_id: u32, new_payload: &[u8]) -> Res
     Ok(output)
 }
 
+/// Read one master-list element's payload.
+pub fn extract_master_item(data: &[u8], item_id: u32) -> Result<Vec<u8>> {
+    let master_offset = find_omp_master_table_offset(data);
+    let table = parse_raw_container_table(data, master_offset, true)?;
+    let slices = extract_slices_from_table(data, &table);
+    slices
+        .into_iter()
+        .find(|(id, _, _)| *id == item_id)
+        .map(|(_, _, payload)| payload.to_vec())
+        .ok_or_else(|| anyhow::anyhow!("OMP has no master item {item_id}"))
+}
+
 /// An event record preserved byte-for-byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawEvent {
