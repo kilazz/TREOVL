@@ -609,6 +609,10 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
             prev_row_c2[mx] = cur_mb_c2;
         }
     }
+    // apply loop filter to planes
+    loop_filter(&mut y, cw, ch, 8);
+    loop_filter(&mut c1, cw / 2, ch / 2, 8);
+    loop_filter(&mut c2, cw / 2, ch / 2, 8);
     Ok(Bink2Frame {
         width,
         height,
@@ -868,6 +872,9 @@ pub fn decode_inter_frame(
             }
         }
     }
+    loop_filter(&mut y, cw, ch, 8);
+    loop_filter(&mut c1, cw / 2, ch / 2, 8);
+    loop_filter(&mut c2, cw / 2, ch / 2, 8);
     Ok(Bink2Frame { width, height, y, c1, c2, a: None })
 }
 
