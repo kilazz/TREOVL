@@ -850,6 +850,11 @@ pub fn decode_float_keyframe(width: u32, height: u32, _packet: &[u8]) -> Result<
     })
 }
 
+/// Bink audio decode placeholder (Phase 4). Returns silence.
+pub fn decode_bink_audio(_track: &super::video::AudioTrack, _data: &[u8]) -> Vec<i16> {
+    Vec::new()
+}
+
 /// Decode a Bink 2 video packet (integer variant) into planes.
 pub fn decode_bink2_frame(
     width: u32,
