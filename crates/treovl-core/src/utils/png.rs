@@ -98,7 +98,12 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
                 bit_depth = chunk[8];
                 color_type = chunk[9];
                 let interlace = chunk[12];
-                if bit_depth != 8 && bit_depth != 16 { anyhow::bail!("unsupported PNG bit depth {bit_depth}"); }
+                if !matches!(bit_depth, 1 | 2 | 4 | 8 | 16) {
+                    anyhow::bail!("unsupported PNG bit depth {bit_depth}");
+                }
+                if bit_depth < 8 && color_type != 0 && color_type != 3 {
+                    anyhow::bail!("low bit depth requires gray or palette");
+                }
                 if interlace != 0 { anyhow::bail!("interlaced PNG unsupported"); }
             }
             b"IDAT" => idat.extend_from_slice(chunk),
@@ -120,15 +125,18 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     if color_type == 3 && plte.is_empty() {
         anyhow::bail!("indexed PNG missing PLTE");
     }
-    if color_type == 3 && bit_depth != 8 {
-        anyhow::bail!("indexed PNG requires bit_depth 8");
-    }
+    let packed = bit_depth < 8;
     let mut raw = Vec::new();
     ZlibDecoder::new(&idat[..]).read_to_end(&mut raw).context("PNG zlib inflate")?;
     let bps = if bit_depth == 16 { 2usize } else { 1usize };
-    let stride = w as usize * channels * bps;
-    let bpp = channels * bps;
-    let mut out = vec![0u8; stride * h as usize];
+    let stride = if packed {
+        (w as usize * bit_depth as usize).div_ceil(8)
+    } else {
+        w as usize * channels * bps
+    };
+    // PNG filters work on bytes; bpp is 1 for packed samples.
+    let bpp = if packed { 1usize } else { channels * bps };
+    let mut out = vec![0u8; w as usize * h as usize * 4];
     let mut prev = vec![0u8; stride];
     let mut cur = vec![0u8; stride];
     let mut in_pos = 0usize;
@@ -155,16 +163,30 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             };
             cur[x] = (recon & 0xFF) as u8;
         }
-        // expand to RGBA8 (8-bit samples; 16-bit -> high byte)
+        // expand to RGBA8 (8-bit samples; 16-bit -> high byte; packed -> scale)
         for px in 0..w as usize {
-            let base = px * channels * bps;
-            let sample = |i: usize| -> u8 { cur[base + i * bps] }; // MSB for 16-bit BE
+            let sample = |i: usize| -> u8 {
+                if packed {
+                    // channels == 1 for low bit depths; MSB-first within each byte
+                    let pos = px * bit_depth as usize;
+                    let byte = cur[pos / 8];
+                    let shift = 8 - bit_depth as usize - (pos % 8);
+                    (byte >> shift) & ((1u16 << bit_depth) - 1) as u8
+                } else {
+                    cur[(px * channels + i) * bps] // MSB for 16-bit BE
+                }
+            };
+            let gray8 = |v: u8| -> u8 {
+                if packed {
+                    (v as u16 * 255 / ((1u16 << bit_depth) - 1)) as u8
+                } else { v }
+            };
             let d = &mut out[y * w as usize * 4 + px * 4..y * w as usize * 4 + px * 4 + 4];
             match color_type {
-                0 => { let g = sample(0); d[0] = g; d[1] = g; d[2] = g; d[3] = 255; }
+                0 => { let g = gray8(sample(0)); d[0] = g; d[1] = g; d[2] = g; d[3] = 255; }
                 2 => { d[0] = sample(0); d[1] = sample(1); d[2] = sample(2); d[3] = 255; }
                 3 => {
-                    let idx = cur[base] as usize;
+                    let idx = sample(0) as usize;
                     let p = idx * 3;
                     if p + 2 < plte.len() {
                         d[0] = plte[p]; d[1] = plte[p + 1]; d[2] = plte[p + 2];
@@ -192,5 +214,26 @@ mod tests {
         let (dw, dh, out) = decode_png_rgba8(&png).unwrap();
         assert_eq!((dw, dh), (w, h));
         assert_eq!(out, px);
+    }
+
+    #[test]
+    fn decode_palette_bit_depth_1() {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+        let mut out = Vec::from(&[137, 80, 78, 71, 13, 10, 26, 10][..]);
+        let mut ihdr = 8u32.to_be_bytes().to_vec();
+        ihdr.extend_from_slice(&1u32.to_be_bytes());
+        ihdr.extend_from_slice(&[1, 3, 0, 0, 0]);
+        write_png_chunk(&mut out, b"IHDR", &ihdr);
+        write_png_chunk(&mut out, b"PLTE", &[0xFF, 0, 0, 0, 0, 0xFF]);
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+        enc.write_all(&[0, 0b1010_0000]).unwrap(); // filter 0 + packed pixels
+        write_png_chunk(&mut out, b"IDAT", &enc.finish().unwrap());
+        write_png_chunk(&mut out, b"IEND", &[]);
+        let (w, h, px) = decode_png_rgba8(&out).unwrap();
+        assert_eq!((w, h), (8, 1));
+        assert_eq!(px[0..4], [0, 0, 0xFF, 255]); // idx 1 = blue
+        assert_eq!(px[4..8], [0xFF, 0, 0, 255]); // idx 0 = red
+        assert_eq!(px[8..12], [0, 0, 0xFF, 255]);
     }
 }
