@@ -14,6 +14,7 @@ pub mod placement;
 pub mod quests;
 pub mod scene;
 pub mod template_index;
+pub mod texture_set;
 pub mod types;
 pub mod workspace;
 
@@ -30,5 +31,6 @@ pub use placement::*;
 pub use quests::*;
 pub use scene::*;
 pub use template_index::*;
+pub use texture_set::*;
 pub use types::*;
 pub use workspace::*;
