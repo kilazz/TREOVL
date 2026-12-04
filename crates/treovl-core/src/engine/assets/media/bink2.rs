@@ -224,6 +224,60 @@ pub fn walk_keyframe_mb_grid(width: u32, height: u32, packet: &[u8]) -> Result<u
     Ok(count)
 }
 
+/// G_SKIP0 table: (code_bits, length, symbol). Read LSB-first.
+pub const G_SKIP0: &[(u32, u8, u8)] = &[
+    (0b1, 1, 0),
+    (0b000, 3, 1),
+    (0b0010, 4, 2),
+    (0b001101000, 9, 3),
+    (0b001101100, 9, 4),
+    (0b0011000, 7, 5),
+    (0b0011001, 7, 6),
+    (0b001101010, 9, 7),
+    (0b00110111, 8, 8),
+    (0b001101001, 9, 9),
+    (0b001101101, 9, 10),
+    (0b001101011, 9, 11),
+    (0b01, 2, 12),
+    (0b00111, 5, 13),
+];
+
+pub const G_SKIP1: &[(u32, u8, u8)] = &[
+    (0b1, 1, 0),
+    (0b001, 3, 1),
+    (0b0000, 4, 2),
+    (0b0001, 4, 3),
+    (0b01000, 5, 4),
+    (0b0100110, 7, 5),
+    (0b01010, 5, 6),
+    (0b010010, 6, 7),
+    (0b0101110, 7, 8),
+    (0b01011110, 8, 9),
+    (0b01011111, 8, 10),
+    (0b0100111, 7, 11),
+    (0b011, 3, 12),
+    (0b010110, 6, 13),
+];
+
+/// Read a G_SKIP code (table 0 or 1) from the bitstream.
+pub fn read_g_skip(br: &mut BitReader, table: u8) -> Result<u8> {
+    let tbl = if table == 1 { G_SKIP1 } else { G_SKIP0 };
+    // read up to 9 bits
+    let mut acc = 0u32;
+    let mut len = 0u8;
+    for _ in 0..9 {
+        let bit = br.read_bit()?;
+        acc = (acc << 1) | bit;
+        len += 1;
+        for &(code, clen, sym) in tbl {
+            if clen == len && code == acc {
+                return Ok(sym);
+            }
+        }
+    }
+    Err(anyhow::anyhow!("g_skip not found"))
+}
+
 /// Z-order of 8x8 blocks in a 32x32 macroblock.
 pub const LUMA_REPOS: [usize; 16] = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
 
@@ -295,37 +349,50 @@ pub fn decode_keyframe_dc(width: u32, height: u32, packet: &[u8]) -> Result<Bink
 /// Decode AC coefficients for one 8x8 block (simplified).
 /// Returns the block with DC at [0] and AC filled, ready for IDCT.
 pub fn decode_ac_block(br: &mut BitReader, block: &mut [i16; 64], q: i32) {
-    // simplified: read up to 12 levels via get_unary runs
-    let mut pos = 1usize;
     let q_scale = (1i32 << (q >> 2)).max(1);
+    let mut pos = 1usize;
+    let mut need_run = true;
     while pos < 64 {
-        let run = get_unary(br, 1, 12).unwrap_or(0) as usize;
-        if run == 12 {
-            break; // end of block
-        }
-        if run == 11 {
-            // escape: read 6 bits
-            let extra = br.read_bits(6).unwrap_or(0) as usize;
-            pos += extra;
-            if pos >= 64 {
-                break;
-            }
-        } else {
-            pos += run;
-            if pos >= 64 {
-                break;
+        if need_run {
+            let sym = read_g_skip(br, 0).unwrap_or(12);
+            match sym {
+                12 => break, // end of block
+                11 => {
+                    let extra = br.read_bits(6).unwrap_or(0) as usize;
+                    pos += extra;
+                    if pos >= 64 {
+                        break;
+                    }
+                }
+                13 => {
+                    need_run = false;
+                }
+                s => {
+                    pos += s as usize;
+                    if pos >= 64 {
+                        break;
+                    }
+                }
             }
         }
         // read level
-        let level = get_unary(br, 1, 8).unwrap_or(0) as i32;
+        let s = get_unary(br, 1, 12).unwrap_or(0) as i32;
+        let level = if s <= 3 {
+            s
+        } else {
+            (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2
+        };
         let signed_level = if level != 0 && br.read_bit().unwrap_or(0) == 1 {
             -level
         } else {
             level
         };
-        let idx = SCAN_G[pos.min(63)];
-        block[idx] = (signed_level * q_scale) as i16;
-        pos += 1;
+        if pos < 64 {
+            let idx = SCAN_G[pos];
+            block[idx] = (signed_level * q_scale) as i16;
+            pos += 1;
+            need_run = true;
+        }
     }
 }
 
