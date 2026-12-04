@@ -470,18 +470,11 @@ impl App {
                     order,
                 } => {
                     edit_omp_track(&mut bodies, body, track, |track_bytes| {
-                        let event = treovl_core::engine::assets::build_typed_container(
-                            0x0046_066A,
-                            &[(20, time.to_le_bytes().to_vec())],
-                        );
-                        m::add_raw_event_with_order(
-                            track_bytes,
-                            &m::RawEvent {
-                                class: 0x0046_066A,
-                                bytes: event,
-                            },
-                            order,
-                        )
+                        let mut event = m::RawEvent::end_point(time);
+                        if let Some(order) = order {
+                            event = event.with_order(order)?;
+                        }
+                        m::add_raw_event(track_bytes, &event)
                     })?;
                 }
                 crate::state::CutsceneOp::RemoveEvent { body, track, event } => {

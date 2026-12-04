@@ -4857,9 +4857,12 @@ of storing empty bytecode; `--source-file <file>` reads the source from a file
 and overrides the inline argument. Core `set_cutscene_script` itself takes pre-compiled bytecode.
 ImGui: `Logic -> Cutscene editor` with body/track/event indices, name, title,
 camera, time, order, multiline script and buttons; `level_logic` refreshes after save.
-A new event gets field 22 = `2 * index` (what 89% of shipped events carry);
-`--order` on the CLI command and the `order` field in the ImGui editor
-override it, because ~16% of shipped events are reordered.
+`cutscene-add-event` adds an END event in the shipped shape: name `End Point`,
+field 24 `[0]`, and field 22 `0x00FF_FFFF` (382 of 386 shipped END events
+carry that marker; none carries `2 * index`). `--order` on the CLI and the
+`order` field in the editor override it, and `with_order` replaces the field
+in place so the shipped field order is kept. Other classes mostly use
+`2 * index`, with ~16% of shipped events reordered.
 Every `RawEvent::*` constructor writes field 24 `[0]` (no
 `TScriptControlCSTI` payload) next to 20/21/22, and `RawEvent::with_order`
 replaces field 22 on an existing event, so copied and rebuilt events keep

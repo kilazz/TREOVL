@@ -1709,19 +1709,12 @@ pub fn handle_cli() -> Result<()> {
         } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                let event = treovl_core::engine::assets::build_typed_container(
-                    0x0046_066A,
-                    &[
-                        (20, time.to_le_bytes().to_vec()),
-                        (22, 0x00FF_FFFFi32.to_le_bytes().to_vec()),
-                    ],
-                );
-                let raw = m::RawEvent {
-                    class: 0x0046_066A,
-                    bytes: event,
-                };
+                let mut raw = m::RawEvent::end_point(time);
+                if let Some(order) = order {
+                    raw = raw.with_order(order)?;
+                }
                 edit_track(bodies, body, track, |track_bytes| {
-                    m::add_raw_event_with_order(track_bytes, &raw, order)
+                    m::add_raw_event(track_bytes, &raw)
                 })
             })?;
         }
