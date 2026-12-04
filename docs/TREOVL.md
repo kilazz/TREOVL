@@ -4524,6 +4524,29 @@ evidence markers in the header. **Effort** is a rough size of the next RE pass:
 | XML -> PRP import | ✅ **works** — `XmlProcessor` exports `edit/xml/*.xml`, `import_xml_payload()` splices it back at `<?xml`; verified in `Character Beetle.prp` | — closed | `xml.rs`, `codec.rs::reencode` |
 | `export-shader` on a real chunk | ✅ verified end-to-end via the `.psp` shader workflow (149 shaders extracted, 149 `.hlsl` written, 145 recompilable) | — closed | shader section above |
 
+### 8.6 Ignored-test sweep (2026-12-04)
+
+Every `#[ignore]` test was run against the local installation, so the
+verification debt is measured rather than assumed. All of them pass; the two
+that take a path read it from `TREOVL_TEST_SAVE` / `TREOVL_TEST_CHUNK`, while
+`TREOVL_TEST_WAV` has no shipped file (that test returns early).
+
+| Test | Measured |
+|---|---|
+| `cutscene_edit::scan_shipped_cutscene_structure` | 57 maps, 431 bodies, 717 tracks, 11337 events; field 34 717/717, body 20 431/431, item 120 57/57 byte-exact; order `2*index` 8962/10714 |
+| `cutscenes::scan_shipped_hooks_and_conditional` | 44 maps, 1142 body hooks, 61 track hooks, 4 conditional scripts |
+| `cutscenes::scan_shipped_cutscene_sequences` | item 103 in 57 maps, 0 cut lists / rails / shots (shipped chunks empty, as recorded above) |
+| `ai::ai_action_tag_histogram` | 176 PRPs, 14214 actions; the tag histogram matches §7.7 |
+| `library::resolution_audit` | marker references resolve through `by_resolve`; the registry gap is unchanged |
+| `terrain::player_map_actor_markers` | pass |
+| `save::shipped_slot_is_parsed` | a real `slot1.osg.tzf` parses |
+| `media::video` (3) | `Attract.bik`: binki 1280x720, 30 fps, 1178 frames, 1 audio track |
+| `lua_decompile::decompiles_the_scripts_of_the_installation` | 6379 chunks, 6377 byte-exact, 2 refused by contract (opcodes the game never uses), 0 failures |
+| `parser_robustness` + `treovl-cli` | pass |
+
+`save::shipped_slot_is_parsed` panics when `TREOVL_TEST_SAVE` is unset while the
+others return early, so run the sweep with the variables set.
+
 ### 8.5 Regression guard
 
 - The face-master name-marker heuristic runs **only in the rejection branch**
