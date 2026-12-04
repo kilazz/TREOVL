@@ -4846,7 +4846,8 @@ OMP cutscene bodies `(83,6,70,0)`, tracks `(84,6,70,0)` and events
 `track 34`, `body 20`, `item 120`, and write back through `pack_omp_with_item120`.
 CLI: `cutscene-add-event [--order N]`, `cutscene-remove-event`, `cutscene-add-track`,
 `cutscene-remove-track`, `cutscene-add-body`, `cutscene-remove-body`,
-`cutscene-rename-body`, `cutscene-set-camera`, `cutscene-set-script`.
+`cutscene-rename-body`, `cutscene-set-camera`, `cutscene-set-event-order`,
+`cutscene-set-script`.
 `cutscene-set-script` (CLI) and `Set script` (ImGui) recompile Lua 5.0.3 source
 to bytecode with the built-in compiler; a compile error fails the edit instead
 of storing empty bytecode; `--source-file <file>` reads the source from a file
@@ -4859,7 +4860,9 @@ override it, because ~16% of shipped events are reordered.
 Every `RawEvent::*` constructor writes field 24 `[0]` (no
 `TScriptControlCSTI` payload) next to 20/21/22, and `RawEvent::with_order`
 replaces field 22 on an existing event, so copied and rebuilt events keep
-the shipped base fields.
+the shipped base fields. `cutscene-set-event-order` applies that helper to
+an event already in a track, and the editor's `Set event order` button does
+the same (a negative order field means `2 * index`).
 
 No-op `rebuild_track_events` / `rebuild_body_tracks` / `rebuild_item120_preserving`
 short-circuit and return the original bytes; `replace_master_item` no-op is

@@ -57,6 +57,12 @@ pub(crate) enum CutsceneOp {
         event: usize,
         time: f32,
     },
+    SetEventOrder {
+        body: usize,
+        track: usize,
+        event: usize,
+        order: i32,
+    },
     SetScript {
         body: usize,
         track: usize,

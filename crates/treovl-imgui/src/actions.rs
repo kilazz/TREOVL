@@ -514,6 +514,16 @@ impl App {
                         m::rebuild_track_events(track_bytes, &events)
                     })?;
                 }
+                crate::state::CutsceneOp::SetEventOrder {
+                    body,
+                    track,
+                    event,
+                    order,
+                } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        m::set_event_order(track_bytes, event, order)
+                    })?;
+                }
                 crate::state::CutsceneOp::SetScript {
                     body,
                     track,

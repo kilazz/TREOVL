@@ -1326,6 +1326,23 @@ pub(crate) fn draw_docked_workspace(
                                         },
                                     ));
                             }
+                            if wide_button(ui, "Set event order") {
+                                let order = if cutscene_editor.order_input >= 0 {
+                                    cutscene_editor.order_input
+                                } else {
+                                    (event as i32) * 2
+                                };
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::SetEventOrder {
+                                            body,
+                                            track,
+                                            event,
+                                            order,
+                                        },
+                                    ));
+                            }
                             if wide_button(ui, "Set script") {
                                 actions
                                     .borrow_mut()

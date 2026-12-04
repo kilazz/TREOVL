@@ -348,6 +348,16 @@ pub fn add_raw_event_with_order(
     add_raw_event(track, &event.clone().with_order(order)?)
 }
 
+/// Set field 22 (editor order) of an existing event.
+pub fn set_event_order(track: &[u8], index: usize, order: i32) -> Result<Vec<u8>> {
+    let mut events = raw_events_in_track(track);
+    let Some(event) = events.get(index) else {
+        bail!("no event at index {index}");
+    };
+    events[index] = event.clone().with_order(order)?;
+    rebuild_track_events(track, &events)
+}
+
 /// Remove the event at `index` from a track.
 pub fn remove_raw_event(track: &[u8], index: usize) -> Result<Vec<u8>> {
     let mut events = raw_events_in_track(track);
@@ -830,6 +840,11 @@ mod tests {
         // The override is what the caller asked for, not a recomputed guess.
         let added = add_raw_event_with_order(&track, &event, Some(7)).unwrap();
         assert_eq!(order_of(&added), 7);
+        // An existing event can be reordered without touching its other fields.
+        let edited = set_event_order(&added, 0, 9).unwrap();
+        assert_eq!(order_of(&edited), 9);
+        assert_eq!(raw_events_in_track(&edited).len(), 1);
+        assert!(set_event_order(&added, 1, 0).is_err());
     }
 
     #[test]

@@ -496,6 +496,15 @@ pub enum Commands {
         order: Option<i32>,
         output: PathBuf,
     },
+    /// Set field 22 (editor order) of an existing cutscene event
+    CutsceneSetEventOrder {
+        map: PathBuf,
+        body: usize,
+        track: usize,
+        event: usize,
+        order: i32,
+        output: PathBuf,
+    },
     /// Remove a cutscene event by index
     CutsceneRemoveEvent {
         map: PathBuf,
@@ -1683,6 +1692,21 @@ pub fn handle_cli() -> Result<()> {
                 };
                 edit_track(bodies, body, track, |track_bytes| {
                     m::add_raw_event_with_order(track_bytes, &raw, order)
+                })
+            })?;
+        }
+        Commands::CutsceneSetEventOrder {
+            map,
+            body,
+            track,
+            event,
+            order,
+            output,
+        } => {
+            cutscene_edit_omp(&map, &output, |bodies| {
+                use treovl_core::engine::assets::world::map as m;
+                edit_track(bodies, body, track, |track_bytes| {
+                    m::set_event_order(track_bytes, event, order)
                 })
             })?;
         }
