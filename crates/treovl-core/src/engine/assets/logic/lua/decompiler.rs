@@ -48,6 +48,7 @@ enum ExprKind {
     Not,
     Concat,
     Table,
+    Function,
     And,
     Or,
     None, // no operand at all: the tail of a comparison used as a value
@@ -351,6 +352,7 @@ struct Decompiler<'a> {
     value_dest: i32, // register the last value logic was stored into
     w: Writer,
     depth: i32,
+    child_text: Vec<String>,
 }
 
 impl<'a> Decompiler<'a> {
@@ -364,11 +366,18 @@ impl<'a> Decompiler<'a> {
             value_dest: -1,
             w: Writer::default(),
             depth: 0,
+            child_text: Vec::new(),
         };
         d.check_opcodes()?;
         d.check_lines()?;
         d.assign_local_registers();
         d.reg = vec![Pending::default(); 256];
+        d.child_text = d
+            .f
+            .children
+            .iter()
+            .map(decompile_closure_function)
+            .collect::<Result<Vec<_>>>()?;
         Ok(d)
     }
 
@@ -524,8 +533,7 @@ impl<'a> Decompiler<'a> {
                 | OpCode::Pow
                 | OpCode::TailCall
                 | OpCode::SetListO
-                | OpCode::Close
-                | OpCode::Closure => {
+                | OpCode::Close => {
                     bail!("opcode {} not used by the game (pc {})", in_.name(), pc)
                 }
                 _ => {}
@@ -537,14 +545,8 @@ impl<'a> Decompiler<'a> {
                 }
             }
         }
-        if !self.f.children.is_empty() {
-            bail!("opcode CLOSURE not used by the game (nested functions)");
-        }
         if self.f.num_upvalues != 0 || !self.f.upvalues.is_empty() {
             bail!("opcode GETUPVAL not used by the game (upvalues)");
-        }
-        if self.f.num_params != 0 || self.f.is_vararg {
-            bail!("a function with parameters is not a main chunk");
         }
         Ok(())
     }
@@ -972,6 +974,19 @@ impl<'a> Decompiler<'a> {
                     e.kids.push(value);
                 }
                 self.assign_local(in_.a as i32, e, pc, ln)
+            }
+            OpCode::Closure => {
+                let child_index = in_.bx as usize;
+                let text = self
+                    .child_text
+                    .get(child_index)
+                    .cloned()
+                    .unwrap_or_else(|| "function() end".to_string());
+                let mut e = Expr::make(ExprKind::Function, "");
+                e.text = text;
+                e.line = ln;
+                self.set_register(in_.a as i32, e, 1)?;
+                Ok(None)
             }
             OpCode::Call => {
                 let mut call = Expr::make(ExprKind::Call, ""); // filed under the line of `(`, not its last token
@@ -2343,6 +2358,11 @@ impl<'a> Decompiler<'a> {
                 }
                 self.tok("}", last);
             }
+            ExprKind::Function => {
+                self.tok("(", last);
+                self.tok(&e.text, 0);
+                self.tok(")", 0);
+            }
             ExprKind::And | ExprKind::Or => {
                 let priority = priority_of(e);
                 self.emit_operand(&e.kids[0], priority, 0);
@@ -2555,6 +2575,23 @@ fn is_test(op: OpCode) -> bool {
 
 fn decompile_function(function: &LuaFunction) -> Result<String> {
     Decompiler::new(function)?.run()
+}
+
+fn decompile_closure_function(function: &LuaFunction) -> Result<String> {
+    let body = Decompiler::new(function)?.run()?;
+    let mut params = Vec::new();
+    for i in 0..function.num_params as usize {
+        if let Some(local) = function.locals.get(i) {
+            params.push(local.name.clone());
+        } else {
+            params.push(format!("arg{}", i + 1));
+        }
+    }
+    if function.is_vararg {
+        params.push("...".to_string());
+    }
+    let body = body.trim_end_matches('\n');
+    Ok(format!("function({}) {} end", params.join(", "), body))
 }
 
 pub fn decompile_lua_chunk(chunk: &LuaChunk) -> Result<String> {
