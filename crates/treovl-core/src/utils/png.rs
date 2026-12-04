@@ -69,7 +69,8 @@ fn paeth(a: i32, b: i32, c: i32) -> i32 {
 }
 
 /// Decode a non-interlaced 8-bit PNG to `(width, height, RGBA8)`.
-/// Supports color types 0 (gray), 2 (RGB), 6 (RGBA) and filters 0-4.
+/// Supports color types 0 (gray), 2 (RGB), 3 (palette+tRNS, bit_depth 8),
+/// 4 (gray+alpha), 6 (RGBA), 8/16-bit, and filters 0-4.
 /// **Not** a full PNG implementation (no 16-bit, palette/tRNS, interlace,
 /// low bit-depths, or gAMA/color management). Honest partial.
 pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
@@ -112,6 +113,7 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
         0 => 1usize,
         2 => 3,
         3 => 1, // indexed; bit_depth 8 subset only
+        4 => 2, // grayscale + alpha
         6 => 4,
         other => anyhow::bail!("unsupported PNG color type {other}"),
     };
@@ -169,6 +171,7 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
                     } else { d[0] = 0; d[1] = 0; d[2] = 0; }
                     d[3] = trns.get(idx).copied().unwrap_or(255);
                 }
+                4 => { let g = sample(0); let a = sample(1); d[0] = g; d[1] = g; d[2] = g; d[3] = a; }
                 _ => { d[0] = sample(0); d[1] = sample(1); d[2] = sample(2); d[3] = sample(3); }
             }
         }
