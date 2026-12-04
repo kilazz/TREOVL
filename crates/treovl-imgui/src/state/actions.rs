@@ -104,6 +104,33 @@ pub(crate) enum EffectOp {
     },
 }
 
+/// A structural edit of one sound action record.
+#[derive(Clone, Debug)]
+pub(crate) enum ActionOp {
+    /// Replace (Some) or drop (None) one field of the action record itself.
+    SetField {
+        field: u32,
+        payload: Option<Vec<u8>>,
+    },
+    /// Replace or drop one field of the action's event-list holder.
+    SetProperty {
+        field: u32,
+        payload: Option<Vec<u8>>,
+    },
+    /// Replace one field of one of the action's events.
+    SetEventField {
+        event: i32,
+        field: u32,
+        payload: Vec<u8>,
+    },
+    RemoveEvent {
+        event: i32,
+    },
+    DuplicateEvent {
+        event: i32,
+    },
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum GuiAction {
     OpenAssetsFolder,
@@ -265,6 +292,12 @@ pub(crate) enum GuiAction {
         event: i32,
         field: u32,
         payload: Vec<u8>,
+    },
+    /// One structural edit inside a sound action record.
+    EditActionOp {
+        pack: PathBuf,
+        id: u32,
+        op: ActionOp,
     },
     SetQuestField {
         index: usize,

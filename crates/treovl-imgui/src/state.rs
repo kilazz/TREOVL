@@ -14,7 +14,7 @@ use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
 mod actions;
 mod viewport;
 
-pub(crate) use actions::{CutsceneOp, EffectOp, GuiAction, QuestField};
+pub(crate) use actions::{ActionOp, CutsceneOp, EffectOp, GuiAction, QuestField};
 pub(crate) use viewport::*;
 #[derive(Default)]
 pub(crate) struct LogBuffer {
@@ -299,6 +299,15 @@ pub(crate) struct EffectsEditorState {
     /// Selected sound action (global id) and one of its events.
     pub(crate) action_selected: Option<u32>,
     pub(crate) action_event_selected: Option<i32>,
+    /// Draft inputs for the selected sound action.
+    pub(crate) action_name_input: String,
+    pub(crate) action_flag_input: i32,
+    pub(crate) action_max_sim: i32,
+    pub(crate) action_has_max: bool,
+    pub(crate) action_next_delay: f32,
+    pub(crate) action_has_delay: bool,
+    pub(crate) action_next_delay_spread: f32,
+    pub(crate) action_has_spread: bool,
     /// Copy the untouched pack next to it before the first write.
     pub(crate) backup: bool,
 }

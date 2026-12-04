@@ -1273,6 +1273,87 @@ pub fn set_action_event_field(
     Ok(build_typed_container(class, &fields))
 }
 
+/// Replace or drop one field of a sound action's event-list holder (fields 20,
+/// 21 and 22: max simultaneous, next delay and its spread).
+pub fn set_action_property(
+    record: &[u8],
+    field_id: u32,
+    payload: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    let (class, mut fields) = parse_typed_container(record)?;
+    let position = fields
+        .iter()
+        .position(|(id, _)| *id == 40)
+        .ok_or_else(|| anyhow::anyhow!("the action record has no field 40"))?;
+    let (holder_magic, mut holder) = parse_chunk_elements(&fields[position].1)?;
+    match payload {
+        Some(payload) => match holder.iter_mut().find(|(id, _)| *id == field_id) {
+            Some(field) => field.1 = payload.to_vec(),
+            None => holder.push((field_id, payload.to_vec())),
+        },
+        None => holder.retain(|(id, _)| *id != field_id),
+    }
+    fields[position].1 = build_chunk_from_elements(holder_magic, &holder);
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Drop one event from a sound action.
+pub fn remove_action_event(record: &[u8], event_id: i32) -> Result<Vec<u8>> {
+    let (class, mut fields) = parse_typed_container(record)?;
+    let position = fields
+        .iter()
+        .position(|(id, _)| *id == 40)
+        .ok_or_else(|| anyhow::anyhow!("the action record has no field 40"))?;
+    let (holder_magic, mut holder) = parse_chunk_elements(&fields[position].1)?;
+    let wrap_position = holder
+        .iter()
+        .position(|(id, _)| *id == 1)
+        .ok_or_else(|| anyhow::anyhow!("the action event list has no entry 1"))?;
+    let payload_bytes = holder[wrap_position].1.clone();
+    let mut entries = wrapped_entries(&payload_bytes)?;
+    let before = entries.len();
+    entries.retain(|(_, blob)| !is_event_record(blob, event_id));
+    if entries.len() == before {
+        bail!("the action has no event {event_id}");
+    }
+    holder[wrap_position].1 = rebuild_wrapped(&payload_bytes, &entries)?;
+    fields[position].1 = build_chunk_from_elements(holder_magic, &holder);
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Copy one event of a sound action under the next free event id.
+pub fn duplicate_action_event(record: &[u8], event_id: i32) -> Result<Vec<u8>> {
+    let (class, mut fields) = parse_typed_container(record)?;
+    let position = fields
+        .iter()
+        .position(|(id, _)| *id == 40)
+        .ok_or_else(|| anyhow::anyhow!("the action record has no field 40"))?;
+    let (holder_magic, mut holder) = parse_chunk_elements(&fields[position].1)?;
+    let wrap_position = holder
+        .iter()
+        .position(|(id, _)| *id == 1)
+        .ok_or_else(|| anyhow::anyhow!("the action event list has no entry 1"))?;
+    let payload_bytes = holder[wrap_position].1.clone();
+    let mut entries = wrapped_entries(&payload_bytes)?;
+    let source = entries
+        .iter()
+        .find(|(_, blob)| is_event_record(blob, event_id))
+        .map(|(_, blob)| blob.clone())
+        .ok_or_else(|| anyhow::anyhow!("the action has no event {event_id}"))?;
+    let next_id = entries
+        .iter()
+        .filter_map(|(_, blob)| record_id(blob, EVENT_CLASS))
+        .max()
+        .unwrap_or(event_id)
+        + 1;
+    let next_key = entries.iter().map(|(key, _)| *key).max().unwrap_or(0) + 1;
+    let copy = set_record_field(&source, 1, Some(&next_id.to_le_bytes()))?;
+    entries.push((next_key, copy));
+    holder[wrap_position].1 = rebuild_wrapped(&payload_bytes, &entries)?;
+    fields[position].1 = build_chunk_from_elements(holder_magic, &holder);
+    Ok(build_typed_container(class, &fields))
+}
+
 /// Rebuild an effect record through its nested lists, byte for byte.
 ///
 /// This is the identity every nested edit relies on: an untouched record is

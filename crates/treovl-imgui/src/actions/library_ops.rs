@@ -164,6 +164,51 @@ impl App {
                     Err(e) => self.log(format!("[!] Action edit failed: {e}")),
                 }
             }
+            GuiAction::EditActionOp { pack, id, op } => {
+                use crate::state::ActionOp;
+                use treovl_core::engine::assets::logic::effect::{
+                    ACTION_CLASS, record_of_pack, remove_action_event, replace_record_in_pack,
+                    set_record_field,
+                };
+                let result = (|| -> anyhow::Result<()> {
+                    let data = std::fs::read(&pack)?;
+                    let record = record_of_pack(&data, ACTION_CLASS, id)?;
+                    let edited = match &op {
+                        ActionOp::SetField { field, payload } => match payload {
+                            Some(payload) => set_record_field(&record, *field, Some(payload))?,
+                            None => set_record_field(&record, *field, None)?,
+                        },
+                        ActionOp::SetProperty { field, payload } => {
+                            use treovl_core::engine::assets::logic::effect::set_action_property;
+                            set_action_property(&record, *field, payload.as_deref())?
+                        }
+                        ActionOp::SetEventField {
+                            event,
+                            field,
+                            payload,
+                        } => {
+                            use treovl_core::engine::assets::logic::effect::set_action_event_field;
+                            set_action_event_field(&record, *event, *field, Some(payload))?
+                        }
+                        ActionOp::RemoveEvent { event } => remove_action_event(&record, *event)?,
+                        ActionOp::DuplicateEvent { event } => {
+                            use treovl_core::engine::assets::logic::effect::duplicate_action_event;
+                            duplicate_action_event(&record, *event)?
+                        }
+                    };
+                    let edited = replace_record_in_pack(&data, ACTION_CLASS, id, &edited)?;
+                    self.backup_effects_pack(&pack, &data);
+                    std::fs::write(&pack, edited)?;
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => {
+                        self.log(format!("[+] Action {id} edited in {}", pack.display()));
+                        self.load_effects_pack(&pack);
+                    }
+                    Err(e) => self.log(format!("[!] Action edit failed: {e}")),
+                }
+            }
             GuiAction::SetQuestField {
                 index,
                 field,

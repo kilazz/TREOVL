@@ -783,6 +783,7 @@ impl App {
             | GuiAction::SaveEffect { .. }
             | GuiAction::EditEffect { .. }
             | GuiAction::EditAction { .. }
+            | GuiAction::EditActionOp { .. }
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),
