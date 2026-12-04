@@ -310,6 +310,10 @@ pub(crate) struct EffectsEditorState {
     pub(crate) action_has_spread: bool,
     /// Copy the untouched pack next to it before the first write.
     pub(crate) backup: bool,
+    /// In-memory snapshots of the pack before each write (for Undo).
+    pub(crate) undo_stack: Vec<Vec<u8>>,
+    /// Snapshots restored by Redo.
+    pub(crate) redo_stack: Vec<Vec<u8>>,
 }
 
 pub(crate) struct CutsceneEditorState {

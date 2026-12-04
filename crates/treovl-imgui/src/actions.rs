@@ -784,6 +784,8 @@ impl App {
             | GuiAction::EditEffect { .. }
             | GuiAction::EditAction { .. }
             | GuiAction::EditActionOp { .. }
+            | GuiAction::UndoEffects
+            | GuiAction::RedoEffects
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),

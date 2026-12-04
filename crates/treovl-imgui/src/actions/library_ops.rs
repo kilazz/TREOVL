@@ -58,12 +58,18 @@ impl App {
                 self.effects_editor.actions.clear();
                 self.effects_editor.selected = None;
                 self.effects_editor.status.clear();
+                self.effects_editor.undo_stack.clear();
+                self.effects_editor.redo_stack.clear();
                 self.log(format!(
                     "[+] Effect packs: {count} in {}",
                     root.display()
                 ));
             }
-            GuiAction::LoadEffects { pack } => self.load_effects_pack(&pack),
+            GuiAction::LoadEffects { pack } => {
+                self.effects_editor.undo_stack.clear();
+                self.effects_editor.redo_stack.clear();
+                self.load_effects_pack(&pack)
+            }
             GuiAction::SaveEffect {
                 pack,
                 id,
@@ -74,8 +80,10 @@ impl App {
                     EFFECT_CLASS, record_of_pack, replace_record_in_pack, set_record_field,
                     set_record_name,
                 };
+                let mut prev_data: Option<Vec<u8>> = None;
                 let result = (|| -> anyhow::Result<()> {
                     let data = std::fs::read(&pack)?;
+                    prev_data = Some(data.clone());
                     let record = record_of_pack(&data, EFFECT_CLASS, id)?;
                     let record = set_record_name(&record, &name)?;
                     let record = set_record_field(&record, 23, Some(&[flag]))?;
@@ -84,6 +92,12 @@ impl App {
                     std::fs::write(&pack, edited)?;
                     Ok(())
                 })();
+                if result.is_ok()
+                    && let Some(data) = prev_data
+                {
+                    self.effects_editor.undo_stack.push(data);
+                    self.effects_editor.redo_stack.clear();
+                }
                 match result {
                     Ok(()) => {
                         self.log(format!("[+] Effect {id} saved to {}", pack.display()));
@@ -98,8 +112,10 @@ impl App {
                     EFFECT_CLASS, duplicate_emitter, duplicate_event, record_of_pack, remove_emitter,
                     remove_event, replace_record_in_pack, set_emitter_field, set_event_field,
                 };
+                let mut prev_data: Option<Vec<u8>> = None;
                 let result = (|| -> anyhow::Result<()> {
                     let data = std::fs::read(&pack)?;
+                    prev_data = Some(data.clone());
                     let record = record_of_pack(&data, EFFECT_CLASS, id)?;
                     let edited = match &op {
                         EffectOp::SetEmitterField {
@@ -129,6 +145,12 @@ impl App {
                     std::fs::write(&pack, edited)?;
                     Ok(())
                 })();
+                if result.is_ok()
+                    && let Some(data) = prev_data.take()
+                {
+                    self.effects_editor.undo_stack.push(data);
+                    self.effects_editor.redo_stack.clear();
+                }
                 match result {
                     Ok(()) => {
                         self.log(format!("[+] Effect {id} edited in {}", pack.display()));
@@ -147,8 +169,10 @@ impl App {
                 use treovl_core::engine::assets::logic::effect::{
                     ACTION_CLASS, record_of_pack, replace_record_in_pack, set_action_event_field,
                 };
+                let mut prev_data: Option<Vec<u8>> = None;
                 let result = (|| -> anyhow::Result<()> {
                     let data = std::fs::read(&pack)?;
+                    prev_data = Some(data.clone());
                     let record = record_of_pack(&data, ACTION_CLASS, id)?;
                     let edited = set_action_event_field(&record, event, field, Some(&payload))?;
                     let edited = replace_record_in_pack(&data, ACTION_CLASS, id, &edited)?;
@@ -156,6 +180,12 @@ impl App {
                     std::fs::write(&pack, edited)?;
                     Ok(())
                 })();
+                if result.is_ok()
+                    && let Some(data) = prev_data.take()
+                {
+                    self.effects_editor.undo_stack.push(data);
+                    self.effects_editor.redo_stack.clear();
+                }
                 match result {
                     Ok(()) => {
                         self.log(format!("[+] Action {id} edited in {}", pack.display()));
@@ -170,8 +200,10 @@ impl App {
                     ACTION_CLASS, record_of_pack, remove_action_event, replace_record_in_pack,
                     set_record_field,
                 };
+                let mut prev_data: Option<Vec<u8>> = None;
                 let result = (|| -> anyhow::Result<()> {
                     let data = std::fs::read(&pack)?;
+                    prev_data = Some(data.clone());
                     let record = record_of_pack(&data, ACTION_CLASS, id)?;
                     let edited = match &op {
                         ActionOp::SetField { field, payload } => match payload {
@@ -201,12 +233,54 @@ impl App {
                     std::fs::write(&pack, edited)?;
                     Ok(())
                 })();
+                if result.is_ok()
+                    && let Some(data) = prev_data.take()
+                {
+                    self.effects_editor.undo_stack.push(data);
+                    self.effects_editor.redo_stack.clear();
+                }
                 match result {
                     Ok(()) => {
                         self.log(format!("[+] Action {id} edited in {}", pack.display()));
                         self.load_effects_pack(&pack);
                     }
                     Err(e) => self.log(format!("[!] Action edit failed: {e}")),
+                }
+            }
+            GuiAction::UndoEffects => {
+                if let Some(pack) = self.effects_editor.loaded.clone() {
+                    if let Some(prev) = self.effects_editor.undo_stack.pop() {
+                        if let Ok(current) = std::fs::read(&pack) {
+                            self.effects_editor.redo_stack.push(current);
+                        }
+                        match std::fs::write(&pack, prev) {
+                            Ok(()) => {
+                                self.log(format!("[+] Undo effect edit in {}", pack.display()));
+                                self.load_effects_pack(&pack);
+                            }
+                            Err(e) => self.log(format!("[!] Undo failed: {e}")),
+                        }
+                    } else {
+                        self.log("[!] Nothing to undo".to_string());
+                    }
+                }
+            }
+            GuiAction::RedoEffects => {
+                if let Some(pack) = self.effects_editor.loaded.clone() {
+                    if let Some(next) = self.effects_editor.redo_stack.pop() {
+                        if let Ok(current) = std::fs::read(&pack) {
+                            self.effects_editor.undo_stack.push(current);
+                        }
+                        match std::fs::write(&pack, next) {
+                            Ok(()) => {
+                                self.log(format!("[+] Redo effect edit in {}", pack.display()));
+                                self.load_effects_pack(&pack);
+                            }
+                            Err(e) => self.log(format!("[!] Redo failed: {e}")),
+                        }
+                    } else {
+                        self.log("[!] Nothing to redo".to_string());
+                    }
                 }
             }
             GuiAction::SetQuestField {

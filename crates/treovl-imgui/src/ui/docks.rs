@@ -1789,6 +1789,19 @@ fn draw_effects_tab(
         "Backup the pack before the first write##effect_backup",
         &mut editor.backup,
     );
+    if !editor.undo_stack.is_empty()
+        && ui.button_with_size("Undo", [80.0, 22.0])
+        && editor.loaded.is_some()
+    {
+        actions.borrow_mut().push(GuiAction::UndoEffects);
+    }
+    ui.same_line();
+    if !editor.redo_stack.is_empty()
+        && ui.button_with_size("Redo", [80.0, 22.0])
+        && editor.loaded.is_some()
+    {
+        actions.borrow_mut().push(GuiAction::RedoEffects);
+    }
     ui.separator();
     draw_effect_structure(ui, editor, actions);
     ui.separator();

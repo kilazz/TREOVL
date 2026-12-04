@@ -299,6 +299,10 @@ pub(crate) enum GuiAction {
         id: u32,
         op: ActionOp,
     },
+    /// Restore the pack to its state before the last write.
+    UndoEffects,
+    /// Re-apply the last undone pack write.
+    RedoEffects,
     SetQuestField {
         index: usize,
         field: QuestField,
