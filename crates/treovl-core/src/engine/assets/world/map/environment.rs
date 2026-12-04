@@ -30,6 +30,9 @@ pub mod env_field {
     pub const AVATAR_LIGHT_RADIUS: u32 = 4301;
 }
 
+use byteorder::{LittleEndian, ReadBytesExt};
+use std::io::Cursor;
+
 /// An environment preset (lighting/fog/water/sky). Fields mirror TowerHeart
 /// `EnvironmentPreset`.
 #[derive(Debug, Clone, Default)]
@@ -62,6 +65,83 @@ pub struct EnvironmentPreset {
     pub sky: Vec<[f32; 3]>,
 }
 
+pub const SKY_CELLS: usize = 5 * 8;
+
+fn find_field(fields: &[(u32, Vec<u8>)], id: u32) -> Option<&[u8]> {
+    fields.iter().find(|(fid, _)| *fid == id).map(|(_, d)| d.as_slice())
+}
+
+fn read_f32_le(bytes: &[u8], off: usize) -> Option<f32> {
+    if off + 4 > bytes.len() {
+        return None;
+    }
+    let mut c = Cursor::new(&bytes[off..off + 4]);
+    c.read_f32::<LittleEndian>().ok()
+}
+
+fn float_field(fields: &[(u32, Vec<u8>)], id: u32, fallback: f32) -> f32 {
+    find_field(fields, id)
+        .and_then(|d| read_f32_le(d, 0))
+        .unwrap_or(fallback)
+}
+
+fn colour_field(fields: &[(u32, Vec<u8>)], id: u32) -> [f32; 3] {
+    match find_field(fields, id) {
+        Some(d) if d.len() >= 3 => [d[0] as f32 / 255.0, d[1] as f32 / 255.0, d[2] as f32 / 255.0],
+        _ => [0.0; 3],
+    }
+}
+
+fn vector_field(fields: &[(u32, Vec<u8>)], id: u32) -> [f32; 3] {
+    [
+        float_field(fields, id, 0.0),
+        float_field(fields, id + 1, 0.0),
+        float_field(fields, id + 2, 0.0),
+    ]
+}
+
+/// Parse an EnvironmentPreset from a list of (field_id, data) pairs, mirroring
+/// TowerHeart `presetOf`.
+pub fn preset_of(fields: &[(u32, Vec<u8>)]) -> EnvironmentPreset {
+    use env_field::*;
+    let mut p = EnvironmentPreset::default();
+    p.range_start = float_field(fields, RANGE_START, 0.0);
+    p.range_end = float_field(fields, RANGE_END, 0.0);
+    p.fog_colour = colour_field(fields, FOG_COLOUR);
+    p.fog_start = float_field(fields, FOG_START, 0.0);
+    p.fog_end = float_field(fields, FOG_END, 0.0);
+    p.ambient = colour_field(fields, AMBIENT);
+    p.light0_colour = colour_field(fields, LIGHT0_COLOUR);
+    p.light0_dir = vector_field(fields, LIGHT0_DIR);
+    p.light1_colour = colour_field(fields, LIGHT1_COLOUR);
+    p.light1_dir = vector_field(fields, LIGHT1_DIR);
+    p.sun_colour = colour_field(fields, SUN_COLOUR);
+    p.has_sun = find_field(fields, SUN_COLOUR).is_some();
+    p.glare_additive = float_field(fields, GLARE_ADDITIVE, 0.0);
+    p.avatar_light_colour = colour_field(fields, AVATAR_LIGHT_COLOUR);
+    p.avatar_light_radius = float_field(fields, AVATAR_LIGHT_RADIUS, 0.0);
+    p.water_colour = colour_field(fields, WATER_COLOUR);
+    p.water_alpha = float_field(fields, WATER_ALPHA, 0.0);
+    p.has_water = find_field(fields, WATER_COLOUR).is_some();
+    p.water_specular_colour = colour_field(fields, WATER_SPECULAR_COLOUR);
+    p.water_specular_power = float_field(fields, WATER_SPECULAR_POWER, 0.0);
+    p.wave_scale_a = float_field(fields, WAVE_SCALE_A, 1.0);
+    p.wave_scale_b = float_field(fields, WAVE_SCALE_B, p.wave_scale_a);
+    if let Some(d) = find_field(fields, SKY)
+        && d.len() >= SKY_CELLS * 4
+    {
+        for cell in 0..SKY_CELLS {
+            let off = cell * 4;
+            p.sky.push([
+                d[off] as f32 / 255.0,
+                d[off + 1] as f32 / 255.0,
+                d[off + 2] as f32 / 255.0,
+            ]);
+        }
+    }
+    p
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,6 +150,21 @@ mod tests {
     fn default_preset() {
         let p = EnvironmentPreset::default();
         assert_eq!(p.id, 0);
+        assert!(!p.has_sun);
+    }
+
+    #[test]
+    fn preset_of_reads_fields() {
+        use env_field::*;
+        let fields = vec![
+            (RANGE_START, 2.0f32.to_le_bytes().to_vec()),
+            (FOG_COLOUR, vec![10, 20, 30]),
+            (WATER_COLOUR, vec![1, 2, 3]),
+        ];
+        let p = preset_of(&fields);
+        assert!((p.range_start - 2.0).abs() < 1e-6);
+        assert_eq!(p.fog_colour, [10.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0]);
+        assert!(p.has_water);
         assert!(!p.has_sun);
     }
 }
