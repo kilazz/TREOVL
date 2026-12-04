@@ -674,6 +674,150 @@ pub fn walk_inter_frame(width: u32, height: u32, packet: &[u8]) -> Result<usize>
     Ok(count)
 }
 
+/// Motion compensation: copy 32x32 luma + 16x16 chroma from ref at integer MV.
+#[allow(clippy::too_many_arguments)]
+fn mc_copy(
+    out_y: &mut [u8], out_c1: &mut [u8], out_c2: &mut [u8],
+    ref_y: &[u8], ref_c1: &[u8], ref_c2: &[u8],
+    cw: usize, ch: usize, mx: usize, my: usize,
+    mvx: i32, mvy: i32,
+) {
+    let chw = cw / 2;
+    let chh = ch / 2;
+    let rx = (mx as i32 * 32 + mvx).clamp(0, cw as i32 - 32) as usize;
+    let ry = (my as i32 * 32 + mvy).clamp(0, ch as i32 - 32) as usize;
+    for dy in 0..32usize {
+        for dx in 0..32usize {
+            out_y[(my * 32 + dy) * cw + (mx * 32 + dx)] =
+                ref_y[(ry + dy) * cw + (rx + dx)];
+        }
+    }
+    let crx = (mx as i32 * 16 + mvx / 2).clamp(0, chw as i32 - 16) as usize;
+    let cry = (my as i32 * 16 + mvy / 2).clamp(0, chh as i32 - 16) as usize;
+    for dy in 0..16usize {
+        for dx in 0..16usize {
+            out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] =
+                ref_c1[(cry + dy) * chw + (crx + dx)];
+            out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] =
+                ref_c2[(cry + dy) * chw + (crx + dx)];
+        }
+    }
+}
+
+/// Decode an inter frame (simplified: INTRA full, SKIP/MOTION MC copy, RESIDUE MC+skip residual).
+pub fn decode_inter_frame(
+    width: u32, height: u32, packet: &[u8],
+    reference: &Bink2Frame,
+) -> Result<Bink2Frame> {
+    let (_flags, _off, slices) = split_slices(packet)?;
+    let slice = slices.first().copied().unwrap_or(&packet[8..]);
+    let mut br = BitReader::new(slice);
+    let cw = (width as usize).div_ceil(32) * 32;
+    let ch = (height as usize).div_ceil(32) * 32;
+    let chw = cw / 2;
+    let chh = ch / 2;
+    let mut y = vec![0u8; cw * ch];
+    let mut c1 = vec![0u8; chw * chh];
+    let mut c2 = vec![0u8; chw * chh];
+    let mb_cols = (width as usize).div_ceil(32);
+    let mb_rows = (height as usize).div_ceil(32);
+    for my in 0..mb_rows {
+        let mut lru = [2i32, 3, 1, 0];
+        for mx in 0..mb_cols {
+            let ty = get_type(&mut br, &mut lru).unwrap_or(0);
+            match ty {
+                0 => {
+                    // INTRA: decode like keyframe per MB (simplified DC+AC)
+                    // reuse decode_keyframe per-MB logic by reading dq/cbp/dc/ac
+                    let dq = decode_dq(&mut br).unwrap_or(0);
+                    let q = (16 + dq).clamp(0, 36);
+                    let mut cbp_luma = br.read_bits(16).unwrap_or(0);
+                    if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
+                        cbp_luma |= cbp_luma << 16;
+                    }
+                    let run_table_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
+                    for (i, &pos) in LUMA_REPOS.iter().enumerate() {
+                        let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
+                        let dc = (dc_delta + 1024).clamp(0, 2047);
+                        let mut block = [0i16; 64];
+                        block[0] = (dc * 8 + 32) as i16;
+                        if cbp_luma & (1 << i) != 0 {
+                            decode_ac_block(&mut br, &mut block, q, run_table_luma);
+                        }
+                        let bx = (pos % 4) * 8;
+                        let by = (pos / 4) * 8;
+                        let mut tmp = [0u8; 64];
+                        idct_put(&mut tmp, 8, &mut block);
+                        for dy in 0..8usize {
+                            for dx in 0..8usize {
+                                let idx = (my * 32 + by + dy) * cw + (mx * 32 + bx + dx);
+                                if idx < y.len() {
+                                    y[idx] = tmp[dy * 8 + dx];
+                                }
+                            }
+                        }
+                    }
+                    // chroma
+                    let mut cbp_chroma = br.read_bits(4).unwrap_or(0);
+                    let run_table_chroma = if br.read_bit().unwrap_or(0) == 1 {
+                        cbp_chroma |= cbp_chroma << 16;
+                        1u8
+                    } else { 0u8 };
+                    for plane in 0..2usize {
+                        let target = if plane == 0 { &mut c2 } else { &mut c1 };
+                        for i in 0..4usize {
+                            let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
+                            let dc = (dc_delta + 1024).clamp(0, 2047);
+                            let mut block = [0i16; 64];
+                            block[0] = (dc * 8 + 32) as i16;
+                            if cbp_chroma & (1 << i) != 0 {
+                                decode_ac_block(&mut br, &mut block, q, run_table_chroma);
+                            }
+                            let bx = (i % 2) * 8;
+                            let by = (i / 2) * 8;
+                            let mut tmp = [0u8; 64];
+                            idct_put(&mut tmp, 8, &mut block);
+                            for dy in 0..8usize {
+                                for dx in 0..8usize {
+                                    let idx = (my * 16 + by + dy) * chw + (mx * 16 + bx + dx);
+                                    if idx < target.len() {
+                                        target[idx] = tmp[dy * 8 + dx];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                1 => {
+                    // SKIP: copy from reference
+                    mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
+                            cw, ch, mx, my, 0, 0);
+                }
+                2 => {
+                    // MOTION: read 1 or 4 MVs (simplified: read 1 mv)
+                    let num = if br.read_bit().unwrap_or(0) == 1 { 1 } else { 4 };
+                    // read x,y for num (simplified: 0 delta)
+                    let mut mvx = 0i32;
+                    let mut mvy = 0i32;
+                    for _ in 0..num {
+                        // read G_MV-like: simplified read 4 bits each
+                        mvx = br.read_bits(4).unwrap_or(0) as i32;
+                        mvy = br.read_bits(4).unwrap_or(0) as i32;
+                    }
+                    mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
+                            cw, ch, mx, my, mvx * 4, mvy * 4);
+                }
+                _ => {
+                    // RESIDUE: MC + residual (simplified: MC only)
+                    mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
+                            cw, ch, mx, my, 0, 0);
+                }
+            }
+        }
+    }
+    Ok(Bink2Frame { width, height, y, c1, c2, a: None })
+}
+
 /// Decode a Bink 2 video packet (integer variant) into planes.
 pub fn decode_bink2_frame(
     width: u32,
