@@ -1388,6 +1388,45 @@ pub fn mc_chroma_quarterpel(dst: &mut [u8], dst_stride: usize, src: &[u8], src_w
 }
 
 #[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
+/// Compute an 8x8 block's DC from already-reconstructed pixels (§4.8 neighbour refresh).
+/// Returns sum over 8 columns of (avg of 8 pixels), i.e. the block's DC value.
+pub fn block_dc_from_pixels(plane: &[u8], stride: usize, bx: usize, by: usize) -> i32 {
+    let mut total = 0i32;
+    for col in 0..8usize {
+        let x = bx + col;
+        // average 8 pixels in column
+        let mut s = 0i32;
+        for row in 0..8usize {
+            let y = by + row;
+            s += plane[y * stride + x] as i32;
+        }
+        // avg(a,b) nested
+        // col = avg(avg(avg(p0,p1),avg(p2,p3)), avg(avg(p4,p5),avg(p6,p7)))
+        // approximate: (sum+4)/8
+        let colavg = (s + 4) / 8;
+        total += colavg;
+    }
+    total
+}
+
+/// Refresh a whole luma MB's 16 stored DCs from reconstructed pixels (§4.8).
+/// Returns DC values in Z-order block index (0..16).
+pub fn refresh_luma_mb_dc(plane: &[u8], stride: usize, mb_x: usize, mb_y: usize) -> [i32; 16] {
+    let mut out = [0i32; 16];
+    // ZORDER maps block k -> (row*4+col) in 4x4 grid of 8x8 blocks
+    let zorder: [usize; 16] = [0,1,4,5,2,3,6,7,8,9,12,13,10,11,14,15];
+    for k in 0..16usize {
+        let pos = zorder[k];
+        let col = pos % 4;
+        let row = pos / 4;
+        let bx = mb_x * 32 + col * 8;
+        let by = mb_y * 32 + row * 8;
+        out[k] = block_dc_from_pixels(plane, stride, bx, by);
+    }
+    out
+}
+
+#[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
 pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i16> {
     if data.len() < 4 { return Vec::new(); }
     let sr = track.sample_rate as usize;
