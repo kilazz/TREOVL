@@ -74,26 +74,53 @@ fn paeth(a: i32, b: i32, c: i32) -> i32 {
     }
 }
 
-/// Decode already-inflated scanlines of a non-interlaced (or single Adam7 pass)
-/// image into RGBA8.
-fn decode_scanlines(
-    raw: &[u8],
-    w: u32,
-    h: u32,
+/// Sample layout shared by every pass of one image.
+struct ScanFormat<'a> {
     channels: usize,
     bit_depth: u8,
     color_type: u8,
-    plte: &[u8],
-    trns: &[u8],
-) -> Result<Vec<u8>> {
-    let packed = bit_depth < 8;
-    let bps = if bit_depth == 16 { 2usize } else { 1usize };
-    let stride = if packed {
-        (w as usize * bit_depth as usize).div_ceil(8)
-    } else {
-        w as usize * channels * bps
-    };
-    let bpp = if packed { 1usize } else { channels * bps };
+    plte: &'a [u8],
+    trns: &'a [u8],
+}
+
+impl ScanFormat<'_> {
+    /// Bytes per sample; 16-bit samples are stored big-endian.
+    fn bytes_per_sample(&self) -> usize {
+        if self.bit_depth == 16 { 2 } else { 1 }
+    }
+
+    /// 1/2/4-bit samples are packed MSB-first without padding between pixels.
+    fn is_packed(&self) -> bool {
+        self.bit_depth < 8
+    }
+
+    /// Bytes in one unfiltered scanline.
+    fn stride(&self, w: u32) -> usize {
+        if self.is_packed() {
+            (w as usize * self.bit_depth as usize).div_ceil(8)
+        } else {
+            w as usize * self.channels * self.bytes_per_sample()
+        }
+    }
+
+    /// PNG filters work on bytes, so packed samples step one byte at a time.
+    fn filter_bpp(&self) -> usize {
+        if self.is_packed() {
+            1
+        } else {
+            self.channels * self.bytes_per_sample()
+        }
+    }
+}
+
+/// Decode already-inflated scanlines of a non-interlaced image or one Adam7
+/// pass into RGBA8.
+fn decode_scanlines(raw: &[u8], w: u32, h: u32, fmt: &ScanFormat) -> Result<Vec<u8>> {
+    let (packed, bit_depth, color_type) = (fmt.is_packed(), fmt.bit_depth, fmt.color_type);
+    let (channels, plte, trns) = (fmt.channels, fmt.plte, fmt.trns);
+    let bps = fmt.bytes_per_sample();
+    let stride = fmt.stride(w);
+    let bpp = fmt.filter_bpp();
     let mut out = vec![0u8; w as usize * h as usize * 4];
     let mut prev = vec![0u8; stride];
     let mut cur = vec![0u8; stride];
@@ -189,11 +216,11 @@ fn decode_scanlines(
     Ok(out)
 }
 
-/// Decode a non-interlaced 8-bit PNG to `(width, height, RGBA8)`.
-/// Supports color types 0 (gray), 2 (RGB), 3 (palette+tRNS, bit_depth 8),
-/// 4 (gray+alpha), 6 (RGBA), 8/16-bit, and filters 0-4.
-/// **Not** a full PNG implementation (no 16-bit, palette/tRNS, interlace,
-/// low bit-depths, or gAMA/color management). Honest partial.
+/// Decode a PNG to `(width, height, RGBA8)`.
+/// Supports color types 0 (gray), 2 (RGB), 3 (palette+tRNS), 4 (gray+alpha)
+/// and 6 (RGBA), bit depths 1/2/4/8/16, filters 0-4, and Adam7 interlace.
+/// 16-bit samples keep their high byte; packed samples are scaled to 8 bits.
+/// **Not** a full PNG implementation (no gAMA/color management, no APNG).
 pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     use flate2::read::ZlibDecoder;
     use std::io::Read;
@@ -243,7 +270,7 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     let channels = match color_type {
         0 => 1usize,
         2 => 3,
-        3 => 1, // indexed; bit_depth 8 subset only
+        3 => 1, // indexed; one palette index per sample
         4 => 2, // grayscale + alpha
         6 => 4,
         other => anyhow::bail!("unsupported PNG color type {other}"),
@@ -255,9 +282,16 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     ZlibDecoder::new(&idat[..])
         .read_to_end(&mut raw)
         .context("PNG zlib inflate")?;
+    let fmt = ScanFormat {
+        channels,
+        bit_depth,
+        color_type,
+        plte: &plte,
+        trns: &trns,
+    };
     let mut out = vec![0u8; w as usize * h as usize * 4];
     if interlace_method == 0 {
-        out = decode_scanlines(&raw, w, h, channels, bit_depth, color_type, &plte, &trns)?;
+        out = decode_scanlines(&raw, w, h, &fmt)?;
     } else {
         // Adam7: each pass has its own scanlines in the shared inflated stream.
         const PASSES: [(u32, u32, u32, u32); 7] = [
@@ -269,8 +303,6 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             (1, 0, 2, 2),
             (0, 1, 1, 2),
         ];
-        let bps = if bit_depth == 16 { 2usize } else { 1usize };
-        let packed = bit_depth < 8;
         let mut offset = 0usize;
         for (x0, y0, dx, dy) in PASSES {
             let pw = if w > x0 { (w - x0).div_ceil(dx) } else { 0 };
@@ -278,23 +310,9 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             if pw == 0 || ph == 0 {
                 continue;
             }
-            let stride = if packed {
-                (pw as usize * bit_depth as usize).div_ceil(8)
-            } else {
-                pw as usize * channels * bps
-            };
-            let need = ph as usize * (1 + stride);
+            let need = ph as usize * (1 + fmt.stride(pw));
             let end = (offset + need).min(raw.len());
-            let pass = decode_scanlines(
-                &raw[offset..end],
-                pw,
-                ph,
-                channels,
-                bit_depth,
-                color_type,
-                &plte,
-                &trns,
-            )?;
+            let pass = decode_scanlines(&raw[offset..end], pw, ph, &fmt)?;
             offset += need;
             for py in 0..ph as usize {
                 for px in 0..pw as usize {
