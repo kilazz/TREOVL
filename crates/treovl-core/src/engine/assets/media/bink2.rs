@@ -1524,36 +1524,38 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
 /// Simple deblocking loop filter (§4.10 scaffold): smooths 8x8 block edges
 /// in each plane with a 3-tap filter when the edge gradient is small.
 pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
-    // vertical edges
-    for y in 0..h {
-        for x in (block..w).step_by(block) {
-            let i = y * w + x;
-            let left = plane[i - 1] as i32;
-            let mid_l = plane[i - 2] as i32; // not used
-            let _ = mid_l;
-            let a = plane[i - 1] as i32;
-            let b = plane[i] as i32;
-            let diff = (a - b).abs();
-            if diff < 16 {
-                let v = (plane[i - 2] as i32 + 2 * plane[i - 1] as i32 + 2 * plane[i] as i32 + plane[i + 1] as i32) / 6;
+    for _pass in 0..3 {
+        // vertical edges
+        for y in 0..h {
+            for x in (block..w).step_by(block) {
+                let i = y * w + x;
+                if i < 2 || i + 1 >= plane.len() { continue; }
+                let a = plane[i - 1] as i32;
+                let b = plane[i] as i32;
+                if (a - b).abs() >= 16 { continue; }
+                let up = if y >= 1 { plane[i - w] as i32 } else { a };
+                let down = if y + 1 < h { plane[i + w] as i32 } else { b };
+                let left2 = if x >= 2 { plane[i - 2] as i32 } else { a };
+                let right2 = if x + 2 < w { plane[i + 1] as i32 } else { b };
+                let v = (left2 + 2 * a + 2 * b + right2 + up + down) / 8;
                 let v = v.clamp(0, 255) as u8;
                 plane[i - 1] = v;
                 plane[i] = v;
             }
-            let _ = left;
         }
-    }
-    // horizontal edges
-    for x in 0..w {
-        for y in (block..h).step_by(block) {
-            let i = y * w + x;
-            let a = plane[i - w] as i32;
-            let b = plane[i] as i32;
-            let diff = (a - b).abs();
-            if diff < 16 {
-                let up = if y >= 2 { plane[i - 2 * w] as i32 } else { a };
-                let down = if y + 1 < h { plane[i + w] as i32 } else { b };
-                let v = (up + 2 * a + 2 * b + down) / 6;
+        // horizontal edges
+        for x in 0..w {
+            for y in (block..h).step_by(block) {
+                let i = y * w + x;
+                if i < w * 2 || i + w >= plane.len() { continue; }
+                let a = plane[i - w] as i32;
+                let b = plane[i] as i32;
+                if (a - b).abs() >= 16 { continue; }
+                let left = if x >= 1 { plane[i - 1] as i32 } else { a };
+                let right = if x + 1 < w { plane[i + 1] as i32 } else { b };
+                let up2 = if y >= 2 { plane[i - 2 * w] as i32 } else { a };
+                let down2 = if y + 2 < h { plane[i + 2 * w] as i32 } else { b };
+                let v = (up2 + 2 * a + 2 * b + down2 + left + right) / 8;
                 let v = v.clamp(0, 255) as u8;
                 plane[i - w] = v;
                 plane[i] = v;
@@ -1561,6 +1563,7 @@ pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
         }
     }
 }
+
 
 /// Read one G_MV symbol (0..15), or 15 escape handled by caller.
 pub fn read_g_mv(br: &mut BitReader) -> Result<u8> {
