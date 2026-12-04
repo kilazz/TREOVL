@@ -348,13 +348,13 @@ pub fn decode_keyframe_dc(width: u32, height: u32, packet: &[u8]) -> Result<Bink
 
 /// Decode AC coefficients for one 8x8 block (simplified).
 /// Returns the block with DC at [0] and AC filled, ready for IDCT.
-pub fn decode_ac_block(br: &mut BitReader, block: &mut [i16; 64], q: i32) {
+pub fn decode_ac_block(br: &mut BitReader, block: &mut [i16; 64], q: i32, run_table: u8) {
     let q_scale = (1i32 << (q >> 2)).max(1);
     let mut pos = 1usize;
     let mut need_run = true;
     while pos < 64 {
         if need_run {
-            let sym = read_g_skip(br, 0).unwrap_or(12);
+            let sym = read_g_skip(br, run_table).unwrap_or(12);
             match sym {
                 12 => break, // end of block
                 11 => {
@@ -413,13 +413,19 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
             let dq = decode_dq(&mut br).unwrap_or(0);
             let q = (16 + dq).clamp(0, 36);
             // luma: 16 blocks
-            let cbp_luma = br.read_bits(16).unwrap_or(0);
+            let mut cbp_luma = br.read_bits(16).unwrap_or(0);
+            let run_table_luma = if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
+                cbp_luma |= cbp_luma << 16;
+                1u8
+            } else {
+                0u8
+            };
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
                 let dc = br.read_bits(10).unwrap_or(0) as i32;
                 let mut block = [0i16; 64];
                 block[0] = (dc * 8 + 32) as i16;
                 if cbp_luma & (1 << i) != 0 {
-                    decode_ac_block(&mut br, &mut block, q);
+                    decode_ac_block(&mut br, &mut block, q, run_table_luma);
                 }
                 let bx = (pos % 4) * 8;
                 let by = (pos / 4) * 8;
@@ -435,7 +441,13 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                 }
             }
             // chroma: 4 blocks each plane, DC + simplified AC + IDCT
-            let cbp_chroma = br.read_bits(4).unwrap_or(0);
+            let mut cbp_chroma = br.read_bits(4).unwrap_or(0);
+            let run_table_chroma = if br.read_bit().unwrap_or(0) == 1 {
+                cbp_chroma |= cbp_chroma << 16;
+                1u8
+            } else {
+                0u8
+            };
             for plane in 0..2usize {
                 let target = if plane == 0 { &mut c2 } else { &mut c1 };
                 for i in 0..4usize {
@@ -443,7 +455,7 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                     let mut block = [0i16; 64];
                     block[0] = (dc * 8 + 32) as i16;
                     if cbp_chroma & (1 << i) != 0 {
-                        decode_ac_block(&mut br, &mut block, q);
+                        decode_ac_block(&mut br, &mut block, q, run_table_chroma);
                     }
                     let bx = (i % 2) * 8;
                     let by = (i / 2) * 8;
