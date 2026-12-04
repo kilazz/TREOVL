@@ -4818,6 +4818,10 @@ payload size and footer CRC; putting the untouched record back reproduces the
 source file (`effect_rename_roundtrip`). The rebuild covers effect and action
 records only: other record families use container tables the generic parser
 reads lossily, so they are left to their own readers.
+The ImGui `Effects` tab lists the packs of `<game>/Resources`, loads the
+selected one and edits the name (field 21) and flag (field 23) of an effect;
+`Save effect` writes the pack in place with the same rebuild as `effect-edit`.
+Actions are counted and listed alongside effects but are not edited yet.
 `assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
 `Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
 write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow

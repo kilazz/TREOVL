@@ -269,6 +269,26 @@ pub(crate) struct LevelLogic {
 }
 
 /// Editable fields of the in-level cutscene editor.
+/// The effects and sound actions of one pack, edited record by record.
+#[derive(Default)]
+pub(crate) struct EffectsEditorState {
+    /// Folder the packs were listed from (`Resources`).
+    pub(crate) resources: Option<PathBuf>,
+    pub(crate) packs: Vec<PathBuf>,
+    pub(crate) pack_index: usize,
+    /// Pack the lists below were read from.
+    pub(crate) loaded: Option<PathBuf>,
+    pub(crate) effects: Vec<treovl_core::engine::assets::logic::effect::Effect>,
+    pub(crate) actions: Vec<treovl_core::engine::assets::logic::effect::Action>,
+    pub(crate) unparsed_effects: usize,
+    pub(crate) unparsed_actions: usize,
+    pub(crate) filter: String,
+    pub(crate) selected: Option<usize>,
+    pub(crate) name_input: String,
+    pub(crate) flag_input: i32,
+    pub(crate) status: String,
+}
+
 pub(crate) struct CutsceneEditorState {
     pub body_index: i32,
     pub track_index: i32,
@@ -461,6 +481,7 @@ pub(crate) struct App {
     pub(crate) library_filter: String,
     pub(crate) localization_filter: String,
     pub(crate) library_kind: treovl_core::engine::project::LibraryKind,
+    pub(crate) effects_editor: EffectsEditorState,
     pub(crate) selected_quest: Option<usize>,
     pub(crate) selected_library_asset: Option<usize>,
     /// Draft fields for the selected quest in the library browser.
@@ -565,6 +586,7 @@ impl App {
             library_filter: String::new(),
             localization_filter: String::new(),
             library_kind: treovl_core::engine::project::LibraryKind::Mesh,
+            effects_editor: EffectsEditorState::default(),
             selected_quest: None,
             selected_library_asset: None,
             quest_edit_fields: std::array::from_fn(|_| String::new()),

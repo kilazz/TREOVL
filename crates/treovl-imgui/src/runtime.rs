@@ -940,6 +940,7 @@ impl AppHandler {
                 library_filter: &mut app.library_filter,
                 localization_filter: &mut app.localization_filter,
                 library_kind: &mut app.library_kind,
+                effects_editor: &mut app.effects_editor,
                 selected_quest: &mut app.selected_quest,
                 selected_library_asset: &mut app.selected_library_asset,
                 quest_edit_fields: &mut app.quest_edit_fields,

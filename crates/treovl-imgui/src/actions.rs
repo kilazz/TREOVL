@@ -778,6 +778,9 @@ impl App {
             }
             GuiAction::ScanAssetLibrary { .. }
             | GuiAction::ScanUnpackedFolder { .. }
+            | GuiAction::ScanEffects { .. }
+            | GuiAction::LoadEffects { .. }
+            | GuiAction::SaveEffect { .. }
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),

@@ -899,6 +899,7 @@ pub(crate) fn draw_docked_workspace(
     library_filter: &mut String,
     localization_filter: &mut String,
     library_kind: &mut treovl_core::engine::project::LibraryKind,
+    effects_editor: &mut crate::state::EffectsEditorState,
     selected_quest: &mut Option<usize>,
     selected_library_asset: &mut Option<usize>,
     quest_edit_fields: &mut [String; 4],
@@ -1362,6 +1363,10 @@ pub(crate) fn draw_docked_workspace(
                     }
                     tab.end();
                 }
+                if let Some(tab) = ui.tab_item("Effects") {
+                    draw_effects_tab(ui, effects_editor, library_root, actions);
+                    tab.end();
+                }
                 if let Some(tab) = ui.tab_item("Library") {
                     draw_library_tab(
                         ui,
@@ -1650,4 +1655,134 @@ fn draw_library_tab(
                 ui.text_disabled("No matching lines");
             }
         });
+}
+
+/// The effects and sound actions of one pack, edited record by record.
+fn draw_effects_tab(
+    ui: &Ui,
+    editor: &mut crate::state::EffectsEditorState,
+    library_root: Option<&PathBuf>,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
+    ui.text_colored(theme::accent::GOLD, "Effects and sound actions");
+    if let Some(root) = library_root {
+        let resources = root.join("Resources");
+        ui.text_disabled(format!("Folder: {}", resources.display()));
+        ui.same_line();
+        if wide_button(ui, "Scan") {
+            actions
+                .borrow_mut()
+                .push(GuiAction::ScanEffects { root: resources });
+        }
+    } else {
+        ui.text_disabled("Scan the asset library first");
+    }
+    if editor.packs.is_empty() {
+        ui.text_disabled("No packs listed");
+        return;
+    }
+    ui.text_colored(
+        theme::accent::MINT,
+        format!("{} packs", editor.packs.len()),
+    );
+    ui.child_window("##effect_packs")
+        .size([0.0, 90.0])
+        .build(ui, || {
+            for (index, pack) in editor.packs.iter().enumerate() {
+                let label = pack
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let selected = editor.pack_index == index;
+                if ui.selectable_config(label).selected(selected).build() {
+                    editor.pack_index = index;
+                }
+            }
+        });
+    if wide_button(ui, "Load pack")
+        && let Some(pack) = editor.packs.get(editor.pack_index).cloned()
+    {
+        actions.borrow_mut().push(GuiAction::LoadEffects { pack });
+    }
+    if !editor.status.is_empty() {
+        ui.text_colored(theme::accent::MINT, editor.status.clone());
+    }
+    if editor.effects.is_empty() {
+        return;
+    }
+    ui.input_text("Filter##effect_filter", &mut editor.filter).build();
+    // The rows are copied so the list can change the selection while drawn.
+    let needle = editor.filter.to_ascii_lowercase();
+    let rows: Vec<(usize, u32, String, u8, usize, usize)> = editor
+        .effects
+        .iter()
+        .enumerate()
+        .filter(|(_, effect)| {
+            needle.is_empty() || effect.name.to_ascii_lowercase().contains(&needle)
+        })
+        .map(|(index, effect)| {
+            (
+                index,
+                effect.global_id,
+                effect.name.clone(),
+                effect.flag,
+                effect.emitters.len(),
+                effect.event_count(),
+            )
+        })
+        .collect();
+    let mut picked = None;
+    ui.child_window("##effect_list")
+        .size([0.0, 220.0])
+        .build(ui, || {
+            for (index, id, name, flag, emitters, events) in &rows {
+                let label = format!(
+                    "{id}  {name}  flag {flag}  emitters {emitters}  events {events}"
+                );
+                let selected = editor.selected == Some(*index);
+                if ui.selectable_config(label).selected(selected).build() {
+                    picked = Some(*index);
+                    editor.name_input = name.clone();
+                    editor.flag_input = *flag as i32;
+                }
+            }
+            if rows.is_empty() {
+                ui.text_disabled("No matching effects");
+            }
+        });
+    if let Some(index) = picked {
+        editor.selected = Some(index);
+    }
+    ui.text_disabled(format!(
+        "{} effects, {} actions ({} + {} records do not parse)",
+        editor.effects.len(),
+        editor.actions.len(),
+        editor.unparsed_effects,
+        editor.unparsed_actions
+    ));
+    let selected = editor
+        .selected
+        .and_then(|index| editor.effects.get(index))
+        .map(|effect| (effect.global_id, effect.emitters.len(), effect.event_count()));
+    let Some((global_id, emitters, events)) = selected else {
+        ui.text_disabled("Select an effect to edit it");
+        return;
+    };
+    ui.text_colored(
+        theme::accent::MINT,
+        format!("Global id {global_id} | emitters {emitters} | events {events}"),
+    );
+    ui.input_text("Name##effect_name", &mut editor.name_input).build();
+    ui.input_int("Flag##effect_flag", &mut editor.flag_input);
+    ui.text_disabled("Field 21 (name) and field 23 (flag) of the record");
+    if wide_button(ui, "Save effect")
+        && let Some(pack) = editor.loaded.clone()
+    {
+        actions.borrow_mut().push(GuiAction::SaveEffect {
+            pack,
+            id: global_id,
+            name: editor.name_input.clone(),
+            flag: editor.flag_input.clamp(0, 255) as u8,
+        });
+    }
 }

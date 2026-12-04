@@ -207,6 +207,21 @@ pub(crate) enum GuiAction {
     ScanUnpackedFolder {
         root: std::path::PathBuf,
     },
+    /// List the packs of a game's `Resources` folder.
+    ScanEffects {
+        root: PathBuf,
+    },
+    /// Read one pack's effects and actions into the effects editor.
+    LoadEffects {
+        pack: PathBuf,
+    },
+    /// Write a renamed / reflagged effect record back into its pack.
+    SaveEffect {
+        pack: PathBuf,
+        id: u32,
+        name: String,
+        flag: u8,
+    },
     SetQuestField {
         index: usize,
         field: QuestField,
