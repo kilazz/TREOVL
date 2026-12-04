@@ -5,11 +5,18 @@
 use crate::engine::math::Vector3;
 
 #[derive(Debug, Clone, Default)]
+pub struct ScriptEntry {
+    pub name: String,
+    pub bytecode: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct Entity {
     pub id: u32,
     pub template_id: u32,
     pub script_name: String,
     pub display_name: String,
+    pub destructible_prop: bool,
     pub position: Vector3,
     pub has_zone_range: bool,
     pub zone_start: f32,
@@ -24,6 +31,7 @@ pub struct EntityGroup {
 #[derive(Debug, Clone, Default)]
 pub struct Map {
     pub groups: Vec<EntityGroup>,
+    pub scripts: Vec<ScriptEntry>,
 }
 
 impl Map {
