@@ -1067,7 +1067,37 @@ pub fn float_idct_put(dst: &mut [u8], stride: usize, block: &[f32; 64]) {
     }
 }
 
+/// Float DC extra precision bits F_DC_BITS[q], q=0..15.
+pub const F_DC_BITS: [u8; 16] = [2,2,2,2,2,2,2,3,3,3,4,4,5,5,6,7];
+/// Float DC quantiser F_DC_Q[q], q=0..15.
+pub const F_DC_Q: [f32; 16] = [4.0,4.0,4.0,4.0,4.0,6.0,7.0,8.0,10.0,12.0,16.0,24.0,32.0,48.0,64.0,128.0];
+pub const F_AC_Q: [f32; 16] = [1.0,2.0,2.5,3.0,3.5,4.0,6.0,7.0,8.0,12.0,16.0,24.0,32.0,48.0,64.0,128.0];
+
+/// Float luma scan (SCAN_F_LUMA).
+pub const SCAN_F_LUMA: [usize; 64] = [
+ 0, 2, 1, 8, 9,17,10,16,
+24, 3,18,25,32,11,33,26,
+ 4,40,19,12,27,41,34, 5,
+20,48, 6,28,15,42,23,35,
+21,13,14, 7,31,43,49,36,
+22,56,39,50,30,44,29,51,
+57,47,58,59,63,61,55,38,
+52,62,45,37,60,46,54,53,
+];
+/// Float chroma scan (SCAN_F_CHROMA).
+pub const SCAN_F_CHROMA: [usize; 64] = [
+ 0, 1, 8, 2, 9,16,10,17,
+ 3,24,11,18,25,13,14, 4,
+15, 5, 6, 7,12,19,20,21,
+22,23,26,27,28,29,30,31,
+32,33,34,35,36,37,38,39,
+40,41,42,43,44,45,46,47,
+48,49,50,51,52,53,54,55,
+56,57,58,59,60,61,62,63,
+];
+
 /// Float variant: placeholder keyframe decoder (grey planes).
+#[allow(clippy::needless_range_loop)]
 pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Frame> {
     let (_flags, _off, slices) = split_slices(packet)?;
     let slice = slices.first().copied().unwrap_or(&packet[8..]);
@@ -1082,7 +1112,6 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
     for _my in 0..mb_rows {
         for _mx in 0..mb_cols {
             let dq = decode_dq(&mut br).unwrap_or(0);
-            let q = (16 + dq).clamp(0, 36) as f32;
             // luma: 16 blocks
             let mut cbp_luma = br.read_bits(16).unwrap_or(0);
             let run_table_luma = if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
@@ -1091,11 +1120,43 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
             } else {
                 0u8
             };
+            let qi = ((16 + dq) as i32).clamp(0, 15) as usize;
+            // DC decode per §5.3
+            let w0 = br.read_bits(3).unwrap_or(0) as usize;
+            let mut w = w0;
+            if w == 7 { w += br.read_bits(2).unwrap_or(0) as usize; }
+            let mut rdc = [0f32; 16];
+            if w > 0 {
+                for group in 0..4usize {
+                    for k in 0..4usize {
+                        let idx = group * 4 + k;
+                        if idx < 16 {
+                            rdc[idx] = br.read_bits(w as u8).unwrap_or(0) as f32;
+                        }
+                    }
+                    for k in 0..4usize {
+                        let idx = group * 4 + k;
+                        if idx < 16 && rdc[idx] != 0.0 && br.read_bit().unwrap_or(0) == 1 {
+                            rdc[idx] = -rdc[idx];
+                        }
+                    }
+                }
+            }
+            // extra precision for first DC (intra, both edges)
+            let e = F_DC_BITS[qi] as usize - 1 + w;
+            if e < 10 {
+                let v = br.read_bits((10 - e) as u8).unwrap_or(0) as f32;
+                if v != 0.0 {
+                    let mut vv = v * (1usize << w) as f32;
+                    if br.read_bit().unwrap_or(0) == 1 { vv = -vv; }
+                    rdc[0] += vv;
+                }
+            }
+            for i in 0..16usize { rdc[i] *= F_DC_Q[qi]; }
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
-                let dc_delta = br.read_bits(10).unwrap_or(0) as f32;
-                let dc = (dc_delta + 1024.0).clamp(0.0, 2047.0);
+                let dc = (1024.0 + rdc[i]).clamp(0.0, 2047.0);
                 let mut block = [0f32; 64];
-                block[0] = dc * 8.0 + 32.0;
+                block[0] = dc * 0.125;
                 // AC decode via f_skip
                 if cbp_luma & (1 << i) != 0 {
                     // run-length using read_f_skip
@@ -1123,8 +1184,8 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                         let level = if s <= 3 { s } else { (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2 };
                         let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 { -level } else { level };
                         if pos_ac < 64 {
-                            let idx = SCAN_G[pos_ac];
-                            block[idx] = signed as f32 * q;
+                            let idx = SCAN_F_LUMA[pos_ac];
+                            block[idx] = signed as f32 * F_AC_Q[qi];
                             pos_ac += 1;
                             need_run = true;
                         }
@@ -1153,11 +1214,32 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
             };
             for plane in 0..2usize {
                 let target = if plane == 0 { &mut c2 } else { &mut c1 };
+                // DC decode per §5.3 for 4 chroma blocks
+                let mut rdc = [0f32; 4];
+                let w0 = br.read_bits(3).unwrap_or(0) as usize;
+                let mut w = w0;
+                if w == 7 { w += br.read_bits(2).unwrap_or(0) as usize; }
+                if w > 0 {
+                    for k in 0..4usize { rdc[k] = br.read_bits(w as u8).unwrap_or(0) as f32; }
+                    for k in 0..4usize {
+                        if rdc[k] != 0.0 && br.read_bit().unwrap_or(0) == 1 { rdc[k] = -rdc[k]; }
+                    }
+                }
+                // extra precision for first DC
+                let e = F_DC_BITS[qi] as usize - 1 + w;
+                if e < 10 {
+                    let v = br.read_bits((10 - e) as u8).unwrap_or(0) as f32;
+                    if v != 0.0 {
+                        let mut vv = v * (1usize << w) as f32;
+                        if br.read_bit().unwrap_or(0) == 1 { vv = -vv; }
+                        rdc[0] += vv;
+                    }
+                }
+                for k in 0..4usize { rdc[k] *= F_DC_Q[qi]; }
                 for i in 0..4usize {
-                    let dc_delta = br.read_bits(10).unwrap_or(0) as f32;
-                    let dc = (dc_delta + 1024.0).clamp(0.0, 2047.0);
+                    let dc = (1024.0 + rdc[i]).clamp(0.0, 2047.0);
                     let mut block = [0f32; 64];
-                    block[0] = dc * 8.0 + 32.0;
+                    block[0] = dc * 0.125;
                     if cbp_chroma & (1 << i) != 0 {
                         let mut pos_ac = 1usize;
                         let mut need_run = true;
@@ -1182,8 +1264,8 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                             let level = if s <= 3 { s } else { (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2 };
                             let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 { -level } else { level };
                             if pos_ac < 64 {
-                                let idx = SCAN_G[pos_ac];
-                                block[idx] = signed as f32 * q;
+                                let idx = SCAN_F_CHROMA[pos_ac];
+                                block[idx] = signed as f32 * F_AC_Q[qi];
                                 pos_ac += 1;
                                 need_run = true;
                             }
