@@ -1,8 +1,9 @@
 //! Map placement helpers ported from TowerHeart
 //! (`src/formats/map/placement.hpp/.cpp`): scale sampling, terrain ground
-//! height and instance matrix construction. Kept as pure functions on
-//! primitive TREOVL types so they do not depend on TowerHeart's
-//! ObjectTemplate/TemplateIndex abstractions.
+//! height, instance matrix construction, entity classification and
+//! helper-model recognition. Kept as pure functions on primitive TREOVL
+//! types so they do not depend on TowerHeart's ObjectTemplate/TemplateIndex
+//! abstractions.
 
 /// Minimal terrain height grid (one cell = one unit on both axes).
 #[derive(Debug, Clone, Default)]
@@ -36,7 +37,6 @@ pub fn ground_height(terrain: &TerrainGrid, x: f32, z: f32) -> f32 {
     }
     let w = terrain.width as f32;
     let h = terrain.height as f32;
-    // clamp to grid edges
     let cx = x.clamp(0.0, w - 1.0);
     let cz = z.clamp(0.0, h - 1.0);
     let x0 = cx.floor() as usize;
@@ -58,7 +58,6 @@ pub fn ground_height(terrain: &TerrainGrid, x: f32, z: f32) -> f32 {
 /// in the last row). Quaternion is read as a row-vector rotation.
 pub fn instance_matrix(position: [f32; 3], rotation: [f32; 4], scale: f32) -> [[f32; 4]; 4] {
     let (qx, qy, qz, qw) = (rotation[0], rotation[1], rotation[2], rotation[3]);
-    // rotation matrix (row-vector form)
     let r00 = 1.0 - 2.0 * (qy * qy + qz * qz);
     let r01 = 2.0 * (qx * qy + qz * qw);
     let r02 = 2.0 * (qx * qz - qy * qw);
@@ -74,6 +73,38 @@ pub fn instance_matrix(position: [f32; 3], rotation: [f32; 4], scale: f32) -> [[
         [r20 * scale, r21 * scale, r22 * scale, 0.0],
         [position[0], position[1], position[2], 1.0],
     ]
+}
+
+/// What one entity of a map becomes in a scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntityPlacement {
+    Model,
+    Marker,
+    Skipped,
+}
+
+/// Sorts one entity into Model/Marker/Skipped. An entity without a position
+/// is skipped; `template_found` says a template resolves; `model_found` says
+/// a pack holds the record the template names.
+pub fn placement_of(has_position: bool, template_found: bool, model_found: bool) -> EntityPlacement {
+    if !has_position {
+        return EntityPlacement::Skipped;
+    }
+    if template_found && model_found {
+        EntityPlacement::Model
+    } else if template_found {
+        EntityPlacement::Marker
+    } else {
+        EntityPlacement::Skipped
+    }
+}
+
+/// Is `model_chunk` one of the stand-in models the map editor draws for
+/// entities without a shape of their own? Recognised by the namespace tokens
+/// the game's packs use (MAPEDITOR / WNBLOCKERS).
+pub fn is_editor_helper_model(model_chunk: &str) -> bool {
+    let u = model_chunk.to_ascii_uppercase();
+    u.contains("MAPEDITOR") || u.contains("WNBLOCKERS")
 }
 
 #[cfg(test)]
@@ -109,7 +140,6 @@ mod tests {
             height: 2,
             heights: vec![0.0, 0.0, 0.0, 4.0],
         };
-        // at (1,1) corner -> 4
         assert!((ground_height(&t, 1.0, 1.0) - 4.0).abs() < 1e-6);
     }
 
@@ -124,5 +154,20 @@ mod tests {
         let m = instance_matrix([1.0, 2.0, 3.0], [0.0, 0.0, 0.0, 1.0], 1.0);
         assert_eq!(m[3], [1.0, 2.0, 3.0, 1.0]);
         assert!((m[0][0] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn placement_classifies() {
+        assert_eq!(placement_of(false, true, true), EntityPlacement::Skipped);
+        assert_eq!(placement_of(true, true, true), EntityPlacement::Model);
+        assert_eq!(placement_of(true, true, false), EntityPlacement::Marker);
+        assert_eq!(placement_of(true, false, false), EntityPlacement::Skipped);
+    }
+
+    #[test]
+    fn editor_helper_detection() {
+        assert!(is_editor_helper_model("MAPEDITOR/point_light"));
+        assert!(is_editor_helper_model("wnblockers/box"));
+        assert!(!is_editor_helper_model("PROPS/chest"));
     }
 }
