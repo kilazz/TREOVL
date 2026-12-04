@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::engine::assets::logic::lua::call_sites::{
-    CallArgument, CallFlow, CallSite, call_flow, call_sites, call_text,
+    CallArgument, CallFlow, CallSite, call_flow, call_sites, call_text, global_value_reads,
+    rewritten_globals, written_globals,
 };
 use crate::engine::assets::logic::lua::model::{LuaFunction, parse_lua_chunk};
 use crate::engine::assets::logic::lua::reach::{Reach, reach_of, written_before};
@@ -231,17 +232,6 @@ struct ChunkGlobals {
     written: HashSet<String>,
 }
 
-// stubs: TREOVL doesn't have rewrittenGlobals/writtenGlobals/globalValueReads.
-// Implement minimal versions: rewritten = empty, written = empty, globalValueReads = empty.
-fn rewritten_globals(_f: &LuaFunction) -> HashSet<String> {
-    HashSet::new()
-}
-fn written_globals(_f: &LuaFunction) -> HashSet<String> {
-    HashSet::new()
-}
-fn global_value_reads(_f: &LuaFunction, _name: &str) -> Vec<i32> {
-    Vec::new()
-}
 
 fn given_reads(
     main: &LuaFunction,

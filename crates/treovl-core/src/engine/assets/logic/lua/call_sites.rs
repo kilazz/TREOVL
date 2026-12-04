@@ -161,6 +161,8 @@ struct Slot {
     /// A folded global: the SETGLOBAL that wrote the literal it holds.
     folded: bool,
     global_pc: u32,
+    /// pc of the GETGLOBAL that wrote this slot (0 if none).
+    global_read_pc: u32,
 }
 
 /// The literal a global was set to, and where.
@@ -220,6 +222,10 @@ struct Pass<'a> {
     targets: Vec<u32>,
     slots: Vec<Slot>,
     literals: HashMap<String, GlobalLiteral>,
+    rewritten: std::collections::HashSet<String>,
+    written: std::collections::HashSet<String>,
+    value_reads: Vec<(String, u32)>,
+    callee_reads: std::collections::HashSet<u32>,
 }
 
 impl<'a> Pass<'a> {
@@ -230,10 +236,14 @@ impl<'a> Pass<'a> {
             targets: target_counts(function),
             slots: vec![Slot::default(); REGISTERS],
             literals: HashMap::new(),
+            rewritten: std::collections::HashSet::new(),
+            written: std::collections::HashSet::new(),
+            value_reads: Vec::new(),
+            callee_reads: std::collections::HashSet::new(),
         }
     }
 
-    fn run(mut self, out: &mut CallFlow) {
+    fn run(&mut self, out: &mut CallFlow) {
         let mut pc = 0usize;
         while pc < self.function.code.len() {
             let instruction = decode_instruction(self.function.code[pc]);
@@ -275,6 +285,7 @@ impl<'a> Pass<'a> {
             set_pc: pc,
             folded: false,
             global_pc: 0,
+            global_read_pc: 0,
         };
     }
 
@@ -347,8 +358,14 @@ impl<'a> Pass<'a> {
     /// came first, else the read itself.
     fn get_global(&mut self, instruction: &super::model::Instruction, pc: u32) {
         let name = self.global_name(instruction.bx);
+        if !name.is_empty() {
+            self.value_reads.push((name.clone(), pc));
+        }
         let Some(literal) = self.literals.get(&name) else {
             self.write(instruction.a as usize, dynamic("GETGLOBAL", &name), pc);
+            if let Some(slot) = self.slots.get_mut(instruction.a as usize) {
+                slot.global_read_pc = pc;
+            }
             return;
         };
         let mut value = literal.value.clone();
@@ -359,6 +376,7 @@ impl<'a> Pass<'a> {
         if let Some(slot) = self.slots.get_mut(instruction.a as usize) {
             slot.folded = true;
             slot.global_pc = global_pc;
+            slot.global_read_pc = pc;
         }
     }
 
@@ -366,7 +384,14 @@ impl<'a> Pass<'a> {
     /// a global given anything but a function the chunk makes is noted.
     fn set_global(&mut self, instruction: &super::model::Instruction, pc: u32) {
         let name = self.global_name(instruction.bx);
+        if name.is_empty() {
+            return;
+        }
+        self.written.insert(name.clone());
         let value = self.read(instruction.a as usize, pc);
+        if value.origin != "CLOSURE" {
+            self.rewritten.insert(name.clone());
+        }
         if self.writes.get(&name).copied() != Some(1) {
             return;
         }
@@ -528,6 +553,11 @@ impl<'a> Pass<'a> {
         {
             result.key = first.text.clone();
         }
+        if let Some(slot) = self.slots.get(a)
+            && slot.global_read_pc != 0
+        {
+            self.callee_reads.insert(slot.global_read_pc);
+        }
         out.push(site);
         // the results land in R(A) upwards and everything above them is free
         self.forget(a);
@@ -587,6 +617,77 @@ pub fn call_text(site: &CallSite) -> String {
     }
     text
 }
+
+
+/// The globals a function and its nested ones write (SETGLOBAL) with anything
+/// but a function they make (CLOSURE).
+pub fn rewritten_globals(function: &LuaFunction) -> std::collections::HashSet<String> {
+    let mut writes = std::collections::HashMap::new();
+    count_global_writes(function, &mut writes);
+    let mut out = std::collections::HashSet::new();
+    collect_rewritten(function, &writes, &mut out);
+    out
+}
+
+/// Every global a function and its nested ones write (SETGLOBAL), whatever
+/// the value.
+pub fn written_globals(function: &LuaFunction) -> std::collections::HashSet<String> {
+    let mut writes = std::collections::HashMap::new();
+    count_global_writes(function, &mut writes);
+    let mut out = std::collections::HashSet::new();
+    collect_written(function, &writes, &mut out);
+    out
+}
+
+/// Where a function and its nested ones read the global `name` as a value
+/// rather than to call it there: source lines in code order.
+pub fn global_value_reads(function: &LuaFunction, name: &str) -> Vec<i32> {
+    let mut writes = std::collections::HashMap::new();
+    count_global_writes(function, &mut writes);
+    let mut out = Vec::new();
+    collect_value_reads(function, &writes, name, &mut out);
+    out
+}
+
+fn collect_rewritten(function: &LuaFunction, writes: &std::collections::HashMap<String, u32>, out: &mut std::collections::HashSet<String>) {
+    let mut pass = Pass::new(function, writes);
+    let mut flow = CallFlow::default();
+    pass.run(&mut flow);
+    let r = std::mem::take(&mut pass.rewritten);
+    out.extend(r);
+    for child in &function.children {
+        collect_rewritten(child, writes, out);
+    }
+}
+
+fn collect_written(function: &LuaFunction, writes: &std::collections::HashMap<String, u32>, out: &mut std::collections::HashSet<String>) {
+    let mut pass = Pass::new(function, writes);
+    let mut flow = CallFlow::default();
+    pass.run(&mut flow);
+    let w = std::mem::take(&mut pass.written);
+    out.extend(w);
+    for child in &function.children {
+        collect_written(child, writes, out);
+    }
+}
+
+fn collect_value_reads(function: &LuaFunction, writes: &std::collections::HashMap<String, u32>, name: &str, out: &mut Vec<i32>) {
+    let mut pass = Pass::new(function, writes);
+    let mut flow = CallFlow::default();
+    pass.run(&mut flow);
+    let vr = std::mem::take(&mut pass.value_reads);
+    let cr = pass.callee_reads.clone();
+    for (g, pc) in &vr {
+        if g == name && !cr.contains(pc) {
+            let line = function.line_info.get(*pc as usize).copied().unwrap_or(0);
+            out.push(line);
+        }
+    }
+    for child in &function.children {
+        collect_value_reads(child, writes, name, out);
+    }
+}
+
 
 #[cfg(test)]
 mod tests {
