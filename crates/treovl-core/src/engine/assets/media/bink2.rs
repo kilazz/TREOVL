@@ -768,44 +768,83 @@ pub fn mc_copy_halfpel(
 ) {
     let chw = cw / 2;
     let chh = ch / 2;
-    // helper to sample a plane with bilinear half-pel
-    let sample = |plane: &[u8], pw: usize, ph: usize, x: i32, y: i32| -> u8 {
-        let xi = (x / 2).clamp(0, pw as i32 - 1);
-        let yi = (y / 2).clamp(0, ph as i32 - 1);
-        let x0 = xi;
-        let y0 = yi;
-        let x1 = (xi + 1).min(pw as i32 - 1);
-        let y1 = (yi + 1).min(ph as i32 - 1);
-        let fx = x & 1;
-        let fy = y & 1;
-        let i00 = plane[y0 as usize * pw + x0 as usize] as i32;
-        let i10 = plane[y0 as usize * pw + x1 as usize] as i32;
-        let i01 = plane[y1 as usize * pw + x0 as usize] as i32;
-        let i11 = plane[y1 as usize * pw + x1 as usize] as i32;
-        let v = (i00 * (2 - fx) * (2 - fy)
-            + i10 * fx * (2 - fy)
-            + i01 * (2 - fx) * fy
-            + i11 * fx * fy
-            + 2)
-            / 4;
-        v.clamp(0, 255) as u8
+    let fx = (mvx & 1) as usize;
+    let fy = (mvy & 1) as usize;
+    let bx0 = mvx >> 1;
+    let by0 = mvy >> 1;
+    let get = |plane: &[u8], pw: usize, ph: usize, x: i32, y: i32| -> i32 {
+        let xi = x.clamp(0, pw as i32 - 1) as usize;
+        let yi = y.clamp(0, ph as i32 - 1) as usize;
+        plane[yi * pw + xi] as i32
+    };
+    // horizontal half-pel filter at integer position x (fraction fx applied by caller)
+    let hp_h = |plane: &[u8], pw: usize, ph: usize, x: i32, y: i32| -> i32 {
+        let a = get(plane, pw, ph, x - 2, y);
+        let b = get(plane, pw, ph, x - 1, y);
+        let c = get(plane, pw, ph, x, y);
+        let d = get(plane, pw, ph, x + 1, y);
+        let e = get(plane, pw, ph, x + 2, y);
+        let f = get(plane, pw, ph, x + 3, y);
+        let v = (19 * (c + d)) >> 1;
+        let v = v - 2 * (b + e);
+        let v = v + ((a + f) >> 1);
+        let v = v + 8;
+        v >> 4
+    };
+    let hp_v = |plane: &[u8], pw: usize, ph: usize, x: i32, y: i32| -> i32 {
+        let a = get(plane, pw, ph, x, y - 2);
+        let b = get(plane, pw, ph, x, y - 1);
+        let c = get(plane, pw, ph, x, y);
+        let d = get(plane, pw, ph, x, y + 1);
+        let e = get(plane, pw, ph, x, y + 2);
+        let f = get(plane, pw, ph, x, y + 3);
+        let v = (19 * (c + d)) >> 1;
+        let v = v - 2 * (b + e);
+        let v = v + ((a + f) >> 1);
+        let v = v + 8;
+        v >> 4
     };
     for dy in 0..32usize {
         for dx in 0..32usize {
-            let px = (mx as i32 * 32 + dx as i32) * 2 + mvx;
-            let py = (my as i32 * 32 + dy as i32) * 2 + mvy;
-            out_y[(my * 32 + dy) * cw + (mx * 32 + dx)] =
-                sample(ref_y, cw, ch, px, py);
+            let px = mx as i32 * 32 + dx as i32 + bx0;
+            let py = my as i32 * 32 + dy as i32 + by0;
+            let mut v = get(ref_y, cw, ch, px, py);
+            if fx == 1 { v = hp_h(ref_y, cw, ch, px, py); }
+            if fy == 1 {
+                if fx == 1 {
+                    // (1,1): horizontal on 21 rows then vertical, intermediate not clipped
+                    // simplified: apply hp_h to each source row into temp, then hp_v
+                    // We'll do inline: compute intermediate column values
+                    let mut colvals = [0i32; 21];
+                    for r in -2i32..=18 {
+                        colvals[(r + 2) as usize] = hp_h(ref_y, cw, ch, px, py + r);
+                    }
+                    // vertical filter on colvals at index 2 (between row 0 and 1 of intermediate)
+                    let getiv = |d: i32| -> i32 { colvals[(d + 2 + 2).clamp(0, 20) as usize] };
+                    // positions: s0=colvals[2], s1=colvals[3]
+                    let s0 = colvals[2]; let s1 = colvals[3];
+                    let _ = getiv;
+                    let vv = (19 * (s0 + s1)) >> 1;
+                    let vv = vv - 2 * (colvals[1] + colvals[4]);
+                    let vv = vv + ((colvals[0] + colvals[5]) >> 1);
+                    let vv = vv + 8;
+                    v = (vv >> 4).clamp(0, 255);
+                } else {
+                    v = hp_v(ref_y, cw, ch, px, py);
+                }
+            }
+            out_y[(my * 32 + dy) * cw + (mx * 32 + dx)] = v.clamp(0, 255) as u8;
         }
     }
+    // Chroma: quarter-pel simplified (nearest)
     for dy in 0..16usize {
         for dx in 0..16usize {
-            let px = (mx as i32 * 16 + dx as i32) * 2 + mvx;
-            let py = (my as i32 * 16 + dy as i32) * 2 + mvy;
+            let sx = (mx as i32 * 16 + dx as i32) + (mvx >> 2);
+            let sy = (my as i32 * 16 + dy as i32) + (mvy >> 2);
             out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] =
-                sample(ref_c1, chw, chh, px, py);
+                get(ref_c1, chw, chh, sx, sy) as u8;
             out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] =
-                sample(ref_c2, chw, chh, px, py);
+                get(ref_c2, chw, chh, sx, sy) as u8;
         }
     }
 }
