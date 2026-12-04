@@ -4823,10 +4823,13 @@ camera, time, multiline script and buttons; `level_logic` refreshes after save.
 
 No-op `rebuild_track_events` / `rebuild_body_tracks` / `rebuild_item120_preserving`
 short-circuit and return the original bytes; `replace_master_item` no-op is
-byte-exact; no-op equality holds for every original wrapper. After a structural
-edit, unmodeled raw fields are retained but byte-exactness of rebuilt containers
-is not claimed for unknown nested wrappers. `RawEvent::*` constructors now build
-every event class (constructable, not byte-identical to shipped layouts).
+byte-exact; no-op equality holds for every original wrapper. Structural
+rebuild of every wrapper is now byte-exact on shipped data: `field 34`
+717/717, body field 20 431/431, `item 120` 57/57; unknown raw event/track/body
+fields are retained. `field 34` is `{30 -> events}` with no `{1 -> ...}`
+wrapper in shipped OMPs. Still not claimed: semantics of unknown field ids,
+or byte-identical constructors for every class (`RawEvent::*` constructable,
+not necessarily byte-identical to shipped layouts).
 A scan of every shipped OMP in the install (`Maps`, `Expansion`, rest of the
 root; 58 OMP files, 57 with cutscene `item 120`) found 431 bodies, 717 tracks,
 11337 events. No-op rebuild held for every body, track and `item 120`, and

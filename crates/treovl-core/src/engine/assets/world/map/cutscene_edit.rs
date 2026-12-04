@@ -209,7 +209,9 @@ pub fn raw_events_in_track(track: &[u8]) -> Vec<RawEvent> {
     events
 }
 
-/// Rebuild `track field 34` as `{30 -> {1 -> events}}`, the shipped wrapper.
+/// Rebuild `track field 34` as `{30 -> events}`, the shipped wrapper.
+/// The inner chunk carries the event records directly at indices 0..n;
+/// there is no extra `{1 -> ...}` wrapper in shipped OMPs.
 pub fn rebuild_event_list(events: &[RawEvent]) -> Vec<u8> {
     let event_pairs: Vec<(u32, Vec<u8>)> = events
         .iter()
@@ -217,8 +219,7 @@ pub fn rebuild_event_list(events: &[RawEvent]) -> Vec<u8> {
         .map(|(index, event)| (index as u32, event.bytes.clone()))
         .collect();
     let events_blob = build_chunk_from_elements(true, &event_pairs);
-    let inner = build_chunk_from_elements(true, &[(1, events_blob)]);
-    build_chunk_from_elements(false, &[(30, inner)])
+    build_chunk_from_elements(false, &[(30, events_blob)])
 }
 
 /// Re-emit a track with a replaced event list, preserving all other fields.
@@ -667,11 +668,20 @@ mod tests {
         let mut track_fields = std::collections::BTreeSet::new();
         let mut body_fields = std::collections::BTreeSet::new();
         let (mut maps, mut bodies, mut tracks, mut events) = (0usize, 0usize, 0usize, 0usize);
+        let (mut f34_match, mut f34_total) = (0usize, 0usize);
+        let (mut body_match, mut body_total, mut item_match, mut item_total) = (0usize, 0usize, 0usize, 0usize);
+        let (mut item120_keys, mut field34_keys, mut field34_inner_keys) =
+            (std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         for path in omps {
             let Ok(data) = std::fs::read(&path) else { continue };
             let Ok(item120) = extract_master_item(&data, 120) else { continue };
             maps += 1;
+            if let Ok((_, fields)) = crate::engine::assets::parse_chunk_elements(&item120) {
+                for (id, _) in fields { item120_keys.insert(id); }
+            }
             let raw_bodies = raw_bodies_in_item120(&item120);
+            item_total += 1;
+            if rebuild_item120(&raw_bodies) == item120 { item_match += 1; }
             assert_eq!(rebuild_item120_preserving(&item120, &raw_bodies), item120, "item120 no-op {}", path.display());
             assert_eq!(replace_master_item(&data, 120, &item120).unwrap(), data, "omp no-op {}", path.display());
             for body in &raw_bodies {
@@ -680,13 +690,35 @@ mod tests {
                     for (id, _) in fields { body_fields.insert(id); }
                 }
                 let raw_tracks = raw_tracks_in_body(body);
+                body_total += 1;
+                if rebuild_body_tracks(body, &raw_tracks).unwrap() == *body { body_match += 1; }
                 assert_eq!(rebuild_body_tracks(body, &raw_tracks).unwrap(), *body, "body no-op {}", path.display());
                 for track in &raw_tracks {
                     tracks += 1;
                     if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(track) {
-                        for (id, _) in fields { track_fields.insert(id); }
+                        for (id, payload) in fields {
+                            track_fields.insert(id);
+                            if id == 34
+                                && let Ok((_, outer)) = crate::engine::assets::parse_chunk_elements(&payload)
+                            {
+                                for (oid, opayload) in outer {
+                                    field34_keys.insert(oid);
+                                    if oid == 30
+                                        && let Ok((_, inner)) = crate::engine::assets::parse_chunk_elements(&opayload)
+                                    {
+                                        for (iid, _) in inner { field34_inner_keys.insert(iid); }
+                                    }
+                                }
+                            }
+                        }
                     }
                     let raw_events = raw_events_in_track(track);
+                    if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(track)
+                        && let Some((_, payload)) = fields.into_iter().find(|(id, _)| *id == 34)
+                    {
+                        f34_total += 1;
+                        if rebuild_event_list(&raw_events) == payload { f34_match += 1; }
+                    }
                     assert_eq!(rebuild_track_events(track, &raw_events).unwrap(), *track, "track no-op {}", path.display());
                     for event in &raw_events {
                         events += 1;
@@ -703,6 +735,15 @@ mod tests {
         println!("BODY_FIELDS={body_fields:?}");
         println!("TRACK_FIELDS={track_fields:?}");
         println!("EVENT_FIELDS={event_fields:?}");
+        println!("ITEM120_KEYS={item120_keys:?}");
+        println!("FIELD34_KEYS={field34_keys:?}");
+        println!("FIELD34_INNER_KEYS={field34_inner_keys:?}");
+        println!("FIELD34_REBUILD_MATCH={f34_match}/{f34_total}");
+        println!("BODY_REBUILD_MATCH={body_match}/{body_total}");
+        println!("ITEM120_REBUILD_MATCH={item_match}/{item_total}");
+        assert_eq!(f34_match, f34_total, "field34 rebuild must reproduce shipped bytes");
+        assert_eq!(body_match, body_total, "body rebuild must reproduce shipped bytes");
+        assert_eq!(item_match, item_total, "item120 rebuild must reproduce shipped bytes");
         assert!(maps > 0);
     }
 
