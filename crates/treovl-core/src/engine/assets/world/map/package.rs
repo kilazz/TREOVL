@@ -4,6 +4,7 @@ use std::io::Cursor;
 
 use super::cutscenes::*;
 use super::entities::*;
+use super::model::*;
 use super::quests::*;
 use super::types::*;
 use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
@@ -355,4 +356,29 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps.sort_by_key(|d| d.index);
     deps.dedup_by(|a, b| a.rpk_filename == b.rpk_filename);
     deps
+}
+
+/// Convert an OMP package's placed instances into the minimal `Map` model.
+pub fn parse_omp_map_model(chunk_data: &[u8]) -> Result<Map> {
+    let instances = extract_map_instances(chunk_data)?;
+    let mut group = EntityGroup::default();
+    for inst in &instances {
+        let entity = Entity {
+            id: inst.id,
+            script_name: inst.name.clone(),
+            display_name: inst.name.clone(),
+            position: Vector3 {
+                x: inst.position[0],
+                y: inst.position[1],
+                z: inst.position[2],
+            },
+            ..Default::default()
+        };
+        group.entities.push(entity);
+    }
+    let mut map = Map::default();
+    if !group.entities.is_empty() {
+        map.groups.push(group);
+    }
+    Ok(map)
 }
