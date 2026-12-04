@@ -857,8 +857,8 @@ pub fn decode_inter_frame(
                         mvx = br.read_bits(4).unwrap_or(0) as i32;
                         mvy = br.read_bits(4).unwrap_or(0) as i32;
                     }
-                    mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
-                            cw, ch, mx, my, mvx * 4, mvy * 4);
+                    mc_copy_halfpel(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
+                            cw, ch, mx, my, mvx * 2, mvy * 2);
                 }
                 _ => {
                     // RESIDUE: MC + residual (simplified: MC only)
