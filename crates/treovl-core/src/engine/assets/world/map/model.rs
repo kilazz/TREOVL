@@ -4,6 +4,13 @@
 
 use crate::engine::math::Vector3;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EntityScriptHook {
+    pub slot: u32,
+    pub script_id: u32,
+    pub field: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EntityFamily {
     #[default]
