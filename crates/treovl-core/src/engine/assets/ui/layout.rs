@@ -17,6 +17,26 @@ pub struct UiControl {
     pub top: i32,
     pub width: i32,
     pub height: i32,
+    // placement (alignment) fields, §interface
+    pub align_width: i32,
+    pub align_height: i32,
+    pub top_offset: i32,
+    pub bottom_offset: i32,
+    pub left_offset: i32,
+    pub right_offset: i32,
+    pub top_percent: i32,
+    pub bottom_percent: i32,
+    pub left_percent: i32,
+    pub right_percent: i32,
+    pub width_percent: i32,
+    pub height_percent: i32,
+    // misc
+    pub visible: bool,
+    pub depth_order: i32,
+    pub transparent: i32,
+    pub serial: i32,
+    pub tab_order: i32,
+    pub platforms: i32,
     pub children: Vec<UiControl>,
 }
 
@@ -31,6 +51,82 @@ impl UiControl {
             .map(UiControl::depth)
             .max()
             .unwrap_or(0)
+    }
+
+    /// Place this control inside a parent of size (parent_w, parent_h) per the
+    /// alignment rule of the interface format (§interface). Returns
+    /// (x, y, width, height) relative to the parent.
+    pub fn place(&self, parent_w: i32, parent_h: i32) -> (i32, i32, i32, i32) {
+        let (x, w) = place_axis(
+            self.align_width,
+            self.left,
+            self.width,
+            self.left_percent,
+            self.left_offset,
+            self.right_percent,
+            self.right_offset,
+            self.width_percent,
+            parent_w,
+        );
+        let (y, h) = place_axis(
+            self.align_height,
+            self.top,
+            self.height,
+            self.top_percent,
+            self.top_offset,
+            self.bottom_percent,
+            self.bottom_offset,
+            self.height_percent,
+            parent_h,
+        );
+        (x, y, w, h)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_axis(
+    mode: i32,
+    pixel_pos: i32,
+    pixel_size: i32,
+    near_percent: i32,
+    near_offset: i32,
+    far_percent: i32,
+    far_offset: i32,
+    size_percent: i32,
+    parent: i32,
+) -> (i32, i32) {
+    let size = if size_percent > 0 && size_percent != pixel_size {
+        // where a size percent is present and differs, prefer pixel field (unknown)
+        pixel_size
+    } else {
+        pixel_size
+    };
+    let size = if size == 0 { pixel_size } else { size };
+    match mode {
+        1 => {
+            let start = (parent as f64 * near_percent as f64 / 100.0 + near_offset as f64 + 0.001)
+                .floor() as i32;
+            (start, size)
+        }
+        2 => {
+            let far = (parent as f64 * far_percent as f64 / 100.0 + far_offset as f64 + 0.001)
+                .floor() as i32;
+            let start = parent - far - size;
+            (start, size)
+        }
+        3 => {
+            let start = (parent as f64 * near_percent as f64 / 100.0 + near_offset as f64 + 0.001)
+                .floor() as i32;
+            let far = (parent as f64 * far_percent as f64 / 100.0 + far_offset as f64 + 0.001)
+                .floor() as i32;
+            let s = far - start;
+            (start, if s > 0 { s } else { size })
+        }
+        4 => {
+            let start = (parent - size) / 2;
+            (start, size)
+        }
+        _ => (pixel_pos, size),
     }
 }
 
@@ -97,6 +193,7 @@ fn kind_name(type_id: u32) -> &'static str {
 /// Parse one control record and everything nested in it.
 pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
     let (type_id, fields) = parse_typed_container(bytes)?;
+    let has_visible = field(&fields, 27).is_some();
     let mut control = UiControl {
         kind: kind_name(type_id).to_string(),
         name: field(&fields, 22)
@@ -106,6 +203,24 @@ pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
         top: number(&fields, 24),
         width: number(&fields, 25),
         height: number(&fields, 26),
+        align_width: number(&fields, 140),
+        align_height: number(&fields, 141),
+        top_offset: number(&fields, 142),
+        bottom_offset: number(&fields, 143),
+        left_offset: number(&fields, 144),
+        right_offset: number(&fields, 145),
+        top_percent: number(&fields, 146),
+        bottom_percent: number(&fields, 147),
+        left_percent: number(&fields, 148),
+        right_percent: number(&fields, 149),
+        width_percent: number(&fields, 150),
+        height_percent: number(&fields, 151),
+        visible: if has_visible { number(&fields, 27) != 0 } else { true },
+        depth_order: number(&fields, 28),
+        transparent: number(&fields, 31),
+        serial: number(&fields, 33),
+        tab_order: number(&fields, 153),
+        platforms: number(&fields, 154),
         children: Vec::new(),
     };
     for child_field in [20u32, 61, 68] {
