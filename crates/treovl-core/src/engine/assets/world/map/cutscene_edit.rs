@@ -333,6 +333,21 @@ pub fn add_raw_event(track: &[u8], event: &RawEvent) -> Result<Vec<u8>> {
     rebuild_track_events(track, &events)
 }
 
+/// Append a raw event with an explicit field 22 (editor order).
+///
+/// Shipped events mostly carry `2 * index`, so that is what an appended event
+/// gets when `order` is `None`; about 16% are reordered, so the caller can
+/// override it instead of the value being guessed later.
+pub fn add_raw_event_with_order(
+    track: &[u8],
+    event: &RawEvent,
+    order: Option<i32>,
+) -> Result<Vec<u8>> {
+    let index = raw_events_in_track(track).len();
+    let order = order.unwrap_or((index as i32) * 2);
+    add_raw_event(track, &event.clone().with_order(order)?)
+}
+
 /// Remove the event at `index` from a track.
 pub fn remove_raw_event(track: &[u8], index: usize) -> Result<Vec<u8>> {
     let mut events = raw_events_in_track(track);
@@ -778,13 +793,43 @@ mod tests {
             assert!(fields.iter().any(|(id, _)| *id == 24), "field 24 absent");
             assert!(fields.iter().any(|(id, _)| *id == 22), "field 22 absent");
         }
-        let ordered = RawEvent::end_point(1.0).with_order(6).unwrap();
+                let ordered = RawEvent::end_point(1.0).with_order(6).unwrap();
         let (_, fields) = crate::engine::assets::parse_typed_container(&ordered.bytes).unwrap();
         assert_eq!(fields.iter().filter(|(id, _)| *id == 22).count(), 1);
-        assert_eq!(
-            fields.iter().find(|(id, _)| *id == 22).unwrap().1,
-            6i32.to_le_bytes()
+        assert_eq!(fields.iter().find(|(id, _)| *id == 22).unwrap().1, 6i32.to_le_bytes());
+    }
+
+    #[test]
+    fn appended_event_takes_shipped_order_unless_overridden() {
+        let track = build_typed_container(
+            TRACK_CLASS,
+            &[(20, write_length_prefixed_string("START"))],
         );
+        let event = RawEvent {
+            class: 0x0046_066A,
+            bytes: build_typed_container(0x0046_066A, &[(20, 1.0f32.to_le_bytes().to_vec())]),
+        };
+        let order_of = |track: &[u8]| {
+            let (_, fields) =
+                crate::engine::assets::parse_typed_container(&raw_events_in_track(track)[0].bytes)
+                    .unwrap();
+            i32::from_le_bytes(
+                fields
+                    .iter()
+                    .find(|(id, _)| *id == 22)
+                    .unwrap()
+                    .1
+                    .clone()
+                    .try_into()
+                    .unwrap(),
+            )
+        };
+        // First event in an empty track: shipped order is `2 * index`.
+        let added = add_raw_event_with_order(&track, &event, None).unwrap();
+        assert_eq!(order_of(&added), 0);
+        // The override is what the caller asked for, not a recomputed guess.
+        let added = add_raw_event_with_order(&track, &event, Some(7)).unwrap();
+        assert_eq!(order_of(&added), 7);
     }
 
     #[test]

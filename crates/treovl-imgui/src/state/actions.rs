@@ -43,6 +43,8 @@ pub(crate) enum CutsceneOp {
         body: usize,
         track: usize,
         time: f32,
+        /// Field 22 override; `None` uses `2 * index`, the shipped majority.
+        order: Option<i32>,
     },
     RemoveEvent {
         body: usize,

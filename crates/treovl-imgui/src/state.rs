@@ -269,7 +269,6 @@ pub(crate) struct LevelLogic {
 }
 
 /// Editable fields of the in-level cutscene editor.
-#[derive(Default)]
 pub(crate) struct CutsceneEditorState {
     pub body_index: i32,
     pub track_index: i32,
@@ -277,8 +276,26 @@ pub(crate) struct CutsceneEditorState {
     pub name_input: String,
     pub camera_id: i32,
     pub time_input: f32,
+    /// Field 22 for a new event; negative means `2 * index`.
+    pub order_input: i32,
     pub script_input: String,
     pub track_title: String,
+}
+
+impl Default for CutsceneEditorState {
+    fn default() -> Self {
+        Self {
+            body_index: 0,
+            track_index: 0,
+            event_index: 0,
+            name_input: String::new(),
+            camera_id: 0,
+            time_input: 0.0,
+            order_input: -1,
+            script_input: String::new(),
+            track_title: String::new(),
+        }
+    }
 }
 
 /// State for the texture preview shown in the inspector.

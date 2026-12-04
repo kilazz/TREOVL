@@ -463,21 +463,24 @@ impl App {
                         .ok_or_else(|| anyhow::anyhow!("no body"))?;
                     *target = m::remove_track(target, track)?;
                 }
-                crate::state::CutsceneOp::AddEvent { body, track, time } => {
+                crate::state::CutsceneOp::AddEvent {
+                    body,
+                    track,
+                    time,
+                    order,
+                } => {
                     edit_omp_track(&mut bodies, body, track, |track_bytes| {
                         let event = treovl_core::engine::assets::build_typed_container(
                             0x0046_066A,
-                            &[
-                                (20, time.to_le_bytes().to_vec()),
-                                (22, 0x00FF_FFFFi32.to_le_bytes().to_vec()),
-                            ],
+                            &[(20, time.to_le_bytes().to_vec())],
                         );
-                        m::add_raw_event(
+                        m::add_raw_event_with_order(
                             track_bytes,
                             &m::RawEvent {
                                 class: 0x0046_066A,
                                 bytes: event,
                             },
+                            order,
                         )
                     })?;
                 }

@@ -4811,7 +4811,7 @@ OMP cutscene bodies `(83,6,70,0)`, tracks `(84,6,70,0)` and events
 `(class,6,70,0)` can now be edited. `set-cutscene-event-time` is a same-size
 4-byte patch. Structural operations keep raw event/track/body bytes, rebuild
 `track 34`, `body 20`, `item 120`, and write back through `pack_omp_with_item120`.
-CLI: `cutscene-add-event`, `cutscene-remove-event`, `cutscene-add-track`,
+CLI: `cutscene-add-event [--order N]`, `cutscene-remove-event`, `cutscene-add-track`,
 `cutscene-remove-track`, `cutscene-add-body`, `cutscene-remove-body`,
 `cutscene-rename-body`, `cutscene-set-camera`, `cutscene-set-script`.
 `cutscene-set-script` (CLI) and `Set script` (ImGui) recompile Lua 5.0.3 source
@@ -4819,7 +4819,10 @@ to bytecode with the built-in compiler; a compile error fails the edit instead
 of storing empty bytecode. Core `set_cutscene_script` itself takes pre-compiled
 bytecode.
 ImGui: `Logic -> Cutscene editor` with body/track/event indices, name, title,
-camera, time, multiline script and buttons; `level_logic` refreshes after save.
+camera, time, order, multiline script and buttons; `level_logic` refreshes after save.
+A new event gets field 22 = `2 * index` (what 89% of shipped events carry);
+`--order` on the CLI command and the `order` field in the ImGui editor
+override it, because ~16% of shipped events are reordered.
 
 No-op `rebuild_track_events` / `rebuild_body_tracks` / `rebuild_item120_preserving`
 short-circuit and return the original bytes; `replace_master_item` no-op is

@@ -491,6 +491,9 @@ pub enum Commands {
         body: usize,
         track: usize,
         time: f32,
+        /// Field 22 override; defaults to 2 * the new event's index (shipped majority)
+        #[arg(long)]
+        order: Option<i32>,
         output: PathBuf,
     },
     /// Remove a cutscene event by index
@@ -1662,6 +1665,7 @@ pub fn handle_cli() -> Result<()> {
             body,
             track,
             time,
+            order,
             output,
         } => {
             cutscene_edit_omp(&map, &output, |bodies| {
@@ -1678,7 +1682,7 @@ pub fn handle_cli() -> Result<()> {
                     bytes: event,
                 };
                 edit_track(bodies, body, track, |track_bytes| {
-                    m::add_raw_event(track_bytes, &raw)
+                    m::add_raw_event_with_order(track_bytes, &raw, order)
                 })
             })?;
         }

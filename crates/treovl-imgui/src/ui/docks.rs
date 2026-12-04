@@ -1228,6 +1228,10 @@ pub(crate) fn draw_docked_workspace(
                                 &mut cutscene_editor.camera_id,
                             );
                             ui.input_float("time##cutscene_time", &mut cutscene_editor.time_input);
+                            ui.input_int(
+                                "order (-1 = 2x index)##cutscene_order",
+                                &mut cutscene_editor.order_input,
+                            );
                             if wide_button(ui, "Add body") {
                                 let name = if cutscene_editor.name_input.is_empty() {
                                     "CS".to_string()
@@ -1294,6 +1298,8 @@ pub(crate) fn draw_docked_workspace(
                                             body,
                                             track,
                                             time: cutscene_editor.time_input,
+                                            order: (cutscene_editor.order_input >= 0)
+                                                .then_some(cutscene_editor.order_input),
                                         },
                                     ));
                             }
