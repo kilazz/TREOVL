@@ -7,6 +7,7 @@ pub mod disassembler;
 pub mod helpers;
 pub mod model;
 pub mod reach;
+pub mod script_index;
 pub mod types;
 
 pub use call_sites::{
