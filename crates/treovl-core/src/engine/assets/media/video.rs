@@ -28,7 +28,9 @@ fn u32_at(data: &[u8], at: usize) -> Result<u32> {
 
 /// Read the 44-byte Bink header. `head` may be longer than the header.
 pub fn probe_bink(head: &[u8]) -> Result<VideoInfo> {
-    if head.len() < 44 || &head[..3] != b"BIK" {
+    let is_bink1 = head.len() >= 3 && &head[..3] == b"BIK";
+    let is_bink2 = head.len() >= 3 && &head[..3] == b"KB2";
+    if head.len() < 44 || !(is_bink1 || is_bink2) {
         bail!("missing Bink signature");
     }
     let file_size = u32_at(head, 4)?;
@@ -44,7 +46,11 @@ pub fn probe_bink(head: &[u8]) -> Result<VideoInfo> {
         fps_num as f64 / fps_den as f64
     };
     Ok(VideoInfo {
-        codec: format!("bink{}", head[3] as char),
+        codec: if is_bink1 {
+            format!("bink{}", head[3] as char)
+        } else {
+            format!("bink2{}", head[3] as char)
+        },
         width,
         height,
         fps,

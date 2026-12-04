@@ -9,7 +9,7 @@ modeling; not in-engine verified.
 
 - `audio` (9): TowerHeart `audio.hpp`, `codecs`, minimp3 shim.
   TREOVL: audio clips, Bink1/MP4 sidecar, minimp3 vendored; **not** full codec
-  parity; **Bink 2 refused**; FFmpeg optional (not tracked, LGPL).
+  parity; Bink 2 container probed (no decode); FFmpeg optional (not tracked, LGPL).
 - `effect` (3): `effect.hpp`. TREOVL reads effects and sound actions by walking
   the pack namespaces (`records_of_pack`, `priority_links_of_pack`), with
   typed emitters/events, target priorities and event slots, plus generic
@@ -37,7 +37,7 @@ modeling; not in-engine verified.
 - `text` (7): `localisation`, `spreadsheet`, `template_index`. TREOVL string
   tables/system tables/localization; partial.
 - `video` (9): `video`, `ffmpeg`, `codecs`. TREOVL Bink1 sidecar + optional
-  FFmpeg; **Bink 2 refused**; MP4 needs FFmpeg; not full video parity.
+  FFmpeg; Bink 2 container probed (no decode); MP4 needs FFmpeg; not full video parity.
 
 ## Unknown fields / byte-exactness
 
