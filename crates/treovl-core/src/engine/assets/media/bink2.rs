@@ -1341,7 +1341,35 @@ pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
     }
 }
 
-/// Bink audio decode placeholder (Phase 4). Returns silence.
+/// Read one G_MV symbol (0..15), or 15 escape handled by caller.
+pub fn read_g_mv(br: &mut BitReader) -> Result<u8> {
+    let mut code = 0u32;
+    for len in 1..=7u8 {
+        code = (code << 1) | br.read_bit()?;
+        let sym = match (len, code) {
+            (1, 0b1) => Some(0u8),
+            (3, 0b011) => Some(1),
+            (5, 0b00110) => Some(2),
+            (5, 0b00111) => Some(3),
+            (7, 0b0001100) => Some(4),
+            (7, 0b0001110) => Some(5),
+            (7, 0b0001101) => Some(6),
+            (7, 0b0001111) => Some(7),
+            (7, 0b0001011) => Some(8),
+            (7, 0b0001001) => Some(9),
+            (7, 0b0001010) => Some(10),
+            (7, 0b0001000) => Some(11),
+            (5, 0b00101) => Some(12),
+            (5, 0b00100) => Some(13),
+            (3, 0b010) => Some(14),
+            (4, 0b0000) => Some(15),
+            _ => None,
+        };
+        if let Some(s) = sym { return Ok(s); }
+    }
+    bail!("invalid G_MV code")
+}
+
 #[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
 pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i16> {
     if data.len() < 4 { return Vec::new(); }
