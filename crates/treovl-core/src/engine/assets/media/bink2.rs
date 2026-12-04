@@ -858,10 +858,7 @@ pub fn decode_inter_frame(
                     // reuse decode_keyframe per-MB logic by reading dq/cbp/dc/ac
                     let dq = decode_dq(&mut br).unwrap_or(0);
                     let q = (16 + dq).clamp(0, 36);
-                    let mut cbp_luma = br.read_bits(16).unwrap_or(0);
-                    if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
-                        cbp_luma |= cbp_luma << 16;
-                    }
+                    let cbp_luma = read_luma_cbp(&mut br, 0, 0).unwrap_or(0);
                     let run_table_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for (i, &pos) in LUMA_REPOS.iter().enumerate() {
                         let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
@@ -885,11 +882,8 @@ pub fn decode_inter_frame(
                         }
                     }
                     // chroma
-                    let mut cbp_chroma = br.read_bits(4).unwrap_or(0);
-                    let run_table_chroma = if br.read_bit().unwrap_or(0) == 1 {
-                        cbp_chroma |= cbp_chroma << 16;
-                        1u8
-                    } else { 0u8 };
+                    let cbp_chroma = read_chroma_cbp(&mut br, 0).unwrap_or(0);
+                    let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for plane in 0..2usize {
                         let target = if plane == 0 { &mut c2 } else { &mut c1 };
                         for i in 0..4usize {
