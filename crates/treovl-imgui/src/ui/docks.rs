@@ -2458,7 +2458,10 @@ fn draw_map_panel(ui: &Ui, loaded_level: Option<&PathBuf>) {
             ui.separator();
             for g in &map.groups {
                 for e in &g.entities {
-                    ui.text(format!("#{} {}", e.id, e.display_name));
+                    ui.text(format!(
+                        "#{} {} @ ({:.1}, {:.1}, {:.1})",
+                        e.id, e.display_name, e.position.x, e.position.y, e.position.z
+                    ));
                 }
             }
         } else {
