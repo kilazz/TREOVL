@@ -293,6 +293,16 @@ fn list(payload: &[u8]) -> Option<Fields> {
         .map(|(_, elements)| elements)
 }
 
+/// A list parsed without dropping the `01 01 00` magic. A one entry list whose
+/// entry is id 1 at offset 0 is byte for byte the magic, so the wrapper tables
+/// of the effect records are read like the game's own parser reads them.
+fn raw_list(payload: &[u8]) -> Option<Fields> {
+    let table = treovl_base::format::parse_raw_container_table(payload, 0, false).ok()?;
+    Some(treovl_base::format::extract_elements_from_table(
+        payload, &table,
+    ))
+}
+
 /// The empty wrapped list: a list of one entry holding an empty list.
 fn is_empty_wrapped_list(payload: &[u8]) -> bool {
     payload == [1, 1, 0, 0]
@@ -390,8 +400,16 @@ struct WrappedRecords {
 }
 
 fn wrapped_records(payload: &[u8], what: &str) -> Result<WrappedRecords> {
+    // The empty list is stored as a one entry list holding a zero byte; the
+    // chunk parser sees that as no entries at all, so it is handled here.
+    if is_empty_wrapped_list(payload) {
+        return Ok(WrappedRecords {
+            next_id: 0,
+            records: Vec::new(),
+        });
+    }
     let wrapper =
-        list(payload).ok_or_else(|| anyhow::anyhow!("the {what} wrapper is not a list"))?;
+        raw_list(payload).ok_or_else(|| anyhow::anyhow!("the {what} wrapper is not a list"))?;
     let next_id = field(&wrapper, 10).and_then(read_i32).unwrap_or(0);
     let inner =
         field(&wrapper, 1).ok_or_else(|| anyhow::anyhow!("the {what} list has no entry 1"))?;
@@ -402,7 +420,7 @@ fn wrapped_records(payload: &[u8], what: &str) -> Result<WrappedRecords> {
         });
     }
     let entries =
-        list(inner).ok_or_else(|| anyhow::anyhow!("the {what} records are not a list"))?;
+        raw_list(inner).ok_or_else(|| anyhow::anyhow!("the {what} records are not a list"))?;
     let mut records = Vec::with_capacity(entries.len());
     for (id, blob) in entries {
         let parsed = record(&blob)
@@ -738,7 +756,9 @@ fn records_in_item(payload: &[u8], item_id: u32) -> Vec<PackRecord> {
         };
         out.push(PackRecord {
             class: record.class,
-            name: field(&record.fields, 21).map(read_string).unwrap_or_default(),
+            name: field(&record.fields, 21)
+                .map(read_string)
+                .unwrap_or_default(),
             blob: blob.clone(),
         });
     }
@@ -916,7 +936,14 @@ mod tests {
             .enumerate()
             .map(|(index, blob)| (index as u32 + 1, blob))
             .collect();
-        table(&[(10, number(next)), (1, table(&records))])
+        // The shipped wrapper carries no magic: {10 next id, 1 -> records}.
+        build_chunk_from_elements(
+            false,
+            &[
+                (10, number(next)),
+                (1, build_chunk_from_elements(false, &records)),
+            ],
+        )
     }
 
     fn event_record(id: i32, name: &str, target: i32) -> Vec<u8> {
@@ -998,13 +1025,22 @@ mod tests {
                 (22, 9u32.to_le_bytes().to_vec()),
                 (
                     40,
-                    table(&[
-                        (10, number(2)),
-                        (20, number(4)),
-                        (21, 0.5f32.to_le_bytes().to_vec()),
-                        (22, 0.25f32.to_le_bytes().to_vec()),
-                        (1, table(&[(1, event_record(1, "Hit", -1))])),
-                    ]),
+                    build_chunk_from_elements(
+                        false,
+                        &[
+                            (10, number(2)),
+                            (20, number(4)),
+                            (21, 0.5f32.to_le_bytes().to_vec()),
+                            (22, 0.25f32.to_le_bytes().to_vec()),
+                            (
+                                1,
+                                build_chunk_from_elements(
+                                    false,
+                                    &[(1, event_record(1, "Hit", -1))],
+                                ),
+                            ),
+                        ],
+                    ),
                 ),
             ],
         );
@@ -1044,25 +1080,58 @@ mod tests {
         let Ok(data) = std::fs::read(path) else {
             return;
         };
-        let (mut effects, mut events, mut skipped) = (0usize, 0usize, 0usize);
-        let mut offset = 0usize;
-        while offset + 4 <= data.len() {
-            if u32_at(&data, offset) == Some(EFFECT_CLASS) {
-                match parse_effect(&data[offset..], "") {
-                    Ok(effect) if effect.flag == 1 && !effect.emitters.is_empty() => {
-                        effects += 1;
-                        events += effect.event_count();
-                    }
-                    _ => skipped += 1,
-                }
-            }
-            offset += 4;
-        }
-        println!("{effects} effects, {events} events, {skipped} other matches");
-        // 171 aligned effect containers in the file, of which 139 carry the
-        // game's flag byte and at least one particle type.
-        assert!(effects > 130, "only {effects} effects");
+        // Every effect is read where the pack keeps it, so the count is the
+        // namespace walk's, not the number of containers on the four byte grid.
+        let effects = effects_of_pack(&data).expect("read the effect pack");
+        let events: usize = effects.iter().map(|effect| effect.event_count()).sum();
+        println!("{} effects, {events} events", effects.len());
+        assert!(effects.len() > 600, "only {} effects", effects.len());
         assert!(events > 900, "only {events} events");
+        assert!(effects.iter().all(|effect| effect.flag == 1));
+        assert!(
+            effects
+                .iter()
+                .flat_map(|effect| &effect.emitters)
+                .any(|emitter| emitter.events.len() > 1),
+            "no emitter with a real event list"
+        );
+    }
+
+    #[test]
+    fn event_lists_of_every_stored_shape_parse() {
+        let event = event_record(1, "Spawn", 2);
+        // The plain form, no magic in front of the wrapper.
+        let plain = emitter_record(2, "Starter");
+        assert_eq!(parse_emitter(record(&plain).unwrap()).unwrap().events.len(), 1);
+        // The empty form: a one entry list holding a zero byte.
+        let empty = record_bytes(EMITTER_CLASS, &[(1, number(2)), (50, vec![1, 1, 0, 0])]);
+        assert!(parse_emitter(record(&empty).unwrap()).unwrap().events.is_empty());
+        // A single event stored inside the one entry wrapper the magic bytes
+        // look like.
+        let single = record_bytes(
+            EMITTER_CLASS,
+            &[(1, number(2)), (50, {
+                let mut payload = vec![1, 1, 0, 1, 0, 0];
+                payload.extend_from_slice(&event);
+                payload
+            })],
+        );
+        let parsed = parse_emitter(record(&single).unwrap()).unwrap();
+        assert_eq!(parsed.events.len(), 1);
+        assert_eq!(parsed.events[0].name, "Spawn");
+        // A list of events with no `{10 next id, 1 -> records}` table: the
+        // wrapper's single entry holds the event list itself.
+        let bare = record_bytes(
+            EMITTER_CLASS,
+            &[(1, number(2)), (50, {
+                let mut payload = vec![1, 1, 0, 0x80, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+                payload.extend_from_slice(&event);
+                payload
+            })],
+        );
+        let parsed = parse_emitter(record(&bare).unwrap()).unwrap();
+        assert_eq!(parsed.events.len(), 1);
+        assert_eq!(parsed.events[0].name, "Spawn");
     }
 
     #[test]
