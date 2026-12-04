@@ -886,6 +886,7 @@ struct MbState {
     mv: [(i32, i32); 4],
     q_intra: i32,
     q_inter: i32,
+    dc: [i32; 16],
 }
 
 /// Read motion vector deltas per §4.5. Returns (num_vectors, deltas as (x,y) per vector).
@@ -1202,6 +1203,7 @@ pub fn decode_inter_frame(
             }
             if st.q_intra == 0 { st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16); }
             if st.q_inter == 0 { st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16); }
+            st.dc = refresh_luma_mb_dc(&y, cw, mx, my);
             cur_row[mx] = st;
         }
         prev_row = cur_row.clone();
