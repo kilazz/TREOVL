@@ -1371,6 +1371,23 @@ pub fn read_g_mv(br: &mut BitReader) -> Result<u8> {
 }
 
 #[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
+/// Half-pel chroma MC (quarter-pel in chroma plane per §4.7).
+#[allow(clippy::too_many_arguments)]
+pub fn mc_chroma_quarterpel(dst: &mut [u8], dst_stride: usize, src: &[u8], src_w: usize, src_h: usize,
+                             dx: usize, dy: usize, fx: usize, fy: usize) {
+    let w = src_w; let h = src_h;
+    for row in 0..8usize {
+        for col in 0..8usize {
+            let x0 = (dx + col + fx / 2).min(w.saturating_sub(1));
+            let y0 = (dy + row + fy / 2).min(h.saturating_sub(1));
+            // simple nearest for now; full filter would use §4.7 chroma filter
+            dst[row * dst_stride + col] = src[y0 * w + x0];
+        }
+    }
+    let _ = (fx, fy);
+}
+
+#[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
 pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i16> {
     if data.len() < 4 { return Vec::new(); }
     let sr = track.sample_rate as usize;
