@@ -35,6 +35,8 @@ use std::io::Cursor;
 
 use crate::engine::assets::{parse_typed_container};
 use crate::engine::assets::logic::effect::records_of_pack;
+use crate::engine::math::Vector3;
+use super::model::Map;
 
 /// An environment preset (lighting/fog/water/sky). Fields mirror TowerHeart
 /// `EnvironmentPreset`.
@@ -185,6 +187,144 @@ pub fn environment_presets(data: &[u8]) -> Vec<EnvironmentPreset> {
 /// Find one environment preset by global id in a pack.
 pub fn find_environment_preset(data: &[u8], id: u32) -> Option<EnvironmentPreset> {
     environment_presets(data).into_iter().find(|p| p.id == id)
+}
+
+/// Influencer flag (class dword) for environment influencer records.
+pub const ENV_INFLUENCER_CLASS: u32 = 0x0046_2103;
+
+#[derive(Debug, Clone, Default)]
+pub struct EnvironmentInfluencer {
+    pub name: String,
+    pub template_id: u32,
+    pub environment_id: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct EnvironmentZone {
+    pub entity_id: u32,
+    pub group: u32,
+    pub entity: u32,
+    pub template_id: u32,
+    pub environment_id: u32,
+    pub template_name: String,
+    pub script_name: String,
+    pub position: Vector3,
+    pub range_start: f32,
+    pub range_end: f32,
+    pub own_range: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ResolvedZone {
+    pub zone: EnvironmentZone,
+    pub preset_name: String,
+    pub preset_found: bool,
+}
+
+/// Parse environment influencers from a pack's bytes.
+pub fn environment_influencers(data: &[u8]) -> Vec<EnvironmentInfluencer> {
+    let mut out = Vec::new();
+    let Ok(records) = records_of_pack(data) else {
+        return out;
+    };
+    for stored in records {
+        if stored.class != ENV_INFLUENCER_CLASS {
+            continue;
+        }
+        let Ok((_, fields)) = parse_typed_container(&stored.blob) else {
+            continue;
+        };
+        let template_id = find_field(&fields, env_field::GLOBAL_ID)
+            .and_then(read_u32_field)
+            .unwrap_or(0);
+        if template_id == 0 {
+            continue;
+        }
+        let mut environment_id = 0u32;
+        if let Some(link) = find_field(&fields, 50)
+            && let Ok((_, nested)) = parse_typed_container(link)
+            && let Some(t) = find_field(&nested, 19).and_then(read_u32_field)
+            && t != 0xFFFF_FFFF
+        {
+            environment_id = t;
+        }
+        out.push(EnvironmentInfluencer {
+            name: stored.name.clone(),
+            template_id,
+            environment_id,
+        });
+    }
+    out
+}
+
+/// Build environment zones from a map and its influencers.
+pub fn environment_zones(map: &Map, influencers: &[EnvironmentInfluencer]) -> Vec<EnvironmentZone> {
+    let by_template: std::collections::HashMap<u32, &EnvironmentInfluencer> =
+        influencers.iter().map(|i| (i.template_id, i)).collect();
+    let mut out = Vec::new();
+    for (g, group) in map.groups.iter().enumerate() {
+        for (i, entity) in group.entities.iter().enumerate() {
+            let Some(inf) = by_template.get(&entity.template_id) else {
+                continue;
+            };
+            let mut zone = EnvironmentZone {
+                entity_id: entity.id,
+                group: g as u32,
+                entity: i as u32,
+                template_id: entity.template_id,
+                environment_id: inf.environment_id,
+                template_name: inf.name.clone(),
+                script_name: if !entity.script_name.is_empty() {
+                    entity.script_name.clone()
+                } else {
+                    entity.display_name.clone()
+                },
+                position: entity.position,
+                range_start: 0.0,
+                range_end: 0.0,
+                own_range: false,
+            };
+            if entity.has_zone_range {
+                zone.range_start = entity.zone_start;
+                zone.range_end = entity.zone_end;
+                zone.own_range = true;
+            }
+            out.push(zone);
+        }
+    }
+    out
+}
+
+/// Resolve environment zones: look up presets via `find_preset`.
+pub fn resolve_environment_zones(
+    map: &Map,
+    influencers: &[EnvironmentInfluencer],
+    find_preset: &dyn Fn(u32) -> Option<EnvironmentPreset>,
+) -> Vec<ResolvedZone> {
+    let mut presets: std::collections::HashMap<u32, Option<EnvironmentPreset>> =
+        std::collections::HashMap::new();
+    let mut out = Vec::new();
+    for mut zone in environment_zones(map, influencers) {
+        let found = presets
+            .entry(zone.environment_id)
+            .or_insert_with(|| find_preset(zone.environment_id));
+        let mut entry = ResolvedZone {
+            zone: zone.clone(),
+            preset_name: String::new(),
+            preset_found: false,
+        };
+        if let Some(preset) = found {
+            entry.preset_name = preset.name.clone();
+            entry.preset_found = true;
+            if !zone.own_range {
+                zone.range_start = preset.range_start;
+                zone.range_end = preset.range_end;
+            }
+        }
+        entry.zone = zone;
+        out.push(entry);
+    }
+    out
 }
 
 #[cfg(test)]
