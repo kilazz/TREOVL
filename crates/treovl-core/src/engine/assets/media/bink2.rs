@@ -117,9 +117,65 @@ pub struct Bink2Frame {
     pub a: Option<Vec<u8>>,
 }
 
+pub fn idct_put(dst: &mut [u8], stride: usize, block: &mut [i16; 64]) {
+    for i in 0..8 {
+        idct_1d_at(block, i, 8, 0);
+    }
+    for i in 0..8 {
+        idct_1d_at(block, i * 8, 1, 6);
+    }
+    for i in 0..8 {
+        for j in 0..8 {
+            dst[i * stride + j] = block[j * 8 + i].clamp(0, 255) as u8;
+        }
+    }
+}
+
+fn idct_1d_at(block: &mut [i16; 64], base: usize, step: usize, shift: u32) {
+    // operate on indices base + k*step
+    let mut tmp = [0i32; 8];
+    for k in 0..8 {
+        tmp[k] = block[base + k * step] as i32;
+    }
+    // apply idct_1d logic on tmp then write back
+    let a = |v: i32| v + (v >> 2);
+    let b = |v: i32| v >> 1;
+    let c = |v: i32| v - (v >> 2) - (v >> 4);
+    let d = |v: i32| v + (v >> 2) - (v >> 4);
+    let e = |v: i32| v >> 2;
+    let t00 = tmp[3] + tmp[5];
+    let t01 = tmp[3] - tmp[5];
+    let t02 = a(tmp[2]) + b(tmp[6]);
+    let t03 = b(tmp[2]) - a(tmp[6]);
+    let t0v = (tmp[0] + tmp[4]) + t02;
+    let t1 = (tmp[0] + tmp[4]) - t02;
+    let t2 = tmp[0] - tmp[4];
+    let t3 = tmp[1] + t00;
+    let t4 = tmp[1] - t00;
+    let t5 = t01 + tmp[7];
+    let t6 = t01 - tmp[7];
+    let t7 = t4 + c(t6);
+    let t8 = c(t4) - t6;
+    let t9 = d(t3) + e(t5);
+    let t10 = e(t3) - d(t5);
+    let t11 = t2 + t03;
+    let t12 = t2 - t03;
+    let out = [
+        ((t0v + t9) >> shift) as i16,
+        ((t11 + t7) >> shift) as i16,
+        ((t12 + t8) >> shift) as i16,
+        ((t1 + t10) >> shift) as i16,
+        ((t1 - t10) >> shift) as i16,
+        ((t12 - t8) >> shift) as i16,
+        ((t11 - t7) >> shift) as i16,
+        ((t0v - t9) >> shift) as i16,
+    ];
+    for k in 0..8 {
+        block[base + k * step] = out[k];
+    }
+}
+
 /// Decode a Bink 2 video packet (integer variant) into planes.
-/// Currently validates structure and returns an error for pixel decode,
-/// which is implemented in subsequent phases.
 pub fn decode_bink2_frame(
     width: u32,
     height: u32,
