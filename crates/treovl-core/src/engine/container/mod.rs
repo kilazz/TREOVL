@@ -6,6 +6,7 @@ pub mod header;
 pub mod identity;
 pub mod native_edit;
 pub mod node;
+pub mod pack;
 pub mod project;
 pub mod schema;
 pub mod sync;

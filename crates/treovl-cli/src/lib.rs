@@ -407,8 +407,23 @@ pub enum Commands {
         #[arg(long)]
         slots: bool,
     },
-    /// Set one string of a .8ld table and write it enciphered again
-    SetL10nString {
+            /// Change the name or the flag of one effect / action record
+        EffectEdit {
+            /// Pack file (.prp / .psp)
+            pack: PathBuf,
+            /// Global id: field 22 of the record
+            id: u32,
+            /// New name, field 21
+            #[arg(long)]
+            name: Option<String>,
+            /// New flag byte, field 23 (0 or 1 in the shipped data)
+            #[arg(long)]
+            flag: Option<u8>,
+            /// Output pack (may be the input)
+            output: PathBuf,
+        },
+        /// Set one string of a .8ld table and write it enciphered again
+        SetL10nString {
         /// Language/*.8ld file
         file: PathBuf,
         /// TAG@SCENE ID@TEXT ID
@@ -1586,6 +1601,43 @@ pub fn handle_cli() -> Result<()> {
                     }
                 }
             }
+        }
+        Commands::EffectEdit {
+            pack,
+            id,
+            name,
+            flag,
+            output,
+        } => {
+            use treovl_core::engine::assets::logic::effect::{
+                ACTION_CLASS, EFFECT_CLASS, record_of_pack, replace_record_in_pack,
+                set_record_field, set_record_name,
+            };
+            let data = fs::read(&pack).with_context(|| format!("read {}", pack.display()))?;
+            let class = [EFFECT_CLASS, ACTION_CLASS]
+                .into_iter()
+                .find(|class| record_of_pack(&data, *class, id).is_ok())
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{} has no effect or action with the global id {id}",
+                        pack.display()
+                    )
+                })?;
+            let mut record = record_of_pack(&data, class, id)?;
+            if let Some(name) = &name {
+                record = set_record_name(&record, name)?;
+            }
+            if let Some(flag) = flag {
+                record = set_record_field(&record, 23, Some(&[flag]))?;
+            }
+            let edited = replace_record_in_pack(&data, class, id, &record)?;
+            fs::write(&output, &edited)?;
+            println!(
+                "[+] record 0x{class:08X} id={id} name={:?} flag={:?} -> {}",
+                name,
+                flag,
+                output.display()
+            );
         }
         Commands::SetL10nString {
             file,

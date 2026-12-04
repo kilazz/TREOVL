@@ -11,7 +11,7 @@
 
 use anyhow::{Result, bail};
 use serde::Serialize;
-use treovl_base::{parse_chunk_elements, parse_typed_container};
+use treovl_base::{build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container};
 
 use crate::engine::format::read_length_prefixed_string;
 
@@ -934,6 +934,106 @@ pub fn parse_action_slots(data: &[u8]) -> Result<ActionSlots> {
     Ok(slots)
 }
 
+/// Replace one field of a record and rebuild it, keeping every field the
+/// parser does not interpret. `None` removes the field.
+pub fn set_record_field(record: &[u8], id: u32, payload: Option<&[u8]>) -> Result<Vec<u8>> {
+    let (class, mut fields) = parse_typed_container(record)?;
+    match payload {
+        Some(payload) => match fields.iter_mut().find(|(field, _)| *field == id) {
+            Some(field) => field.1 = payload.to_vec(),
+            None => fields.push((id, payload.to_vec())),
+        },
+        None => fields.retain(|(field, _)| *field != id),
+    }
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Rename a record: field 21 is the name a pack caches for it.
+pub fn set_record_name(record: &[u8], name: &str) -> Result<Vec<u8>> {
+    let payload = crate::engine::format::write_length_prefixed_string(name);
+    set_record_field(record, 21, Some(&payload))
+}
+
+/// Rebuild a record without changing it. Every field the parser keeps is
+/// written back as it was read, which is the identity an edit starts from.
+pub fn rebuild_record(record: &[u8]) -> Result<Vec<u8>> {
+    let (class, fields) = parse_typed_container(record)?;
+    Ok(build_typed_container(class, &fields))
+}
+
+/// The record of a pack whose field 22 is `global_id`, class dword first.
+pub fn record_of_pack(data: &[u8], class: u32, global_id: u32) -> Result<Vec<u8>> {
+    for stored in records_of_pack(data)? {
+        if stored.class != class {
+            continue;
+        }
+        if let Some(parsed) = record(&stored.blob)
+            && field(&parsed.fields, 22).and_then(read_u32) == Some(global_id)
+        {
+            return Ok(stored.blob);
+        }
+    }
+    bail!("the pack has no record of class 0x{class:08X} with global id {global_id}")
+}
+
+/// Replace that record, rebuilding its namespace list and the pack around it.
+pub fn replace_record_in_pack(
+    data: &[u8],
+    class: u32,
+    global_id: u32,
+    edited: &[u8],
+) -> Result<Vec<u8>> {
+    let mut items = crate::engine::container::pack::pack_items(data)?;
+    for (item_id, payload) in items.iter_mut() {
+        if NAMESPACE_SKIP.contains(item_id) {
+            continue;
+        }
+        let Ok((item_magic, outer)) = parse_chunk_elements(payload) else {
+            continue;
+        };
+        if field(&outer, 20).is_none() {
+            continue;
+        }
+        let Some(list_payload) = field(&outer, 21) else {
+            continue;
+        };
+        let Ok((list_magic, entries)) = parse_chunk_elements(list_payload) else {
+            continue;
+        };
+        let mut replaced = false;
+        let mut new_entries = Vec::with_capacity(entries.len());
+        for (entry_id, blob) in entries {
+            let matches = record(&blob).is_some_and(|stored| {
+                stored.class == class
+                    && field(&stored.fields, 22).and_then(read_u32) == Some(global_id)
+            });
+            if matches {
+                new_entries.push((entry_id, edited.to_vec()));
+                replaced = true;
+            } else {
+                new_entries.push((entry_id, blob));
+            }
+        }
+        if !replaced {
+            continue;
+        }
+        let list = build_chunk_from_elements(list_magic, &new_entries);
+        let new_outer: Vec<(u32, Vec<u8>)> = outer
+            .into_iter()
+            .map(|(entry_id, blob)| {
+                if entry_id == 21 {
+                    (entry_id, list.clone())
+                } else {
+                    (entry_id, blob)
+                }
+            })
+            .collect();
+        *payload = build_chunk_from_elements(item_magic, &new_outer);
+        return crate::engine::container::pack::rebuild_pack(data, &items);
+    }
+    bail!("the pack has no record of class 0x{class:08X} with global id {global_id}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1260,5 +1360,67 @@ mod tests {
     fn effect_refuses_another_class() {
         let data = record_bytes(EVENT_CLASS, &[(1, number(1))]);
         assert!(parse_effect(&data, "").is_err());
+    }
+    #[test]
+    #[ignore = "requires the shipped game packs"]
+    fn shipped_effect_records_rebuild_byte_exact() {
+        let root = treovl_base::data::test_game_root().join("Resources");
+        let mut packs = 0;
+        let mut records_checked = 0;
+        for entry in std::fs::read_dir(&root).unwrap().flatten() {
+            let path = entry.path();
+            let extension = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if extension != "prp" && extension != "psp" {
+                continue;
+            }
+            let data = std::fs::read(&path).unwrap();
+            for stored in records_of_pack(&data).unwrap() {
+                // Only the classes this module edits: other record families
+                // use container tables the generic parser reads lossily.
+                if stored.class != EFFECT_CLASS && stored.class != ACTION_CLASS {
+                    continue;
+                }
+                assert_eq!(
+                    rebuild_record(&stored.blob).unwrap(),
+                    stored.blob,
+                    "{} {:08X} {}",
+                    path.display(),
+                    stored.class,
+                    stored.name
+                );
+                records_checked += 1;
+            }
+            packs += 1;
+        }
+        println!("records rebuilt byte-exact: {records_checked} in {packs} packs");
+        assert!(records_checked > 0);
+    }
+
+    #[test]
+    #[ignore = "requires FXlibrary.prp from the shipped game"]
+    fn effect_rename_roundtrip() {
+        let path = treovl_base::data::test_game_root()
+            .join("Resources")
+            .join("FXlibrary.prp");
+        let data = std::fs::read(&path).unwrap();
+        let effects = effects_of_pack(&data).unwrap();
+        let effect = effects.first().unwrap();
+        let original = record_of_pack(&data, EFFECT_CLASS, effect.global_id).unwrap();
+        let renamed = set_record_name(&original, "Renamed Effect").unwrap();
+        let edited =
+            replace_record_in_pack(&data, EFFECT_CLASS, effect.global_id, &renamed).unwrap();
+        let reparsed = effects_of_pack(&edited).unwrap();
+        assert_eq!(reparsed.len(), effects.len());
+        assert_eq!(reparsed[0].name, "Renamed Effect");
+        assert_eq!(reparsed[0].emitters.len(), effect.emitters.len());
+        // Nothing else moved: putting the original record back gives the
+        // source file byte for byte.
+        let restored =
+            replace_record_in_pack(&edited, EFFECT_CLASS, effect.global_id, &original).unwrap();
+        assert_eq!(restored, data);
     }
 }

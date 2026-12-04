@@ -4808,6 +4808,16 @@ emitter list and one action has an empty event list, and both are still
 listed. `inspect-effect` follows the counts with `Effects without emitters:
 N (inactive M, unparsed K)` and `Actions without events: N (unparsed K)`;
 `--json` carries the same numbers as `effect_stats` / `action_stats`.
+Editing one record is safe because the record and the pack around it round-trip
+byte for byte: 6255 shipped effect/action records in 176 packs rebuild
+unchanged (`shipped_effect_records_rebuild_byte_exact`) and every pack rebuilds
+unchanged too (`shipped_packs_rebuild_byte_exact`). `effect-edit <PACK>
+<GLOBAL_ID> <OUTPUT> [--name NAME] [--flag N]` finds the record by field 22,
+replaces field 21/23, rebuilds its namespace list and rewrites the pack header
+payload size and footer CRC; putting the untouched record back reproduces the
+source file (`effect_rename_roundtrip`). The rebuild covers effect and action
+records only: other record families use container tables the generic parser
+reads lossily, so they are left to their own readers.
 `assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
 `Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
 write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow
