@@ -1443,17 +1443,18 @@ pub fn handle_cli() -> Result<()> {
             slots,
         } => {
             use treovl_core::engine::assets::logic::effect::{
-                ACTION_CLASS, Action, EFFECT_CLASS, Effect, actions_of_pack, effects_of_pack,
-                parse_action, parse_action_slots, parse_effect, priority_links_of,
-                priority_links_of_pack,
+                ACTION_CLASS, Action, EFFECT_CLASS, Effect, SkippedEffect, SkippedEffectReason,
+                actions_of_pack, effects_of_pack_with_skipped, parse_action, parse_action_slots,
+                parse_effect, priority_links_of, priority_links_of_pack,
             };
             use treovl_core::engine::assets::logic::text_tables::pack_items;
             let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
             let pack = pack_items(&data).ok();
             let mut effects: Vec<Effect> = Vec::new();
             let mut actions: Vec<Action> = Vec::new();
+            let mut skipped_effects: Vec<SkippedEffect> = Vec::new();
             if pack.is_some() {
-                effects = effects_of_pack(&data)?;
+                (effects, skipped_effects) = effects_of_pack_with_skipped(&data)?;
                 actions = actions_of_pack(&data)?;
             } else {
                 let class = data
@@ -1461,12 +1462,26 @@ pub fn handle_cli() -> Result<()> {
                     .and_then(|head| head.try_into().ok())
                     .map(u32::from_le_bytes)
                     .unwrap_or(0);
-                if class == EFFECT_CLASS
-                    && let Ok(effect) = parse_effect(&data, "")
-                    && effect.flag == 1
-                    && !effect.emitters.is_empty()
-                {
-                    effects.push(effect);
+                if class == EFFECT_CLASS {
+                    match parse_effect(&data, "") {
+                        Ok(effect) if effect.flag == 1 && !effect.emitters.is_empty() => {
+                            effects.push(effect)
+                        }
+                        Ok(effect) => skipped_effects.push(SkippedEffect {
+                            reason: if effect.flag == 1 {
+                                SkippedEffectReason::NoEmitters
+                            } else {
+                                SkippedEffectReason::Inactive
+                            },
+                            name: effect.name,
+                            global_id: effect.global_id,
+                        }),
+                        Err(_) => skipped_effects.push(SkippedEffect {
+                            name: String::new(),
+                            global_id: 0,
+                            reason: SkippedEffectReason::Unparsed,
+                        }),
+                    }
                 } else if class == ACTION_CLASS
                     && let Ok(action) = parse_action(&data, "")
                     && !action.events.is_empty()
@@ -1496,17 +1511,41 @@ pub fn handle_cli() -> Result<()> {
             } else {
                 None
             };
+            let no_emitters = skipped_effects
+                .iter()
+                .filter(|effect| effect.reason == SkippedEffectReason::NoEmitters)
+                .count();
+            let inactive = skipped_effects
+                .iter()
+                .filter(|effect| effect.reason == SkippedEffectReason::Inactive)
+                .count();
+            let unparsed = skipped_effects
+                .iter()
+                .filter(|effect| effect.reason == SkippedEffectReason::Unparsed)
+                .count();
             if json {
                 let value = serde_json::json!({
                     "effects": effects,
                     "actions": actions,
                     "links": template_links,
                     "slots": action_slots,
+                    "skipped_effects": {
+                        "total": skipped_effects.len(),
+                        "no_emitters": no_emitters,
+                        "inactive": inactive,
+                        "unparsed": unparsed,
+                    },
                 });
                 println!("{}", serde_json::to_string_pretty(&value)?);
             } else {
                 println!("Effects: {}", effects.len());
                 println!("Actions: {}", actions.len());
+                if !skipped_effects.is_empty() {
+                    println!(
+                        "Skipped effects: {} ({no_emitters} without emitters, {inactive} inactive, {unparsed} unparsed)",
+                        skipped_effects.len()
+                    );
+                }
                 for effect in effects.iter().take(limit) {
                     println!(
                         "  effect id={} flag={} emitters={} events={}",

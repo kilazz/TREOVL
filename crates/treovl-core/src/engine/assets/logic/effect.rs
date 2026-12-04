@@ -777,21 +777,70 @@ pub fn records_of_pack(data: &[u8]) -> Result<Vec<PackRecord>> {
     Ok(records)
 }
 
-/// The effects a pack contains.
-pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
+/// Why an effect record found by the pack walk is not in [`effects_of_pack`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkippedEffectReason {
+    /// Field 23 (`flag`) is not 1.
+    Inactive,
+    /// `flag == 1` but the record stores no emitters: a stub or anchor effect.
+    NoEmitters,
+    /// The record has the effect class but does not parse.
+    Unparsed,
+}
+
+/// An effect record the pack walk found but [`effects_of_pack`] does not list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkippedEffect {
+    pub name: String,
+    pub global_id: u32,
+    pub reason: SkippedEffectReason,
+}
+
+/// The listed form of one record, or why it stays out of the list.
+fn effect_from_record(stored: &PackRecord) -> Result<Effect, SkippedEffect> {
+    let effect = parse_effect(&stored.blob, &stored.name).map_err(|_| SkippedEffect {
+        name: stored.name.clone(),
+        global_id: 0,
+        reason: SkippedEffectReason::Unparsed,
+    })?;
+    let reason = if effect.flag != 1 {
+        Some(SkippedEffectReason::Inactive)
+    } else if effect.emitters.is_empty() {
+        Some(SkippedEffectReason::NoEmitters)
+    } else {
+        None
+    };
+    match reason {
+        Some(reason) => Err(SkippedEffect {
+            name: effect.name,
+            global_id: effect.global_id,
+            reason,
+        }),
+        None => Ok(effect),
+    }
+}
+
+/// The effects a pack contains, plus every effect record it does not list.
+pub fn effects_of_pack_with_skipped(
+    data: &[u8],
+) -> Result<(Vec<Effect>, Vec<SkippedEffect>)> {
     let mut effects = Vec::new();
+    let mut skipped = Vec::new();
     for stored in records_of_pack(data)? {
         if stored.class != EFFECT_CLASS {
             continue;
         }
-        if let Ok(effect) = parse_effect(&stored.blob, &stored.name)
-            && effect.flag == 1
-            && !effect.emitters.is_empty()
-        {
-            effects.push(effect);
+        match effect_from_record(&stored) {
+            Ok(effect) => effects.push(effect),
+            Err(entry) => skipped.push(entry),
         }
     }
-    Ok(effects)
+    Ok((effects, skipped))
+}
+
+/// The effects a pack contains.
+pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
+    Ok(effects_of_pack_with_skipped(data)?.0)
 }
 
 /// The sound actions a pack contains.
@@ -1193,6 +1242,44 @@ mod tests {
         println!("{} slots, version {}", slots.entries.len(), slots.version);
         assert!(!slots.entries.is_empty());
         assert!(slots.entries.iter().any(|slot| !slot.name.is_empty()));
+    }
+
+    #[test]
+    fn pack_walk_reports_the_effect_records_it_skips() {
+        let active = effect_record();
+        let stub = record_bytes(
+            EFFECT_CLASS,
+            &[
+                (22, 5u32.to_le_bytes().to_vec()),
+                (23, vec![1]),
+                (1, table(&[(30, wrapper(2, vec![]))])),
+            ],
+        );
+        let inactive = record_bytes(
+            EFFECT_CLASS,
+            &[
+                (22, 6u32.to_le_bytes().to_vec()),
+                (23, vec![0]),
+                (1, table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))])),
+            ],
+        );
+        let broken = record_bytes(EFFECT_CLASS, &[(22, 7u32.to_le_bytes().to_vec())]);
+        let stored = |name: &str, blob: Vec<u8>| PackRecord {
+            class: EFFECT_CLASS,
+            name: name.to_string(),
+            blob,
+        };
+        assert_eq!(
+            effect_from_record(&stored("Fire", active)).unwrap().name,
+            "Fire"
+        );
+        let skipped = effect_from_record(&stored("Hold", stub)).unwrap_err();
+        assert_eq!(skipped.reason, SkippedEffectReason::NoEmitters);
+        assert_eq!(skipped.global_id, 5);
+        let skipped = effect_from_record(&stored("Old", inactive)).unwrap_err();
+        assert_eq!(skipped.reason, SkippedEffectReason::Inactive);
+        let skipped = effect_from_record(&stored("Broken", broken)).unwrap_err();
+        assert_eq!(skipped.reason, SkippedEffectReason::Unparsed);
     }
 
     #[test]

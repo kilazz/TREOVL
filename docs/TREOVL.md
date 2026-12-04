@@ -4804,7 +4804,9 @@ Top-level items 19/20/22/26/28 are skipped exactly as TowerHeart's
 35 MB `FXlibrary.prp`), not a record list. Measured on the shipped
 `Resources`: 3732 effect records and 2523 actions; 224 effects carry
 `flag 1` with an empty emitter list and are not listed (TowerHeart lists
-them), and one action has an empty event list.
+them), and one action has an empty event list. `inspect-effect` reports the
+skipped records as a `Skipped effects:` line and a `skipped_effects` object
+in `--json`, split into no-emitters / inactive / unparsed.
 `assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
 `Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
 write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow
