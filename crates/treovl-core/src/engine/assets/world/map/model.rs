@@ -4,6 +4,32 @@
 
 use crate::engine::math::Vector3;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EntityFamily {
+    #[default]
+    Logic = 0,
+    Item = 32,
+    LightOrZone = 33,
+    DestructibleProp = 48,
+    Spawner = 64,
+    Object = 70,
+    Structure = 80,
+}
+
+impl EntityFamily {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            32 => Self::Item,
+            33 => Self::LightOrZone,
+            48 => Self::DestructibleProp,
+            64 => Self::Spawner,
+            70 => Self::Object,
+            80 => Self::Structure,
+            _ => Self::Logic,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ScriptEntry {
     pub name: String,
@@ -17,10 +43,17 @@ pub struct Entity {
     pub script_name: String,
     pub display_name: String,
     pub destructible_prop: bool,
+    pub family: u8,
     pub position: Vector3,
     pub has_zone_range: bool,
     pub zone_start: f32,
     pub zone_end: f32,
+}
+
+impl Entity {
+    pub fn family(&self) -> EntityFamily {
+        EntityFamily::from_u8(self.family)
+    }
 }
 
 #[derive(Debug, Clone, Default)]

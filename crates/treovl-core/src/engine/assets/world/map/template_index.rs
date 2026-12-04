@@ -3,6 +3,7 @@
 //! on primitive TREOVL types so it does not depend on TowerHeart's full
 //! ObjectTemplate/TemplateIndex implementation.
 
+use crate::engine::assets::world::map::model::EntityFamily;
 use std::collections::HashMap;
 
 /// A placed structure with a numeric state (e.g. intact/destroyed).
@@ -49,6 +50,111 @@ pub fn packs_of_resource_table(lookup: &[(u32, String)], table: &[u32]) -> Vec<S
     packs_for_global_id(lookup, table)
 }
 
+/// Field ids for template records (TowerHeart templateField).
+pub mod template_field {
+    pub const CHUNK: u32 = 20;
+    pub const NAME: u32 = 21;
+    pub const GLOBAL_ID: u32 = 22;
+    pub const ITEM_MODEL: u32 = 30;
+    pub const MODEL: u32 = 31;
+    pub const VIEW_DISTANCE: u32 = 33;
+    pub const FADE_DISTANCE: u32 = 34;
+    pub const SCALE_MIN: u32 = 36;
+    pub const SCALE_MAX: u32 = 37;
+    pub const STRUCTURE_MODEL: u32 = 50;
+    pub const SPAWNER_MODEL: u32 = 67;
+    pub const STATES: u32 = 70;
+    pub const FIRST_STATE: u32 = 40;
+    pub const STATE_MODEL: u32 = 42;
+}
+
+/// Fields that may name the drawable record, most specific first.
+pub fn model_fields_of(family: EntityFamily) -> [u32; 2] {
+    match family {
+        EntityFamily::Item => [template_field::ITEM_MODEL, 0],
+        EntityFamily::Spawner => [template_field::SPAWNER_MODEL, 0],
+        EntityFamily::Structure => [template_field::STRUCTURE_MODEL, 0],
+        EntityFamily::LightOrZone | EntityFamily::DestructibleProp => {
+            [template_field::MODEL, template_field::ITEM_MODEL]
+        }
+        EntityFamily::Object => [template_field::MODEL, 0],
+        _ => [0, 0],
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TemplateRecord {
+    pub chunk: String,
+    pub name: String,
+    pub global_id: u32,
+    pub model_refs: Vec<String>,
+    pub view_distance: f32,
+    pub fade_distance: f32,
+    pub scale_min: f32,
+    pub scale_max: f32,
+    pub state_count: usize,
+}
+
+use crate::engine::assets::{parse_typed_container};
+use crate::engine::assets::world::map::texture_set::texture_ref_of;
+
+fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
+    if off + 4 > bytes.len() {
+        return 0.0;
+    }
+    f32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
+}
+
+/// Parse a template record from a list of (field_id, data) pairs.
+pub fn parse_template_record(fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord> {
+    let mut tr = TemplateRecord::default();
+    let mut found = false;
+    for (id, data) in fields {
+        match *id {
+            template_field::CHUNK => {
+                tr.chunk = String::from_utf8_lossy(data).trim_matches('\0').to_string();
+                found = true;
+            }
+            template_field::NAME => {
+                tr.name = String::from_utf8_lossy(data).trim_matches('\0').to_string();
+            }
+            template_field::GLOBAL_ID => {
+                if data.len() >= 4 {
+                    tr.global_id = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+                }
+            }
+            template_field::VIEW_DISTANCE => tr.view_distance = read_f32_le(data, 0),
+            template_field::FADE_DISTANCE => tr.fade_distance = read_f32_le(data, 0),
+            template_field::SCALE_MIN => tr.scale_min = read_f32_le(data, 0),
+            template_field::SCALE_MAX => tr.scale_max = read_f32_le(data, 0),
+            template_field::ITEM_MODEL
+            | template_field::MODEL
+            | template_field::STRUCTURE_MODEL
+            | template_field::SPAWNER_MODEL => {
+                let r = texture_ref_of(data);
+                if !r.name.is_empty() || !r.chunk.is_empty() {
+                    tr.model_refs.push(if r.chunk.is_empty() {
+                        r.name
+                    } else {
+                        r.chunk
+                    });
+                }
+            }
+            template_field::STATES => {
+                if let Ok((_, sf)) = parse_typed_container(data) {
+                    tr.state_count = sf.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    if found || tr.global_id != 0 || !tr.name.is_empty() {
+        Some(tr)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,9 +162,18 @@ mod tests {
     #[test]
     fn counts_states() {
         let s = vec![
-            MapStructure { name: "a".into(), state: 0 },
-            MapStructure { name: "b".into(), state: 1 },
-            MapStructure { name: "c".into(), state: 0 },
+            MapStructure {
+                name: "a".into(),
+                state: 0,
+            },
+            MapStructure {
+                name: "b".into(),
+                state: 1,
+            },
+            MapStructure {
+                name: "c".into(),
+                state: 0,
+            },
         ];
         let c = structure_state_counts(&s);
         assert_eq!(c.get(&0), Some(&2));
@@ -82,6 +197,9 @@ mod tests {
     #[test]
     fn packs_of_table() {
         let lookup = vec![(7u32, "x.prp".to_string())];
-        assert_eq!(packs_of_resource_table(&lookup, &[7]), vec!["x.prp".to_string()]);
+        assert_eq!(
+            packs_of_resource_table(&lookup, &[7]),
+            vec!["x.prp".to_string()]
+        );
     }
 }
