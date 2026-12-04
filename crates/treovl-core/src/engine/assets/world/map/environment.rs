@@ -33,6 +33,9 @@ pub mod env_field {
 use byteorder::{LittleEndian, ReadBytesExt};
 use std::io::Cursor;
 
+use crate::engine::assets::{parse_typed_container};
+use crate::engine::assets::logic::effect::records_of_pack;
+
 /// An environment preset (lighting/fog/water/sky). Fields mirror TowerHeart
 /// `EnvironmentPreset`.
 #[derive(Debug, Clone, Default)]
@@ -140,6 +143,48 @@ pub fn preset_of(fields: &[(u32, Vec<u8>)]) -> EnvironmentPreset {
         }
     }
     p
+}
+
+/// Class dword of an environment preset record.
+pub const ENV_PRESET_CLASS: u32 = 0x0400_0083;
+
+/// Read a u32 from a field's data (little-endian), if present.
+fn read_u32_field(data: &[u8]) -> Option<u32> {
+    if data.len() < 4 {
+        return None;
+    }
+    let mut c = Cursor::new(&data[..4]);
+    c.read_u32::<LittleEndian>().ok()
+}
+
+/// All environment presets in a pack.
+pub fn environment_presets(data: &[u8]) -> Vec<EnvironmentPreset> {
+    let mut out = Vec::new();
+    let Ok(records) = records_of_pack(data) else {
+        return out;
+    };
+    for stored in records {
+        if stored.class != ENV_PRESET_CLASS {
+            continue;
+        }
+        let Ok((_, fields)) = parse_typed_container(&stored.blob) else {
+            continue;
+        };
+        let Some(gid) = find_field(&fields, env_field::GLOBAL_ID).and_then(read_u32_field) else {
+            continue;
+        };
+        let mut preset = preset_of(&fields);
+        preset.id = gid;
+        preset.name = stored.name.clone();
+        preset.chunk = stored.class.to_string();
+        out.push(preset);
+    }
+    out
+}
+
+/// Find one environment preset by global id in a pack.
+pub fn find_environment_preset(data: &[u8], id: u32) -> Option<EnvironmentPreset> {
+    environment_presets(data).into_iter().find(|p| p.id == id)
 }
 
 #[cfg(test)]
