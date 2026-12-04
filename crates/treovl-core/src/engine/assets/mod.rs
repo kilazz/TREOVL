@@ -4,6 +4,7 @@ pub mod attachment;
 pub mod character;
 pub mod collision;
 pub mod field_schema;
+pub mod geometry;
 pub mod handle;
 pub mod mesh;
 pub mod object;
@@ -32,6 +33,7 @@ pub mod xml;
 
 // Flat re-exports: every parser stays reachable as `assets::<name>` regardless of
 // the group it lives in.
+pub use geometry::*;
 pub use handle::*;
 pub use logic::{event, localization, lua, m8ld, parameter, spf, vfx};
 pub use media::{

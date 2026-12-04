@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::engine::container::schema::elements_from_json;
 use std::io::Cursor;
 
-use crate::engine::assets::{build_typed_container_with_endian, parse_typed_container};
+use crate::engine::assets::{ShadingModel, build_typed_container_with_endian, material_class, parse_typed_container};
 use crate::engine::format::{
     Endian, read_length_prefixed_string, serialize_container_payload_with_endian,
 };
@@ -134,6 +134,14 @@ fn get_material_role(type_id: u32, chunk_id: u32) -> Option<&'static str> {
         },
         _ => None,
     }
+}
+
+/// Shading model selected by a material record's type id (the shader class
+/// byte is the low byte of the id).
+pub fn shading_model_of_type_id(type_id: u32) -> ShadingModel {
+    material_class((type_id & 0xFF) as u8)
+        .map(|c| c.model)
+        .unwrap_or(ShadingModel::Unknown)
 }
 
 fn get_material_info(type_id: u32) -> (&'static str, &'static str) {
