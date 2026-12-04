@@ -97,6 +97,16 @@ fn round_trips_loops() {
 }
 
 #[test]
+fn round_trips_generic_for() {
+    for source in [
+        "for k, v in pairs(t) do print(k, v) end",
+        "for k in pairs(t) do print(k) end",
+    ] {
+        round_trip(source);
+    }
+}
+
+#[test]
 fn round_trips_calls_tables_and_strings() {
     for source in [
         "print(1, 2)",
@@ -148,7 +158,6 @@ fn keeps_a_block_on_the_lines_of_its_source() {
 fn refuses_the_constructs_the_game_never_uses() {
     let cases = [
         ("local f = function() return 1 end", "CLOSURE"),
-        ("for k, v in pairs(t) do print(k) end", "TFOR"),
         ("local x = a ^ 2", "POW"),
         ("t[k] = v", "SETTABLE"),
         ("return f()", "TAILCALL"),

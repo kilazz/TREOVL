@@ -97,6 +97,7 @@ enum StmtKind {
     While,
     Repeat,
     ForNum,
+    ForGen,
     Break,
 }
 
@@ -522,8 +523,6 @@ impl<'a> Decompiler<'a> {
                 | OpCode::Self_
                 | OpCode::Pow
                 | OpCode::TailCall
-                | OpCode::TForLoop
-                | OpCode::TForPrep
                 | OpCode::SetListO
                 | OpCode::Close
                 | OpCode::Closure => {
@@ -1091,6 +1090,10 @@ impl<'a> Decompiler<'a> {
         let header = self.for_header_from(pc, end);
         if header >= 0 {
             return self.parse_for(pc, header, out);
+        }
+        let tfor_header = self.tfor_header_from(pc, end);
+        if tfor_header >= 0 {
+            return self.parse_tfor(pc, tfor_header, out);
         }
         let units = self.scan_units(pc, end, true);
         if !units.is_empty() {
@@ -1872,6 +1875,31 @@ impl<'a> Decompiler<'a> {
         -1
     }
 
+    /// Detect a generic for whose TFORPREP sits at `header`, with the
+    /// explist evaluation starting at `pc`. Returns `header` when the shape
+    /// matches, -1 otherwise.
+    fn tfor_header_from(&self, pc: i32, end: i32) -> i32 {
+        let mut p = pc;
+        while p < end && (self.continues_statement(p) || self.op_at(p) == Some(OpCode::TForPrep)) {
+            if self.op_at(p) == Some(OpCode::TForPrep) {
+                let tforloop_pc = self.jump_target(p);
+                if tforloop_pc > p && tforloop_pc < end
+                    && self.op_at(tforloop_pc) == Some(OpCode::TForLoop)
+                {
+                    let jmp_pc = tforloop_pc + 1;
+                    if jmp_pc < end
+                        && self.op_at(jmp_pc) == Some(OpCode::Jmp)
+                        && self.jump_target(jmp_pc) == p + 1
+                    {
+                        return p;
+                    }
+                }
+            }
+            p += 1;
+        }
+        -1
+    }
+
     fn parse_for(&mut self, pc: i32, header: i32, out: &mut Vec<Stmt>) -> Result<i32> {
         self.run_operands(pc, header)?;
         let base = self.at(header)?.a as i32;
@@ -1900,6 +1928,41 @@ impl<'a> Decompiler<'a> {
         s.blocks.push(body);
         out.push(s);
         Ok(for_loop + 1)
+    }
+
+    fn parse_tfor(&mut self, pc: i32, header: i32, out: &mut Vec<Stmt>) -> Result<i32> {
+        self.run_operands(pc, header)?;
+        let base = self.at(header)?.a as i32;
+        let tforloop_pc = self.jump_target(header);
+        let body_start = header + 1;
+        let body_end = tforloop_pc;
+        let tforloop = *self.at(tforloop_pc)?;
+        let n_user = tforloop.c as i32 + 1; // number of loop variables
+        let mut s = Stmt::new(StmtKind::ForGen, self.line(tforloop_pc));
+        s.last_line = self.line(header);
+        for i in 0..n_user {
+            let reg = if i == 0 { base + 2 } else { base + 2 + i };
+            let Some(var) = self.local_at(reg, body_start) else {
+                bail!(
+                    "the loop variable of the generic for at pc {} is not in the debug information",
+                    pc
+                );
+            };
+            s.names.push(self.f.locals[var].name.clone());
+        }
+        let explist = self.take_register(base, header)?;
+        // consume the state and control values the explist leaves behind
+        for reg in (base + 1)..=(base + 2 + n_user) {
+            if let Ok(p) = self.reg_at(reg) {
+                *p = Pending::default();
+            }
+        }
+        s.values.push(explist);
+        self.expect_no_pending(header)?;
+        let body = self.parse_block(body_start, body_end, tforloop_pc + 2)?;
+        s.blocks.push(body);
+        out.push(s);
+        Ok(tforloop_pc + 2)
     }
 
     // --- and/or and comparisons as values ----------------------------------
@@ -2426,6 +2489,24 @@ impl<'a> Decompiler<'a> {
                 self.tok(&name, 0);
                 self.tok("=", 0);
                 self.emit_list(&s.values, 0, false);
+                self.tok("do", 0);
+                let block = s.blocks[0].clone();
+                self.emit_nested(&block, next_line, 0);
+                let line = self.closing_line(next_line, exact_close);
+                self.tok("end", line);
+            }
+            StmtKind::ForGen => {
+                self.tok("for", s.line);
+                for (i, name) in s.names.iter().enumerate() {
+                    if i > 0 {
+                        self.tok(",", 0);
+                    }
+                    self.tok(name, 0);
+                }
+                self.tok("in", 0);
+                if !s.values.is_empty() {
+                    self.emit_expr(&s.values[0], 0);
+                }
                 self.tok("do", 0);
                 let block = s.blocks[0].clone();
                 self.emit_nested(&block, next_line, 0);
