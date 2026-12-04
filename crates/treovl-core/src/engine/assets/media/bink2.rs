@@ -278,6 +278,18 @@ pub fn read_g_skip(br: &mut BitReader, table: u8) -> Result<u8> {
     Err(anyhow::anyhow!("g_skip not found"))
 }
 
+/// Reverse Z-order: rev[pos] = block index for grid position pos (row*4+col).
+pub const REV_ZORDER: [usize; 16] = {
+    let mut r = [0usize; 16];
+    let z = [0usize, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
+    let mut i = 0;
+    while i < 16 {
+        r[z[i]] = i;
+        i += 1;
+    }
+    r
+};
+
 /// Z-order of 8x8 blocks in a 32x32 macroblock.
 pub const LUMA_REPOS: [usize; 16] = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
 
@@ -408,11 +420,23 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
     let mut c2 = vec![128u8; (cw / 2) * (ch / 2)];
     let mb_cols = (width as usize).div_ceil(32);
     let mb_rows = (height as usize).div_ceil(32);
-    let mut prev_dc_luma = [0i32; 16];
-    let mut prev_dc_c1 = [0i32; 4];
-    let mut prev_dc_c2 = [0i32; 4];
+    // per-row DC storage for top MB lookup
+    let mut prev_row_luma: Vec<[i32; 16]> = vec![[0i32; 16]; mb_cols];
+    let mut prev_row_c1: Vec<[i32; 4]> = vec![[0i32; 4]; mb_cols];
+    let mut prev_row_c2: Vec<[i32; 4]> = vec![[0i32; 4]; mb_cols];
     for my in 0..mb_rows {
+        let top_edge = my == 0;
+        let mut left_mb_luma = [0i32; 16];
+        let mut left_mb_c1 = [0i32; 4];
+        let mut left_mb_c2 = [0i32; 4];
+        let mut topleft_mb_luma = [0i32; 16];
+        let mut topleft_mb_c1 = [0i32; 4];
+        let mut topleft_mb_c2 = [0i32; 4];
+        let mut cur_mb_luma = [0i32; 16];
+        let mut cur_mb_c1 = [0i32; 4];
+        let mut cur_mb_c2 = [0i32; 4];
         for mx in 0..mb_cols {
+            let left_edge = mx == 0;
             let dq = decode_dq(&mut br).unwrap_or(0);
             let q = (16 + dq).clamp(0, 36);
             // luma: 16 blocks
@@ -425,8 +449,59 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
             };
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
                 let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
-                let dc = (dc_delta + prev_dc_luma[i]).clamp(0, 2047);
-                prev_dc_luma[i] = dc;
+                let grid = LUMA_REPOS[i];
+                let (r, c) = (grid >> 2, grid & 3);
+                // gather L
+                let l_opt = if left_edge && c == 0 {
+                    None
+                } else if c > 0 {
+                    let li = REV_ZORDER[r * 4 + (c - 1)];
+                    Some(cur_mb_luma[li])
+                } else {
+                    let li = REV_ZORDER[r * 4 + 3];
+                    Some(left_mb_luma[li])
+                };
+                // gather T
+                let t_opt = if top_edge && r == 0 {
+                    None
+                } else if r > 0 {
+                    let ti = REV_ZORDER[(r - 1) * 4 + c];
+                    Some(cur_mb_luma[ti])
+                } else {
+                    let ti = REV_ZORDER[3 * 4 + c];
+                    Some(prev_row_luma[mx][ti])
+                };
+                // gather TL
+                let tl_opt = if left_edge || top_edge {
+                    None
+                } else if r > 0 && c > 0 {
+                    let tli = REV_ZORDER[(r - 1) * 4 + (c - 1)];
+                    Some(cur_mb_luma[tli])
+                } else if r == 0 && c > 0 {
+                    // top MB, left block
+                    let tli = REV_ZORDER[3 * 4 + (c - 1)];
+                    Some(prev_row_luma[mx][tli])
+                } else if r > 0 && c == 0 {
+                    let tli = REV_ZORDER[(r - 1) * 4 + 3];
+                    Some(left_mb_luma[tli])
+                } else {
+                    // top-left MB, bottom-right block
+                    let tli = REV_ZORDER[3 * 4 + 3];
+                    Some(topleft_mb_luma[tli])
+                };
+                let pred = match (l_opt, t_opt) {
+                    (Some(l), Some(t)) => {
+                        let tl = tl_opt.unwrap_or(l);
+                        let lo = l.min(t).min(tl);
+                        let hi = l.max(t).max(tl);
+                        (l + t - tl).clamp(lo, hi)
+                    }
+                    (Some(l), None) => l,
+                    (None, Some(t)) => t,
+                    (None, None) => 1024,
+                };
+                let dc = (dc_delta + pred).clamp(0, 2047);
+                cur_mb_luma[i] = dc;
                 let mut block = [0i16; 64];
                 block[0] = (dc * 8 + 32) as i16;
                 if cbp_luma & (1 << i) != 0 {
@@ -455,11 +530,53 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
             };
             for plane in 0..2usize {
                 let target = if plane == 0 { &mut c2 } else { &mut c1 };
-                let prev_dc = if plane == 0 { &mut prev_dc_c2 } else { &mut prev_dc_c1 };
-                for (i, pd) in prev_dc.iter_mut().enumerate() {
+                let cur_mb = if plane == 0 { &mut cur_mb_c2 } else { &mut cur_mb_c1 };
+                let left_mb = if plane == 0 { &left_mb_c2 } else { &left_mb_c1 };
+                let topleft_mb = if plane == 0 { &topleft_mb_c2 } else { &topleft_mb_c1 };
+                let prev_row = if plane == 0 { &prev_row_c2 } else { &prev_row_c1 };
+                for i in 0..4usize {
                     let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
-                    let dc = (dc_delta + *pd).clamp(0, 2047);
-                    *pd = dc;
+                    let (r, c) = (i / 2, i % 2);
+                    // L
+                    let l_opt = if left_edge && c == 0 {
+                        None
+                    } else if c > 0 {
+                        Some(cur_mb[i - 1])
+                    } else {
+                        Some(left_mb[r * 2 + 1])
+                    };
+                    // T
+                    let t_opt = if top_edge && r == 0 {
+                        None
+                    } else if r > 0 {
+                        Some(cur_mb[i - 2])
+                    } else {
+                        Some(prev_row[mx][2 + c])
+                    };
+                    let tl_opt = if left_edge || top_edge {
+                        None
+                    } else if r > 0 && c > 0 {
+                        Some(cur_mb[i - 3])
+                    } else if r == 0 && c > 0 {
+                        Some(prev_row[mx][2 + (c - 1)])
+                    } else if r > 0 && c == 0 {
+                        Some(left_mb[(r - 1) * 2 + 1])
+                    } else {
+                        Some(topleft_mb[3])
+                    };
+                    let pred = match (l_opt, t_opt) {
+                        (Some(l), Some(t)) => {
+                            let tl = tl_opt.unwrap_or(l);
+                            let lo = l.min(t).min(tl);
+                            let hi = l.max(t).max(tl);
+                            (l + t - tl).clamp(lo, hi)
+                        }
+                        (Some(l), None) => l,
+                        (None, Some(t)) => t,
+                        (None, None) => 1024,
+                    };
+                    let dc = (dc_delta + pred).clamp(0, 2047);
+                    cur_mb[i] = dc;
                     let mut block = [0i16; 64];
                     block[0] = (dc * 8 + 32) as i16;
                     if cbp_chroma & (1 << i) != 0 {
@@ -480,6 +597,16 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                 }
             }
             let _ = cbp_chroma;
+            // update state for next MB
+            topleft_mb_luma = left_mb_luma;
+            left_mb_luma = cur_mb_luma;
+            topleft_mb_c1 = left_mb_c1;
+            left_mb_c1 = cur_mb_c1;
+            topleft_mb_c2 = left_mb_c2;
+            left_mb_c2 = cur_mb_c2;
+            prev_row_luma[mx] = cur_mb_luma;
+            prev_row_c1[mx] = cur_mb_c1;
+            prev_row_c2[mx] = cur_mb_c2;
         }
     }
     Ok(Bink2Frame {
