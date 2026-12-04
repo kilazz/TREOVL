@@ -278,6 +278,24 @@ pub fn read_g_skip(br: &mut BitReader, table: u8) -> Result<u8> {
     Err(anyhow::anyhow!("g_skip not found"))
 }
 
+/// Read a F_SKIP code (table 0 or 1) from the bitstream.
+pub fn read_f_skip(br: &mut BitReader, table: u8) -> Result<u8> {
+    let tbl = if table == 1 { F_SKIP1 } else { F_SKIP0 };
+    let mut acc = 0u32;
+    let mut len = 0u8;
+    for _ in 0..9 {
+        let bit = br.read_bit()?;
+        acc = (acc << 1) | bit;
+        len += 1;
+        for &(code, clen, sym) in tbl {
+            if clen == len && code == acc {
+                return Ok(sym);
+            }
+        }
+    }
+    Err(anyhow::anyhow!("f_skip not found"))
+}
+
 /// Reverse Z-order: rev[pos] = block index for grid position pos (row*4+col).
 pub const REV_ZORDER: [usize; 16] = {
     let mut r = [0usize; 16];
@@ -896,18 +914,132 @@ pub const F_SKIP0: &[(u32, u8, u8)] = &[
     (0b10100000, 8, 13),
 ];
 
+/// Float variant F_SKIP1 table (code, length, symbol).
+pub const F_SKIP1: &[(u32, u8, u8)] = &[
+    (0b0, 1, 0),
+    (0b100, 3, 1),
+    (0b1100, 4, 2),
+    (0b11100, 5, 3),
+    (0b11110, 5, 4),
+    (0b10100, 5, 5),
+    (0b11010, 5, 6),
+    (0b10110, 5, 7),
+    (0b11111, 5, 8),
+    (0b10101, 5, 9),
+    (0b10111, 5, 10),
+    (0b11011, 5, 11),
+    (0b11101, 5, 12),
+    (0b11, 2, 13),
+];
+
+/// Float IDCT: 8x8 inverse DCT (naive) producing u8 plane block.
+pub fn float_idct_put(dst: &mut [u8], stride: usize, block: &[f32; 64]) {
+    let mut tmp = [0f32; 64];
+    for y in 0..8usize {
+        for x in 0..8usize {
+            let mut v = 0f32;
+            for u in 0..8usize {
+                for vv in 0..8usize {
+                    let cu = if u == 0 { 1.0 / 2.0_f32.sqrt() } else { 1.0 };
+                    let cv = if vv == 0 { 1.0 / 2.0_f32.sqrt() } else { 1.0 };
+                    v += cu * cv * block[vv * 8 + u]
+                        * ((2 * x + 1) as f32 * u as f32 * std::f32::consts::PI / 16.0).cos()
+                        * ((2 * y + 1) as f32 * vv as f32 * std::f32::consts::PI / 16.0).cos();
+                }
+            }
+            v *= 0.25;
+            tmp[y * 8 + x] = v.clamp(0.0, 255.0);
+        }
+    }
+    for i in 0..8usize {
+        for j in 0..8usize {
+            dst[i * stride + j] = tmp[i * 8 + j] as u8;
+        }
+    }
+}
+
 /// Float variant: placeholder keyframe decoder (grey planes).
-pub fn decode_float_keyframe(width: u32, height: u32, _packet: &[u8]) -> Result<Bink2Frame> {
+pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Frame> {
+    let (_flags, _off, slices) = split_slices(packet)?;
+    let slice = slices.first().copied().unwrap_or(&packet[8..]);
+    let mut br = BitReader::new(slice);
     let cw = (width as usize).div_ceil(32) * 32;
     let ch = (height as usize).div_ceil(32) * 32;
-    Ok(Bink2Frame {
-        width,
-        height,
-        y: vec![128u8; cw * ch],
-        c1: vec![128u8; (cw / 2) * (ch / 2)],
-        c2: vec![128u8; (cw / 2) * (ch / 2)],
-        a: None,
-    })
+    let mut y = vec![128u8; cw * ch];
+    let mut c1 = vec![128u8; (cw / 2) * (ch / 2)];
+    let mut c2 = vec![128u8; (cw / 2) * (ch / 2)];
+    let mb_cols = (width as usize).div_ceil(32);
+    let mb_rows = (height as usize).div_ceil(32);
+    for _my in 0..mb_rows {
+        for _mx in 0..mb_cols {
+            let dq = decode_dq(&mut br).unwrap_or(0);
+            let q = (16 + dq).clamp(0, 36) as f32;
+            // luma: 16 blocks
+            let mut cbp_luma = br.read_bits(16).unwrap_or(0);
+            let run_table_luma = if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
+                cbp_luma |= cbp_luma << 16;
+                1u8
+            } else {
+                0u8
+            };
+            for (i, &pos) in LUMA_REPOS.iter().enumerate() {
+                let dc_delta = br.read_bits(10).unwrap_or(0) as f32;
+                let dc = (dc_delta + 1024.0).clamp(0.0, 2047.0);
+                let mut block = [0f32; 64];
+                block[0] = dc * 8.0 + 32.0;
+                // AC decode via f_skip
+                if cbp_luma & (1 << i) != 0 {
+                    // run-length using read_f_skip
+                    let mut pos_ac = 1usize;
+                    let mut need_run = true;
+                    while pos_ac < 64 {
+                        if need_run {
+                            let sym = read_f_skip(&mut br, run_table_luma).unwrap_or(12);
+                            match sym {
+                                12 => break,
+                                11 => {
+                                    let extra = br.read_bits(6).unwrap_or(0) as usize;
+                                    pos_ac += extra;
+                                    if pos_ac >= 64 { break; }
+                                }
+                                13 => { need_run = false; }
+                                s => {
+                                    pos_ac += s as usize;
+                                    if pos_ac >= 64 { break; }
+                                }
+                            }
+                        }
+                        // level
+                        let s = get_unary(&mut br, 1, 12).unwrap_or(0) as i32;
+                        let level = if s <= 3 { s } else { (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2 };
+                        let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 { -level } else { level };
+                        if pos_ac < 64 {
+                            let idx = SCAN_G[pos_ac];
+                            block[idx] = signed as f32 * q;
+                            pos_ac += 1;
+                            need_run = true;
+                        }
+                    }
+                }
+                let bx = (pos % 4) * 8;
+                let by = (pos / 4) * 8;
+                let mut tmp = [0u8; 64];
+                float_idct_put(&mut tmp, 8, &block);
+                for dy in 0..8usize {
+                    for dx in 0..8usize {
+                        let idx = (_my * 32 + by + dy) * cw + (_mx * 32 + bx + dx);
+                        if idx < y.len() {
+                            y[idx] = tmp[dy * 8 + dx];
+                        }
+                    }
+                }
+            }
+            // chroma: simplified flat 128
+            let _ = (&mut c1, &mut c2);
+        }
+    }
+    loop_filter(&mut y, cw, ch, 8);
+    Ok(Bink2Frame { width, height, y, c1, c2, a: None })
 }
 
 /// Simple deblocking loop filter (§4.10 scaffold): smooths 8x8 block edges
