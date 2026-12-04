@@ -11,6 +11,7 @@ use flate2::read::ZlibDecoder;
 use std::io::Read;
 
 use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
+use crate::engine::format::read_length_prefixed_string;
 
 /// One meta value, in the order the save slot stores it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,9 +20,18 @@ pub struct SaveMetaValue {
     pub value: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForgeUpgrade {
+    pub name: String,
+    pub level: i32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SaveSlot {
     pub meta: Vec<SaveMetaValue>,
+    /// Forge upgrades from field 57 of the record: records (87,0,46,0)
+    /// holding a name (field 10) and a level (field 11).
+    pub forge_upgrades: Vec<ForgeUpgrade>,
 }
 
 impl SaveSlot {
@@ -126,12 +136,36 @@ pub fn parse_save_table(inflated: &[u8]) -> Result<SaveSlot> {
             values.len()
         );
     }
+    // Field 57 of the record: forge upgrades (records (87,0,46,0) {10 name, 11 level}).
+    let forge_upgrades = field(&record, 57)
+        .ok()
+        .and_then(|raw| parse_chunk_elements(raw).ok())
+        .map(|(_, entries)| {
+            entries
+                .into_iter()
+                .filter_map(|(_, data)| {
+                    let (_, fields) = parse_typed_container(&data).ok()?;
+                    let name = field(&fields, 10)
+                        .ok()
+                        .and_then(read_length_prefixed_string)?;
+                    let level = field(&fields, 11)
+                        .ok()
+                        .and_then(|b| b.get(..4))
+                        .and_then(|b| b.try_into().ok())
+                        .map(i32::from_le_bytes)
+                        .unwrap_or(0);
+                    Some(ForgeUpgrade { name, level })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(SaveSlot {
         meta: names
             .into_iter()
             .zip(values)
             .map(|(name, value)| SaveMetaValue { name, value })
             .collect(),
+        forge_upgrades,
     })
 }
 
