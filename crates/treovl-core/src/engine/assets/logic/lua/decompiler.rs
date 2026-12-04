@@ -1950,14 +1950,39 @@ impl<'a> Decompiler<'a> {
             };
             s.names.push(self.f.locals[var].name.clone());
         }
-        let explist = self.take_register(base, header)?;
-        // consume the state and control values the explist leaves behind
-        for reg in (base + 1)..=(base + 2 + n_user) {
+        // The explist evaluates to n_user + 2 values (generator, state,
+        // control and the extra loop-variable slots, padded with nil).
+        // Collect the distinct expressions behind those registers,
+        // skipping the further results of a single call and trailing nils.
+        let mut explist: Vec<Expr> = Vec::new();
+        for reg in base..(base + n_user + 2) {
+            let p = self.reg_at(reg)?;
+            if !p.valid {
+                continue;
+            }
+            if p.call_base >= 0 {
+                // A further result of the call already captured at its base.
+                continue;
+            }
+            let e = self.take_register(reg, header)?;
+            explist.push(e);
+        }
+        while explist.len() > 1 {
+            if let Some(last) = explist.last()
+                && last.kind == ExprKind::Nil
+            {
+                explist.pop();
+                continue;
+            }
+            break;
+        }
+        // consume any registers still pending (further call results)
+        for reg in base..(base + n_user + 2) {
             if let Ok(p) = self.reg_at(reg) {
                 *p = Pending::default();
             }
         }
-        s.values.push(explist);
+        s.values = explist;
         self.expect_no_pending(header)?;
         let body = self.parse_block(body_start, body_end, tforloop_pc + 2)?;
         s.blocks.push(body);
@@ -2504,9 +2529,7 @@ impl<'a> Decompiler<'a> {
                     self.tok(name, 0);
                 }
                 self.tok("in", 0);
-                if !s.values.is_empty() {
-                    self.emit_expr(&s.values[0], 0);
-                }
+                self.emit_list(&s.values, 0, false);
                 self.tok("do", 0);
                 let block = s.blocks[0].clone();
                 self.emit_nested(&block, next_line, 0);
