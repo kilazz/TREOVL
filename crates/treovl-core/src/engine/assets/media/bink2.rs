@@ -175,6 +175,55 @@ fn idct_1d_at(block: &mut [i16; 64], base: usize, step: usize, shift: u32) {
     }
 }
 
+/// Read a unary value: count of `stop_bit`? Actually reads bits until a 1 (if stop_bit=1)
+/// or 0, up to `max`.
+pub fn get_unary(br: &mut BitReader, stop_bit: u32, max: u8) -> Result<u8> {
+    let mut n = 0u8;
+    while n < max {
+        let bit = br.read_bit()?;
+        if bit == stop_bit {
+            return Ok(n);
+        }
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// Decode quantiser delta (bink2g_decode_dq).
+pub fn decode_dq(br: &mut BitReader) -> Result<i32> {
+    let mut dq = get_unary(br, 1, 4)? as i32;
+    if dq == 3 {
+        dq += br.read_bit()? as i32;
+    } else if dq == 4 {
+        dq = 5 + br.read_bits(5)? as i32;
+    }
+    if dq != 0 && br.read_bit()? == 1 {
+        dq = -dq;
+    }
+    Ok(dq)
+}
+
+/// Walk a keyframe's MB grid, reading dq for each MB. Returns MB count.
+/// Validates bitstream sync; does not produce pixels.
+pub fn walk_keyframe_mb_grid(width: u32, height: u32, packet: &[u8]) -> Result<usize> {
+    let (_flags, _off, slices) = split_slices(packet)?;
+    let slice = slices.first().copied().unwrap_or(&packet[8..]);
+    let mut br = BitReader::new(slice);
+    let mb_cols = (width as usize).div_ceil(32);
+    let mb_rows = (height as usize).div_ceil(32);
+    let mut count = 0usize;
+    for _y in 0..mb_rows {
+        // reset per-row state (simplified)
+        for _x in 0..mb_cols {
+            // keyframe: type is INTRA, read dq for intra_q
+            let dq = decode_dq(&mut br)?;
+            let _ = dq;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 /// Decode a Bink 2 video packet (integer variant) into planes.
 pub fn decode_bink2_frame(
     width: u32,
@@ -227,5 +276,21 @@ mod tests {
         let pkt = vec![0u8; 16];
         let f = decode_bink2_frame(32, 32, &pkt, true).unwrap();
         assert_eq!(f.y.len(), 32 * 32);
+    }
+
+    #[test]
+    fn get_unary_reads_stop_bit() {
+        // bits LSB-first: 0,0,1 => count 2
+        let data = [0b00000100u8];
+        let mut br = BitReader::new(&data);
+        assert_eq!(get_unary(&mut br, 1, 10).unwrap(), 2);
+    }
+
+    #[test]
+    fn decode_dq_zero() {
+        // dq=0: first bit 1, then sign bit 0 => 0
+        let data = [0b00000001u8];
+        let mut br = BitReader::new(&data);
+        assert_eq!(decode_dq(&mut br).unwrap(), 0);
     }
 }
