@@ -798,8 +798,13 @@ fn draw_material_editor(
     ui.separator();
     if ed.dirty && ui.button_with_size("Save JSON", [100.0, 24.0]) {
         let text = serde_json::to_string_pretty(doc).unwrap_or_default();
+        let prev = std::fs::read(&*path).ok();
         match std::fs::write(&*path, text) {
             Ok(()) => {
+                if let Some(data) = prev {
+                    ed.undo_stack.push(data);
+                    ed.redo_stack.clear();
+                }
                 if let Some(dir) = project_dir.as_ref()
                     && let Ok(rel) = path.strip_prefix(dir)
                 {
@@ -812,6 +817,40 @@ fn draw_material_editor(
                 ed.message = "Material JSON saved".into();
             }
             Err(e) => ed.message = format!("Save failed: {e}"),
+        }
+    }
+    let undo_path = path.clone();
+    if !ed.undo_stack.is_empty()
+        && ui.button_with_size("Undo JSON", [90.0, 24.0])
+        && let Some(prev) = ed.undo_stack.pop()
+    {
+        if let Ok(current) = std::fs::read(&undo_path) {
+            ed.redo_stack.push(current);
+        }
+        if std::fs::write(&undo_path, &prev).is_ok()
+            && let Ok(text) = std::fs::read_to_string(&undo_path)
+            && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            ed.doc = Some((undo_path.clone(), val));
+            ed.dirty = false;
+            ed.message = "Undo applied".into();
+        }
+    }
+    ui.same_line();
+    if !ed.redo_stack.is_empty()
+        && ui.button_with_size("Redo JSON", [90.0, 24.0])
+        && let Some(next) = ed.redo_stack.pop()
+    {
+        if let Ok(current) = std::fs::read(&undo_path) {
+            ed.undo_stack.push(current);
+        }
+        if std::fs::write(&undo_path, &next).is_ok()
+            && let Ok(text) = std::fs::read_to_string(&undo_path)
+            && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            ed.doc = Some((undo_path.clone(), val));
+            ed.dirty = false;
+            ed.message = "Redo applied".into();
         }
     }
     ui.same_line();
@@ -1357,10 +1396,14 @@ pub(crate) fn draw_docked_workspace(
                                     ));
                             }
                             if wide_button(ui, "Undo") && !cutscene_editor.undo_stack.is_empty() {
-                                actions.borrow_mut().push(crate::state::GuiAction::UndoCutscene);
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::UndoCutscene);
                             }
                             if wide_button(ui, "Redo") && !cutscene_editor.redo_stack.is_empty() {
-                                actions.borrow_mut().push(crate::state::GuiAction::RedoCutscene);
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::RedoCutscene);
                             }
                             ui.text_disabled("Saves back to the loaded .omp");
                         }
@@ -1687,10 +1730,7 @@ fn draw_effects_tab(
         ui.text_disabled("No packs listed");
         return;
     }
-    ui.text_colored(
-        theme::accent::MINT,
-        format!("{} packs", editor.packs.len()),
-    );
+    ui.text_colored(theme::accent::MINT, format!("{} packs", editor.packs.len()));
     ui.child_window("##effect_packs")
         .size([0.0, 90.0])
         .build(ui, || {
@@ -1716,7 +1756,8 @@ fn draw_effects_tab(
     if editor.effects.is_empty() {
         return;
     }
-    ui.input_text("Filter##effect_filter", &mut editor.filter).build();
+    ui.input_text("Filter##effect_filter", &mut editor.filter)
+        .build();
     // The rows are copied so the list can change the selection while drawn.
     let needle = editor.filter.to_ascii_lowercase();
     let rows: Vec<(usize, u32, String, u8, usize, usize)> = editor
@@ -1742,9 +1783,8 @@ fn draw_effects_tab(
         .size([0.0, 220.0])
         .build(ui, || {
             for (index, id, name, flag, emitters, events) in &rows {
-                let label = format!(
-                    "{id}  {name}  flag {flag}  emitters {emitters}  events {events}"
-                );
+                let label =
+                    format!("{id}  {name}  flag {flag}  emitters {emitters}  events {events}");
                 let selected = editor.selected == Some(*index);
                 if ui.selectable_config(label).selected(selected).build() {
                     picked = Some(*index);
@@ -1769,7 +1809,13 @@ fn draw_effects_tab(
     let selected = editor
         .selected
         .and_then(|index| editor.effects.get(index))
-        .map(|effect| (effect.global_id, effect.emitters.len(), effect.event_count()));
+        .map(|effect| {
+            (
+                effect.global_id,
+                effect.emitters.len(),
+                effect.event_count(),
+            )
+        });
     let Some((global_id, emitters, events)) = selected else {
         ui.text_disabled("Select an effect to edit it");
         return;
@@ -1778,7 +1824,8 @@ fn draw_effects_tab(
         theme::accent::MINT,
         format!("Global id {global_id} | emitters {emitters} | events {events}"),
     );
-    ui.input_text("Name##effect_name", &mut editor.name_input).build();
+    ui.input_text("Name##effect_name", &mut editor.name_input)
+        .build();
     ui.input_int("Flag##effect_flag", &mut editor.flag_input);
     ui.text_disabled("Field 21 (name) and field 23 (flag) of the record");
     if wide_button(ui, "Save effect")
@@ -2012,11 +2059,9 @@ fn draw_effect_structure(
                         ui.input_text("Text##effect_field_text", &mut editor.field_text)
                             .build();
                         if wide_button(ui, "Set text") {
-                            Some(
-                                treovl_core::engine::format::write_length_prefixed_string(
-                                    &editor.field_text,
-                                ),
-                            )
+                            Some(treovl_core::engine::format::write_length_prefixed_string(
+                                &editor.field_text,
+                            ))
                         } else {
                             None
                         }
@@ -2129,13 +2174,22 @@ fn draw_actions_section(
     if editor.action_has_max {
         ui.input_int("Max simultaneous##action_max", &mut editor.action_max_sim);
     }
-    ui.checkbox("Has next delay##action_has_delay", &mut editor.action_has_delay);
+    ui.checkbox(
+        "Has next delay##action_has_delay",
+        &mut editor.action_has_delay,
+    );
     if editor.action_has_delay {
         ui.input_float("Next delay##action_delay", &mut editor.action_next_delay);
     }
-    ui.checkbox("Has delay spread##action_has_spread", &mut editor.action_has_spread);
+    ui.checkbox(
+        "Has delay spread##action_has_spread",
+        &mut editor.action_has_spread,
+    );
     if editor.action_has_spread {
-        ui.input_float("Delay spread##action_spread", &mut editor.action_next_delay_spread);
+        ui.input_float(
+            "Delay spread##action_spread",
+            &mut editor.action_next_delay_spread,
+        );
     }
     if wide_button(ui, "Save action properties")
         && let Some(pack) = editor.loaded.clone()
@@ -2233,7 +2287,10 @@ fn draw_actions_section(
         .and_then(|id| action.events.iter().find(|event| event.id == id))
         .cloned();
     if let Some(event) = &selected_event {
-        ui.text_colored(theme::accent::MINT, format!("Event {}  {}", event.id, event.name));
+        ui.text_colored(
+            theme::accent::MINT,
+            format!("Event {}  {}", event.id, event.name),
+        );
         if wide_button(ui, "Duplicate event")
             && let Some(pack) = editor.loaded.clone()
         {
@@ -2292,77 +2349,75 @@ fn draw_actions_section(
             .map(|field| field.id)
             && let Some(field) = fields.iter().find(|field| field.id == field_id).cloned()
         {
-                if field.id == 1 {
-                    ui.text_disabled("Field 1 is the record id of the list and is read-only");
-                } else {
-                    let payload = match field.kind {
-                        treovl_core::engine::assets::logic::effect::FieldKind::Number => {
-                            ui.input_int("Int##action_field_int", &mut editor.field_int);
-                            let mut value = None;
-                            if wide_button(ui, "Set int") {
-                                value = Some(editor.field_int.to_le_bytes().to_vec());
-                            }
-                            ui.input_float("Float##action_field_float", &mut editor.field_float);
-                            if wide_button(ui, "Set float") {
-                                value = Some(editor.field_float.to_le_bytes().to_vec());
-                            }
-                            value
+            if field.id == 1 {
+                ui.text_disabled("Field 1 is the record id of the list and is read-only");
+            } else {
+                let payload = match field.kind {
+                    treovl_core::engine::assets::logic::effect::FieldKind::Number => {
+                        ui.input_int("Int##action_field_int", &mut editor.field_int);
+                        let mut value = None;
+                        if wide_button(ui, "Set int") {
+                            value = Some(editor.field_int.to_le_bytes().to_vec());
                         }
-                        treovl_core::engine::assets::logic::effect::FieldKind::Vec3 => {
-                            ui.input_float("X##action_field_x", &mut editor.field_vec3[0]);
-                            ui.input_float("Y##action_field_y", &mut editor.field_vec3[1]);
-                            ui.input_float("Z##action_field_z", &mut editor.field_vec3[2]);
-                            if wide_button(ui, "Set vec3") {
-                                let mut value = Vec::with_capacity(12);
-                                for axis in editor.field_vec3 {
-                                    value.extend_from_slice(&axis.to_le_bytes());
-                                }
-                                Some(value)
-                            } else {
-                                None
-                            }
+                        ui.input_float("Float##action_field_float", &mut editor.field_float);
+                        if wide_button(ui, "Set float") {
+                            value = Some(editor.field_float.to_le_bytes().to_vec());
                         }
-                        treovl_core::engine::assets::logic::effect::FieldKind::Text => {
-                            ui.input_text("Text##action_field_text", &mut editor.field_text)
-                                .build();
-                            if wide_button(ui, "Set text") {
-                                Some(
-                                    treovl_core::engine::format::write_length_prefixed_string(
-                                        &editor.field_text,
-                                    ),
-                                )
-                            } else {
-                                None
+                        value
+                    }
+                    treovl_core::engine::assets::logic::effect::FieldKind::Vec3 => {
+                        ui.input_float("X##action_field_x", &mut editor.field_vec3[0]);
+                        ui.input_float("Y##action_field_y", &mut editor.field_vec3[1]);
+                        ui.input_float("Z##action_field_z", &mut editor.field_vec3[2]);
+                        if wide_button(ui, "Set vec3") {
+                            let mut value = Vec::with_capacity(12);
+                            for axis in editor.field_vec3 {
+                                value.extend_from_slice(&axis.to_le_bytes());
                             }
-                        }
-                        treovl_core::engine::assets::logic::effect::FieldKind::Byte => {
-                            ui.input_int("Byte##action_field_byte", &mut editor.field_int);
-                            if wide_button(ui, "Set byte") {
-                                Some(vec![editor.field_int.clamp(0, 255) as u8])
-                            } else {
-                                None
-                            }
-                        }
-                        _ => {
-                            ui.text_disabled("Read-only field");
+                            Some(value)
+                        } else {
                             None
                         }
-                    };
-                    if let (Some(payload), Some(event)) = (payload, selected_event.clone())
-                        && let Some(pack) = editor.loaded.clone()
-                    {
-                        actions.borrow_mut().push(GuiAction::EditActionOp {
-                            pack,
-                            id: action.global_id,
-                            op: ActionOp::SetEventField {
-                                event: event.id,
-                                field: field.id,
-                                payload,
-                            },
-                        });
                     }
+                    treovl_core::engine::assets::logic::effect::FieldKind::Text => {
+                        ui.input_text("Text##action_field_text", &mut editor.field_text)
+                            .build();
+                        if wide_button(ui, "Set text") {
+                            Some(treovl_core::engine::format::write_length_prefixed_string(
+                                &editor.field_text,
+                            ))
+                        } else {
+                            None
+                        }
+                    }
+                    treovl_core::engine::assets::logic::effect::FieldKind::Byte => {
+                        ui.input_int("Byte##action_field_byte", &mut editor.field_int);
+                        if wide_button(ui, "Set byte") {
+                            Some(vec![editor.field_int.clamp(0, 255) as u8])
+                        } else {
+                            None
+                        }
+                    }
+                    _ => {
+                        ui.text_disabled("Read-only field");
+                        None
+                    }
+                };
+                if let (Some(payload), Some(event)) = (payload, selected_event.clone())
+                    && let Some(pack) = editor.loaded.clone()
+                {
+                    actions.borrow_mut().push(GuiAction::EditActionOp {
+                        pack,
+                        id: action.global_id,
+                        op: ActionOp::SetEventField {
+                            event: event.id,
+                            field: field.id,
+                            payload,
+                        },
+                    });
                 }
             }
+        }
     }
     // Event name edit via field 2 (kept for convenience).
     if let Some(event) = selected_event {

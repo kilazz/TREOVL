@@ -422,6 +422,10 @@ pub(crate) struct MaterialEditorState {
     pub(crate) doc: Option<(PathBuf, serde_json::Value)>,
     pub(crate) dirty: bool,
     pub(crate) message: String,
+    /// In-memory snapshots of the material JSON before each save (for Undo).
+    pub(crate) undo_stack: Vec<Vec<u8>>,
+    /// Snapshots restored by Redo.
+    pub(crate) redo_stack: Vec<Vec<u8>>,
     /// Diffuse / normal / mask previews, uploaded by the runtime.
     pub(crate) previews: [TexturePreview; 3],
     /// Shaded sphere preview using the shipped mesh shader.
