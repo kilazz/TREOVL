@@ -4818,6 +4818,20 @@ payload size and footer CRC; putting the untouched record back reproduces the
 source file (`effect_rename_roundtrip`). The rebuild covers effect and action
 records only: other record families use container tables the generic parser
 reads lossily, so they are left to their own readers.
+Nested edits walk the same way: an effect keeps its particle types in field
+1 under field 30 as a wrapped list `{10 next id, 1 -> records}`, and every
+particle type keeps its events in field 50 the same way. `set_emitter_field`,
+`set_event_field`, `remove_emitter`, `remove_event`, `duplicate_emitter`,
+`duplicate_event` and `set_action_event_field` rebuild only the lists they
+touch; an untouched effect is byte-identical after the walk (692 shipped
+effects rebuilt through both nested lists, `shipped_effects_rebuild_nested_byte_exact`).
+The empty event list is stored two ways in the shipped data (`01 01 00 00`
+and a wrapper whose body is one zero byte); both are kept as they are.
+CLI: `effect-set-field <PACK> <EFFECT> --emitter N [--event N] --field N
+--int/--float/--text VALUE <OUT>`. Field 1 of a particle type or an event is
+its identity in the list: editing it renames nothing and detaches every
+reference, so editors should show it read-only.
+
 The ImGui `Effects` tab lists the packs of `<game>/Resources`, loads the
 selected one and edits the name (field 21) and flag (field 23) of an effect;
 `Save effect` writes the pack in place with the same rebuild as `effect-edit`.

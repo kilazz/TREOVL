@@ -1034,6 +1034,267 @@ pub fn replace_record_in_pack(
     bail!("the pack has no record of class 0x{class:08X} with global id {global_id}")
 }
 
+/// Field 1 of a record of `class`, which is its id in the owning list.
+fn record_id(blob: &[u8], class: u32) -> Option<i32> {
+    let (stored_class, fields) = parse_typed_container(blob).ok()?;
+    if stored_class != class {
+        return None;
+    }
+    field(&fields, 1).and_then(read_i32)
+}
+
+fn is_emitter_record(blob: &[u8], id: i32) -> bool {
+    record_id(blob, EMITTER_CLASS) == Some(id)
+}
+
+fn is_event_record(blob: &[u8], id: i32) -> bool {
+    record_id(blob, EVENT_CLASS) == Some(id)
+}
+
+/// The records of a wrapped list `{10 next id, 1 -> records}`, ids kept.
+fn wrapped_entries(payload: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
+    // An empty wrapped list is stored as the one entry marker itself.
+    if is_empty_wrapped_list(payload) {
+        return Ok(Vec::new());
+    }
+    let wrapper = raw_list(payload)
+        .ok_or_else(|| anyhow::anyhow!("a wrapped record list is not a list"))?;
+    let inner = field(&wrapper, 1)
+        .ok_or_else(|| anyhow::anyhow!("a wrapped record list has no entry 1"))?;
+    // `wrapped_records` treats a body shorter than two bytes as no records.
+    if inner.len() <= 1 {
+        return Ok(Vec::new());
+    }
+    raw_list(inner)
+        .ok_or_else(|| anyhow::anyhow!("the entries of a wrapped list are not a list"))
+}
+
+/// Put edited entries back into their wrapper, keeping the other fields.
+fn rebuild_wrapped(payload: &[u8], entries: &[(u32, Vec<u8>)]) -> Result<Vec<u8>> {
+    // The shipped empty list is the marker itself; keep it verbatim.
+    if is_empty_wrapped_list(payload) {
+        return Ok(payload.to_vec());
+    }
+    let mut wrapper = raw_list(payload)
+        .ok_or_else(|| anyhow::anyhow!("a wrapped record list is not a list"))?;
+    let Some(entry) = wrapper.iter_mut().find(|(id, _)| *id == 1) else {
+        bail!("a wrapped record list has no entry 1");
+    };
+    // An emptied list keeps the one byte body the shipped records use for it.
+    entry.1 = if entries.is_empty() {
+        vec![0]
+    } else {
+        build_chunk_from_elements(false, entries)
+    };
+    Ok(build_chunk_from_elements(false, &wrapper))
+}
+
+/// Edit the particle types of an effect record and rebuild it.
+fn map_emitters(
+    record: &[u8],
+    edit: impl FnOnce(&mut Vec<(u32, Vec<u8>)>) -> Result<()>,
+) -> Result<Vec<u8>> {
+    let (class, mut fields) = parse_typed_container(record)?;
+    let position = fields
+        .iter()
+        .position(|(id, _)| *id == 1)
+        .ok_or_else(|| anyhow::anyhow!("the effect record has no field 1"))?;
+    let (outer_magic, mut outer) = parse_chunk_elements(&fields[position].1)?;
+    let emitters = outer
+        .iter()
+        .position(|(id, _)| *id == 30)
+        .ok_or_else(|| anyhow::anyhow!("the effect payload has no field 30"))?;
+    let payload = outer[emitters].1.clone();
+    let mut entries = wrapped_entries(&payload)?;
+    edit(&mut entries)?;
+    outer[emitters].1 = rebuild_wrapped(&payload, &entries)?;
+    fields[position].1 = build_chunk_from_elements(outer_magic, &outer);
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Edit the events of one particle type and rebuild the effect record.
+fn map_events(
+    record: &[u8],
+    emitter_id: i32,
+    edit: impl FnOnce(&mut Vec<(u32, Vec<u8>)>) -> Result<()>,
+) -> Result<Vec<u8>> {
+    map_emitters(record, |entries| {
+        let entry = entries
+            .iter_mut()
+            .find(|(_, blob)| is_emitter_record(blob, emitter_id))
+            .ok_or_else(|| anyhow::anyhow!("the effect has no particle type {emitter_id}"))?;
+        let (class, mut fields) = parse_typed_container(&entry.1)?;
+        let position = fields
+            .iter()
+            .position(|(id, _)| *id == 50)
+            .ok_or_else(|| anyhow::anyhow!("particle type {emitter_id} has no event list"))?;
+        let payload = fields[position].1.clone();
+        let mut events = wrapped_entries(&payload)?;
+        edit(&mut events)?;
+        fields[position].1 = rebuild_wrapped(&payload, &events)?;
+        entry.1 = build_typed_container(class, &fields);
+        Ok(())
+    })
+}
+
+/// Replace one field (number, vec3, colour or text payload) of a particle type.
+pub fn set_emitter_field(
+    record: &[u8],
+    emitter_id: i32,
+    field_id: u32,
+    payload: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    map_emitters(record, |entries| {
+        let entry = entries
+            .iter_mut()
+            .find(|(_, blob)| is_emitter_record(blob, emitter_id))
+            .ok_or_else(|| anyhow::anyhow!("the effect has no particle type {emitter_id}"))?;
+        entry.1 = set_record_field(&entry.1, field_id, payload)?;
+        Ok(())
+    })
+}
+
+/// Replace one field of an event inside a particle type.
+pub fn set_event_field(
+    record: &[u8],
+    emitter_id: i32,
+    event_id: i32,
+    field_id: u32,
+    payload: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    map_events(record, emitter_id, |entries| {
+        let entry = entries
+            .iter_mut()
+            .find(|(_, blob)| is_event_record(blob, event_id))
+            .ok_or_else(|| anyhow::anyhow!("particle type {emitter_id} has no event {event_id}"))?;
+        entry.1 = set_record_field(&entry.1, field_id, payload)?;
+        Ok(())
+    })
+}
+
+/// Drop a particle type from an effect.
+pub fn remove_emitter(record: &[u8], emitter_id: i32) -> Result<Vec<u8>> {
+    let mut removed = false;
+    let edited = map_emitters(record, |entries| {
+        let before = entries.len();
+        entries.retain(|(_, blob)| !is_emitter_record(blob, emitter_id));
+        removed = entries.len() != before;
+        Ok(())
+    })?;
+    if !removed {
+        bail!("the effect has no particle type {emitter_id}");
+    }
+    Ok(edited)
+}
+
+/// Drop an event from a particle type.
+pub fn remove_event(record: &[u8], emitter_id: i32, event_id: i32) -> Result<Vec<u8>> {
+    let mut removed = false;
+    let edited = map_events(record, emitter_id, |entries| {
+        let before = entries.len();
+        entries.retain(|(_, blob)| !is_event_record(blob, event_id));
+        removed = entries.len() != before;
+        Ok(())
+    })?;
+    if !removed {
+        bail!("particle type {emitter_id} has no event {event_id}");
+    }
+    Ok(edited)
+}
+
+/// Copy a particle type under the next free id (field 1 and the entry key).
+pub fn duplicate_emitter(record: &[u8], emitter_id: i32) -> Result<Vec<u8>> {
+    map_emitters(record, |entries| {
+        let source = entries
+            .iter()
+            .find(|(_, blob)| is_emitter_record(blob, emitter_id))
+            .map(|(_, blob)| blob.clone())
+            .ok_or_else(|| anyhow::anyhow!("the effect has no particle type {emitter_id}"))?;
+        let next_id = entries
+            .iter()
+            .filter_map(|(_, blob)| record_id(blob, EMITTER_CLASS))
+            .max()
+            .unwrap_or(emitter_id)
+            + 1;
+        let next_key = entries.iter().map(|(key, _)| *key).max().unwrap_or(0) + 1;
+        let copy = set_record_field(&source, 1, Some(&next_id.to_le_bytes()))?;
+        entries.push((next_key, copy));
+        Ok(())
+    })
+}
+
+/// Copy an event of a particle type under the next free event id.
+pub fn duplicate_event(record: &[u8], emitter_id: i32, event_id: i32) -> Result<Vec<u8>> {
+    map_events(record, emitter_id, |entries| {
+        let source = entries
+            .iter()
+            .find(|(_, blob)| is_event_record(blob, event_id))
+            .map(|(_, blob)| blob.clone())
+            .ok_or_else(|| anyhow::anyhow!("particle type {emitter_id} has no event {event_id}"))?;
+        let next_id = entries
+            .iter()
+            .filter_map(|(_, blob)| record_id(blob, EVENT_CLASS))
+            .max()
+            .unwrap_or(event_id)
+            + 1;
+        let next_key = entries.iter().map(|(key, _)| *key).max().unwrap_or(0) + 1;
+        let copy = set_record_field(&source, 1, Some(&next_id.to_le_bytes()))?;
+        entries.push((next_key, copy));
+        Ok(())
+    })
+}
+
+/// Replace one field of an event of a sound action (field 40 list).
+pub fn set_action_event_field(
+    record: &[u8],
+    event_id: i32,
+    field_id: u32,
+    payload: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    let (class, mut fields) = parse_typed_container(record)?;
+    let position = fields
+        .iter()
+        .position(|(id, _)| *id == 40)
+        .ok_or_else(|| anyhow::anyhow!("the action record has no field 40"))?;
+    let (holder_magic, mut holder) = parse_chunk_elements(&fields[position].1)?;
+    let wrap_position = holder
+        .iter()
+        .position(|(id, _)| *id == 1)
+        .ok_or_else(|| anyhow::anyhow!("the action event list has no entry 1"))?;
+    let payload_bytes = holder[wrap_position].1.clone();
+    let mut entries = wrapped_entries(&payload_bytes)?;
+    let entry = entries
+        .iter_mut()
+        .find(|(_, blob)| is_event_record(blob, event_id))
+        .ok_or_else(|| anyhow::anyhow!("the action has no event {event_id}"))?;
+    entry.1 = set_record_field(&entry.1, field_id, payload)?;
+    holder[wrap_position].1 = rebuild_wrapped(&payload_bytes, &entries)?;
+    fields[position].1 = build_chunk_from_elements(holder_magic, &holder);
+    Ok(build_typed_container(class, &fields))
+}
+
+/// Rebuild an effect record through its nested lists, byte for byte.
+///
+/// This is the identity every nested edit relies on: an untouched record is
+/// written back exactly as it was read.
+pub fn rebuild_nested(record: &[u8]) -> Result<Vec<u8>> {
+    map_emitters(record, |entries| {
+        for (_, blob) in entries.iter_mut() {
+            let Ok((class, mut fields)) = parse_typed_container(blob) else {
+                continue;
+            };
+            let Some(position) = fields.iter().position(|(id, _)| *id == 50) else {
+                continue;
+            };
+            let payload = fields[position].1.clone();
+            let events = wrapped_entries(&payload)?;
+            fields[position].1 = rebuild_wrapped(&payload, &events)?;
+            *blob = build_typed_container(class, &fields);
+        }
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1422,5 +1683,62 @@ mod tests {
         let restored =
             replace_record_in_pack(&edited, EFFECT_CLASS, effect.global_id, &original).unwrap();
         assert_eq!(restored, data);
+    }
+    #[test]
+    fn emitter_and_event_fields_are_editable() {
+        let record = effect_record();
+        let edited = set_emitter_field(&record, 2, 52, Some(&number(9))).unwrap();
+        assert_eq!(parse_effect(&edited, "E").unwrap().emitters[0].image_min(), Some(9));
+        let edited = set_event_field(&record, 2, 1, 2, Some(&text("Boom"))).unwrap();
+        assert_eq!(
+            parse_effect(&edited, "E").unwrap().emitters[0].events[0].name,
+            "Boom"
+        );
+        assert!(set_event_field(&record, 2, 7, 2, Some(&text("X"))).is_err());
+    }
+
+    #[test]
+    fn emitters_and_events_can_be_copied_and_removed() {
+        let record = effect_record();
+        let copied = duplicate_emitter(&record, 2).unwrap();
+        let effect = parse_effect(&copied, "E").unwrap();
+        assert_eq!(effect.emitters.len(), 2);
+        assert_eq!(effect.emitters[1].id, 3);
+        let removed = remove_emitter(&copied, 3).unwrap();
+        assert_eq!(parse_effect(&removed, "E").unwrap().emitters.len(), 1);
+        assert!(remove_emitter(&record, 9).is_err());
+        let copied_event = duplicate_event(&record, 2, 1).unwrap();
+        let effect = parse_effect(&copied_event, "E").unwrap();
+        assert_eq!(effect.emitters[0].events.len(), 2);
+        assert_eq!(effect.emitters[0].events[1].id, 2);
+        let removed = remove_event(&copied_event, 2, 2).unwrap();
+        assert_eq!(
+            parse_effect(&removed, "E").unwrap().emitters[0].events.len(),
+            1
+        );
+    }
+
+    #[test]
+    #[ignore = "requires FXlibrary.prp from the shipped game"]
+    fn shipped_effects_rebuild_nested_byte_exact() {
+        let path = treovl_base::data::test_game_root()
+            .join("Resources")
+            .join("FXlibrary.prp");
+        let data = std::fs::read(&path).unwrap();
+        let mut checked = 0;
+        for stored in records_of_pack(&data).unwrap() {
+            if stored.class != EFFECT_CLASS {
+                continue;
+            }
+            assert_eq!(
+                rebuild_nested(&stored.blob).unwrap(),
+                stored.blob,
+                "nested rebuild {}",
+                stored.name
+            );
+            checked += 1;
+        }
+        println!("effects rebuilt through nested lists: {checked}");
+        assert!(checked > 0);
     }
 }

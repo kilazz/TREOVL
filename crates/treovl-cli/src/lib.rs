@@ -422,6 +422,33 @@ pub enum Commands {
             /// Output pack (may be the input)
             output: PathBuf,
         },
+        /// Set one field of a particle type or of one of its events
+        EffectSetField {
+            /// Pack file (.prp / .psp)
+            pack: PathBuf,
+            /// Global id of the effect record (field 22)
+            effect: u32,
+            /// Particle type id (field 1 of the particle record)
+            #[arg(long)]
+            emitter: i32,
+            /// Event id; without it the field belongs to the particle type
+            #[arg(long)]
+            event: Option<i32>,
+            /// Field id to replace
+            #[arg(long)]
+            field: u32,
+            /// New value as a 32 bit integer
+            #[arg(long, allow_hyphen_values = true)]
+            int: Option<i32>,
+            /// New value as a 32 bit float
+            #[arg(long, allow_hyphen_values = true)]
+            float: Option<f32>,
+            /// New value as a length prefixed string
+            #[arg(long)]
+            text: Option<String>,
+            /// Output pack (may be the input)
+            output: PathBuf,
+        },
         /// Set one string of a .8ld table and write it enciphered again
         SetL10nString {
         /// Language/*.8ld file
@@ -1636,6 +1663,45 @@ pub fn handle_cli() -> Result<()> {
                 "[+] record 0x{class:08X} id={id} name={:?} flag={:?} -> {}",
                 name,
                 flag,
+                output.display()
+            );
+        }
+        Commands::EffectSetField {
+            pack,
+            effect,
+            emitter,
+            event,
+            field,
+            int,
+            float,
+            text,
+            output,
+        } => {
+            use treovl_core::engine::assets::logic::effect::{
+                EFFECT_CLASS, record_of_pack, replace_record_in_pack, set_emitter_field,
+                set_event_field,
+            };
+            let payload = match (int, float, text) {
+                (Some(value), None, None) => value.to_le_bytes().to_vec(),
+                (None, Some(value), None) => value.to_le_bytes().to_vec(),
+                (None, None, Some(value)) => {
+                    treovl_core::engine::format::write_length_prefixed_string(&value)
+                }
+                _ => anyhow::bail!("give exactly one of --int, --float or --text"),
+            };
+            let data = fs::read(&pack).with_context(|| format!("read {}", pack.display()))?;
+            let record = record_of_pack(&data, EFFECT_CLASS, effect)?;
+            let edited = match event {
+                Some(event) => set_event_field(&record, emitter, event, field, Some(&payload))?,
+                None => set_emitter_field(&record, emitter, field, Some(&payload))?,
+            };
+            let pack_bytes = replace_record_in_pack(&data, EFFECT_CLASS, effect, &edited)?;
+            fs::write(&output, &pack_bytes)?;
+            println!(
+                "[+] effect {effect} particle {emitter}{} field {field} -> {}",
+                event
+                    .map(|event| format!(" event {event}"))
+                    .unwrap_or_default(),
                 output.display()
             );
         }
