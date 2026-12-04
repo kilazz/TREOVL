@@ -14,7 +14,7 @@ use crate::{actions::chunk_rel_path, i18n, scene, theme, ui::fix_mojibake};
 mod actions;
 mod viewport;
 
-pub(crate) use actions::{CutsceneOp, GuiAction, QuestField};
+pub(crate) use actions::{CutsceneOp, EffectOp, GuiAction, QuestField};
 pub(crate) use viewport::*;
 #[derive(Default)]
 pub(crate) struct LogBuffer {
@@ -287,6 +287,20 @@ pub(crate) struct EffectsEditorState {
     pub(crate) name_input: String,
     pub(crate) flag_input: i32,
     pub(crate) status: String,
+    /// Selected particle type (field 1) and event (field 1 of the event list).
+    pub(crate) emitter_selected: Option<i32>,
+    pub(crate) event_selected: Option<i32>,
+    /// Field being edited and one draft value per kind.
+    pub(crate) field_selected: Option<u32>,
+    pub(crate) field_int: i32,
+    pub(crate) field_float: f32,
+    pub(crate) field_vec3: [f32; 3],
+    pub(crate) field_text: String,
+    /// Selected sound action (global id) and one of its events.
+    pub(crate) action_selected: Option<u32>,
+    pub(crate) action_event_selected: Option<i32>,
+    /// Copy the untouched pack next to it before the first write.
+    pub(crate) backup: bool,
 }
 
 pub(crate) struct CutsceneEditorState {
@@ -586,7 +600,10 @@ impl App {
             library_filter: String::new(),
             localization_filter: String::new(),
             library_kind: treovl_core::engine::project::LibraryKind::Mesh,
-            effects_editor: EffectsEditorState::default(),
+            effects_editor: EffectsEditorState {
+                backup: true,
+                ..EffectsEditorState::default()
+            },
             selected_quest: None,
             selected_library_asset: None,
             quest_edit_fields: std::array::from_fn(|_| String::new()),

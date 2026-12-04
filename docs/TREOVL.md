@@ -4836,6 +4836,14 @@ The ImGui `Effects` tab lists the packs of `<game>/Resources`, loads the
 selected one and edits the name (field 21) and flag (field 23) of an effect;
 `Save effect` writes the pack in place with the same rebuild as `effect-edit`.
 Actions are counted and listed alongside effects but are not edited yet.
+
+The same tab now walks a selected effect: particle types, their events, and
+the fields of whichever is selected. Fields are edited by kind (int, float,
+vec3, text, byte); field 1 is shown read-only because it is the record id.
+Particle types and events can be duplicated or removed. Sound actions have
+their own list and an event name (field 2) can be renamed there. Before the
+first write the untouched pack is kept next to it as
+`<pack>.treovl.bak` (the checkbox turns this off); there is no undo.
 `assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
 `Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
 write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow

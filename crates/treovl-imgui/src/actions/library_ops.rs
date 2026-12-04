@@ -80,25 +80,88 @@ impl App {
                     let record = set_record_name(&record, &name)?;
                     let record = set_record_field(&record, 23, Some(&[flag]))?;
                     let edited = replace_record_in_pack(&data, EFFECT_CLASS, id, &record)?;
+                    self.backup_effects_pack(&pack, &data);
                     std::fs::write(&pack, edited)?;
                     Ok(())
                 })();
                 match result {
                     Ok(()) => {
                         self.log(format!("[+] Effect {id} saved to {}", pack.display()));
-                        self.load_effects_pack(&pack);
-                        let index = self
-                            .effects_editor
-                            .effects
-                            .iter()
-                            .position(|effect| effect.global_id == id);
-                        self.effects_editor.selected = index;
-                        if let Some(effect) = index.and_then(|i| self.effects_editor.effects.get(i)) {
-                            self.effects_editor.name_input = effect.name.clone();
-                            self.effects_editor.flag_input = effect.flag as i32;
-                        }
+                        self.reload_effects_pack(&pack, id);
                     }
                     Err(e) => self.log(format!("[!] Effect save failed: {e}")),
+                }
+            }
+            GuiAction::EditEffect { pack, id, op } => {
+                use crate::state::EffectOp;
+                use treovl_core::engine::assets::logic::effect::{
+                    EFFECT_CLASS, duplicate_emitter, duplicate_event, record_of_pack, remove_emitter,
+                    remove_event, replace_record_in_pack, set_emitter_field, set_event_field,
+                };
+                let result = (|| -> anyhow::Result<()> {
+                    let data = std::fs::read(&pack)?;
+                    let record = record_of_pack(&data, EFFECT_CLASS, id)?;
+                    let edited = match &op {
+                        EffectOp::SetEmitterField {
+                            emitter,
+                            field,
+                            payload,
+                        } => set_emitter_field(&record, *emitter, *field, Some(payload))?,
+                        EffectOp::SetEventField {
+                            emitter,
+                            event,
+                            field,
+                            payload,
+                        } => set_event_field(&record, *emitter, *event, *field, Some(payload))?,
+                        EffectOp::RemoveEmitter { emitter } => remove_emitter(&record, *emitter)?,
+                        EffectOp::DuplicateEmitter { emitter } => {
+                            duplicate_emitter(&record, *emitter)?
+                        }
+                        EffectOp::RemoveEvent { emitter, event } => {
+                            remove_event(&record, *emitter, *event)?
+                        }
+                        EffectOp::DuplicateEvent { emitter, event } => {
+                            duplicate_event(&record, *emitter, *event)?
+                        }
+                    };
+                    let edited = replace_record_in_pack(&data, EFFECT_CLASS, id, &edited)?;
+                    self.backup_effects_pack(&pack, &data);
+                    std::fs::write(&pack, edited)?;
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => {
+                        self.log(format!("[+] Effect {id} edited in {}", pack.display()));
+                        self.reload_effects_pack(&pack, id);
+                    }
+                    Err(e) => self.log(format!("[!] Effect edit failed: {e}")),
+                }
+            }
+            GuiAction::EditAction {
+                pack,
+                id,
+                event,
+                field,
+                payload,
+            } => {
+                use treovl_core::engine::assets::logic::effect::{
+                    ACTION_CLASS, record_of_pack, replace_record_in_pack, set_action_event_field,
+                };
+                let result = (|| -> anyhow::Result<()> {
+                    let data = std::fs::read(&pack)?;
+                    let record = record_of_pack(&data, ACTION_CLASS, id)?;
+                    let edited = set_action_event_field(&record, event, field, Some(&payload))?;
+                    let edited = replace_record_in_pack(&data, ACTION_CLASS, id, &edited)?;
+                    self.backup_effects_pack(&pack, &data);
+                    std::fs::write(&pack, edited)?;
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => {
+                        self.log(format!("[+] Action {id} edited in {}", pack.display()));
+                        self.load_effects_pack(&pack);
+                    }
+                    Err(e) => self.log(format!("[!] Action edit failed: {e}")),
                 }
             }
             GuiAction::SetQuestField {
@@ -169,6 +232,51 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Keep the untouched pack once, next to it, before the first write.
+    fn backup_effects_pack(&self, pack: &std::path::Path, data: &[u8]) {
+        if !self.effects_editor.backup {
+            return;
+        }
+        let name = pack
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let backup = pack.with_file_name(format!("{name}.treovl.bak"));
+        if backup.exists() {
+            return;
+        }
+        if let Err(e) = std::fs::write(&backup, data) {
+            self.log(format!("[!] Backup failed: {e}"));
+        }
+    }
+
+    /// Reload the pack and keep the edited effect and its selection visible.
+    fn reload_effects_pack(&mut self, pack: &std::path::Path, id: u32) {
+        let emitter = self.effects_editor.emitter_selected;
+        let event = self.effects_editor.event_selected;
+        self.load_effects_pack(pack);
+        let index = self
+            .effects_editor
+            .effects
+            .iter()
+            .position(|effect| effect.global_id == id);
+        self.effects_editor.selected = index;
+        let Some(effect) = index.and_then(|index| self.effects_editor.effects.get(index)) else {
+            return;
+        };
+        let name = effect.name.clone();
+        let flag = effect.flag;
+        let emitter = emitter.filter(|id| effect.emitter(*id).is_some());
+        let event = emitter
+            .and_then(|id| effect.emitter(id))
+            .and_then(|emitter| event.filter(|id| emitter.events.iter().any(|event| event.id == *id)));
+        self.effects_editor.name_input = name;
+        self.effects_editor.flag_input = flag as i32;
+        self.effects_editor.emitter_selected = emitter;
+        self.effects_editor.event_selected = event;
+        self.effects_editor.field_selected = None;
     }
 
     /// Read one pack's effects and actions into the effects editor.

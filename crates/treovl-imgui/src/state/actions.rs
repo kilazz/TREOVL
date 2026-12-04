@@ -74,6 +74,36 @@ pub(crate) enum CutsceneOp {
 /// Real commands queued from menus/toolbox and executed at frame start.
 /// Every variant performs actual work (or opens a native file dialog), unlike
 /// the old log-only placeholders.
+/// A structural edit of one effect record.
+#[derive(Clone, Debug)]
+pub(crate) enum EffectOp {
+    SetEmitterField {
+        emitter: i32,
+        field: u32,
+        payload: Vec<u8>,
+    },
+    SetEventField {
+        emitter: i32,
+        event: i32,
+        field: u32,
+        payload: Vec<u8>,
+    },
+    RemoveEmitter {
+        emitter: i32,
+    },
+    DuplicateEmitter {
+        emitter: i32,
+    },
+    RemoveEvent {
+        emitter: i32,
+        event: i32,
+    },
+    DuplicateEvent {
+        emitter: i32,
+        event: i32,
+    },
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum GuiAction {
     OpenAssetsFolder,
@@ -221,6 +251,20 @@ pub(crate) enum GuiAction {
         id: u32,
         name: String,
         flag: u8,
+    },
+    /// One structural edit inside an effect record.
+    EditEffect {
+        pack: PathBuf,
+        id: u32,
+        op: EffectOp,
+    },
+    /// Write one field of a sound action event back into its pack.
+    EditAction {
+        pack: PathBuf,
+        id: u32,
+        event: i32,
+        field: u32,
+        payload: Vec<u8>,
     },
     SetQuestField {
         index: usize,

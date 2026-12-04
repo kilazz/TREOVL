@@ -1785,4 +1785,341 @@ fn draw_effects_tab(
             flag: editor.flag_input.clamp(0, 255) as u8,
         });
     }
+    ui.checkbox(
+        "Backup the pack before the first write##effect_backup",
+        &mut editor.backup,
+    );
+    ui.separator();
+    draw_effect_structure(ui, editor, actions);
+    ui.separator();
+    draw_actions_section(ui, editor, actions);
+}
+
+/// One field of a particle type or an event, as the panel shows it.
+fn effect_field_preview(field: &treovl_core::engine::assets::logic::effect::Field) -> String {
+    use treovl_core::engine::assets::logic::effect::FieldKind;
+    match field.kind {
+        FieldKind::Number => format!("{} / {}", field.as_int, field.as_float),
+        FieldKind::Vec3 => format!(
+            "[{:.3}, {:.3}, {:.3}]",
+            field.vec3[0], field.vec3[1], field.vec3[2]
+        ),
+        FieldKind::Text => field.text.clone(),
+        FieldKind::Byte => format!("{}", field.byte),
+        _ => format!("{} bytes", field.size),
+    }
+}
+
+/// Particle types, their events and the fields of whichever is selected.
+fn draw_effect_structure(
+    ui: &Ui,
+    editor: &mut crate::state::EffectsEditorState,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
+    use crate::state::EffectOp;
+    use treovl_core::engine::assets::logic::effect::FieldKind;
+
+    let Some(effect) = editor
+        .selected
+        .and_then(|index| editor.effects.get(index))
+        .cloned()
+    else {
+        return;
+    };
+    let effect_id = effect.global_id;
+    ui.text_colored(theme::accent::GOLD, "Particle types");
+    let mut picked_emitter = None;
+    ui.child_window("##effect_emitters")
+        .size([0.0, 110.0])
+        .build(ui, || {
+            for emitter in &effect.emitters {
+                let label = format!(
+                    "{:4}  {:28} events {}",
+                    emitter.id,
+                    emitter.name,
+                    emitter.events.len()
+                );
+                let selected = editor.emitter_selected == Some(emitter.id);
+                if ui.selectable_config(label).selected(selected).build() {
+                    picked_emitter = Some(emitter.id);
+                }
+            }
+            if effect.emitters.is_empty() {
+                ui.text_disabled("No particle types");
+            }
+        });
+    if let Some(id) = picked_emitter {
+        editor.emitter_selected = Some(id);
+        editor.event_selected = None;
+        editor.field_selected = None;
+    }
+
+    let mut op: Option<EffectOp> = None;
+    let selected_emitter = editor
+        .emitter_selected
+        .and_then(|id| effect.emitter(id))
+        .cloned();
+    if let Some(emitter) = selected_emitter {
+        let emitter_id = emitter.id;
+        ui.text_colored(
+            theme::accent::MINT,
+            format!("Particle {emitter_id}  {}", emitter.name),
+        );
+        if wide_button(ui, "Duplicate particle") {
+            op = Some(EffectOp::DuplicateEmitter {
+                emitter: emitter_id,
+            });
+        }
+        ui.same_line();
+        if wide_button(ui, "Remove particle") {
+            op = Some(EffectOp::RemoveEmitter {
+                emitter: emitter_id,
+            });
+        }
+        ui.text_colored(theme::accent::GOLD, "Events");
+        let mut picked_event = None;
+        ui.child_window("##effect_events")
+            .size([0.0, 90.0])
+            .build(ui, || {
+                for event in &emitter.events {
+                    let label = format!("{:4}  {}", event.id, event.name);
+                    let selected = editor.event_selected == Some(event.id);
+                    if ui.selectable_config(label).selected(selected).build() {
+                        picked_event = Some(event.id);
+                    }
+                }
+                if emitter.events.is_empty() {
+                    ui.text_disabled("No events");
+                }
+            });
+        if let Some(id) = picked_event {
+            editor.event_selected = Some(id);
+            editor.field_selected = None;
+        }
+        let selected_event = editor
+            .event_selected
+            .and_then(|id| emitter.events.iter().find(|event| event.id == id))
+            .cloned();
+        if let Some(event) = &selected_event {
+            ui.text_colored(
+                theme::accent::MINT,
+                format!("Event {}  {}", event.id, event.name),
+            );
+            if wide_button(ui, "Duplicate event") {
+                op = Some(EffectOp::DuplicateEvent {
+                    emitter: emitter_id,
+                    event: event.id,
+                });
+            }
+            ui.same_line();
+            if wide_button(ui, "Remove event") {
+                op = Some(EffectOp::RemoveEvent {
+                    emitter: emitter_id,
+                    event: event.id,
+                });
+            }
+            ui.same_line();
+            if wide_button(ui, "Particle fields") {
+                editor.event_selected = None;
+                editor.field_selected = None;
+            }
+        }
+        let fields = selected_event
+            .as_ref()
+            .map(|event| event.fields.clone())
+            .unwrap_or_else(|| emitter.fields.clone());
+        ui.text_disabled(if selected_event.is_some() {
+            "Event fields"
+        } else {
+            "Particle fields"
+        });
+        let mut picked_field = None;
+        ui.child_window("##effect_fields")
+            .size([0.0, 130.0])
+            .build(ui, || {
+                for field in &fields {
+                    let label = format!(
+                        "{:4}  {:?}  {}",
+                        field.id,
+                        field.kind,
+                        effect_field_preview(field)
+                    );
+                    let selected = editor.field_selected == Some(field.id);
+                    if ui.selectable_config(label).selected(selected).build() {
+                        editor.field_selected = Some(field.id);
+                        editor.field_int = field.as_int;
+                        editor.field_float = field.as_float;
+                        editor.field_vec3 = field.vec3;
+                        editor.field_text = field.text.clone();
+                        picked_field = Some(field.id);
+                    }
+                }
+            });
+        if let Some(field) = picked_field
+            .and_then(|id| fields.iter().find(|field| field.id == id))
+            .cloned()
+        {
+            if field.id == 1 {
+                ui.text_disabled("Field 1 is the record id of the list and is read-only");
+            } else {
+                let payload = match field.kind {
+                    FieldKind::Number => {
+                        ui.input_int("Int##effect_field_int", &mut editor.field_int);
+                        let mut value = None;
+                        if wide_button(ui, "Set int") {
+                            value = Some(editor.field_int.to_le_bytes().to_vec());
+                        }
+                        ui.input_float("Float##effect_field_float", &mut editor.field_float);
+                        if wide_button(ui, "Set float") {
+                            value = Some(editor.field_float.to_le_bytes().to_vec());
+                        }
+                        value
+                    }
+                    FieldKind::Vec3 => {
+                        ui.input_float("X##effect_field_x", &mut editor.field_vec3[0]);
+                        ui.input_float("Y##effect_field_y", &mut editor.field_vec3[1]);
+                        ui.input_float("Z##effect_field_z", &mut editor.field_vec3[2]);
+                        if wide_button(ui, "Set vec3") {
+                            let mut value = Vec::with_capacity(12);
+                            for axis in editor.field_vec3 {
+                                value.extend_from_slice(&axis.to_le_bytes());
+                            }
+                            Some(value)
+                        } else {
+                            None
+                        }
+                    }
+                    FieldKind::Text => {
+                        ui.input_text("Text##effect_field_text", &mut editor.field_text)
+                            .build();
+                        if wide_button(ui, "Set text") {
+                            Some(
+                                treovl_core::engine::format::write_length_prefixed_string(
+                                    &editor.field_text,
+                                ),
+                            )
+                        } else {
+                            None
+                        }
+                    }
+                    FieldKind::Byte => {
+                        ui.input_int("Byte##effect_field_byte", &mut editor.field_int);
+                        if wide_button(ui, "Set byte") {
+                            Some(vec![editor.field_int.clamp(0, 255) as u8])
+                        } else {
+                            None
+                        }
+                    }
+                    _ => {
+                        ui.text_disabled("Read-only field");
+                        None
+                    }
+                };
+                if let Some(payload) = payload {
+                    op = Some(match &selected_event {
+                        Some(event) => EffectOp::SetEventField {
+                            emitter: emitter_id,
+                            event: event.id,
+                            field: field.id,
+                            payload,
+                        },
+                        None => EffectOp::SetEmitterField {
+                            emitter: emitter_id,
+                            field: field.id,
+                            payload,
+                        },
+                    });
+                }
+            }
+        }
+    }
+    if let (Some(pack), Some(op)) = (editor.loaded.clone(), op) {
+        actions.borrow_mut().push(GuiAction::EditEffect {
+            pack,
+            id: effect_id,
+            op,
+        });
+    }
+}
+
+/// Sound actions: pick one of its events and rename it (field 2).
+fn draw_actions_section(
+    ui: &Ui,
+    editor: &mut crate::state::EffectsEditorState,
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
+    ui.text_colored(theme::accent::GOLD, "Sound actions");
+    let mut picked = None;
+    ui.child_window("##effect_actions")
+        .size([0.0, 90.0])
+        .build(ui, || {
+            for action in &editor.actions {
+                let label = format!(
+                    "{:10}  {:28} events {}",
+                    action.global_id,
+                    action.name,
+                    action.events.len()
+                );
+                let selected = editor.action_selected == Some(action.global_id);
+                if ui.selectable_config(label).selected(selected).build() {
+                    picked = Some(action.global_id);
+                }
+            }
+            if editor.actions.is_empty() {
+                ui.text_disabled("No sound actions");
+            }
+        });
+    if let Some(id) = picked {
+        editor.action_selected = Some(id);
+        editor.action_event_selected = None;
+    }
+    let action = editor
+        .action_selected
+        .and_then(|id| editor.actions.iter().find(|action| action.global_id == id))
+        .cloned();
+    let Some(action) = action else {
+        return;
+    };
+    let mut picked_event = None;
+    ui.child_window("##action_events")
+        .size([0.0, 90.0])
+        .build(ui, || {
+            for event in &action.events {
+                let label = format!("{:4}  {}", event.id, event.name);
+                let selected = editor.action_event_selected == Some(event.id);
+                if ui.selectable_config(label).selected(selected).build() {
+                    picked_event = Some(event.id);
+                }
+            }
+        });
+    if let Some(id) = picked_event {
+        editor.action_event_selected = Some(id);
+        editor.field_text = action
+            .events
+            .iter()
+            .find(|event| event.id == id)
+            .map(|event| event.name.clone())
+            .unwrap_or_default();
+    }
+    let Some(event) = editor
+        .action_event_selected
+        .and_then(|id| action.events.iter().find(|event| event.id == id))
+    else {
+        return;
+    };
+    ui.input_text("Event name##action_event_name", &mut editor.field_text)
+        .build();
+    if wide_button(ui, "Set event name")
+        && let Some(pack) = editor.loaded.clone()
+    {
+        let payload =
+            treovl_core::engine::format::write_length_prefixed_string(&editor.field_text);
+        actions.borrow_mut().push(GuiAction::EditAction {
+            pack,
+            id: action.global_id,
+            event: event.id,
+            field: 2,
+            payload,
+        });
+    }
 }

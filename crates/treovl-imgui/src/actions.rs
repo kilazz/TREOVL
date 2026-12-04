@@ -781,6 +781,8 @@ impl App {
             | GuiAction::ScanEffects { .. }
             | GuiAction::LoadEffects { .. }
             | GuiAction::SaveEffect { .. }
+            | GuiAction::EditEffect { .. }
+            | GuiAction::EditAction { .. }
             | GuiAction::SetQuestField { .. }
             | GuiAction::SaveQuestSpf { .. }
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),
