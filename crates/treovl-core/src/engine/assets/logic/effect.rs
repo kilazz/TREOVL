@@ -714,11 +714,10 @@ pub fn effect_links_of(template: &[u8]) -> Vec<EffectLink> {
     links
 }
 
-/// Top level items of a pack that never hold asset records: the string tables,
-/// the editor data and the main record list itself.
+/// Top level items that never hold asset records: the string tables and editor
+/// data (19, 20, 22, 28) and item 26, the block the records themselves are
+/// stored in. TowerHeart skips the same list before `recordsOf`.
 const NAMESPACE_SKIP: [u32; 5] = [19, 20, 22, 26, 28];
-/// Top level item of a pack that holds the main record list.
-const RECORDS_ITEM: u32 = 26;
 
 /// One record stored in a namespace of a pack.
 #[derive(Debug, Clone, PartialEq)]
@@ -731,22 +730,18 @@ pub struct PackRecord {
     pub blob: Vec<u8>,
 }
 
-/// The records of one namespace item: a list `{20 number, 21 -> {1 -> records}}`,
-/// or the main list of item 26. The chunk parser drops the one-entry wrapper
-/// (`01 01 00`), so what is left in both cases is the list of records itself.
-fn records_in_item(payload: &[u8], item_id: u32) -> Vec<PackRecord> {
+/// The records of one namespace item: a list `{20 number, 21 -> {1 -> records}}`.
+/// The chunk parser drops the one-entry wrapper (`01 01 00`), so what is left
+/// is the list of records itself.
+fn records_in_item(payload: &[u8]) -> Vec<PackRecord> {
     let Some((_, outer)) = parse_chunk_elements(payload).ok() else {
         return Vec::new();
     };
-    let entries = if field(&outer, 20).is_some() && field(&outer, 21).is_some() {
-        let Some(records) = field(&outer, 21).and_then(list) else {
-            return Vec::new();
-        };
-        records
-    } else if item_id == RECORDS_ITEM {
-        outer
-    } else {
+    if field(&outer, 20).is_none() || field(&outer, 21).is_none() {
         // Other top level items are tables and editor data, not namespaces.
+        return Vec::new();
+    }
+    let Some(entries) = field(&outer, 21).and_then(list) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -777,7 +772,7 @@ pub fn records_of_pack(data: &[u8]) -> Result<Vec<PackRecord>> {
         if NAMESPACE_SKIP.contains(&id) {
             continue;
         }
-        records.extend(records_in_item(&payload, id));
+        records.extend(records_in_item(&payload));
     }
     Ok(records)
 }
