@@ -777,86 +777,69 @@ pub fn records_of_pack(data: &[u8]) -> Result<Vec<PackRecord>> {
     Ok(records)
 }
 
-/// Why an effect record found by the pack walk is not in [`effects_of_pack`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkippedEffectReason {
-    /// Field 23 (`flag`) is not 1.
-    Inactive,
-    /// `flag == 1` but the record stores no emitters: a stub or anchor effect.
-    NoEmitters,
-    /// The record has the effect class but does not parse.
-    Unparsed,
-}
-
-/// An effect record the pack walk found but [`effects_of_pack`] does not list.
+/// A record of the expected class that the pack walk could not parse.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SkippedEffect {
+pub struct UnparsedRecord {
+    /// Field 21 name, when the record has one.
     pub name: String,
-    pub global_id: u32,
-    pub reason: SkippedEffectReason,
 }
 
-/// The listed form of one record, or why it stays out of the list.
-fn effect_from_record(stored: &PackRecord) -> Result<Effect, SkippedEffect> {
-    let effect = parse_effect(&stored.blob, &stored.name).map_err(|_| SkippedEffect {
-        name: stored.name.clone(),
-        global_id: 0,
-        reason: SkippedEffectReason::Unparsed,
-    })?;
-    let reason = if effect.flag != 1 {
-        Some(SkippedEffectReason::Inactive)
-    } else if effect.emitters.is_empty() {
-        Some(SkippedEffectReason::NoEmitters)
-    } else {
-        None
-    };
-    match reason {
-        Some(reason) => Err(SkippedEffect {
-            name: effect.name,
-            global_id: effect.global_id,
-            reason,
-        }),
-        None => Ok(effect),
-    }
-}
-
-/// The effects a pack contains, plus every effect record it does not list.
-pub fn effects_of_pack_with_skipped(
+/// The effects a pack contains, plus the effect records that do not parse.
+///
+/// Every parseable effect record is listed, including the ones with `flag != 1`
+/// and the stubs that store no emitters, the way TowerHeart's `EffectLoader`
+/// filters by class only. Callers that want the active particle effects filter
+/// on `flag` and `emitters` themselves.
+pub fn effects_of_pack_with_unparsed(
     data: &[u8],
-) -> Result<(Vec<Effect>, Vec<SkippedEffect>)> {
+) -> Result<(Vec<Effect>, Vec<UnparsedRecord>)> {
     let mut effects = Vec::new();
-    let mut skipped = Vec::new();
+    let mut unparsed = Vec::new();
     for stored in records_of_pack(data)? {
         if stored.class != EFFECT_CLASS {
             continue;
         }
-        match effect_from_record(&stored) {
+        match parse_effect(&stored.blob, &stored.name) {
             Ok(effect) => effects.push(effect),
-            Err(entry) => skipped.push(entry),
+            Err(_) => unparsed.push(UnparsedRecord {
+                name: stored.name.clone(),
+            }),
         }
     }
-    Ok((effects, skipped))
+    Ok((effects, unparsed))
 }
 
 /// The effects a pack contains.
 pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
-    Ok(effects_of_pack_with_skipped(data)?.0)
+    Ok(effects_of_pack_with_unparsed(data)?.0)
 }
 
-/// The sound actions a pack contains.
-pub fn actions_of_pack(data: &[u8]) -> Result<Vec<Action>> {
+/// The sound actions a pack contains, plus the ones that do not parse.
+///
+/// Like [`effects_of_pack_with_unparsed`], every parseable action record is
+/// listed, including actions that store no events.
+pub fn actions_of_pack_with_unparsed(
+    data: &[u8],
+) -> Result<(Vec<Action>, Vec<UnparsedRecord>)> {
     let mut actions = Vec::new();
+    let mut unparsed = Vec::new();
     for stored in records_of_pack(data)? {
         if stored.class != ACTION_CLASS {
             continue;
         }
-        if let Ok(action) = parse_action(&stored.blob, &stored.name)
-            && !action.events.is_empty()
-        {
-            actions.push(action);
+        match parse_action(&stored.blob, &stored.name) {
+            Ok(action) => actions.push(action),
+            Err(_) => unparsed.push(UnparsedRecord {
+                name: stored.name.clone(),
+            }),
         }
     }
-    Ok(actions)
+    Ok((actions, unparsed))
+}
+
+/// The sound actions a pack contains.
+pub fn actions_of_pack(data: &[u8]) -> Result<Vec<Action>> {
+    Ok(actions_of_pack_with_unparsed(data)?.0)
 }
 
 /// The behaviours of a template that name a target priority set, in file order.
@@ -1245,8 +1228,7 @@ mod tests {
     }
 
     #[test]
-    fn pack_walk_reports_the_effect_records_it_skips() {
-        let active = effect_record();
+    fn effect_stubs_and_inactive_records_are_listed_not_dropped() {
         let stub = record_bytes(
             EFFECT_CLASS,
             &[
@@ -1263,23 +1245,15 @@ mod tests {
                 (1, table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))])),
             ],
         );
+        let parsed = parse_effect(&stub, "Hold").unwrap();
+        assert!(parsed.emitters.is_empty());
+        assert_eq!(parsed.flag, 1);
+        let parsed = parse_effect(&inactive, "Old").unwrap();
+        assert_eq!(parsed.flag, 0);
+        assert_eq!(parsed.emitters.len(), 1);
+        // The walk drops only what does not parse.
         let broken = record_bytes(EFFECT_CLASS, &[(22, 7u32.to_le_bytes().to_vec())]);
-        let stored = |name: &str, blob: Vec<u8>| PackRecord {
-            class: EFFECT_CLASS,
-            name: name.to_string(),
-            blob,
-        };
-        assert_eq!(
-            effect_from_record(&stored("Fire", active)).unwrap().name,
-            "Fire"
-        );
-        let skipped = effect_from_record(&stored("Hold", stub)).unwrap_err();
-        assert_eq!(skipped.reason, SkippedEffectReason::NoEmitters);
-        assert_eq!(skipped.global_id, 5);
-        let skipped = effect_from_record(&stored("Old", inactive)).unwrap_err();
-        assert_eq!(skipped.reason, SkippedEffectReason::Inactive);
-        let skipped = effect_from_record(&stored("Broken", broken)).unwrap_err();
-        assert_eq!(skipped.reason, SkippedEffectReason::Unparsed);
+        assert!(parse_effect(&broken, "Broken").is_err());
     }
 
     #[test]

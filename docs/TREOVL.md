@@ -4802,11 +4802,12 @@ off the grid are found; `priority_links_of_pack` uses the same walk.
 Top-level items 19/20/22/26/28 are skipped exactly as TowerHeart's
 `kNamespaceSkip` does — item 26 is the pack's raw data block (32 MB of a
 35 MB `FXlibrary.prp`), not a record list. Measured on the shipped
-`Resources`: 3732 effect records and 2523 actions; 224 effects carry
-`flag 1` with an empty emitter list and are not listed (TowerHeart lists
-them), and one action has an empty event list. `inspect-effect` reports the
-skipped records as a `Skipped effects:` line and a `skipped_effects` object
-in `--json`, split into no-emitters / inactive / unparsed.
+`Resources`: 3732 effect records and 2523 actions. The list is class-only,
+like TowerHeart's `EffectLoader`: 224 effects carry `flag 1` with an empty
+emitter list and one action has an empty event list, and both are still
+listed. `inspect-effect` follows the counts with `Effects without emitters:
+N (inactive M, unparsed K)` and `Actions without events: N (unparsed K)`;
+`--json` carries the same numbers as `effect_stats` / `action_stats`.
 `assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
 `Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
 write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow

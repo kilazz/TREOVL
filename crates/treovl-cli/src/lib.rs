@@ -1443,50 +1443,41 @@ pub fn handle_cli() -> Result<()> {
             slots,
         } => {
             use treovl_core::engine::assets::logic::effect::{
-                ACTION_CLASS, Action, EFFECT_CLASS, Effect, SkippedEffect, SkippedEffectReason,
-                actions_of_pack, effects_of_pack_with_skipped, parse_action, parse_action_slots,
-                parse_effect, priority_links_of, priority_links_of_pack,
+                ACTION_CLASS, Action, EFFECT_CLASS, Effect, UnparsedRecord,
+                actions_of_pack_with_unparsed, effects_of_pack_with_unparsed, parse_action,
+                parse_action_slots, parse_effect, priority_links_of, priority_links_of_pack,
             };
             use treovl_core::engine::assets::logic::text_tables::pack_items;
             let data = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
             let pack = pack_items(&data).ok();
             let mut effects: Vec<Effect> = Vec::new();
             let mut actions: Vec<Action> = Vec::new();
-            let mut skipped_effects: Vec<SkippedEffect> = Vec::new();
+            let mut unparsed_effects: Vec<UnparsedRecord> = Vec::new();
+            let mut unparsed_actions: Vec<UnparsedRecord> = Vec::new();
             if pack.is_some() {
-                (effects, skipped_effects) = effects_of_pack_with_skipped(&data)?;
-                actions = actions_of_pack(&data)?;
+                (effects, unparsed_effects) = effects_of_pack_with_unparsed(&data)?;
+                (actions, unparsed_actions) = actions_of_pack_with_unparsed(&data)?;
             } else {
                 let class = data
                     .get(..4)
                     .and_then(|head| head.try_into().ok())
                     .map(u32::from_le_bytes)
                     .unwrap_or(0);
+                // The single-file path lists what parses, like the pack walk.
                 if class == EFFECT_CLASS {
                     match parse_effect(&data, "") {
-                        Ok(effect) if effect.flag == 1 && !effect.emitters.is_empty() => {
-                            effects.push(effect)
-                        }
-                        Ok(effect) => skipped_effects.push(SkippedEffect {
-                            reason: if effect.flag == 1 {
-                                SkippedEffectReason::NoEmitters
-                            } else {
-                                SkippedEffectReason::Inactive
-                            },
-                            name: effect.name,
-                            global_id: effect.global_id,
-                        }),
-                        Err(_) => skipped_effects.push(SkippedEffect {
+                        Ok(effect) => effects.push(effect),
+                        Err(_) => unparsed_effects.push(UnparsedRecord {
                             name: String::new(),
-                            global_id: 0,
-                            reason: SkippedEffectReason::Unparsed,
                         }),
                     }
-                } else if class == ACTION_CLASS
-                    && let Ok(action) = parse_action(&data, "")
-                    && !action.events.is_empty()
-                {
-                    actions.push(action);
+                } else if class == ACTION_CLASS {
+                    match parse_action(&data, "") {
+                        Ok(action) => actions.push(action),
+                        Err(_) => unparsed_actions.push(UnparsedRecord {
+                            name: String::new(),
+                        }),
+                    }
                 }
             }
             let template_links = if links {
@@ -1511,39 +1502,39 @@ pub fn handle_cli() -> Result<()> {
             } else {
                 None
             };
-            let no_emitters = skipped_effects
-                .iter()
-                .filter(|effect| effect.reason == SkippedEffectReason::NoEmitters)
-                .count();
-            let inactive = skipped_effects
-                .iter()
-                .filter(|effect| effect.reason == SkippedEffectReason::Inactive)
-                .count();
-            let unparsed = skipped_effects
-                .iter()
-                .filter(|effect| effect.reason == SkippedEffectReason::Unparsed)
-                .count();
+            let without_emitters = effects.iter().filter(|effect| effect.emitters.is_empty()).count();
+            let inactive = effects.iter().filter(|effect| effect.flag != 1).count();
+            let without_events = actions.iter().filter(|action| action.events.is_empty()).count();
             if json {
                 let value = serde_json::json!({
                     "effects": effects,
                     "actions": actions,
                     "links": template_links,
                     "slots": action_slots,
-                    "skipped_effects": {
-                        "total": skipped_effects.len(),
-                        "no_emitters": no_emitters,
+                    "effect_stats": {
+                        "without_emitters": without_emitters,
                         "inactive": inactive,
-                        "unparsed": unparsed,
+                        "unparsed": unparsed_effects.len(),
+                    },
+                    "action_stats": {
+                        "without_events": without_events,
+                        "unparsed": unparsed_actions.len(),
                     },
                 });
                 println!("{}", serde_json::to_string_pretty(&value)?);
             } else {
                 println!("Effects: {}", effects.len());
                 println!("Actions: {}", actions.len());
-                if !skipped_effects.is_empty() {
+                if without_emitters > 0 || inactive > 0 || !unparsed_effects.is_empty() {
                     println!(
-                        "Skipped effects: {} ({no_emitters} without emitters, {inactive} inactive, {unparsed} unparsed)",
-                        skipped_effects.len()
+                        "Effects without emitters: {without_emitters} (inactive {inactive}, unparsed {})",
+                        unparsed_effects.len()
+                    );
+                }
+                if without_events > 0 || !unparsed_actions.is_empty() {
+                    println!(
+                        "Actions without events: {without_events} (unparsed {})",
+                        unparsed_actions.len()
                     );
                 }
                 for effect in effects.iter().take(limit) {
