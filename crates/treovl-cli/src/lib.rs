@@ -501,8 +501,8 @@ pub enum Commands {
     CutsceneRenameBody { map: PathBuf, body: usize, name: String, output: PathBuf },
     /// Set a cutscene body's camera id
     CutsceneSetCamera { map: PathBuf, body: usize, camera_id: u32, output: PathBuf },
-    /// Set Lua source of a SCRIPT event
-    CutsceneSetScript { map: PathBuf, body: usize, track: usize, event: usize, source: String, output: PathBuf },
+    /// Set Lua source of a SCRIPT event. `--source-file` reads the source from a file
+    CutsceneSetScript { map: PathBuf, body: usize, track: usize, event: usize, source: String, #[arg(long)] source_file: Option<PathBuf>, output: PathBuf },
     /// Capture a mod recipe from an original and an edited file
     CaptureModRecipe {
         /// Original file from the installation
@@ -1672,7 +1672,13 @@ pub fn handle_cli() -> Result<()> {
                 Ok(())
             })?;
         }
-        Commands::CutsceneSetScript { map, body, track, event, source, output } => {
+        Commands::CutsceneSetScript { map, body, track, event, source, source_file, output } => {
+            // `--source-file` overrides the inline source; both are compiled.
+            let source = match source_file {
+                Some(path) => fs::read_to_string(&path)
+                    .map_err(|error| anyhow::anyhow!("read script source {}: {error}", path.display()))?,
+                None => source,
+            };
             // Recompile Lua 5.0.3 source to bytecode with the built-in compiler.
             let bytecode = treovl_lua::compile(&source, treovl_lua::Numerals::Game)
                 .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
