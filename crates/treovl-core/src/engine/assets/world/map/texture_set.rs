@@ -100,7 +100,7 @@ pub fn parse_texture_set(fields: &[(u32, Vec<u8>)]) -> TextureSet {
     ts
 }
 
-use crate::engine::assets::{parse_typed_container};
+use crate::engine::assets::parse_typed_container;
 
 fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
     if off + 4 > bytes.len() {
@@ -195,8 +195,7 @@ pub fn parse_palette(data: &[u8]) -> Vec<TerrainPaletteEntry> {
                         }
                     }
                     row_field::FOOTSTEP if d.len() >= 4 => {
-                        entry.footstep_type =
-                            i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                        entry.footstep_type = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                     }
                     _ => {}
                 }

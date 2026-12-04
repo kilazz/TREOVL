@@ -407,50 +407,50 @@ pub enum Commands {
         #[arg(long)]
         slots: bool,
     },
-            /// Change the name or the flag of one effect / action record
-        EffectEdit {
-            /// Pack file (.prp / .psp)
-            pack: PathBuf,
-            /// Global id: field 22 of the record
-            id: u32,
-            /// New name, field 21
-            #[arg(long)]
-            name: Option<String>,
-            /// New flag byte, field 23 (0 or 1 in the shipped data)
-            #[arg(long)]
-            flag: Option<u8>,
-            /// Output pack (may be the input)
-            output: PathBuf,
-        },
-        /// Set one field of a particle type or of one of its events
-        EffectSetField {
-            /// Pack file (.prp / .psp)
-            pack: PathBuf,
-            /// Global id of the effect record (field 22)
-            effect: u32,
-            /// Particle type id (field 1 of the particle record)
-            #[arg(long)]
-            emitter: i32,
-            /// Event id; without it the field belongs to the particle type
-            #[arg(long)]
-            event: Option<i32>,
-            /// Field id to replace
-            #[arg(long)]
-            field: u32,
-            /// New value as a 32 bit integer
-            #[arg(long, allow_hyphen_values = true)]
-            int: Option<i32>,
-            /// New value as a 32 bit float
-            #[arg(long, allow_hyphen_values = true)]
-            float: Option<f32>,
-            /// New value as a length prefixed string
-            #[arg(long)]
-            text: Option<String>,
-            /// Output pack (may be the input)
-            output: PathBuf,
-        },
-        /// Set one string of a .8ld table and write it enciphered again
-        SetL10nString {
+    /// Change the name or the flag of one effect / action record
+    EffectEdit {
+        /// Pack file (.prp / .psp)
+        pack: PathBuf,
+        /// Global id: field 22 of the record
+        id: u32,
+        /// New name, field 21
+        #[arg(long)]
+        name: Option<String>,
+        /// New flag byte, field 23 (0 or 1 in the shipped data)
+        #[arg(long)]
+        flag: Option<u8>,
+        /// Output pack (may be the input)
+        output: PathBuf,
+    },
+    /// Set one field of a particle type or of one of its events
+    EffectSetField {
+        /// Pack file (.prp / .psp)
+        pack: PathBuf,
+        /// Global id of the effect record (field 22)
+        effect: u32,
+        /// Particle type id (field 1 of the particle record)
+        #[arg(long)]
+        emitter: i32,
+        /// Event id; without it the field belongs to the particle type
+        #[arg(long)]
+        event: Option<i32>,
+        /// Field id to replace
+        #[arg(long)]
+        field: u32,
+        /// New value as a 32 bit integer
+        #[arg(long, allow_hyphen_values = true)]
+        int: Option<i32>,
+        /// New value as a 32 bit float
+        #[arg(long, allow_hyphen_values = true)]
+        float: Option<f32>,
+        /// New value as a length prefixed string
+        #[arg(long)]
+        text: Option<String>,
+        /// Output pack (may be the input)
+        output: PathBuf,
+    },
+    /// Set one string of a .8ld table and write it enciphered again
+    SetL10nString {
         /// Language/*.8ld file
         file: PathBuf,
         /// TAG@SCENE ID@TEXT ID
@@ -1544,9 +1544,15 @@ pub fn handle_cli() -> Result<()> {
             } else {
                 None
             };
-            let without_emitters = effects.iter().filter(|effect| effect.emitters.is_empty()).count();
+            let without_emitters = effects
+                .iter()
+                .filter(|effect| effect.emitters.is_empty())
+                .count();
             let inactive = effects.iter().filter(|effect| effect.flag != 1).count();
-            let without_events = actions.iter().filter(|action| action.events.is_empty()).count();
+            let without_events = actions
+                .iter()
+                .filter(|action| action.events.is_empty())
+                .count();
             if json {
                 let value = serde_json::json!({
                     "effects": effects,

@@ -41,9 +41,13 @@ impl App {
                 if let Ok(entries) = std::fs::read_dir(&root) {
                     for entry in entries.flatten() {
                         let path = entry.path();
-                        if path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
-                            ext.eq_ignore_ascii_case("prp") || ext.eq_ignore_ascii_case("psp")
-                        }) {
+                        if path
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| {
+                                ext.eq_ignore_ascii_case("prp") || ext.eq_ignore_ascii_case("psp")
+                            })
+                        {
                             packs.push(path);
                         }
                     }
@@ -60,10 +64,7 @@ impl App {
                 self.effects_editor.status.clear();
                 self.effects_editor.undo_stack.clear();
                 self.effects_editor.redo_stack.clear();
-                self.log(format!(
-                    "[+] Effect packs: {count} in {}",
-                    root.display()
-                ));
+                self.log(format!("[+] Effect packs: {count} in {}", root.display()));
             }
             GuiAction::LoadEffects { pack } => {
                 self.effects_editor.undo_stack.clear();
@@ -109,8 +110,9 @@ impl App {
             GuiAction::EditEffect { pack, id, op } => {
                 use crate::state::EffectOp;
                 use treovl_core::engine::assets::logic::effect::{
-                    EFFECT_CLASS, duplicate_emitter, duplicate_event, record_of_pack, remove_emitter,
-                    remove_event, replace_record_in_pack, set_emitter_field, set_event_field,
+                    EFFECT_CLASS, duplicate_emitter, duplicate_event, record_of_pack,
+                    remove_emitter, remove_event, replace_record_in_pack, set_emitter_field,
+                    set_event_field,
                 };
                 let mut prev_data: Option<Vec<u8>> = None;
                 let result = (|| -> anyhow::Result<()> {
@@ -390,7 +392,9 @@ impl App {
         let emitter = emitter.filter(|id| effect.emitter(*id).is_some());
         let event = emitter
             .and_then(|id| effect.emitter(id))
-            .and_then(|emitter| event.filter(|id| emitter.events.iter().any(|event| event.id == *id)));
+            .and_then(|emitter| {
+                event.filter(|id| emitter.events.iter().any(|event| event.id == *id))
+            });
         self.effects_editor.name_input = name;
         self.effects_editor.flag_input = flag as i32;
         self.effects_editor.emitter_selected = emitter;

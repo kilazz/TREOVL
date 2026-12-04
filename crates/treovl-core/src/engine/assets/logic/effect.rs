@@ -11,7 +11,9 @@
 
 use anyhow::{Result, bail};
 use serde::Serialize;
-use treovl_base::{build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container};
+use treovl_base::{
+    build_chunk_from_elements, build_typed_container, parse_chunk_elements, parse_typed_container,
+};
 
 use crate::engine::format::read_length_prefixed_string;
 
@@ -790,9 +792,7 @@ pub struct UnparsedRecord {
 /// and the stubs that store no emitters, the way TowerHeart's `EffectLoader`
 /// filters by class only. Callers that want the active particle effects filter
 /// on `flag` and `emitters` themselves.
-pub fn effects_of_pack_with_unparsed(
-    data: &[u8],
-) -> Result<(Vec<Effect>, Vec<UnparsedRecord>)> {
+pub fn effects_of_pack_with_unparsed(data: &[u8]) -> Result<(Vec<Effect>, Vec<UnparsedRecord>)> {
     let mut effects = Vec::new();
     let mut unparsed = Vec::new();
     for stored in records_of_pack(data)? {
@@ -818,9 +818,7 @@ pub fn effects_of_pack(data: &[u8]) -> Result<Vec<Effect>> {
 ///
 /// Like [`effects_of_pack_with_unparsed`], every parseable action record is
 /// listed, including actions that store no events.
-pub fn actions_of_pack_with_unparsed(
-    data: &[u8],
-) -> Result<(Vec<Action>, Vec<UnparsedRecord>)> {
+pub fn actions_of_pack_with_unparsed(data: &[u8]) -> Result<(Vec<Action>, Vec<UnparsedRecord>)> {
     let mut actions = Vec::new();
     let mut unparsed = Vec::new();
     for stored in records_of_pack(data)? {
@@ -1057,16 +1055,15 @@ fn wrapped_entries(payload: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
     if is_empty_wrapped_list(payload) {
         return Ok(Vec::new());
     }
-    let wrapper = raw_list(payload)
-        .ok_or_else(|| anyhow::anyhow!("a wrapped record list is not a list"))?;
+    let wrapper =
+        raw_list(payload).ok_or_else(|| anyhow::anyhow!("a wrapped record list is not a list"))?;
     let inner = field(&wrapper, 1)
         .ok_or_else(|| anyhow::anyhow!("a wrapped record list has no entry 1"))?;
     // `wrapped_records` treats a body shorter than two bytes as no records.
     if inner.len() <= 1 {
         return Ok(Vec::new());
     }
-    raw_list(inner)
-        .ok_or_else(|| anyhow::anyhow!("the entries of a wrapped list are not a list"))
+    raw_list(inner).ok_or_else(|| anyhow::anyhow!("the entries of a wrapped list are not a list"))
 }
 
 /// Put edited entries back into their wrapper, keeping the other fields.
@@ -1075,8 +1072,8 @@ fn rebuild_wrapped(payload: &[u8], entries: &[(u32, Vec<u8>)]) -> Result<Vec<u8>
     if is_empty_wrapped_list(payload) {
         return Ok(payload.to_vec());
     }
-    let mut wrapper = raw_list(payload)
-        .ok_or_else(|| anyhow::anyhow!("a wrapped record list is not a list"))?;
+    let mut wrapper =
+        raw_list(payload).ok_or_else(|| anyhow::anyhow!("a wrapped record list is not a list"))?;
     let Some(entry) = wrapper.iter_mut().find(|(id, _)| *id == 1) else {
         bail!("a wrapped record list has no entry 1");
     };
@@ -1684,7 +1681,10 @@ mod tests {
             &[
                 (22, 6u32.to_le_bytes().to_vec()),
                 (23, vec![0]),
-                (1, table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))])),
+                (
+                    1,
+                    table(&[(30, wrapper(2, vec![emitter_record(2, "Starter")]))]),
+                ),
             ],
         );
         let parsed = parse_effect(&stub, "Hold").unwrap();
@@ -1769,7 +1769,10 @@ mod tests {
     fn emitter_and_event_fields_are_editable() {
         let record = effect_record();
         let edited = set_emitter_field(&record, 2, 52, Some(&number(9))).unwrap();
-        assert_eq!(parse_effect(&edited, "E").unwrap().emitters[0].image_min(), Some(9));
+        assert_eq!(
+            parse_effect(&edited, "E").unwrap().emitters[0].image_min(),
+            Some(9)
+        );
         let edited = set_event_field(&record, 2, 1, 2, Some(&text("Boom"))).unwrap();
         assert_eq!(
             parse_effect(&edited, "E").unwrap().emitters[0].events[0].name,
@@ -1794,7 +1797,9 @@ mod tests {
         assert_eq!(effect.emitters[0].events[1].id, 2);
         let removed = remove_event(&copied_event, 2, 2).unwrap();
         assert_eq!(
-            parse_effect(&removed, "E").unwrap().emitters[0].events.len(),
+            parse_effect(&removed, "E").unwrap().emitters[0]
+                .events
+                .len(),
             1
         );
     }

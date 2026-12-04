@@ -33,10 +33,10 @@ pub mod env_field {
 use byteorder::{LittleEndian, ReadBytesExt};
 use std::io::Cursor;
 
-use crate::engine::assets::{parse_typed_container};
-use crate::engine::assets::logic::effect::records_of_pack;
-use crate::engine::math::Vector3;
 use super::model::Map;
+use crate::engine::assets::logic::effect::records_of_pack;
+use crate::engine::assets::parse_typed_container;
+use crate::engine::math::Vector3;
 
 /// An environment preset (lighting/fog/water/sky). Fields mirror TowerHeart
 /// `EnvironmentPreset`.
@@ -73,7 +73,10 @@ pub struct EnvironmentPreset {
 pub const SKY_CELLS: usize = 5 * 8;
 
 fn find_field(fields: &[(u32, Vec<u8>)], id: u32) -> Option<&[u8]> {
-    fields.iter().find(|(fid, _)| *fid == id).map(|(_, d)| d.as_slice())
+    fields
+        .iter()
+        .find(|(fid, _)| *fid == id)
+        .map(|(_, d)| d.as_slice())
 }
 
 fn read_f32_le(bytes: &[u8], off: usize) -> Option<f32> {
@@ -92,7 +95,11 @@ fn float_field(fields: &[(u32, Vec<u8>)], id: u32, fallback: f32) -> f32 {
 
 fn colour_field(fields: &[(u32, Vec<u8>)], id: u32) -> [f32; 3] {
     match find_field(fields, id) {
-        Some(d) if d.len() >= 3 => [d[0] as f32 / 255.0, d[1] as f32 / 255.0, d[2] as f32 / 255.0],
+        Some(d) if d.len() >= 3 => [
+            d[0] as f32 / 255.0,
+            d[1] as f32 / 255.0,
+            d[2] as f32 / 255.0,
+        ],
         _ => [0.0; 3],
     }
 }

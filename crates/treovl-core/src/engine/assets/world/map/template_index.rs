@@ -95,7 +95,7 @@ pub struct TemplateRecord {
     pub state_count: usize,
 }
 
-use crate::engine::assets::{parse_typed_container};
+use crate::engine::assets::parse_typed_container;
 use crate::engine::assets::world::map::texture_set::texture_ref_of;
 
 fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
@@ -133,11 +133,8 @@ pub fn parse_template_record(fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord
             | template_field::SPAWNER_MODEL => {
                 let r = texture_ref_of(data);
                 if !r.name.is_empty() || !r.chunk.is_empty() {
-                    tr.model_refs.push(if r.chunk.is_empty() {
-                        r.name
-                    } else {
-                        r.chunk
-                    });
+                    tr.model_refs
+                        .push(if r.chunk.is_empty() { r.name } else { r.chunk });
                 }
             }
             template_field::STATES => {

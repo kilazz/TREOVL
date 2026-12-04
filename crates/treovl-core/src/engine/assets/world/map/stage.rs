@@ -30,7 +30,9 @@ pub fn parse_meta_ints(text: &str) -> Result<MetaInts, String> {
             .ok_or_else(|| format!("refused by its text: {}", part))?;
         let name = name.trim();
         let num = num.trim();
-        let n: i32 = num.parse().map_err(|_| format!("refused by its text: {}", part))?;
+        let n: i32 = num
+            .parse()
+            .map_err(|_| format!("refused by its text: {}", part))?;
         if out.contains_key(name) {
             return Err(format!("refused by its name: {}", name));
         }
@@ -100,13 +102,18 @@ impl StageStates {
         self.pieces.get(&entity_id)
     }
     pub fn state_of(&self, entity_id: u32, otherwise: i32) -> i32 {
-        self.pieces.get(&entity_id).map(|p| p.state).unwrap_or(otherwise)
+        self.pieces
+            .get(&entity_id)
+            .map(|p| p.state)
+            .unwrap_or(otherwise)
     }
     pub fn shown_state(&self, entity: &Entity, view_state: i32) -> Option<i32> {
         if let Some(p) = self.pieces.get(&entity.id) {
             return Some(p.state);
         }
-        if entity.destructible_prop {
+        if entity.family()
+            == crate::engine::assets::world::map::model::EntityFamily::DestructibleProp
+        {
             return None;
         }
         Some(view_state)
@@ -122,7 +129,6 @@ pub struct SiteRead {
     pub ints: BTreeSet<String>,
     pub by_ints: bool,
 }
-
 
 impl SiteRead {
     pub fn stage(&self) -> bool {
@@ -283,7 +289,8 @@ fn ints_read(calls: &[CallSite]) -> BTreeSet<String> {
     for call in calls {
         if meta_read(call)
             && !call.arguments.is_empty()
-            && call.arguments[0].kind == crate::engine::assets::logic::lua::call_sites::ArgKind::String
+            && call.arguments[0].kind
+                == crate::engine::assets::logic::lua::call_sites::ArgKind::String
         {
             out.insert(call.arguments[0].text.clone());
         }
@@ -307,12 +314,7 @@ struct SureSite {
     known: bool,
 }
 
-fn run_in_order(
-    main: &LuaFunction,
-    flow: &CallFlow,
-    sure: &[SureSite],
-    at: &[usize],
-) -> bool {
+fn run_in_order(main: &LuaFunction, flow: &CallFlow, sure: &[SureSite], at: &[usize]) -> bool {
     for j in 1..at.len() {
         let mut earlier = Vec::new();
         for i in 0..j {
@@ -603,7 +605,6 @@ pub fn stage_names_by_name(scripts: &[ScriptStates]) -> Vec<String> {
     names
 }
 
-
 pub fn split_stage_names(text: &str) -> Vec<String> {
     text.split(',')
         .map(|s| s.trim().to_string())
@@ -630,11 +631,7 @@ pub fn lay_stage(laid: &[ScriptStates], checked: &[String]) -> Vec<String> {
 }
 
 #[allow(clippy::field_reassign_with_default)]
-pub fn stage_states(
-    map: &Map,
-    scripts: &[String],
-    ints: &MetaInts,
-) -> Result<StageStates, String> {
+pub fn stage_states(map: &Map, scripts: &[String], ints: &MetaInts) -> Result<StageStates, String> {
     let names = entity_names(map);
     let mut stage = StageStates::default();
     stage.ints = ints.clone();
@@ -699,7 +696,10 @@ mod tests {
     #[test]
     fn split_stage_names_basic() {
         let v = split_stage_names("_S03_Fixed, _S03_M01_Lvl1");
-        assert_eq!(v, vec!["_S03_Fixed".to_string(), "_S03_M01_Lvl1".to_string()]);
+        assert_eq!(
+            v,
+            vec!["_S03_Fixed".to_string(), "_S03_M01_Lvl1".to_string()]
+        );
     }
 
     #[test]
@@ -720,4 +720,3 @@ mod tests {
         assert!(st.scripts.is_empty());
     }
 }
-

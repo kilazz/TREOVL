@@ -76,7 +76,10 @@ impl MapScriptIndex {
     }
 
     pub fn mentions(&self, index: usize) -> &[Mention] {
-        self.mentions.get(index).map(|v| v.as_slice()).unwrap_or(&[])
+        self.mentions
+            .get(index)
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
     }
 
     pub fn scripts_naming(&self, name: &str) -> Vec<usize> {
@@ -88,7 +91,9 @@ impl MapScriptIndex {
     }
 
     pub fn entities(&self, name: &str) -> Option<&[u32]> {
-        self.entity_ids.get(&name.to_lowercase()).map(|v| v.as_slice())
+        self.entity_ids
+            .get(&name.to_lowercase())
+            .map(|v| v.as_slice())
     }
 
     pub fn scripts_of(&self, entity: &Entity) -> Vec<usize> {

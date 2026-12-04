@@ -24,7 +24,9 @@ pub fn rebuild_pack(baseline: &[u8], items: &[(u32, Vec<u8>)]) -> Result<Vec<u8>
     }
     let header = PrpHeader::read(baseline)?;
     let footer = check_footer(baseline);
-    let endian = footer.as_ref().map_or(header.endian, |footer| footer.endian);
+    let endian = footer
+        .as_ref()
+        .map_or(header.endian, |footer| footer.endian);
     let payload = build_chunk_from_elements(false, items);
     let mut out = header.write(payload.len() as u32)?;
     out.extend_from_slice(&payload);
@@ -64,14 +66,19 @@ mod tests {
                 } else if path
                     .extension()
                     .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("prp") || ext.eq_ignore_ascii_case("psp"))
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("prp") || ext.eq_ignore_ascii_case("psp")
+                    })
                 {
                     out.push(path);
                 }
             }
         }
         let mut packs = Vec::new();
-        walk(&treovl_base::data::test_game_root().join("Resources"), &mut packs);
+        walk(
+            &treovl_base::data::test_game_root().join("Resources"),
+            &mut packs,
+        );
         packs
     }
 

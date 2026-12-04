@@ -9,7 +9,8 @@ use crate::engine::assets::parse_typed_container;
 const SCRIPT_HOOK_FLAG: [u8; 4] = [156, 0, 0, 4];
 
 fn is_hook_flag(flag_bytes: &[u8]) -> bool {
-    flag_bytes.len() >= 4 && flag_bytes[0] == SCRIPT_HOOK_FLAG[0]
+    flag_bytes.len() >= 4
+        && flag_bytes[0] == SCRIPT_HOOK_FLAG[0]
         && flag_bytes[1] == SCRIPT_HOOK_FLAG[1]
         && flag_bytes[2] == SCRIPT_HOOK_FLAG[2]
         && flag_bytes[3] == SCRIPT_HOOK_FLAG[3]

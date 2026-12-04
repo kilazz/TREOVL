@@ -374,12 +374,11 @@ impl<'a> Decompiler<'a> {
         d.check_lines()?;
         d.assign_local_registers();
         d.reg = vec![Pending::default(); 256];
-        d.child_text = d
-            .f
-            .children
-            .iter()
-            .map(decompile_closure_function)
-            .collect::<Result<Vec<_>>>()?;
+        d.child_text =
+            d.f.children
+                .iter()
+                .map(decompile_closure_function)
+                .collect::<Result<Vec<_>>>()?;
         Ok(d)
     }
 
@@ -1939,7 +1938,8 @@ impl<'a> Decompiler<'a> {
         while p < end && (self.continues_statement(p) || self.op_at(p) == Some(OpCode::TForPrep)) {
             if self.op_at(p) == Some(OpCode::TForPrep) {
                 let tforloop_pc = self.jump_target(p);
-                if tforloop_pc > p && tforloop_pc < end
+                if tforloop_pc > p
+                    && tforloop_pc < end
                     && self.op_at(tforloop_pc) == Some(OpCode::TForLoop)
                 {
                     let jmp_pc = tforloop_pc + 1;

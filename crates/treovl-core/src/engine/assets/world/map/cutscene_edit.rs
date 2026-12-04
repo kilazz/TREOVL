@@ -798,15 +798,16 @@ mod tests {
         let ordered = RawEvent::end_point(1.0).with_order(6).unwrap();
         let (_, fields) = crate::engine::assets::parse_typed_container(&ordered.bytes).unwrap();
         assert_eq!(fields.iter().filter(|(id, _)| *id == 22).count(), 1);
-        assert_eq!(fields.iter().find(|(id, _)| *id == 22).unwrap().1, 6i32.to_le_bytes());
+        assert_eq!(
+            fields.iter().find(|(id, _)| *id == 22).unwrap().1,
+            6i32.to_le_bytes()
+        );
     }
 
     #[test]
     fn end_point_keeps_the_shipped_order_when_it_is_overridden() {
-        let track = build_typed_container(
-            TRACK_CLASS,
-            &[(20, write_length_prefixed_string("START"))],
-        );
+        let track =
+            build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
         let fields_of = |track: &[u8]| {
             crate::engine::assets::parse_typed_container(&raw_events_in_track(track)[0].bytes)
                 .unwrap()

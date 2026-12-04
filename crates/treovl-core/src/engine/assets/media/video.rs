@@ -153,7 +153,8 @@ fn find_bink2_start(data: &[u8]) -> Option<usize> {
 
 /// Parse a full Bink 2 (`KB2*`) container.
 pub fn parse_bink2(data: &[u8]) -> Result<Bink2Container> {
-    let data_offset = find_bink2_start(data).ok_or_else(|| anyhow::anyhow!("missing KB2 signature"))?;
+    let data_offset =
+        find_bink2_start(data).ok_or_else(|| anyhow::anyhow!("missing KB2 signature"))?;
     let d = &data[data_offset..];
     if d.len() < 44 || &d[..3] != b"KB2" {
         bail!("missing Bink 2 signature");

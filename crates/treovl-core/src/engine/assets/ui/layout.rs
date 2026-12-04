@@ -215,7 +215,11 @@ pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
         right_percent: number(&fields, 149),
         width_percent: number(&fields, 150),
         height_percent: number(&fields, 151),
-        visible: if has_visible { number(&fields, 27) != 0 } else { true },
+        visible: if has_visible {
+            number(&fields, 27) != 0
+        } else {
+            true
+        },
         depth_order: number(&fields, 28),
         transparent: number(&fields, 31),
         serial: number(&fields, 33),

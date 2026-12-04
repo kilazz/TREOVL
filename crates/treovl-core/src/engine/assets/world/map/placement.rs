@@ -86,7 +86,11 @@ pub enum EntityPlacement {
 /// Sorts one entity into Model/Marker/Skipped. An entity without a position
 /// is skipped; `template_found` says a template resolves; `model_found` says
 /// a pack holds the record the template names.
-pub fn placement_of(has_position: bool, template_found: bool, model_found: bool) -> EntityPlacement {
+pub fn placement_of(
+    has_position: bool,
+    template_found: bool,
+    model_found: bool,
+) -> EntityPlacement {
     if !has_position {
         return EntityPlacement::Skipped;
     }

@@ -53,11 +53,7 @@ impl<'a> BitReader<'a> {
             bail!("read_bits n too large");
         }
         self.ensure(n)?;
-        let mask = if n == 32 {
-            u32::MAX
-        } else {
-            (1u32 << n) - 1
-        };
+        let mask = if n == 32 { u32::MAX } else { (1u32 << n) - 1 };
         let v = self.acc & mask;
         self.acc >>= n;
         self.have -= n;
@@ -380,10 +376,9 @@ pub const LUMA_REPOS: [usize; 16] = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 1
 
 /// Zigzag scan for integer variant (SCAN_G).
 pub const SCAN_G: [usize; 64] = [
-    0, 8, 1, 2, 9, 16, 24, 17, 10, 3, 4, 11, 18, 25, 32, 40,
-    33, 26, 19, 12, 5, 6, 13, 20, 27, 34, 41, 48, 56, 49, 42, 35,
-    28, 21, 14, 7, 15, 22, 29, 36, 43, 50, 57, 58, 51, 44, 37, 30,
-    23, 31, 38, 45, 52, 59, 60, 53, 46, 39, 47, 54, 61, 62, 55, 63,
+    0, 8, 1, 2, 9, 16, 24, 17, 10, 3, 4, 11, 18, 25, 32, 40, 33, 26, 19, 12, 5, 6, 13, 20, 27, 34,
+    41, 48, 56, 49, 42, 35, 28, 21, 14, 7, 15, 22, 29, 36, 43, 50, 57, 58, 51, 44, 37, 30, 23, 31,
+    38, 45, 52, 59, 60, 53, 46, 39, 47, 54, 61, 62, 55, 63,
 ];
 
 /// Decode a keyframe into YUV planes (DC-only, AC skipped).
@@ -606,13 +601,29 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
             // chroma: 4 blocks each plane, DC + simplified AC + IDCT
             let cbp_chroma = read_chroma_cbp(&mut br, running_chroma).unwrap_or(0);
             running_chroma = cbp_chroma;
-            let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
+            let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 {
+                1u8
+            } else {
+                0u8
+            };
             for plane in 0..2usize {
                 let target = if plane == 0 { &mut c2 } else { &mut c1 };
-                let cur_mb = if plane == 0 { &mut cur_mb_c2 } else { &mut cur_mb_c1 };
+                let cur_mb = if plane == 0 {
+                    &mut cur_mb_c2
+                } else {
+                    &mut cur_mb_c1
+                };
                 let left_mb = if plane == 0 { &left_mb_c2 } else { &left_mb_c1 };
-                let topleft_mb = if plane == 0 { &topleft_mb_c2 } else { &topleft_mb_c1 };
-                let prev_row = if plane == 0 { &prev_row_c2 } else { &prev_row_c1 };
+                let topleft_mb = if plane == 0 {
+                    &topleft_mb_c2
+                } else {
+                    &topleft_mb_c1
+                };
+                let prev_row = if plane == 0 {
+                    &prev_row_c2
+                } else {
+                    &prev_row_c1
+                };
                 for i in 0..4usize {
                     let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
                     let (r, c) = (i / 2, i % 2);
@@ -763,10 +774,18 @@ pub fn walk_inter_frame(width: u32, height: u32, packet: &[u8]) -> Result<usize>
 /// `mvx`,`mvy` are in half-pel units (2 = one pixel).
 #[allow(clippy::too_many_arguments)]
 pub fn mc_copy_halfpel(
-    out_y: &mut [u8], out_c1: &mut [u8], out_c2: &mut [u8],
-    ref_y: &[u8], ref_c1: &[u8], ref_c2: &[u8],
-    cw: usize, ch: usize, mx: usize, my: usize,
-    mvx: i32, mvy: i32,
+    out_y: &mut [u8],
+    out_c1: &mut [u8],
+    out_c2: &mut [u8],
+    ref_y: &[u8],
+    ref_c1: &[u8],
+    ref_c2: &[u8],
+    cw: usize,
+    ch: usize,
+    mx: usize,
+    my: usize,
+    mvx: i32,
+    mvy: i32,
 ) {
     let chw = cw / 2;
     let chh = ch / 2;
@@ -811,7 +830,9 @@ pub fn mc_copy_halfpel(
             let px = mx as i32 * 32 + dx as i32 + bx0;
             let py = my as i32 * 32 + dy as i32 + by0;
             let mut v = get(ref_y, cw, ch, px, py);
-            if fx == 1 { v = hp_h(ref_y, cw, ch, px, py); }
+            if fx == 1 {
+                v = hp_h(ref_y, cw, ch, px, py);
+            }
             if fy == 1 {
                 if fx == 1 {
                     // (1,1): horizontal on 21 rows then vertical, intermediate not clipped
@@ -824,7 +845,8 @@ pub fn mc_copy_halfpel(
                     // vertical filter on colvals at index 2 (between row 0 and 1 of intermediate)
                     let getiv = |d: i32| -> i32 { colvals[(d + 2 + 2).clamp(0, 20) as usize] };
                     // positions: s0=colvals[2], s1=colvals[3]
-                    let s0 = colvals[2]; let s1 = colvals[3];
+                    let s0 = colvals[2];
+                    let s1 = colvals[3];
                     let _ = getiv;
                     let vv = (19 * (s0 + s1)) >> 1;
                     let vv = vv - 2 * (colvals[1] + colvals[4]);
@@ -843,10 +865,8 @@ pub fn mc_copy_halfpel(
         for dx in 0..16usize {
             let sx = (mx as i32 * 16 + dx as i32) + (mvx >> 2);
             let sy = (my as i32 * 16 + dy as i32) + (mvy >> 2);
-            out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] =
-                get(ref_c1, chw, chh, sx, sy) as u8;
-            out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] =
-                get(ref_c2, chw, chh, sx, sy) as u8;
+            out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] = get(ref_c1, chw, chh, sx, sy) as u8;
+            out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] = get(ref_c2, chw, chh, sx, sy) as u8;
         }
     }
 }
@@ -854,10 +874,18 @@ pub fn mc_copy_halfpel(
 /// Motion compensation: copy 32x32 luma + 16x16 chroma from ref at integer MV.
 #[allow(clippy::too_many_arguments)]
 fn mc_copy(
-    out_y: &mut [u8], out_c1: &mut [u8], out_c2: &mut [u8],
-    ref_y: &[u8], ref_c1: &[u8], ref_c2: &[u8],
-    cw: usize, ch: usize, mx: usize, my: usize,
-    mvx: i32, mvy: i32,
+    out_y: &mut [u8],
+    out_c1: &mut [u8],
+    out_c2: &mut [u8],
+    ref_y: &[u8],
+    ref_c1: &[u8],
+    ref_c2: &[u8],
+    cw: usize,
+    ch: usize,
+    mx: usize,
+    my: usize,
+    mvx: i32,
+    mvy: i32,
 ) {
     let chw = cw / 2;
     let chh = ch / 2;
@@ -865,18 +893,15 @@ fn mc_copy(
     let ry = (my as i32 * 32 + mvy).clamp(0, ch as i32 - 32) as usize;
     for dy in 0..32usize {
         for dx in 0..32usize {
-            out_y[(my * 32 + dy) * cw + (mx * 32 + dx)] =
-                ref_y[(ry + dy) * cw + (rx + dx)];
+            out_y[(my * 32 + dy) * cw + (mx * 32 + dx)] = ref_y[(ry + dy) * cw + (rx + dx)];
         }
     }
     let crx = (mx as i32 * 16 + mvx / 2).clamp(0, chw as i32 - 16) as usize;
     let cry = (my as i32 * 16 + mvy / 2).clamp(0, chh as i32 - 16) as usize;
     for dy in 0..16usize {
         for dx in 0..16usize {
-            out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] =
-                ref_c1[(cry + dy) * chw + (crx + dx)];
-            out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] =
-                ref_c2[(cry + dy) * chw + (crx + dx)];
+            out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] = ref_c1[(cry + dy) * chw + (crx + dx)];
+            out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] = ref_c2[(cry + dy) * chw + (crx + dx)];
         }
     }
 }
@@ -892,7 +917,11 @@ struct MbState {
 /// Read motion vector deltas per §4.5. Returns (num_vectors, deltas as (x,y) per vector).
 #[allow(clippy::needless_range_loop)]
 fn read_mv_deltas(br: &mut BitReader) -> (usize, Vec<(i32, i32)>) {
-    let n = if br.read_bit().unwrap_or(0) == 1 { 1usize } else { 4usize };
+    let n = if br.read_bit().unwrap_or(0) == 1 {
+        1usize
+    } else {
+        4usize
+    };
     let mut dx = vec![0i32; n];
     let mut dy = vec![0i32; n];
     // x components first
@@ -923,7 +952,9 @@ fn read_mv_deltas(br: &mut BitReader) -> (usize, Vec<(i32, i32)>) {
         dy[j] = d;
     }
     let mut deltas = vec![(0i32, 0i32); n];
-    for j in 0..n { deltas[j] = (dx[j], dy[j]); }
+    for j in 0..n {
+        deltas[j] = (dx[j], dy[j]);
+    }
     (n, deltas)
 }
 
@@ -940,18 +971,31 @@ fn median3(a: i32, b: i32, c: i32) -> i32 {
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::panicking_unwrap)]
 fn predict_mv(
-    prev_row: &[MbState], cur_row: &[MbState],
+    prev_row: &[MbState],
+    cur_row: &[MbState],
     mx: usize,
-    top_edge: bool, left_edge: bool,
-    num: usize, deltas: &[(i32, i32)],
+    top_edge: bool,
+    left_edge: bool,
+    num: usize,
+    deltas: &[(i32, i32)],
     intra: bool,
 ) -> [(i32, i32); 4] {
     // neighbour vectors
-    let left = if !left_edge && mx > 0 { Some(cur_row[mx - 1]) } else { None };
-    let top = if !top_edge && mx < prev_row.len() { Some(prev_row[mx]) } else { None };
+    let left = if !left_edge && mx > 0 {
+        Some(cur_row[mx - 1])
+    } else {
+        None
+    };
+    let top = if !top_edge && mx < prev_row.len() {
+        Some(prev_row[mx])
+    } else {
+        None
+    };
     let topleft = if !top_edge && !left_edge && mx > 0 && mx - 1 < prev_row.len() {
         Some(prev_row[mx - 1])
-    } else { None };
+    } else {
+        None
+    };
     let mut res = [(0i32, 0i32); 4];
     if num == 1 {
         // P selection
@@ -972,13 +1016,19 @@ fn predict_mv(
         };
         // top-only / left-only handling per table
         let (px, py) = if top.is_none() && left.is_some() {
-            // left only: median(T0,T2,T3) with T = left? table says top MB (T). left-only means left edge present, top available? 
+            // left only: median(T0,T2,T3) with T = left? table says top MB (T). left-only means left edge present, top available?
             // Per §4.6 left-only: P = median(T0, T2, T3) where T is top MB
             let t = top.unwrap();
-            (median3(t.mv[0].0, t.mv[2].0, t.mv[3].0), median3(t.mv[0].1, t.mv[2].1, t.mv[3].1))
+            (
+                median3(t.mv[0].0, t.mv[2].0, t.mv[3].0),
+                median3(t.mv[0].1, t.mv[2].1, t.mv[3].1),
+            )
         } else if left.is_none() && top.is_some() {
             let l = left.unwrap();
-            (median3(l.mv[0].0, l.mv[1].0, l.mv[3].0), median3(l.mv[0].1, l.mv[1].1, l.mv[3].1))
+            (
+                median3(l.mv[0].0, l.mv[1].0, l.mv[3].0),
+                median3(l.mv[0].1, l.mv[1].1, l.mv[3].1),
+            )
         } else if top.is_none() && left.is_none() {
             (0, 0)
         } else {
@@ -988,7 +1038,10 @@ fn predict_mv(
         let base = if intra { (0, 0) } else { (px, py) };
         // all four vectors = delta[0] + P
         let v = (d.0 + base.0, d.1 + base.1);
-        res[0] = v; res[1] = v; res[2] = v; res[3] = v;
+        res[0] = v;
+        res[1] = v;
+        res[2] = v;
+        res[3] = v;
     } else {
         // four vectors
         let d = deltas;
@@ -1001,36 +1054,82 @@ fn predict_mv(
             res[0] = (d[0].0, d[0].1);
             res[1] = (d[1].0 + d[0].0, d[1].1 + d[0].1);
             res[2] = (d[2].0 + d[0].0, d[2].1 + d[0].1);
-            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0),
-                      d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+            res[3] = (
+                d[3].0 + median3(res[0].0, res[1].0, res[2].0),
+                d[3].1 + median3(res[0].1, res[1].1, res[2].1),
+            );
         } else if left.is_none() && top.is_some() {
             // top only
-            let t0 = gett(0); let t2 = gett(2); let t3 = gett(3);
-            res[0] = (d[0].0 + median3(t0.0, t2.0, t3.0), d[0].1 + median3(t0.1, t2.1, t3.1));
-            res[2] = (d[2].0 + median3(gett(1).0, t3.0, res[0].0), d[2].1 + median3(gett(1).1, t3.1, res[0].1));
-            res[1] = (d[1].0 + median3(gett(1).0, res[0].0, res[2].0), d[1].1 + median3(gett(1).1, res[0].1, res[2].1));
-            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0), d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+            let t0 = gett(0);
+            let t2 = gett(2);
+            let t3 = gett(3);
+            res[0] = (
+                d[0].0 + median3(t0.0, t2.0, t3.0),
+                d[0].1 + median3(t0.1, t2.1, t3.1),
+            );
+            res[2] = (
+                d[2].0 + median3(gett(1).0, t3.0, res[0].0),
+                d[2].1 + median3(gett(1).1, t3.1, res[0].1),
+            );
+            res[1] = (
+                d[1].0 + median3(gett(1).0, res[0].0, res[2].0),
+                d[1].1 + median3(gett(1).1, res[0].1, res[2].1),
+            );
+            res[3] = (
+                d[3].0 + median3(res[0].0, res[1].0, res[2].0),
+                d[3].1 + median3(res[0].1, res[1].1, res[2].1),
+            );
         } else if top.is_none() && left.is_some() {
-            let l0 = getl(0); let l1 = getl(1); let l3 = getl(3);
-            res[0] = (d[0].0 + median3(l0.0, l1.0, l3.0), d[0].1 + median3(l0.1, l1.1, l3.1));
-            res[1] = (d[1].0 + median3(getl(2).0, l3.0, res[0].0), d[1].1 + median3(getl(2).1, l3.1, res[0].1));
-            res[2] = (d[2].0 + median3(l1.0, l3.0, res[0].0), d[2].1 + median3(l1.1, l3.1, res[0].1));
-            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0), d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+            let l0 = getl(0);
+            let l1 = getl(1);
+            let l3 = getl(3);
+            res[0] = (
+                d[0].0 + median3(l0.0, l1.0, l3.0),
+                d[0].1 + median3(l0.1, l1.1, l3.1),
+            );
+            res[1] = (
+                d[1].0 + median3(getl(2).0, l3.0, res[0].0),
+                d[1].1 + median3(getl(2).1, l3.1, res[0].1),
+            );
+            res[2] = (
+                d[2].0 + median3(l1.0, l3.0, res[0].0),
+                d[2].1 + median3(l1.1, l3.1, res[0].1),
+            );
+            res[3] = (
+                d[3].0 + median3(res[0].0, res[1].0, res[2].0),
+                d[3].1 + median3(res[0].1, res[1].1, res[2].1),
+            );
         } else {
             // none edges
-            let tl3 = gettl(3); let t2 = gett(2); let l1 = getl(1);
-            res[0] = (d[0].0 + median3(t2.0, tl3.0, l1.0), d[0].1 + median3(t2.1, tl3.1, l1.1));
+            let tl3 = gettl(3);
+            let t2 = gett(2);
+            let l1 = getl(1);
+            res[0] = (
+                d[0].0 + median3(t2.0, tl3.0, l1.0),
+                d[0].1 + median3(t2.1, tl3.1, l1.1),
+            );
             let t3 = gett(3);
-            res[1] = (d[1].0 + median3(t2.0, t3.0, res[0].0), d[1].1 + median3(t2.1, t3.1, res[0].1));
+            res[1] = (
+                d[1].0 + median3(t2.0, t3.0, res[0].0),
+                d[1].1 + median3(t2.1, t3.1, res[0].1),
+            );
             let l3 = getl(3);
-            res[2] = (d[2].0 + median3(l1.0, l3.0, res[0].0), d[2].1 + median3(l1.1, l3.1, res[0].1));
-            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0), d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+            res[2] = (
+                d[2].0 + median3(l1.0, l3.0, res[0].0),
+                d[2].1 + median3(l1.1, l3.1, res[0].1),
+            );
+            res[3] = (
+                d[3].0 + median3(res[0].0, res[1].0, res[2].0),
+                d[3].1 + median3(res[0].1, res[1].1, res[2].1),
+            );
         }
     }
     res
 }
 pub fn decode_inter_frame(
-    width: u32, height: u32, packet: &[u8],
+    width: u32,
+    height: u32,
+    packet: &[u8],
     reference: &Bink2Frame,
 ) -> Result<Bink2Frame> {
     let (_flags, _off, slices) = split_slices(packet)?;
@@ -1060,7 +1159,16 @@ pub fn decode_inter_frame(
                     let q = (16 + dq).clamp(0, 36);
                     st.q_intra = q;
                     st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
-                    let mv = predict_mv(&prev_row, &cur_row, mx, top_edge, left_edge, 4, &[(0,0),(0,0),(0,0),(0,0)], true);
+                    let mv = predict_mv(
+                        &prev_row,
+                        &cur_row,
+                        mx,
+                        top_edge,
+                        left_edge,
+                        4,
+                        &[(0, 0), (0, 0), (0, 0), (0, 0)],
+                        true,
+                    );
                     st.mv = mv;
                     let cbp_luma = read_luma_cbp(&mut br, 0, 0).unwrap_or(0);
                     let run_table_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
@@ -1079,12 +1187,18 @@ pub fn decode_inter_frame(
                         for dy in 0..8usize {
                             for dx in 0..8usize {
                                 let idx = (my * 32 + by + dy) * cw + (mx * 32 + bx + dx);
-                                if idx < y.len() { y[idx] = tmp[dy * 8 + dx]; }
+                                if idx < y.len() {
+                                    y[idx] = tmp[dy * 8 + dx];
+                                }
                             }
                         }
                     }
                     let cbp_chroma = read_chroma_cbp(&mut br, 0).unwrap_or(0);
-                    let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
+                    let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 {
+                        1u8
+                    } else {
+                        0u8
+                    };
                     for plane in 0..2usize {
                         let target = if plane == 0 { &mut c2 } else { &mut c1 };
                         for i in 0..4usize {
@@ -1102,7 +1216,9 @@ pub fn decode_inter_frame(
                             for dy in 0..8usize {
                                 for dx in 0..8usize {
                                     let idx = (my * 16 + by + dy) * chw + (mx * 16 + bx + dx);
-                                    if idx < target.len() { target[idx] = tmp[dy * 8 + dx]; }
+                                    if idx < target.len() {
+                                        target[idx] = tmp[dy * 8 + dx];
+                                    }
                                 }
                             }
                         }
@@ -1111,33 +1227,74 @@ pub fn decode_inter_frame(
                 1 => {
                     st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
                     st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
-                    st.mv = [(0,0);4];
-                    mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
-                            cw, ch, mx, my, 0, 0);
+                    st.mv = [(0, 0); 4];
+                    mc_copy(
+                        &mut y,
+                        &mut c1,
+                        &mut c2,
+                        &reference.y,
+                        &reference.c1,
+                        &reference.c2,
+                        cw,
+                        ch,
+                        mx,
+                        my,
+                        0,
+                        0,
+                    );
                 }
                 2 => {
                     st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
                     st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
                     let (num, deltas) = read_mv_deltas(&mut br);
-                    let mv = predict_mv(&prev_row, &cur_row, mx, top_edge, left_edge, num, &deltas, false);
+                    let mv = predict_mv(
+                        &prev_row, &cur_row, mx, top_edge, left_edge, num, &deltas, false,
+                    );
                     st.mv = mv;
                     let mvx = mv[0].0;
                     let mvy = mv[0].1;
-                    mc_copy_halfpel(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
-                            cw, ch, mx, my, mvx * 2, mvy * 2);
+                    mc_copy_halfpel(
+                        &mut y,
+                        &mut c1,
+                        &mut c2,
+                        &reference.y,
+                        &reference.c1,
+                        &reference.c2,
+                        cw,
+                        ch,
+                        mx,
+                        my,
+                        mvx * 2,
+                        mvy * 2,
+                    );
                 }
                 _ => {
                     st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
                     let (num, deltas) = read_mv_deltas(&mut br);
-                    let mv = predict_mv(&prev_row, &cur_row, mx, top_edge, left_edge, num, &deltas, false);
+                    let mv = predict_mv(
+                        &prev_row, &cur_row, mx, top_edge, left_edge, num, &deltas, false,
+                    );
                     st.mv = mv;
-                    st.q_inter = (prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16)) + decode_dq(&mut br).unwrap_or(0);
+                    st.q_inter = (prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16))
+                        + decode_dq(&mut br).unwrap_or(0);
                     st.q_inter = st.q_inter.clamp(0, 36);
                     let q = st.q_inter;
                     let mvx = mv[0].0;
                     let mvy = mv[0].1;
-                    mc_copy_halfpel(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
-                            cw, ch, mx, my, mvx * 2, mvy * 2);
+                    mc_copy_halfpel(
+                        &mut y,
+                        &mut c1,
+                        &mut c2,
+                        &reference.y,
+                        &reference.c1,
+                        &reference.c2,
+                        cw,
+                        ch,
+                        mx,
+                        my,
+                        mvx * 2,
+                        mvy * 2,
+                    );
                     let cbp_luma = read_luma_cbp(&mut br, 0, 0).unwrap_or(0);
                     let rt_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for (i, &pos) in LUMA_REPOS.iter().enumerate() {
@@ -1164,7 +1321,11 @@ pub fn decode_inter_frame(
                         }
                     }
                     let cbp_chroma = read_chroma_cbp(&mut br, 0).unwrap_or(0);
-                    let rt_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
+                    let rt_chroma = if cbp_chroma & 0xFFFF0000 != 0 {
+                        1u8
+                    } else {
+                        0u8
+                    };
                     for plane in 0..2usize {
                         for i in 0..4usize {
                             let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
@@ -1198,11 +1359,15 @@ pub fn decode_inter_frame(
                             }
                         }
                     }
-                    if br.read_bit().unwrap_or(0) == 1 { }
+                    if br.read_bit().unwrap_or(0) == 1 {}
                 }
             }
-            if st.q_intra == 0 { st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16); }
-            if st.q_inter == 0 { st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16); }
+            if st.q_intra == 0 {
+                st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
+            }
+            if st.q_inter == 0 {
+                st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
+            }
             st.dc = refresh_luma_mb_dc(&y, cw, mx, my);
             cur_row[mx] = st;
         }
@@ -1211,10 +1376,15 @@ pub fn decode_inter_frame(
     loop_filter(&mut y, cw, ch, 8);
     loop_filter(&mut c1, cw / 2, ch / 2, 8);
     loop_filter(&mut c2, cw / 2, ch / 2, 8);
-    Ok(Bink2Frame { width, height, y, c1, c2, a: None })
+    Ok(Bink2Frame {
+        width,
+        height,
+        y,
+        c1,
+        c2,
+        a: None,
+    })
 }
-
-
 
 /// Float variant F_SKIP0 table (code, length, symbol).
 pub const F_SKIP0: &[(u32, u8, u8)] = &[
@@ -1262,7 +1432,9 @@ pub fn float_idct_put(dst: &mut [u8], stride: usize, block: &[f32; 64]) {
                 for vv in 0..8usize {
                     let cu = if u == 0 { 1.0 / 2.0_f32.sqrt() } else { 1.0 };
                     let cv = if vv == 0 { 1.0 / 2.0_f32.sqrt() } else { 1.0 };
-                    v += cu * cv * block[vv * 8 + u]
+                    v += cu
+                        * cv
+                        * block[vv * 8 + u]
                         * ((2 * x + 1) as f32 * u as f32 * std::f32::consts::PI / 16.0).cos()
                         * ((2 * y + 1) as f32 * vv as f32 * std::f32::consts::PI / 16.0).cos();
                 }
@@ -1279,55 +1451,47 @@ pub fn float_idct_put(dst: &mut [u8], stride: usize, block: &[f32; 64]) {
 }
 
 /// Float DC extra precision bits F_DC_BITS[q], q=0..15.
-pub const F_DC_BITS: [u8; 16] = [2,2,2,2,2,2,2,3,3,3,4,4,5,5,6,7];
+pub const F_DC_BITS: [u8; 16] = [2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 7];
 /// Float DC quantiser F_DC_Q[q], q=0..15.
-pub const F_DC_Q: [f32; 16] = [4.0,4.0,4.0,4.0,4.0,6.0,7.0,8.0,10.0,12.0,16.0,24.0,32.0,48.0,64.0,128.0];
-pub const F_AC_Q: [f32; 16] = [1.0,2.0,2.5,3.0,3.5,4.0,6.0,7.0,8.0,12.0,16.0,24.0,32.0,48.0,64.0,128.0];
+pub const F_DC_Q: [f32; 16] = [
+    4.0, 4.0, 4.0, 4.0, 4.0, 6.0, 7.0, 8.0, 10.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 128.0,
+];
+pub const F_AC_Q: [f32; 16] = [
+    1.0, 2.0, 2.5, 3.0, 3.5, 4.0, 6.0, 7.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 128.0,
+];
 
 /// Float luma intra matrix (block-array index order), 64 entries.
 pub const F_LUMA_INTRA_M: [f32; 64] = [
-0.125,0.190718,0.16332,0.235175,0.3,0.392847,0.345013,0.210373,
-0.208056,0.288582,0.317145,0.387359,0.450788,0.790098,0.562995,0.263095,
-0.228649,0.294491,0.341421,0.460907,0.653281,0.731424,0.60988,0.252336,
-0.205778,0.346585,0.422498,0.501223,0.749621,1.004719,0.636379,0.251428,
-0.225,0.381436,0.604285,0.823113,0.85,1.070509,0.69679,0.265553,
-0.235708,0.476783,0.70576,0.739104,0.795516,0.802512,0.600616,0.249289,
-0.331483,0.600528,0.689429,0.692062,0.69679,0.643138,0.43934,0.188511,
-0.248309,0.440086,0.42807,0.397419,0.386259,0.270966,0.192244,0.094199,
+    0.125, 0.190718, 0.16332, 0.235175, 0.3, 0.392847, 0.345013, 0.210373, 0.208056, 0.288582,
+    0.317145, 0.387359, 0.450788, 0.790098, 0.562995, 0.263095, 0.228649, 0.294491, 0.341421,
+    0.460907, 0.653281, 0.731424, 0.60988, 0.252336, 0.205778, 0.346585, 0.422498, 0.501223,
+    0.749621, 1.004719, 0.636379, 0.251428, 0.225, 0.381436, 0.604285, 0.823113, 0.85, 1.070509,
+    0.69679, 0.265553, 0.235708, 0.476783, 0.70576, 0.739104, 0.795516, 0.802512, 0.600616,
+    0.249289, 0.331483, 0.600528, 0.689429, 0.692062, 0.69679, 0.643138, 0.43934, 0.188511,
+    0.248309, 0.440086, 0.42807, 0.397419, 0.386259, 0.270966, 0.192244, 0.094199,
 ];
 /// Float chroma matrix (intra and inter), 64 entries.
 pub const F_CHROMA_M: [f32; 64] = [
-0.125,0.17338,0.217761,0.383793,0.6875,0.540165,0.372072,0.189681,
-0.17338,0.280566,0.327213,0.747535,0.95359,0.749231,0.516079,0.263095,
-0.217761,0.327213,0.663875,1.056244,0.898262,0.70576,0.486136,0.24783,
-0.383793,0.747535,1.056244,0.950595,0.808414,0.635167,0.437511,0.223041,
-0.6875,0.95359,0.898262,0.808414,0.6875,0.540165,0.372072,0.189681,
-0.540165,0.749231,0.70576,0.635167,0.540165,0.424405,0.292335,0.149031,
-0.372072,0.516079,0.486136,0.437511,0.372072,0.292335,0.201364,0.102655,
-0.189681,0.263095,0.24783,0.223041,0.189681,0.149031,0.102655,0.052333,
+    0.125, 0.17338, 0.217761, 0.383793, 0.6875, 0.540165, 0.372072, 0.189681, 0.17338, 0.280566,
+    0.327213, 0.747535, 0.95359, 0.749231, 0.516079, 0.263095, 0.217761, 0.327213, 0.663875,
+    1.056244, 0.898262, 0.70576, 0.486136, 0.24783, 0.383793, 0.747535, 1.056244, 0.950595,
+    0.808414, 0.635167, 0.437511, 0.223041, 0.6875, 0.95359, 0.898262, 0.808414, 0.6875, 0.540165,
+    0.372072, 0.189681, 0.540165, 0.749231, 0.70576, 0.635167, 0.540165, 0.424405, 0.292335,
+    0.149031, 0.372072, 0.516079, 0.486136, 0.437511, 0.372072, 0.292335, 0.201364, 0.102655,
+    0.189681, 0.263095, 0.24783, 0.223041, 0.189681, 0.149031, 0.102655, 0.052333,
 ];
 
 /// Float luma scan (SCAN_F_LUMA).
 pub const SCAN_F_LUMA: [usize; 64] = [
- 0, 2, 1, 8, 9,17,10,16,
-24, 3,18,25,32,11,33,26,
- 4,40,19,12,27,41,34, 5,
-20,48, 6,28,15,42,23,35,
-21,13,14, 7,31,43,49,36,
-22,56,39,50,30,44,29,51,
-57,47,58,59,63,61,55,38,
-52,62,45,37,60,46,54,53,
+    0, 2, 1, 8, 9, 17, 10, 16, 24, 3, 18, 25, 32, 11, 33, 26, 4, 40, 19, 12, 27, 41, 34, 5, 20, 48,
+    6, 28, 15, 42, 23, 35, 21, 13, 14, 7, 31, 43, 49, 36, 22, 56, 39, 50, 30, 44, 29, 51, 57, 47,
+    58, 59, 63, 61, 55, 38, 52, 62, 45, 37, 60, 46, 54, 53,
 ];
 /// Float chroma scan (SCAN_F_CHROMA).
 pub const SCAN_F_CHROMA: [usize; 64] = [
- 0, 1, 8, 2, 9,16,10,17,
- 3,24,11,18,25,13,14, 4,
-15, 5, 6, 7,12,19,20,21,
-22,23,26,27,28,29,30,31,
-32,33,34,35,36,37,38,39,
-40,41,42,43,44,45,46,47,
-48,49,50,51,52,53,54,55,
-56,57,58,59,60,61,62,63,
+    0, 1, 8, 2, 9, 16, 10, 17, 3, 24, 11, 18, 25, 13, 14, 4, 15, 5, 6, 7, 12, 19, 20, 21, 22, 23,
+    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+    50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63,
 ];
 
 /// Float variant: placeholder keyframe decoder (grey planes).
@@ -1364,7 +1528,9 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
             // DC decode per §5.3
             let w0 = br.read_bits(3).unwrap_or(0) as usize;
             let mut w = w0;
-            if w == 7 { w += br.read_bits(2).unwrap_or(0) as usize; }
+            if w == 7 {
+                w += br.read_bits(2).unwrap_or(0) as usize;
+            }
             let mut rdc = [0f32; 16];
             if w > 0 {
                 for group in 0..4usize {
@@ -1388,11 +1554,15 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                 let v = br.read_bits((10 - e) as u8).unwrap_or(0) as f32;
                 if v != 0.0 {
                     let mut vv = v * (1usize << w) as f32;
-                    if br.read_bit().unwrap_or(0) == 1 { vv = -vv; }
+                    if br.read_bit().unwrap_or(0) == 1 {
+                        vv = -vv;
+                    }
                     rdc[0] += vv;
                 }
             }
-            for i in 0..16usize { rdc[i] *= F_DC_Q[qi]; }
+            for i in 0..16usize {
+                rdc[i] *= F_DC_Q[qi];
+            }
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
                 let grid = pos;
                 let r = grid >> 2;
@@ -1450,19 +1620,33 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                                 11 => {
                                     let extra = br.read_bits(6).unwrap_or(0) as usize;
                                     pos_ac += extra;
-                                    if pos_ac >= 64 { break; }
+                                    if pos_ac >= 64 {
+                                        break;
+                                    }
                                 }
-                                13 => { need_run = false; }
+                                13 => {
+                                    need_run = false;
+                                }
                                 s => {
                                     pos_ac += s as usize;
-                                    if pos_ac >= 64 { break; }
+                                    if pos_ac >= 64 {
+                                        break;
+                                    }
                                 }
                             }
                         }
                         // level
                         let s = get_unary(&mut br, 1, 12).unwrap_or(0) as i32;
-                        let level = if s <= 3 { s } else { (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2 };
-                        let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 { -level } else { level };
+                        let level = if s <= 3 {
+                            s
+                        } else {
+                            (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2
+                        };
+                        let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 {
+                            -level
+                        } else {
+                            level
+                        };
                         if pos_ac < 64 {
                             let idx = SCAN_F_LUMA[pos_ac];
                             block[idx] = (signed as f32 * F_AC_Q[qi]) * F_LUMA_INTRA_M[idx];
@@ -1498,11 +1682,17 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                 let mut rdc = [0f32; 4];
                 let w0 = br.read_bits(3).unwrap_or(0) as usize;
                 let mut w = w0;
-                if w == 7 { w += br.read_bits(2).unwrap_or(0) as usize; }
+                if w == 7 {
+                    w += br.read_bits(2).unwrap_or(0) as usize;
+                }
                 if w > 0 {
-                    for k in 0..4usize { rdc[k] = br.read_bits(w as u8).unwrap_or(0) as f32; }
                     for k in 0..4usize {
-                        if rdc[k] != 0.0 && br.read_bit().unwrap_or(0) == 1 { rdc[k] = -rdc[k]; }
+                        rdc[k] = br.read_bits(w as u8).unwrap_or(0) as f32;
+                    }
+                    for k in 0..4usize {
+                        if rdc[k] != 0.0 && br.read_bit().unwrap_or(0) == 1 {
+                            rdc[k] = -rdc[k];
+                        }
                     }
                 }
                 // extra precision for first DC
@@ -1511,11 +1701,15 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                     let v = br.read_bits((10 - e) as u8).unwrap_or(0) as f32;
                     if v != 0.0 {
                         let mut vv = v * (1usize << w) as f32;
-                        if br.read_bit().unwrap_or(0) == 1 { vv = -vv; }
+                        if br.read_bit().unwrap_or(0) == 1 {
+                            vv = -vv;
+                        }
                         rdc[0] += vv;
                     }
                 }
-                for k in 0..4usize { rdc[k] *= F_DC_Q[qi]; }
+                for k in 0..4usize {
+                    rdc[k] *= F_DC_Q[qi];
+                }
                 for i in 0..4usize {
                     let dc = (1024.0 + rdc[i]).clamp(0.0, 2047.0);
                     let mut block = [0f32; 64];
@@ -1531,18 +1725,34 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                                     11 => {
                                         let extra = br.read_bits(6).unwrap_or(0) as usize;
                                         pos_ac += extra;
-                                        if pos_ac >= 64 { break; }
+                                        if pos_ac >= 64 {
+                                            break;
+                                        }
                                     }
-                                    13 => { need_run = false; }
+                                    13 => {
+                                        need_run = false;
+                                    }
                                     s => {
                                         pos_ac += s as usize;
-                                        if pos_ac >= 64 { break; }
+                                        if pos_ac >= 64 {
+                                            break;
+                                        }
                                     }
                                 }
                             }
                             let s = get_unary(&mut br, 1, 12).unwrap_or(0) as i32;
-                            let level = if s <= 3 { s } else { (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2 };
-                            let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 { -level } else { level };
+                            let level = if s <= 3 {
+                                s
+                            } else {
+                                (1i32 << (s - 3))
+                                    + br.read_bits((s - 3) as u8).unwrap_or(0) as i32
+                                    + 2
+                            };
+                            let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 {
+                                -level
+                            } else {
+                                level
+                            };
                             if pos_ac < 64 {
                                 let idx = SCAN_F_CHROMA[pos_ac];
                                 block[idx] = (signed as f32 * F_AC_Q[qi]) * F_CHROMA_M[idx];
@@ -1571,7 +1781,14 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
         }
     }
     loop_filter(&mut y, cw, ch, 8);
-    Ok(Bink2Frame { width, height, y, c1, c2, a: None })
+    Ok(Bink2Frame {
+        width,
+        height,
+        y,
+        c1,
+        c2,
+        a: None,
+    })
 }
 
 /// Simple deblocking loop filter (§4.10 scaffold): smooths 8x8 block edges
@@ -1582,10 +1799,14 @@ pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
         for y in 0..h {
             for x in (block..w).step_by(block) {
                 let i = y * w + x;
-                if i < 2 || i + 1 >= plane.len() { continue; }
+                if i < 2 || i + 1 >= plane.len() {
+                    continue;
+                }
                 let a = plane[i - 1] as i32;
                 let b = plane[i] as i32;
-                if (a - b).abs() >= 16 { continue; }
+                if (a - b).abs() >= 16 {
+                    continue;
+                }
                 let up = if y >= 1 { plane[i - w] as i32 } else { a };
                 let down = if y + 1 < h { plane[i + w] as i32 } else { b };
                 let left2 = if x >= 2 { plane[i - 2] as i32 } else { a };
@@ -1600,14 +1821,22 @@ pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
         for x in 0..w {
             for y in (block..h).step_by(block) {
                 let i = y * w + x;
-                if i < w * 2 || i + w >= plane.len() { continue; }
+                if i < w * 2 || i + w >= plane.len() {
+                    continue;
+                }
                 let a = plane[i - w] as i32;
                 let b = plane[i] as i32;
-                if (a - b).abs() >= 16 { continue; }
+                if (a - b).abs() >= 16 {
+                    continue;
+                }
                 let left = if x >= 1 { plane[i - 1] as i32 } else { a };
                 let right = if x + 1 < w { plane[i + 1] as i32 } else { b };
                 let up2 = if y >= 2 { plane[i - 2 * w] as i32 } else { a };
-                let down2 = if y + 2 < h { plane[i + 2 * w] as i32 } else { b };
+                let down2 = if y + 2 < h {
+                    plane[i + 2 * w] as i32
+                } else {
+                    b
+                };
                 let v = (up2 + 2 * a + 2 * b + down2 + left + right) / 8;
                 let v = v.clamp(0, 255) as u8;
                 plane[i - w] = v;
@@ -1616,7 +1845,6 @@ pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
         }
     }
 }
-
 
 /// Read one G_MV symbol (0..15), or 15 escape handled by caller.
 pub fn read_g_mv(br: &mut BitReader) -> Result<u8> {
@@ -1642,17 +1870,33 @@ pub fn read_g_mv(br: &mut BitReader) -> Result<u8> {
             (4, 0b0000) => Some(15),
             _ => None,
         };
-        if let Some(s) = sym { return Ok(s); }
+        if let Some(s) = sym {
+            return Ok(s);
+        }
     }
     bail!("invalid G_MV code")
 }
 
-#[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
+#[allow(
+    clippy::needless_range_loop,
+    clippy::too_many_lines,
+    clippy::collapsible_if
+)]
 /// Half-pel chroma MC (quarter-pel in chroma plane per §4.7).
 #[allow(clippy::too_many_arguments)]
-pub fn mc_chroma_quarterpel(dst: &mut [u8], dst_stride: usize, src: &[u8], src_w: usize, src_h: usize,
-                             dx: usize, dy: usize, fx: usize, fy: usize) {
-    let w = src_w; let h = src_h;
+pub fn mc_chroma_quarterpel(
+    dst: &mut [u8],
+    dst_stride: usize,
+    src: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dx: usize,
+    dy: usize,
+    fx: usize,
+    fy: usize,
+) {
+    let w = src_w;
+    let h = src_h;
     for row in 0..8usize {
         for col in 0..8usize {
             let x0 = (dx + col + fx / 2).min(w.saturating_sub(1));
@@ -1664,7 +1908,11 @@ pub fn mc_chroma_quarterpel(dst: &mut [u8], dst_stride: usize, src: &[u8], src_w
     let _ = (fx, fy);
 }
 
-#[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
+#[allow(
+    clippy::needless_range_loop,
+    clippy::too_many_lines,
+    clippy::collapsible_if
+)]
 /// Compute an 8x8 block's DC from already-reconstructed pixels (§4.8 neighbour refresh).
 /// Returns sum over 8 columns of (avg of 8 pixels), i.e. the block's DC value.
 pub fn block_dc_from_pixels(plane: &[u8], stride: usize, bx: usize, by: usize) -> i32 {
@@ -1691,7 +1939,7 @@ pub fn block_dc_from_pixels(plane: &[u8], stride: usize, bx: usize, by: usize) -
 pub fn refresh_luma_mb_dc(plane: &[u8], stride: usize, mb_x: usize, mb_y: usize) -> [i32; 16] {
     let mut out = [0i32; 16];
     // ZORDER maps block k -> (row*4+col) in 4x4 grid of 8x8 blocks
-    let zorder: [usize; 16] = [0,1,4,5,2,3,6,7,8,9,12,13,10,11,14,15];
+    let zorder: [usize; 16] = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
     for k in 0..16usize {
         let pos = zorder[k];
         let col = pos % 4;
@@ -1703,28 +1951,51 @@ pub fn refresh_luma_mb_dc(plane: &[u8], stride: usize, mb_x: usize, mb_y: usize)
     out
 }
 
-#[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
+#[allow(
+    clippy::needless_range_loop,
+    clippy::too_many_lines,
+    clippy::collapsible_if
+)]
 pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i16> {
-    if data.len() < 4 { return Vec::new(); }
+    if data.len() < 4 {
+        return Vec::new();
+    }
     let sr = track.sample_rate as usize;
     let c = if track.stereo() { 2usize } else { 1usize };
-    if c > 2 { return Vec::new(); }
-    if !track.dct() { return Vec::new(); } // RDFT unsupported
+    if c > 2 {
+        return Vec::new();
+    }
+    if !track.dct() {
+        return Vec::new();
+    } // RDFT unsupported
     let decoded_bytes = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
     let _ = decoded_bytes;
     let payload = &data[4..];
     // params
-    let n = if sr < 22050 { 512usize } else if sr < 44100 { 1024usize } else { 2048usize };
+    let n = if sr < 22050 {
+        512usize
+    } else if sr < 44100 {
+        1024usize
+    } else {
+        2048usize
+    };
     let ov = n / 16;
     let l = n - ov;
     let half = (sr as i32 + 1) / 2;
-    let ftab: [i32; 25] = [100, 200, 300, 400, 510, 630, 770, 920, 1080, 1270, 1480, 1720, 2000,
-        2320, 2700, 3150, 3700, 4400, 5300, 6400, 7700, 9500, 12000, 15500, 24500];
+    let ftab: [i32; 25] = [
+        100, 200, 300, 400, 510, 630, 770, 920, 1080, 1270, 1480, 1720, 2000, 2320, 2700, 3150,
+        3700, 4400, 5300, 6400, 7700, 9500, 12000, 15500, 24500,
+    ];
     let mut nb = 25usize;
     for (i, &f) in ftab.iter().enumerate() {
-        if (half as usize) <= f as usize { nb = i + 1; break; }
+        if (half as usize) <= f as usize {
+            nb = i + 1;
+            break;
+        }
     }
-    if nb > 25 { nb = 25; }
+    if nb > 25 {
+        nb = 25;
+    }
     // bands
     let mut band = vec![0usize; nb + 1];
     band[0] = 2;
@@ -1735,7 +2006,9 @@ pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i
     band[nb] = n;
     // Q table
     let mut qtab = [0f32; 96];
-    for i in 0..96 { qtab[i] = (i as f32 * 0.15289165).exp(); }
+    for i in 0..96 {
+        qtab[i] = (i as f32 * 0.15289165).exp();
+    }
     let runtab: [usize; 16] = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64];
     let qb = 7usize;
 
@@ -1744,13 +2017,19 @@ pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i
         let m = br.read_bits(23).unwrap_or(0);
         let s = br.read_bit().unwrap_or(0);
         let mut v = m as f32 * 2f32.powi(e as i32 - 23);
-        if s == 1 { v = -v; }
+        if s == 1 {
+            v = -v;
+        }
         v
     }
     fn div_floor(a: i32, b: i32) -> i32 {
         let q = a / b;
         let r = a % b;
-        if r != 0 && (r < 0) != (b < 0) { q - 1 } else { q }
+        if r != 0 && (r < 0) != (b < 0) {
+            q - 1
+        } else {
+            q
+        }
     }
 
     let mut br = BitReader::new(payload);
@@ -1789,10 +2068,14 @@ pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i
                 let end = (i + len).min(n);
                 let w = br.read_bits(4).unwrap_or(0) as usize;
                 if w == 0 {
-                    for p in i..end { x[p] = 0.0; }
+                    for p in i..end {
+                        x[p] = 0.0;
+                    }
                     i = end;
                     while k < nb && band[k] < i {
-                        if k < nb { cq = qband[k]; }
+                        if k < nb {
+                            cq = qband[k];
+                        }
                         k += 1;
                     }
                 } else {
@@ -1827,7 +2110,8 @@ pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i
             for nn in 0..n {
                 let mut acc = x[0];
                 for kk in 1..n {
-                    acc += x[kk] * (std::f32::consts::PI * kk as f32 * (nn as f32 + 0.5) / n as f32).cos();
+                    acc += x[kk]
+                        * (std::f32::consts::PI * kk as f32 * (nn as f32 + 0.5) / n as f32).cos();
                 }
                 y[nn] = acc;
             }
@@ -1884,9 +2168,20 @@ pub fn decode_bink2_frame(
         let reference = Bink2Frame {
             width,
             height,
-            y: vec![128u8; (width as usize).div_ceil(32) * 32 * ((height as usize).div_ceil(32) * 32)],
-            c1: vec![128u8; ((width as usize).div_ceil(32) * 32 / 2) * ((height as usize).div_ceil(32) * 32 / 2)],
-            c2: vec![128u8; ((width as usize).div_ceil(32) * 32 / 2) * ((height as usize).div_ceil(32) * 32 / 2)],
+            y: vec![
+                128u8;
+                (width as usize).div_ceil(32) * 32 * ((height as usize).div_ceil(32) * 32)
+            ],
+            c1: vec![
+                128u8;
+                ((width as usize).div_ceil(32) * 32 / 2)
+                    * ((height as usize).div_ceil(32) * 32 / 2)
+            ],
+            c2: vec![
+                128u8;
+                ((width as usize).div_ceil(32) * 32 / 2)
+                    * ((height as usize).div_ceil(32) * 32 / 2)
+            ],
             a: None,
         };
         decode_inter_frame(width, height, packet, &reference)
@@ -1944,7 +2239,9 @@ mod tests {
     fn loop_filter_runs() {
         let mut plane = vec![100u8; 16 * 16];
         // create an edge
-        for y in 0..16 { plane[y*16+8] = 200; }
+        for y in 0..16 {
+            plane[y * 16 + 8] = 200;
+        }
         loop_filter(&mut plane, 16, 16, 8);
         // just ensure no panic and values in range
         assert_eq!(plane.len(), 16 * 16);
@@ -1955,14 +2252,28 @@ mod tests {
         let cw = 32usize;
         let ch = 32usize;
         let mut ref_y = vec![0u8; cw * ch];
-        for (i, v) in ref_y.iter_mut().enumerate() { *v = (i % 256) as u8; }
-        let ref_c1 = vec![100u8; (cw/2)*(ch/2)];
-        let ref_c2 = vec![200u8; (cw/2)*(ch/2)];
+        for (i, v) in ref_y.iter_mut().enumerate() {
+            *v = (i % 256) as u8;
+        }
+        let ref_c1 = vec![100u8; (cw / 2) * (ch / 2)];
+        let ref_c2 = vec![200u8; (cw / 2) * (ch / 2)];
         let mut out_y = vec![0u8; cw * ch];
-        let mut out_c1 = vec![0u8; (cw/2)*(ch/2)];
-        let mut out_c2 = vec![0u8; (cw/2)*(ch/2)];
-        mc_copy_halfpel(&mut out_y, &mut out_c1, &mut out_c2,
-            &ref_y, &ref_c1, &ref_c2, cw, ch, 0, 0, 0, 0);
+        let mut out_c1 = vec![0u8; (cw / 2) * (ch / 2)];
+        let mut out_c2 = vec![0u8; (cw / 2) * (ch / 2)];
+        mc_copy_halfpel(
+            &mut out_y,
+            &mut out_c1,
+            &mut out_c2,
+            &ref_y,
+            &ref_c1,
+            &ref_c2,
+            cw,
+            ch,
+            0,
+            0,
+            0,
+            0,
+        );
         // at zero mv halfpel, output equals ref (identity)
         assert_eq!(out_y, ref_y);
         assert_eq!(out_c1, ref_c1);

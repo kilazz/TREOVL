@@ -36,7 +36,6 @@ pub fn is_helper_box(mesh: &Mesh) -> bool {
     below.iter().all(|b| *b) && above.iter().all(|b| *b)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

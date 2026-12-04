@@ -86,7 +86,10 @@ impl GeometryLoader {
         let mut by_name = HashMap::new();
         if let Some(p) = packs.get(primary) {
             for (i, r) in p.records.iter().enumerate() {
-                by_name.entry(r.name.clone()).or_insert_with(Vec::new).push(i);
+                by_name
+                    .entry(r.name.clone())
+                    .or_insert_with(Vec::new)
+                    .push(i);
             }
         }
         Self {
@@ -236,7 +239,7 @@ mod tests {
         let p = Pack {
             records: vec![
                 rec("MAT\\9", record_class::K_MESH, "mat"), // dangling chunk not present
-                rec("MAT\\7", [8, 6, 65, 0], "mat"),       // candidate material
+                rec("MAT\\7", [8, 6, 65, 0], "mat"),        // candidate material
             ],
         };
         // Remove the dangling chunk reference by making "GHOST" unresolved.

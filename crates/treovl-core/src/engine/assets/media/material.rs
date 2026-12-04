@@ -6,7 +6,9 @@ use serde_json::Value;
 use crate::engine::container::schema::elements_from_json;
 use std::io::Cursor;
 
-use crate::engine::assets::{ShadingModel, build_typed_container_with_endian, material_class, parse_typed_container};
+use crate::engine::assets::{
+    ShadingModel, build_typed_container_with_endian, material_class, parse_typed_container,
+};
 use crate::engine::format::{
     Endian, read_length_prefixed_string, serialize_container_payload_with_endian,
 };

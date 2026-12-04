@@ -367,10 +367,17 @@ mod tests {
 
     #[test]
     fn bvh_leaf_bits() {
-        let mut n = BvhNode { second: 0x8003, ..Default::default() };
+        let mut n = BvhNode {
+            second: 0x8003,
+            ..Default::default()
+        };
         assert!(n.leaf());
         assert_eq!(n.count(), 3);
-        n = BvhNode { first: 1, second: 0x0002, ..Default::default() };
+        n = BvhNode {
+            first: 1,
+            second: 0x0002,
+            ..Default::default()
+        };
         assert!(!n.leaf());
         assert_eq!(n.left(), 1);
         assert_eq!(n.right(), 2);
@@ -384,7 +391,10 @@ mod tests {
 
     #[test]
     fn local_node_accessors() {
-        let n = LocalNode { links: [5, 6, 1, 2, 3, 1], ..Default::default() };
+        let n = LocalNode {
+            links: [5, 6, 1, 2, 3, 1],
+            ..Default::default()
+        };
         assert_eq!(n.bind_matrix(), 5);
         assert_eq!(n.parent(), 1);
         assert_eq!(n.first_child(), 3);
@@ -393,7 +403,10 @@ mod tests {
     #[test]
     fn triangle_bvh_depth_lone_leaf() {
         let mut bvh = TriangleBvh::default();
-        let n = BvhNode { second: 0x8001, ..Default::default() };
+        let n = BvhNode {
+            second: 0x8001,
+            ..Default::default()
+        };
         bvh.nodes.push(n);
         assert_eq!(bvh.depth(), 0);
         assert_eq!(bvh.leaf_count(), 1);
