@@ -679,6 +679,7 @@ mod tests {
         let (mut maps, mut bodies, mut tracks, mut events) = (0usize, 0usize, 0usize, 0usize);
         let (mut f34_match, mut f34_total) = (0usize, 0usize);
         let (mut body_match, mut body_total, mut item_match, mut item_total) = (0usize, 0usize, 0usize, 0usize);
+        let (mut order_twice_index, mut order_total) = (0usize, 0usize);
         let (mut item120_keys, mut field34_keys, mut field34_inner_keys) =
             (std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         for path in omps {
@@ -729,9 +730,17 @@ mod tests {
                         if rebuild_event_list(&raw_events) == payload { f34_match += 1; }
                     }
                     assert_eq!(rebuild_track_events(track, &raw_events).unwrap(), *track, "track no-op {}", path.display());
-                    for event in &raw_events {
+                    for (event_index, event) in raw_events.iter().enumerate() {
                         events += 1;
                         if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(&event.bytes) {
+                            if let Some((_, payload)) = fields.iter().find(|(id, _)| *id == 22)
+                                && payload.len() >= 4
+                            {
+                                order_total += 1;
+                                if payload[..4] == ((event_index as i32) * 2).to_le_bytes() {
+                                    order_twice_index += 1;
+                                }
+                            }
                             for (id, _) in fields {
                                 event_fields.entry(event.class).or_default().insert(id);
                             }
@@ -750,6 +759,7 @@ mod tests {
         println!("FIELD34_REBUILD_MATCH={f34_match}/{f34_total}");
         println!("BODY_REBUILD_MATCH={body_match}/{body_total}");
         println!("ITEM120_REBUILD_MATCH={item_match}/{item_total}");
+        println!("ORDER_TWICE_INDEX={order_twice_index}/{order_total}");
         assert_eq!(f34_match, f34_total, "field34 rebuild must reproduce shipped bytes");
         assert_eq!(body_match, body_total, "body rebuild must reproduce shipped bytes");
         assert_eq!(item_match, item_total, "item120 rebuild must reproduce shipped bytes");
