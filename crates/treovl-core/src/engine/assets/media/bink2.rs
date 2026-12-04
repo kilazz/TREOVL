@@ -1968,4 +1968,18 @@ mod tests {
         assert_eq!(out_c1, ref_c1);
         assert_eq!(out_c2, ref_c2);
     }
+
+    #[test]
+    fn decode_bink2_frame_truncated_errors() {
+        let pkt = vec![0u8; 4];
+        assert!(decode_bink2_frame(32, 32, &pkt, true).is_err());
+    }
+
+    #[test]
+    fn mc_chroma_quarterpel_no_panic() {
+        let src = vec![128u8; 16 * 16];
+        let mut dst = vec![0u8; 8 * 8];
+        mc_chroma_quarterpel(&mut dst, 8, &src, 16, 16, 0, 0, 1, 2);
+        assert_eq!(dst.len(), 64);
+    }
 }
