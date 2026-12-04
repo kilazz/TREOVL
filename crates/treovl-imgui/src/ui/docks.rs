@@ -1136,6 +1136,10 @@ pub(crate) fn draw_docked_workspace(
                     );
                     tab.end();
                 }
+                if let Some(tab) = ui.tab_item("Map") {
+                    draw_map_panel(ui, loaded_level);
+                    tab.end();
+                }
                 if let Some(tab) = ui.tab_item("Material Editor") {
                     draw_material_editor(
                         ui,
@@ -2436,5 +2440,31 @@ fn draw_actions_section(
                 payload,
             });
         }
+    }
+}
+
+/// Minimal map editor panel: lists entities parsed from the loaded OMP.
+fn draw_map_panel(ui: &Ui, loaded_level: Option<&PathBuf>) {
+    if let Some(path) = loaded_level {
+        ui.text_colored(theme::accent::MINT, path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        if let Ok(data) = std::fs::read(path)
+            && let Ok(map) = treovl_core::engine::assets::map::package::parse_omp_map_model(&data)
+        {
+            let mut count = 0usize;
+            for g in &map.groups {
+                count += g.entities.len();
+            }
+            ui.text(format!("Entities: {}", count));
+            ui.separator();
+            for g in &map.groups {
+                for e in &g.entities {
+                    ui.text(format!("#{} {}", e.id, e.display_name));
+                }
+            }
+        } else {
+            ui.text_disabled("Failed to parse map");
+        }
+    } else {
+        ui.text_disabled("No level loaded");
     }
 }
