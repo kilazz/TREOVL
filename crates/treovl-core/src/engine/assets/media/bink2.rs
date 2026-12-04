@@ -79,6 +79,15 @@ impl<'a> BitReader<'a> {
     pub fn byte_pos(&self) -> usize {
         self.pos
     }
+
+    pub fn align32(&mut self) {
+        let consumed = self.pos as i64 * 8 - self.have as i64;
+        let target = ((consumed + 31) / 32) * 32;
+        let skip = (target - consumed).max(0) as u8;
+        for _ in 0..skip {
+            let _ = self.read_bit();
+        }
+    }
 }
 
 /// A parsed video packet: frame flags, slice data.
@@ -1333,8 +1342,170 @@ pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
 }
 
 /// Bink audio decode placeholder (Phase 4). Returns silence.
-pub fn decode_bink_audio(_track: &super::video::AudioTrack, _data: &[u8]) -> Vec<i16> {
-    Vec::new()
+#[allow(clippy::needless_range_loop, clippy::too_many_lines, clippy::collapsible_if)]
+pub fn decode_bink_audio(track: &super::video::AudioTrack, data: &[u8]) -> Vec<i16> {
+    if data.len() < 4 { return Vec::new(); }
+    let sr = track.sample_rate as usize;
+    let c = if track.stereo() { 2usize } else { 1usize };
+    if c > 2 { return Vec::new(); }
+    if !track.dct() { return Vec::new(); } // RDFT unsupported
+    let decoded_bytes = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
+    let _ = decoded_bytes;
+    let payload = &data[4..];
+    // params
+    let n = if sr < 22050 { 512usize } else if sr < 44100 { 1024usize } else { 2048usize };
+    let ov = n / 16;
+    let l = n - ov;
+    let half = (sr as i32 + 1) / 2;
+    let ftab: [i32; 25] = [100, 200, 300, 400, 510, 630, 770, 920, 1080, 1270, 1480, 1720, 2000,
+        2320, 2700, 3150, 3700, 4400, 5300, 6400, 7700, 9500, 12000, 15500, 24500];
+    let mut nb = 25usize;
+    for (i, &f) in ftab.iter().enumerate() {
+        if (half as usize) <= f as usize { nb = i + 1; break; }
+    }
+    if nb > 25 { nb = 25; }
+    // bands
+    let mut band = vec![0usize; nb + 1];
+    band[0] = 2;
+    for i in 1..nb {
+        let v = (ftab[i - 1] as usize * n / (half as usize)) & !1;
+        band[i] = v;
+    }
+    band[nb] = n;
+    // Q table
+    let mut qtab = [0f32; 96];
+    for i in 0..96 { qtab[i] = (i as f32 * 0.15289165).exp(); }
+    let runtab: [usize; 16] = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64];
+    let qb = 7usize;
+
+    fn float29(br: &mut BitReader) -> f32 {
+        let e = br.read_bits(5).unwrap_or(0);
+        let m = br.read_bits(23).unwrap_or(0);
+        let s = br.read_bit().unwrap_or(0);
+        let mut v = m as f32 * 2f32.powi(e as i32 - 23);
+        if s == 1 { v = -v; }
+        v
+    }
+    fn div_floor(a: i32, b: i32) -> i32 {
+        let q = a / b;
+        let r = a % b;
+        if r != 0 && (r < 0) != (b < 0) { q - 1 } else { q }
+    }
+
+    let mut br = BitReader::new(payload);
+    let mut out: Vec<i16> = Vec::new();
+    let mut prev_p = vec![vec![0i32; ov]; c];
+    let mut first = true;
+    while br.byte_pos() < payload.len() {
+        // bits(2) unused
+        let _ = br.read_bits(2);
+        // channels
+        let mut xch: Vec<Vec<f32>> = Vec::with_capacity(c);
+        for _ch in 0..c {
+            let x0 = float29(&mut br);
+            let x1 = float29(&mut br);
+            let mut x = vec![0f32; n];
+            x[0] = x0;
+            x[1] = x1;
+            let mut qband = vec![0f32; nb];
+            for b in 0..nb {
+                let qi = br.read_bits(qb as u8).unwrap_or(0) as usize;
+                qband[b] = qtab[qi.min(95)];
+            }
+            // coefficients
+            let mut k = 0usize;
+            let mut cq = qband[0];
+            let mut i = 2usize;
+            let mut mag = vec![0u32; n];
+            while i < n {
+                let bit = br.read_bit().unwrap_or(0);
+                let len = if bit == 1 {
+                    let r = br.read_bits(4).unwrap_or(0) as usize;
+                    8 * runtab[r]
+                } else {
+                    8usize
+                };
+                let end = (i + len).min(n);
+                let w = br.read_bits(4).unwrap_or(0) as usize;
+                if w == 0 {
+                    for p in i..end { x[p] = 0.0; }
+                    i = end;
+                    while k < nb && band[k] < i {
+                        if k < nb { cq = qband[k]; }
+                        k += 1;
+                    }
+                } else {
+                    for p in i..end {
+                        mag[p] = br.read_bits(w as u8).unwrap_or(0);
+                    }
+                    for p in i..end {
+                        if k < nb && band[k] == p {
+                            cq = qband[k];
+                            k += 1;
+                        }
+                        let m = mag[p];
+                        if m != 0 {
+                            let sign = br.read_bit().unwrap_or(0);
+                            let val = m as f32 * cq;
+                            x[p] = if sign == 1 { -val } else { val };
+                        } else {
+                            x[p] = 0.0;
+                        }
+                    }
+                    i = end;
+                }
+            }
+            xch.push(x);
+        }
+        br.align32();
+        // inverse DCT-III + gain
+        let mut sch: Vec<Vec<i32>> = Vec::with_capacity(c);
+        for ch in 0..c {
+            let x = &xch[ch];
+            let mut y = vec![0f32; n];
+            for nn in 0..n {
+                let mut acc = x[0];
+                for kk in 1..n {
+                    acc += x[kk] * (std::f32::consts::PI * kk as f32 * (nn as f32 + 0.5) / n as f32).cos();
+                }
+                y[nn] = acc;
+            }
+            let g = 2.0f32 / (n as f32).sqrt();
+            let mut s = vec![0i32; n];
+            for nn in 0..n {
+                let v = g * y[nn];
+                let r = v.round();
+                s[nn] = r.clamp(-32768.0, 32767.0) as i32;
+            }
+            sch.push(s);
+        }
+        // overlap
+        if !first {
+            for ch in 0..c {
+                let wtotal = (ov * c) as i32;
+                for j in 0..ov {
+                    let w = ch as i32 + j as i32 * c as i32;
+                    let pval = prev_p[ch][j];
+                    let sval = sch[ch][j];
+                    sch[ch][j] = div_floor(pval * (wtotal - w) + sval * w, wtotal);
+                }
+            }
+        }
+        first = false;
+        // output L interleaved
+        for nn in 0..l {
+            for ch in 0..c {
+                out.push(sch[ch][nn] as i16);
+            }
+        }
+        // save prev_p
+        for ch in 0..c {
+            for j in 0..ov {
+                prev_p[ch][j] = sch[ch][l + j];
+            }
+        }
+    }
+    out
 }
 
 /// Decode a Bink 2 video packet (integer variant) into planes.
