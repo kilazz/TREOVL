@@ -87,6 +87,10 @@ fn event_record(class: u8, time: f32, name: &str, extra: Vec<(u32, Vec<u8>)>) ->
     if !extra.iter().any(|(id, _)| *id == 22) {
         fields.push((22, (-1i32).to_le_bytes().to_vec()));
     }
+    // Field 24 is present on every shipped event; `[0]` = no script control.
+    if !extra.iter().any(|(id, _)| *id == 24) {
+        fields.push((24, vec![0]));
+    }
     fields.extend(extra);
     RawEvent {
         class: class_id,
@@ -645,6 +649,11 @@ mod tests {
             &events,
         ).unwrap();
         assert_eq!(raw_events_in_track(&track).len(), 13);
+        for event in raw_events_in_track(&track) {
+            let (_, fields) = crate::engine::assets::parse_typed_container(&event.bytes).unwrap();
+            assert!(fields.iter().any(|(id, _)| *id == 24), "field 24 absent");
+            assert!(fields.iter().any(|(id, _)| *id == 22), "field 22 absent");
+        }
     }
 
     #[test]
