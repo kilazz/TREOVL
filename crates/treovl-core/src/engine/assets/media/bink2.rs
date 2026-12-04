@@ -674,6 +674,59 @@ pub fn walk_inter_frame(width: u32, height: u32, packet: &[u8]) -> Result<usize>
     Ok(count)
 }
 
+/// Half-pel motion compensation: bilinear 32x32 luma + 16x16 chroma from ref.
+/// `mvx`,`mvy` are in half-pel units (2 = one pixel).
+#[allow(clippy::too_many_arguments)]
+pub fn mc_copy_halfpel(
+    out_y: &mut [u8], out_c1: &mut [u8], out_c2: &mut [u8],
+    ref_y: &[u8], ref_c1: &[u8], ref_c2: &[u8],
+    cw: usize, ch: usize, mx: usize, my: usize,
+    mvx: i32, mvy: i32,
+) {
+    let chw = cw / 2;
+    let chh = ch / 2;
+    // helper to sample a plane with bilinear half-pel
+    let sample = |plane: &[u8], pw: usize, ph: usize, x: i32, y: i32| -> u8 {
+        let xi = (x / 2).clamp(0, pw as i32 - 1);
+        let yi = (y / 2).clamp(0, ph as i32 - 1);
+        let x0 = xi;
+        let y0 = yi;
+        let x1 = (xi + 1).min(pw as i32 - 1);
+        let y1 = (yi + 1).min(ph as i32 - 1);
+        let fx = x & 1;
+        let fy = y & 1;
+        let i00 = plane[y0 as usize * pw + x0 as usize] as i32;
+        let i10 = plane[y0 as usize * pw + x1 as usize] as i32;
+        let i01 = plane[y1 as usize * pw + x0 as usize] as i32;
+        let i11 = plane[y1 as usize * pw + x1 as usize] as i32;
+        let v = (i00 * (2 - fx) * (2 - fy)
+            + i10 * fx * (2 - fy)
+            + i01 * (2 - fx) * fy
+            + i11 * fx * fy
+            + 2)
+            / 4;
+        v.clamp(0, 255) as u8
+    };
+    for dy in 0..32usize {
+        for dx in 0..32usize {
+            let px = (mx as i32 * 32 + dx as i32) * 2 + mvx;
+            let py = (my as i32 * 32 + dy as i32) * 2 + mvy;
+            out_y[(my * 32 + dy) * cw + (mx * 32 + dx)] =
+                sample(ref_y, cw, ch, px, py);
+        }
+    }
+    for dy in 0..16usize {
+        for dx in 0..16usize {
+            let px = (mx as i32 * 16 + dx as i32) * 2 + mvx;
+            let py = (my as i32 * 16 + dy as i32) * 2 + mvy;
+            out_c1[(my * 16 + dy) * chw + (mx * 16 + dx)] =
+                sample(ref_c1, chw, chh, px, py);
+            out_c2[(my * 16 + dy) * chw + (mx * 16 + dx)] =
+                sample(ref_c2, chw, chh, px, py);
+        }
+    }
+}
+
 /// Motion compensation: copy 32x32 luma + 16x16 chroma from ref at integer MV.
 #[allow(clippy::too_many_arguments)]
 fn mc_copy(
@@ -923,5 +976,24 @@ mod tests {
         let data = [0b00000001u8];
         let mut br = BitReader::new(&data);
         assert_eq!(decode_dq(&mut br).unwrap(), 0);
+    }
+
+    #[test]
+    fn mc_halfpel_identity() {
+        let cw = 32usize;
+        let ch = 32usize;
+        let mut ref_y = vec![0u8; cw * ch];
+        for (i, v) in ref_y.iter_mut().enumerate() { *v = (i % 256) as u8; }
+        let ref_c1 = vec![100u8; (cw/2)*(ch/2)];
+        let ref_c2 = vec![200u8; (cw/2)*(ch/2)];
+        let mut out_y = vec![0u8; cw * ch];
+        let mut out_c1 = vec![0u8; (cw/2)*(ch/2)];
+        let mut out_c2 = vec![0u8; (cw/2)*(ch/2)];
+        mc_copy_halfpel(&mut out_y, &mut out_c1, &mut out_c2,
+            &ref_y, &ref_c1, &ref_c2, cw, ch, 0, 0, 0, 0);
+        // at zero mv halfpel, output equals ref (identity)
+        assert_eq!(out_y, ref_y);
+        assert_eq!(out_c1, ref_c1);
+        assert_eq!(out_c2, ref_c2);
     }
 }
