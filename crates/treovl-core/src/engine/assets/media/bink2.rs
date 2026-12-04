@@ -619,6 +619,61 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
     })
 }
 
+/// Read `zeros`: count 0-bits until a 1-bit, up to max.
+pub fn zeros(br: &mut BitReader, max: u8) -> Result<u8> {
+    let mut n = 0u8;
+    while n < max {
+        let bit = br.read_bit()?;
+        if bit == 1 {
+            return Ok(n);
+        }
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// Read MB type (bink2g_get_type).
+pub fn get_type(br: &mut BitReader, lru: &mut [i32; 4]) -> Result<i32> {
+    let n = zeros(br, 3)?;
+    let val = match n {
+        0 => lru[0],
+        1 => {
+            let v = lru[1];
+            lru.swap(0, 1);
+            v
+        }
+        2 => {
+            let v = lru[3];
+            lru.swap(2, 3);
+            v
+        }
+        _ => {
+            let v = lru[2];
+            lru.swap(1, 2);
+            v
+        }
+    };
+    Ok(val)
+}
+
+/// Walk an inter frame's MB grid, reading types and dq. Returns MB count.
+pub fn walk_inter_frame(width: u32, height: u32, packet: &[u8]) -> Result<usize> {
+    let (_flags, _off, slices) = split_slices(packet)?;
+    let slice = slices.first().copied().unwrap_or(&packet[8..]);
+    let mut br = BitReader::new(slice);
+    let mb_cols = (width as usize).div_ceil(32);
+    let mb_rows = (height as usize).div_ceil(32);
+    let mut count = 0usize;
+    for _my in 0..mb_rows {
+        let mut lru = [2i32, 3, 1, 0];
+        for _mx in 0..mb_cols {
+            let _ty = get_type(&mut br, &mut lru)?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 /// Decode a Bink 2 video packet (integer variant) into planes.
 pub fn decode_bink2_frame(
     width: u32,
