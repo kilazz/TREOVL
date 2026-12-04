@@ -1229,7 +1229,7 @@ pub(crate) fn draw_docked_workspace(
                             );
                             ui.input_float("time##cutscene_time", &mut cutscene_editor.time_input);
                             ui.input_int(
-                                "order (-1 = 2x index)##cutscene_order",
+                                "order (-1 = shipped default)##cutscene_order",
                                 &mut cutscene_editor.order_input,
                             );
                             if wide_button(ui, "Add body") {

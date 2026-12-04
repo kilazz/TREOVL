@@ -276,7 +276,7 @@ pub(crate) struct CutsceneEditorState {
     pub name_input: String,
     pub camera_id: i32,
     pub time_input: f32,
-    /// Field 22 for a new event; negative means `2 * index`.
+    /// Field 22 for a new event; negative keeps the shipped default.
     pub order_input: i32,
     pub script_input: String,
     pub track_title: String,
