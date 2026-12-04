@@ -35,10 +35,10 @@ pub fn model_pack_for<'a>(pairs: &'a [(String, String)], model: &str) -> Option<
 pub fn packs_for_global_id(lookup: &[(u32, String)], ids: &[u32]) -> Vec<String> {
     let mut out = Vec::new();
     for id in ids {
-        if let Some((_, pack)) = lookup.iter().find(|(g, _)| g == id) {
-            if !out.contains(pack) {
-                out.push(pack.clone());
-            }
+        if let Some((_, pack)) = lookup.iter().find(|(g, _)| g == id)
+            && !out.contains(pack)
+        {
+            out.push(pack.clone());
         }
     }
     out
