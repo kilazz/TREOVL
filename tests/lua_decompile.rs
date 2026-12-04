@@ -108,6 +108,16 @@ fn round_trips_closures() {
 }
 
 #[test]
+fn round_trips_upvalues() {
+    for source in [
+        "local x = 0\nlocal function f() x = x + 1 return x end\nprint(f(), f())",
+        "local function make() local x = 0 return function() x = x + 1 return x end end\nlocal c = make()\nprint(c(), c())",
+    ] {
+        round_trip(source);
+    }
+}
+
+#[test]
 fn round_trips_generic_for() {
     for source in [
         "for k, v in pairs(t) do print(k, v) end",

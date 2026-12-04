@@ -353,6 +353,7 @@ struct Decompiler<'a> {
     w: Writer,
     depth: i32,
     child_text: Vec<String>,
+    skip: usize,
 }
 
 impl<'a> Decompiler<'a> {
@@ -367,6 +368,7 @@ impl<'a> Decompiler<'a> {
             w: Writer::default(),
             depth: 0,
             child_text: Vec::new(),
+            skip: 0,
         };
         d.check_opcodes()?;
         d.check_lines()?;
@@ -526,9 +528,7 @@ impl<'a> Decompiler<'a> {
                 bail!("unknown opcode {} at pc {}", in_.opcode, pc);
             }
             match in_.op() {
-                OpCode::GetUpval
-                | OpCode::SetUpval
-                | OpCode::SetTable
+                OpCode::SetTable
                 | OpCode::Self_
                 | OpCode::Pow
                 | OpCode::TailCall
@@ -544,9 +544,6 @@ impl<'a> Decompiler<'a> {
                     bail!("jump at pc {} leaves the function", pc);
                 }
             }
-        }
-        if self.f.num_upvalues != 0 || !self.f.upvalues.is_empty() {
-            bail!("opcode GETUPVAL not used by the game (upvalues)");
         }
         Ok(())
     }
@@ -850,6 +847,10 @@ impl<'a> Decompiler<'a> {
     /// Runs the value instruction at `pc` into the registers. Stores into a
     /// local and other statement ends return the statement.
     fn step(&mut self, pc: i32) -> Result<Option<Stmt>> {
+        if self.skip > 0 {
+            self.skip -= 1;
+            return Ok(None);
+        }
         let in_ = *self.at(pc)?;
         let ln = self.line(pc);
 
@@ -975,6 +976,31 @@ impl<'a> Decompiler<'a> {
                 }
                 self.assign_local(in_.a as i32, e, pc, ln)
             }
+            OpCode::GetUpval => {
+                let name = self
+                    .f
+                    .upvalues
+                    .get(in_.b as usize)
+                    .cloned()
+                    .unwrap_or_else(|| format!("upvalue{}", in_.b));
+                let mut e = Expr::make(ExprKind::Local, name);
+                e.line = ln;
+                self.assign_local(in_.a as i32, e, pc, ln)
+            }
+            OpCode::SetUpval => {
+                let name = self
+                    .f
+                    .upvalues
+                    .get(in_.b as usize)
+                    .cloned()
+                    .unwrap_or_else(|| format!("upvalue{}", in_.b));
+                let mut s = Stmt::new(StmtKind::Assign, ln);
+                s.targets.push(Expr::make(ExprKind::Local, name));
+                if let Some(value) = self.take_stored(in_.a as i32, pc)? {
+                    s.values.push(value);
+                }
+                Ok(Some(s))
+            }
             OpCode::Closure => {
                 let child_index = in_.bx as usize;
                 let text = self
@@ -982,10 +1008,17 @@ impl<'a> Decompiler<'a> {
                     .get(child_index)
                     .cloned()
                     .unwrap_or_else(|| "function() end".to_string());
+                let n_upvalues = self
+                    .f
+                    .children
+                    .get(child_index)
+                    .map(|c| c.num_upvalues as i32)
+                    .unwrap_or(0);
                 let mut e = Expr::make(ExprKind::Function, "");
                 e.text = text;
                 e.line = ln;
                 self.set_register(in_.a as i32, e, 1)?;
+                self.skip = n_upvalues as usize;
                 Ok(None)
             }
             OpCode::Call => {
@@ -1220,6 +1253,14 @@ impl<'a> Decompiler<'a> {
                     Expr::make(ExprKind::Local, self.f.locals[local].name.clone()),
                     in_.b as i32,
                 )
+            } else if in_.op() == OpCode::SetUpval {
+                let name = self
+                    .f
+                    .upvalues
+                    .get(in_.b as usize)
+                    .cloned()
+                    .unwrap_or_else(|| format!("upvalue{}", in_.b));
+                (Expr::make(ExprKind::Local, name), in_.a as i32)
             } else {
                 bail!("values left pending after a store at pc {}", pc);
             };
@@ -2590,7 +2631,7 @@ fn decompile_closure_function(function: &LuaFunction) -> Result<String> {
     if function.is_vararg {
         params.push("...".to_string());
     }
-    let body = body.trim_end_matches('\n');
+    let body = body.trim();
     Ok(format!("function({}) {} end", params.join(", "), body))
 }
 
