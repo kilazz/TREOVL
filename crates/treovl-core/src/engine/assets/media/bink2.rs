@@ -227,6 +227,14 @@ pub fn walk_keyframe_mb_grid(width: u32, height: u32, packet: &[u8]) -> Result<u
 /// Z-order of 8x8 blocks in a 32x32 macroblock.
 pub const LUMA_REPOS: [usize; 16] = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
 
+/// Zigzag scan for integer variant (SCAN_G).
+pub const SCAN_G: [usize; 64] = [
+    0, 8, 1, 2, 9, 16, 24, 17, 10, 3, 4, 11, 18, 25, 32, 40,
+    33, 26, 19, 12, 5, 6, 13, 20, 27, 34, 41, 48, 56, 49, 42, 35,
+    28, 21, 14, 7, 15, 22, 29, 36, 43, 50, 57, 58, 51, 44, 37, 30,
+    23, 31, 38, 45, 52, 59, 60, 53, 46, 39, 47, 54, 61, 62, 55, 63,
+];
+
 /// Decode a keyframe into YUV planes (DC-only, AC skipped).
 /// Produces a coarse but valid image; full AC decode follows.
 pub fn decode_keyframe_dc(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Frame> {
@@ -272,6 +280,101 @@ pub fn decode_keyframe_dc(width: u32, height: u32, packet: &[u8]) -> Result<Bink
                 }
             }
             let _ = cbp_luma;
+        }
+    }
+    Ok(Bink2Frame {
+        width,
+        height,
+        y,
+        c1,
+        c2,
+        a: None,
+    })
+}
+
+/// Decode AC coefficients for one 8x8 block (simplified).
+/// Returns the block with DC at [0] and AC filled, ready for IDCT.
+pub fn decode_ac_block(br: &mut BitReader, block: &mut [i16; 64], q: i32) {
+    // simplified: read up to 12 levels via get_unary runs
+    let mut pos = 1usize;
+    let q_scale = (1i32 << (q >> 2)).max(1);
+    while pos < 64 {
+        let run = get_unary(br, 1, 12).unwrap_or(0) as usize;
+        if run == 12 {
+            break; // end of block
+        }
+        if run == 11 {
+            // escape: read 6 bits
+            let extra = br.read_bits(6).unwrap_or(0) as usize;
+            pos += extra;
+            if pos >= 64 {
+                break;
+            }
+        } else {
+            pos += run;
+            if pos >= 64 {
+                break;
+            }
+        }
+        // read level
+        let level = get_unary(br, 1, 8).unwrap_or(0) as i32;
+        let signed_level = if level != 0 && br.read_bit().unwrap_or(0) == 1 {
+            -level
+        } else {
+            level
+        };
+        let idx = SCAN_G[pos.min(63)];
+        block[idx] = (signed_level * q_scale) as i16;
+        pos += 1;
+    }
+}
+
+/// Full keyframe decode: DC + AC + IDCT for luma, chroma flat.
+pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Frame> {
+    let (_flags, _off, slices) = split_slices(packet)?;
+    let slice = slices.first().copied().unwrap_or(&packet[8..]);
+    let mut br = BitReader::new(slice);
+    let cw = (width as usize).div_ceil(32) * 32;
+    let ch = (height as usize).div_ceil(32) * 32;
+    let mut y = vec![128u8; cw * ch];
+    let c1 = vec![128u8; (cw / 2) * (ch / 2)];
+    let c2 = vec![128u8; (cw / 2) * (ch / 2)];
+    let mb_cols = (width as usize).div_ceil(32);
+    let mb_rows = (height as usize).div_ceil(32);
+    for my in 0..mb_rows {
+        for mx in 0..mb_cols {
+            let dq = decode_dq(&mut br).unwrap_or(0);
+            let q = (16 + dq).clamp(0, 36);
+            // luma: 16 blocks
+            let cbp_luma = br.read_bits(16).unwrap_or(0);
+            for (i, &pos) in LUMA_REPOS.iter().enumerate() {
+                let dc = br.read_bits(10).unwrap_or(0) as i32;
+                let mut block = [0i16; 64];
+                block[0] = (dc * 8 + 32) as i16;
+                if cbp_luma & (1 << i) != 0 {
+                    decode_ac_block(&mut br, &mut block, q);
+                }
+                let bx = (pos % 4) * 8;
+                let by = (pos / 4) * 8;
+                let mut tmp = [0u8; 64];
+                idct_put(&mut tmp, 8, &mut block);
+                for dy in 0..8usize {
+                    for dx in 0..8usize {
+                        let idx = (my * 32 + by + dy) * cw + (mx * 32 + bx + dx);
+                        if idx < y.len() {
+                            y[idx] = tmp[dy * 8 + dx];
+                        }
+                    }
+                }
+            }
+            // chroma: 4 blocks each plane, flat DC
+            let cbp_chroma = br.read_bits(4).unwrap_or(0);
+            for _plane in 0..2usize {
+                for _i in 0..4usize {
+                    let _dc = br.read_bits(10).unwrap_or(0);
+                }
+            }
+            let _ = cbp_chroma;
         }
     }
     Ok(Bink2Frame {
