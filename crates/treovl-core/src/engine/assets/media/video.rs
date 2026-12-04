@@ -38,7 +38,11 @@ pub fn probe_bink(head: &[u8]) -> Result<VideoInfo> {
     let fps_num = u32_at(head, 28)?;
     let fps_den = u32_at(head, 32)?;
     let audio_tracks = u32_at(head, 40)?;
-    let fps = if fps_den == 0 { 0.0 } else { fps_num as f64 / fps_den as f64 };
+    let fps = if fps_den == 0 {
+        0.0
+    } else {
+        fps_num as f64 / fps_den as f64
+    };
     Ok(VideoInfo {
         codec: format!("bink{}", head[3] as char),
         width,
@@ -46,7 +50,11 @@ pub fn probe_bink(head: &[u8]) -> Result<VideoInfo> {
         fps,
         frame_count,
         audio_tracks,
-        duration_seconds: if fps > 0.0 { frame_count as f64 / fps } else { 0.0 },
+        duration_seconds: if fps > 0.0 {
+            frame_count as f64 / fps
+        } else {
+            0.0
+        },
         file_size,
     })
 }

@@ -244,8 +244,7 @@ pub fn field_meaning(
     meaning_rule(&SCHEMA.meanings, class, template, id)
         .map(meaning_from_rule)
         .or_else(|| {
-            towerheart_class_hint(class, type_id)
-                .and_then(|hint| towerheart_meaning(hint, id))
+            towerheart_class_hint(class, type_id).and_then(|hint| towerheart_meaning(hint, id))
         })
 }
 

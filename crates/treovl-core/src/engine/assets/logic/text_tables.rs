@@ -98,9 +98,8 @@ pub fn language_of(path: &Path) -> Result<Language> {
         bail!("not a Language.dat: {}", path.display());
     }
     let name = String::from_utf8_lossy(&bytes[..bytes.len() - 2]);
-    Language::from_name(&name).ok_or_else(|| {
-        anyhow::anyhow!("unknown language in {}: {name}", path.display())
-    })
+    Language::from_name(&name)
+        .ok_or_else(|| anyhow::anyhow!("unknown language in {}: {name}", path.display()))
 }
 
 /// The seed byte of an enciphered text file, the one behind the magic.
@@ -127,11 +126,9 @@ pub fn encrypt_8ld(text: &[u8], seed: u8) -> Vec<u8> {
     let mut out = Vec::with_capacity(M8LD_MAGIC.len() + 1 + text.len());
     out.extend_from_slice(M8LD_MAGIC);
     out.push(seed);
-    out.extend(
-        text.iter()
-            .enumerate()
-            .map(|(i, byte)| byte ^ ENCRYPTED_TEXT_KEY[(seed as usize + i) % ENCRYPTED_TEXT_KEY.len()]),
-    );
+    out.extend(text.iter().enumerate().map(|(i, byte)| {
+        byte ^ ENCRYPTED_TEXT_KEY[(seed as usize + i) % ENCRYPTED_TEXT_KEY.len()]
+    }));
     out
 }
 
@@ -418,12 +415,7 @@ fn data_span(cell: &str) -> Option<(usize, usize)> {
 
 /// The workbook `xml` with one string set in one language: the first row with
 /// both ids, every other byte as it was.
-pub fn set_string(
-    xml: &str,
-    key: &str,
-    language: Language,
-    text: &str,
-) -> Result<StringChange> {
+pub fn set_string(xml: &str, key: &str, language: Language, text: &str) -> Result<StringChange> {
     let (tag, scene, id) = split_key(key)?;
     let table = parse_string_table(xml)?;
     if normalised_key(&table.tag) != normalised_key(&tag) {
@@ -440,14 +432,19 @@ pub fn set_string(
         .iter()
         .position(|cell| cell == language.column())
     else {
-        bail!("the table {} has no column {}", table.tag, language.column());
+        bail!(
+            "the table {} has no column {}",
+            table.tag,
+            language.column()
+        );
     };
 
     let (row_start, row_end) = *row_spans(xml)
         .get(row.sheet_row)
         .ok_or_else(|| anyhow::anyhow!("row {} is missing", row.sheet_row))?;
     let cells = cell_spans(&xml[row_start..row_end]);
-    let Some((_, cell_start, cell_end)) = cells.iter().find(|(index, _, _)| *index == column) else {
+    let Some((_, cell_start, cell_end)) = cells.iter().find(|(index, _, _)| *index == column)
+    else {
         bail!("row {} has no cell for column {column}", row.sheet_row);
     };
     let cell_start = row_start + cell_start;
@@ -654,7 +651,9 @@ pub fn read_pack_string_tables(
         let (Some(path), Some(size), Some(text)) = (find(10), find(11), find(12)) else {
             continue;
         };
-        if size.len() != 4 || u32::from_le_bytes(size.try_into().unwrap_or_default()) as usize != text.len() {
+        if size.len() != 4
+            || u32::from_le_bytes(size.try_into().unwrap_or_default()) as usize != text.len()
+        {
             continue;
         }
         let mut xml = text;
@@ -735,14 +734,23 @@ mod tests {
 
     #[test]
     fn set_string_changes_only_the_one_cell() {
-        let change = set_string(WORKBOOK, "AREA_RPK@AREA@GREETING", Language::German, "Servus").unwrap();
+        let change = set_string(
+            WORKBOOK,
+            "AREA_RPK@AREA@GREETING",
+            Language::German,
+            "Servus",
+        )
+        .unwrap();
         assert_eq!(change.key, "AREA_RPK@AREA@GREETING");
         assert_eq!(change.old_text, "Hallo");
         assert_eq!(change.row, 2);
         assert_eq!(change.column, 9);
         assert!(change.xml.contains("Servus"));
         assert!(!change.xml.contains(">Hallo<"));
-        assert_eq!(change.xml.len(), WORKBOOK.len() - "Hallo".len() + "Servus".len());
+        assert_eq!(
+            change.xml.len(),
+            WORKBOOK.len() - "Hallo".len() + "Servus".len()
+        );
         assert!(set_string(WORKBOOK, "OTHER@AREA@GREETING", Language::German, "x").is_err());
         assert!(set_string(WORKBOOK, "AREA_RPK@AREA@MISSING", Language::German, "x").is_err());
     }
@@ -803,17 +811,28 @@ mod tests {
             index.line_count(),
             index.language().name()
         );
-        assert!(index.tables().len() >= 48, "only {} tables", index.tables().len());
+        assert!(
+            index.tables().len() >= 48,
+            "only {} tables",
+            index.tables().len()
+        );
         // 2797 rows over the 50 shipped files, cross-checked row by row
         // against an independent SpreadsheetML reader.
-        assert!(index.line_count() > 2_500, "only {} lines", index.line_count());
+        assert!(
+            index.line_count() > 2_500,
+            "only {} lines",
+            index.line_count()
+        );
         let first = index
             .tables()
             .iter()
             .find(|table| !table.rows.is_empty())
             .expect("a table with rows");
         let (table, row) = index
-            .find(&format!("{}@{}@{}", first.tag, first.rows[0].scene, first.rows[0].id))
+            .find(&format!(
+                "{}@{}@{}",
+                first.tag, first.rows[0].scene, first.rows[0].id
+            ))
             .expect("first key resolves");
         assert!(!table.tag.is_empty());
         assert!(!row.scene.is_empty());

@@ -9,11 +9,10 @@ use anyhow::{Result, bail};
 
 const STEP_TABLE: [i32; 89] = [
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
-    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408,
-    449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
-    2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630,
-    9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
-    32767,
+    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
+    494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,
+    2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493,
+    10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ];
 
 const INDEX_TABLE: [i8; 16] = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
@@ -88,7 +87,9 @@ fn decode_adpcm(data: &[u8], fmt: &Fmt, frames: usize) -> Result<Vec<i16>> {
         let mut predictors = Vec::with_capacity(channels);
         let mut indices = Vec::with_capacity(channels);
         for channel in 0..channels {
-            predictors.push(i16::from_le_bytes(block[channel * 2..channel * 2 + 2].try_into()?));
+            predictors.push(i16::from_le_bytes(
+                block[channel * 2..channel * 2 + 2].try_into()?,
+            ));
             let index_at = if channels == 1 { 2 } else { 4 + channel };
             indices.push(block[index_at] as i32);
         }
@@ -110,7 +111,11 @@ fn decode_adpcm(data: &[u8], fmt: &Fmt, frames: usize) -> Result<Vec<i16>> {
             let byte = block[at];
             for channel in 0..channels {
                 let code = if channels == 1 {
-                    if nibble % 2 == 0 { byte & 0x0F } else { byte >> 4 }
+                    if nibble % 2 == 0 {
+                        byte & 0x0F
+                    } else {
+                        byte >> 4
+                    }
                 } else if channel == 0 {
                     byte & 0x0F
                 } else {
@@ -234,7 +239,8 @@ pub fn decode_wav_to_pcm(data: &[u8]) -> Result<Vec<u8>> {
             .collect(),
         17 if fmt.bits == 4 => {
             let frames = fact_frames.unwrap_or_else(|| {
-                adpcm_data.len() / fmt.block_align.max(1) as usize * fmt.samples_per_block.max(1) as usize
+                adpcm_data.len() / fmt.block_align.max(1) as usize
+                    * fmt.samples_per_block.max(1) as usize
             });
             decode_adpcm(adpcm_data, &fmt, frames)?
         }

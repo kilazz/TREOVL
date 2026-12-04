@@ -632,8 +632,7 @@ fn pack_terrain_tiles(
                 }
             }
             let cover = ((c[1] * 15.0).round() as u32 & 15) & 7;
-            main
-                | (blend << 8)
+            main | (blend << 8)
                 | (cliff << 16)
                 | (side_index << 24)
                 | (cover << 28)

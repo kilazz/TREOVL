@@ -89,9 +89,7 @@ impl Server {
         let absolute = if candidate.is_absolute() {
             candidate.to_path_buf()
         } else {
-            std::env::current_dir()
-                .unwrap_or_default()
-                .join(candidate)
+            std::env::current_dir().unwrap_or_default().join(candidate)
         };
         let Ok(canonical) = absolute.canonicalize() else {
             return false;
@@ -179,7 +177,10 @@ impl Server {
             "tools/call" => {
                 let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-                let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let arguments = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
                 match self.run_tool(name, &arguments) {
                     Ok(result) => Some(result),
                     Err(error) => {
@@ -244,7 +245,11 @@ mod tests {
             roots: vec![std::env::current_dir().unwrap()],
         };
         let list = server.tools();
-        assert!(list["tools"].as_array().is_some_and(|tools| tools.len() >= 5));
+        assert!(
+            list["tools"]
+                .as_array()
+                .is_some_and(|tools| tools.len() >= 5)
+        );
         assert_eq!(list["tools"][0]["name"], "inspect_map");
     }
 

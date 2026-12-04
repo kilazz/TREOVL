@@ -22,7 +22,11 @@ pub fn is_bink1(head: &[u8]) -> bool {
 }
 
 fn ffmpeg_name() -> &'static str {
-    if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }
+    if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    }
 }
 
 /// Looks for the sidecar in `root`, `root/bin` and `root/bin/ffmpeg`.

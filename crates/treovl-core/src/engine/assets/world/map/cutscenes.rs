@@ -243,12 +243,13 @@ fn read_string(data: &[u8]) -> String {
 
 /// Parses a chunk table held in a field payload.
 fn list(data: &[u8]) -> Option<Fields> {
-    parse_chunk_elements(data).ok().map(|(_, elements)| elements)
+    parse_chunk_elements(data)
+        .ok()
+        .map(|(_, elements)| elements)
 }
 
 fn is_record_class(class: u32) -> bool {
-    matches!(class, BODY_CLASS | TRACK_CLASS)
-        || (0x0046_065C..=0x0046_0674).contains(&class)
+    matches!(class, BODY_CLASS | TRACK_CLASS) || (0x0046_065C..=0x0046_0674).contains(&class)
 }
 
 /// Reads one record out of `blob`; `blob` is the record itself, not a wrapper.
@@ -342,7 +343,11 @@ fn script_source(payload: &[u8]) -> Option<String> {
         let start = pos.checked_add(4)?;
         let end = start.checked_add(len)?;
         let line = payload.get(start..end)?;
-        lines.push(String::from_utf8_lossy(line).trim_end_matches('\0').to_string());
+        lines.push(
+            String::from_utf8_lossy(line)
+                .trim_end_matches('\0')
+                .to_string(),
+        );
         pos = end;
     }
     Some(lines.join("\n"))
@@ -350,7 +355,9 @@ fn script_source(payload: &[u8]) -> Option<String> {
 
 fn script_block(fields: &Fields) -> CutsceneScript {
     CutsceneScript {
-        source: field(fields, 21).and_then(script_source).unwrap_or_default(),
+        source: field(fields, 21)
+            .and_then(script_source)
+            .unwrap_or_default(),
         bytecode: field(fields, 23).map(<[u8]>::to_vec).unwrap_or_default(),
     }
 }
@@ -410,7 +417,9 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
             event.camera_id = field(fields, 30).and_then(read_ref).unwrap_or(0);
         }
         event_class::SCRIPT => {
-            event.script = field(fields, 30).and_then(list).map(|inner| script_block(&inner));
+            event.script = field(fields, 30)
+                .and_then(list)
+                .map(|inner| script_block(&inner));
         }
         event_class::DIALOGUE => {
             if let Some(payload) = field(fields, 40)
@@ -450,11 +459,15 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
 
 fn parse_body(fields: &Fields) -> CutsceneBody {
     let mut body = CutsceneBody {
-        id: field(fields, 10).and_then(|payload| read_u32(payload, 0)).unwrap_or(0),
+        id: field(fields, 10)
+            .and_then(|payload| read_u32(payload, 0))
+            .unwrap_or(0),
         name: field(fields, 12).map(read_string).unwrap_or_default(),
         camera_id: field(fields, 47).and_then(read_ref).unwrap_or(0),
         center_entity: field(fields, 48).map(read_string).unwrap_or_default(),
-        hooks: field(fields, 40).map(parse_script_hooks).unwrap_or_default(),
+        hooks: field(fields, 40)
+            .map(parse_script_hooks)
+            .unwrap_or_default(),
         tracks: Vec::new(),
     };
 
@@ -474,7 +487,9 @@ fn parse_track(fields: &Fields) -> CutsceneTrack {
     let mut track = CutsceneTrack {
         title: field(fields, 20).map(read_string).unwrap_or_default(),
         description: field(fields, 21).map(read_string).unwrap_or_default(),
-        hooks: field(fields, 31).map(parse_script_hooks).unwrap_or_default(),
+        hooks: field(fields, 31)
+            .map(parse_script_hooks)
+            .unwrap_or_default(),
         events: Vec::new(),
     };
     if let Some(payload) = field(fields, 34) {
@@ -482,7 +497,9 @@ fn parse_track(fields: &Fields) -> CutsceneTrack {
         collect_records(payload, 1, &mut records);
         track.events = records
             .into_iter()
-            .filter(|(class, _)| is_record_class(*class) && *class != BODY_CLASS && *class != TRACK_CLASS)
+            .filter(|(class, _)| {
+                is_record_class(*class) && *class != BODY_CLASS && *class != TRACK_CLASS
+            })
             .map(|(class, fields)| parse_event(class, &fields))
             .collect();
     }
@@ -526,11 +543,15 @@ pub fn parse_cutscene_sequences(chunk: &[u8]) -> Vec<CutsceneSequence> {
             let rail = class == CUTSCENE_RAIL_CLASS;
             let mut seq = CutsceneSequence {
                 rail,
-                id: field(&fields, 10).and_then(|payload| read_u32(payload, 0)).unwrap_or(0),
+                id: field(&fields, 10)
+                    .and_then(|payload| read_u32(payload, 0))
+                    .unwrap_or(0),
                 name: field(&fields, 12).map(read_string).unwrap_or_default(),
                 duration: 0.0,
                 camera_id: 0,
-                hooks: field(&fields, 31).map(parse_script_hooks).unwrap_or_default(),
+                hooks: field(&fields, 31)
+                    .map(parse_script_hooks)
+                    .unwrap_or_default(),
                 shots: Vec::new(),
             };
             if rail
@@ -548,10 +569,17 @@ pub fn parse_cutscene_sequences(chunk: &[u8]) -> Vec<CutsceneSequence> {
                 let mut step_records = Vec::new();
                 // unwrap any wrappers, accept any record class for steps
                 fn collect_steps(blob: &[u8], depth: u8, out: &mut Vec<Fields>) {
-                    if depth > 4 { return; }
-                    if let Ok((_, fields)) = parse_typed_container(blob) { out.push(fields); return; }
+                    if depth > 4 {
+                        return;
+                    }
+                    if let Ok((_, fields)) = parse_typed_container(blob) {
+                        out.push(fields);
+                        return;
+                    }
                     if let Some(entries) = list(blob) {
-                        for (_, inner) in entries { collect_steps(&inner, depth + 1, out); }
+                        for (_, inner) in entries {
+                            collect_steps(&inner, depth + 1, out);
+                        }
                     }
                 }
                 collect_steps(steps, 1, &mut step_records);
@@ -560,7 +588,10 @@ pub fn parse_cutscene_sequences(chunk: &[u8]) -> Vec<CutsceneSequence> {
                     .map(|f| CutsceneShot {
                         from_camera: field(&f, 50).and_then(read_ref).unwrap_or(0),
                         to_camera: field(&f, 51).and_then(read_ref).unwrap_or(0),
-                        duration: field(&f, 52).filter(|p| p.len() >= 4).and_then(read_f32).unwrap_or(0.0),
+                        duration: field(&f, 52)
+                            .filter(|p| p.len() >= 4)
+                            .and_then(read_f32)
+                            .unwrap_or(0.0),
                     })
                     .collect();
             }
@@ -694,7 +725,10 @@ mod tests {
     }
 
     fn animation_event() -> Vec<u8> {
-        let pair = table(&[(20, text("[MINION_MASTER]ANIM\\1")), (21, text("d1_main@1@1"))]);
+        let pair = table(&[
+            (20, text("[MINION_MASTER]ANIM\\1")),
+            (21, text("d1_main@1@1")),
+        ]);
         let payload = table(&[(20, pair)]);
         build_typed_container(
             0x0046_065C,
@@ -711,7 +745,11 @@ mod tests {
     fn end_event() -> Vec<u8> {
         build_typed_container(
             0x0046_066A,
-            &[(20, f32_bytes(90.0)), (21, text("End")), (22, vec![0xFF, 0xFF, 0xFF, 0xFF])],
+            &[
+                (20, f32_bytes(90.0)),
+                (21, text("End")),
+                (22, vec![0xFF, 0xFF, 0xFF, 0xFF]),
+            ],
         )
     }
 
@@ -776,8 +814,22 @@ mod tests {
                 (30, table(&[(21, source), (23, b"\x1bLua".to_vec())])),
             ],
         );
-        let bodies =
-            parse_cutscene_body_chunk(&table(&[(0, build_typed_container(BODY_CLASS, &[(20, table(&[(0, build_typed_container(TRACK_CLASS, &[(34, table(&[(30, table(&[(1, event)]))]))]))]))]))]));
+        let bodies = parse_cutscene_body_chunk(&table(&[(
+            0,
+            build_typed_container(
+                BODY_CLASS,
+                &[(
+                    20,
+                    table(&[(
+                        0,
+                        build_typed_container(
+                            TRACK_CLASS,
+                            &[(34, table(&[(30, table(&[(1, event)]))]))],
+                        ),
+                    )]),
+                )],
+            ),
+        )]));
         let script = bodies[0].tracks[0].events[0]
             .script
             .as_ref()
@@ -807,60 +859,101 @@ mod tests {
     #[ignore = "scan shipped install"]
     fn scan_shipped_hooks_and_conditional() {
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
             for e in rd.flatten() {
                 let p = e.path();
-                if p.is_dir() { walk(&p, out); }
-                else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("omp")) { out.push(p); }
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| x.eq_ignore_ascii_case("omp"))
+                {
+                    out.push(p);
+                }
             }
         }
         let root = treovl_base::data::test_game_root();
-        let mut omps = Vec::new(); walk(&root, &mut omps);
+        let mut omps = Vec::new();
+        walk(&root, &mut omps);
         let (mut hooks_b, mut hooks_t, mut cond, mut maps) = (0, 0, 0, 0);
         for p in omps {
             let Ok(d) = std::fs::read(&p) else { continue };
             let bodies = parse_cutscene_bodies(&d);
-            if bodies.is_empty() { continue; }
+            if bodies.is_empty() {
+                continue;
+            }
             maps += 1;
             for b in &bodies {
                 hooks_b += b.hooks.len();
                 for t in &b.tracks {
                     hooks_t += t.hooks.len();
-                    for e in &t.events { if e.conditional_script { cond += 1; } }
+                    for e in &t.events {
+                        if e.conditional_script {
+                            cond += 1;
+                        }
+                    }
                 }
             }
         }
-        println!("HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond}");
+        println!(
+            "HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond}"
+        );
     }
 
     #[test]
     #[ignore = "scan shipped install"]
     fn scan_shipped_cutscene_sequences() {
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
             for e in rd.flatten() {
                 let p = e.path();
-                if p.is_dir() { walk(&p, out); }
-                else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("omp")) { out.push(p); }
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| x.eq_ignore_ascii_case("omp"))
+                {
+                    out.push(p);
+                }
             }
         }
         let root = treovl_base::data::test_game_root();
-        let mut omps = Vec::new(); walk(&root, &mut omps);
+        let mut omps = Vec::new();
+        walk(&root, &mut omps);
         let (mut seqs, mut rails, mut shots, mut hooks, mut maps) = (0, 0, 0, 0, 0);
         let mut have103 = 0;
         for p in omps {
             let Ok(d) = std::fs::read(&p) else { continue };
-            let Ok(item103) = crate::engine::assets::world::map::extract_master_item(&d, MAP_ITEM_CUTSCENES) else { continue };
+            let Ok(item103) =
+                crate::engine::assets::world::map::extract_master_item(&d, MAP_ITEM_CUTSCENES)
+            else {
+                continue;
+            };
             have103 += 1;
             let parsed = parse_cutscene_sequences(&item103);
-            if parsed.is_empty() { continue; }
+            if parsed.is_empty() {
+                continue;
+            }
             maps += 1;
             for s in &parsed {
-                if s.rail { rails += 1; } else { seqs += 1; }
-                shots += s.shots.len(); hooks += s.hooks.len();
+                if s.rail {
+                    rails += 1;
+                } else {
+                    seqs += 1;
+                }
+                shots += s.shots.len();
+                hooks += s.hooks.len();
             }
         }
-        println!("SEQ_SCAN have103={have103} maps={maps} cut_lists={seqs} rails={rails} shots={shots} hooks={hooks}");
+        println!(
+            "SEQ_SCAN have103={have103} maps={maps} cut_lists={seqs} rails={rails} shots={shots} hooks={hooks}"
+        );
     }
 
     #[test]
@@ -869,14 +962,20 @@ mod tests {
         // field20 steps {50 from,51 to,52 duration}, field31 hooks.
         let cam1 = build_chunk_from_elements(true, &[(10, 1u32.to_le_bytes().to_vec())]);
         let cam2 = build_chunk_from_elements(true, &[(10, 2u32.to_le_bytes().to_vec())]);
-        let shot = build_typed_container(0, &[(50, cam1), (51, cam2), (52, 1.5f32.to_le_bytes().to_vec())]);
+        let shot = build_typed_container(
+            0,
+            &[(50, cam1), (51, cam2), (52, 1.5f32.to_le_bytes().to_vec())],
+        );
         let steps = build_chunk_from_elements(true, &[(0, shot)]);
-        let rail = build_typed_container(CUTSCENE_RAIL_CLASS, &[
-            (10, 7u32.to_le_bytes().to_vec()),
-            (12, vec![1, 0, 0, 0, b'R']),
-            (50, 9.0f32.to_le_bytes().to_vec()),
-            (20, steps),
-        ]);
+        let rail = build_typed_container(
+            CUTSCENE_RAIL_CLASS,
+            &[
+                (10, 7u32.to_le_bytes().to_vec()),
+                (12, vec![1, 0, 0, 0, b'R']),
+                (50, 9.0f32.to_le_bytes().to_vec()),
+                (20, steps),
+            ],
+        );
         let seqs = parse_cutscene_sequences(&rail);
         assert_eq!(seqs.len(), 1);
         let s = &seqs[0];
@@ -886,7 +985,10 @@ mod tests {
         assert_eq!(s.shots[0].to_camera, 2);
         assert_eq!(s.shots[0].duration, 1.5);
         // cut list class 49, not a rail
-        let cut = build_typed_container(CUTSCENE_SEQUENCE_CLASS, &[(10, 3u32.to_le_bytes().to_vec())]);
+        let cut = build_typed_container(
+            CUTSCENE_SEQUENCE_CLASS,
+            &[(10, 3u32.to_le_bytes().to_vec())],
+        );
         let seqs = parse_cutscene_sequences(&cut);
         assert_eq!(seqs.len(), 1);
         assert!(!seqs[0].rail && seqs[0].id == 3);

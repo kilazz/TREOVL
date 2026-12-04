@@ -201,12 +201,8 @@ fn read_names(data: &[u8], off: &mut usize, max: usize) -> Vec<String> {
         if *off + 4 > data.len() {
             break;
         }
-        let len = u32::from_le_bytes([
-            data[*off],
-            data[*off + 1],
-            data[*off + 2],
-            data[*off + 3],
-        ]) as usize;
+        let len = u32::from_le_bytes([data[*off], data[*off + 1], data[*off + 2], data[*off + 3]])
+            as usize;
         if len > 4096 || *off + 4 + len > data.len() {
             break;
         }

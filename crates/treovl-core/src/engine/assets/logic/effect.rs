@@ -1102,19 +1102,30 @@ mod tests {
         let event = event_record(1, "Spawn", 2);
         // The plain form, no magic in front of the wrapper.
         let plain = emitter_record(2, "Starter");
-        assert_eq!(parse_emitter(record(&plain).unwrap()).unwrap().events.len(), 1);
+        assert_eq!(
+            parse_emitter(record(&plain).unwrap()).unwrap().events.len(),
+            1
+        );
         // The empty form: a one entry list holding a zero byte.
         let empty = record_bytes(EMITTER_CLASS, &[(1, number(2)), (50, vec![1, 1, 0, 0])]);
-        assert!(parse_emitter(record(&empty).unwrap()).unwrap().events.is_empty());
+        assert!(
+            parse_emitter(record(&empty).unwrap())
+                .unwrap()
+                .events
+                .is_empty()
+        );
         // A single event stored inside the one entry wrapper the magic bytes
         // look like.
         let single = record_bytes(
             EMITTER_CLASS,
-            &[(1, number(2)), (50, {
-                let mut payload = vec![1, 1, 0, 1, 0, 0];
-                payload.extend_from_slice(&event);
-                payload
-            })],
+            &[
+                (1, number(2)),
+                (50, {
+                    let mut payload = vec![1, 1, 0, 1, 0, 0];
+                    payload.extend_from_slice(&event);
+                    payload
+                }),
+            ],
         );
         let parsed = parse_emitter(record(&single).unwrap()).unwrap();
         assert_eq!(parsed.events.len(), 1);
@@ -1123,11 +1134,14 @@ mod tests {
         // wrapper's single entry holds the event list itself.
         let bare = record_bytes(
             EMITTER_CLASS,
-            &[(1, number(2)), (50, {
-                let mut payload = vec![1, 1, 0, 0x80, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
-                payload.extend_from_slice(&event);
-                payload
-            })],
+            &[
+                (1, number(2)),
+                (50, {
+                    let mut payload = vec![1, 1, 0, 0x80, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+                    payload.extend_from_slice(&event);
+                    payload
+                }),
+            ],
         );
         let parsed = parse_emitter(record(&bare).unwrap()).unwrap();
         assert_eq!(parsed.events.len(), 1);

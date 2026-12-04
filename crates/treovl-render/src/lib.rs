@@ -410,14 +410,7 @@ impl WgpuRenderer {
         let side_h = side.map(|s| s.1).unwrap_or(1);
         let has_side = u32::from(side.is_some());
         for v in [
-            grid_w,
-            grid_h,
-            atlas_w,
-            atlas_h,
-            bake_scale,
-            side_w,
-            side_h,
-            has_side,
+            grid_w, grid_h, atlas_w, atlas_h, bake_scale, side_w, side_h, has_side,
         ] {
             params.extend_from_slice(&v.to_le_bytes());
         }

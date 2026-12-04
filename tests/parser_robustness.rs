@@ -1,7 +1,7 @@
 //! Panic-safety checks for binary parsers that consume untrusted data.
 //! No external fuzzer is needed: the mutations are deterministic and cheap.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use TREOVL::engine::assets::codec::export_asset_to_json;
 use TREOVL::engine::assets::sniffer::{AssetKind, sniff_asset};
@@ -36,15 +36,14 @@ fn seeded_omp_entity_chunk() -> Vec<u8> {
     let table = build_chunk_from_elements(true, &records);
     build_typed_container(
         0x00460009,
-        &[
-            (0x1F, b"\x04\x00\x00\x00BASE".to_vec()),
-            (0x20, table),
-        ],
+        &[(0x1F, b"\x04\x00\x00\x00BASE".to_vec()), (0x20, table)],
     )
 }
 
 fn lcg(state: &mut u64) -> u32 {
-    *state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1);
     (*state >> 33) as u32
 }
 
@@ -76,7 +75,10 @@ fn mutations(seed: &[u8], rng: &mut u64) -> Vec<Vec<u8>> {
     out.push(data);
 
     // Insertions, deletions and hostile length/count fields.
-    for pos in [0usize, 1, 4, 8, seed.len() / 2].into_iter().filter(|p| *p <= seed.len()) {
+    for pos in [0usize, 1, 4, 8, seed.len() / 2]
+        .into_iter()
+        .filter(|p| *p <= seed.len())
+    {
         let mut data = seed.to_vec();
         data.insert(pos, 0xFF);
         out.push(data);

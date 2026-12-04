@@ -171,19 +171,19 @@ fn draw_level_explorer(
             if !entities.is_empty()
                 && let Some(_node) = ui.tree_node(format!("Scene entities ({})", entities.len()))
             {
-                    for (i, entity) in entities.iter().enumerate() {
-                        let label = format!("{}  {}", entity.kind, entity.name);
-                        let _id = ui.push_id(1000 + i as i32);
-                        if ui
-                            .selectable_config(&label)
-                            .selected(active_entity == Some(i))
-                            .build()
-                        {
-                            actions.borrow_mut().push(GuiAction::SelectEntity(i));
-                        }
-                        drop(_id);
+                for (i, entity) in entities.iter().enumerate() {
+                    let label = format!("{}  {}", entity.kind, entity.name);
+                    let _id = ui.push_id(1000 + i as i32);
+                    if ui
+                        .selectable_config(&label)
+                        .selected(active_entity == Some(i))
+                        .build()
+                    {
+                        actions.borrow_mut().push(GuiAction::SelectEntity(i));
                     }
+                    drop(_id);
                 }
+            }
         });
 
     ui.separator();
@@ -401,21 +401,21 @@ fn draw_class_browser(ui: &Ui, state: &mut ClassBrowserState) {
             if !doc_matches.is_empty()
                 && let Some(_node) = ui.tree_node(format!("Doc RE facts ({})", doc_matches.len()))
             {
-                    for i in doc_matches {
-                        let fact = &data.doc_facts[i];
-                        let name = fact.get("name").and_then(|v| v.as_str()).unwrap_or("?");
-                        let _id = ui.push_id(10000 + i as i32);
-                        if ui
-                            .selectable_config(name)
-                            .selected(state.doc_selected == Some(i))
-                            .build()
-                        {
-                            state.doc_selected = Some(i);
-                            state.selected = None;
-                        }
-                        drop(_id);
+                for i in doc_matches {
+                    let fact = &data.doc_facts[i];
+                    let name = fact.get("name").and_then(|v| v.as_str()).unwrap_or("?");
+                    let _id = ui.push_id(10000 + i as i32);
+                    if ui
+                        .selectable_config(name)
+                        .selected(state.doc_selected == Some(i))
+                        .build()
+                    {
+                        state.doc_selected = Some(i);
+                        state.selected = None;
                     }
+                    drop(_id);
                 }
+            }
         });
 
     ui.separator();
@@ -1133,7 +1133,8 @@ pub(crate) fn draw_docked_workspace(
                                         ev.description.as_deref().unwrap_or("")
                                     ));
                                     for track in &ev.tracks {
-                                        let mut line = format!("    [{}] {}", track.track_type, track.label);
+                                        let mut line =
+                                            format!("    [{}] {}", track.track_type, track.label);
                                         if let Some(time) = track.time {
                                             line += &format!("  t={time:.2}s");
                                         }
@@ -1209,62 +1210,127 @@ pub(crate) fn draw_docked_workspace(
                             ui.input_int("body##cutscene_body", &mut cutscene_editor.body_index);
                             ui.input_int("track##cutscene_track", &mut cutscene_editor.track_index);
                             ui.input_int("event##cutscene_event", &mut cutscene_editor.event_index);
-                            ui.input_text("##cutscene_name", &mut cutscene_editor.name_input).build();
-                            ui.input_text("track title##cutscene_title", &mut cutscene_editor.track_title).build();
-                            ui.input_text_multiline("script##cutscene_script", &mut cutscene_editor.script_input, [0.0, 80.0]).build();
-                            ui.input_int("camera id##cutscene_camera", &mut cutscene_editor.camera_id);
+                            ui.input_text("##cutscene_name", &mut cutscene_editor.name_input)
+                                .build();
+                            ui.input_text(
+                                "track title##cutscene_title",
+                                &mut cutscene_editor.track_title,
+                            )
+                            .build();
+                            ui.input_text_multiline(
+                                "script##cutscene_script",
+                                &mut cutscene_editor.script_input,
+                                [0.0, 80.0],
+                            )
+                            .build();
+                            ui.input_int(
+                                "camera id##cutscene_camera",
+                                &mut cutscene_editor.camera_id,
+                            );
                             ui.input_float("time##cutscene_time", &mut cutscene_editor.time_input);
                             if wide_button(ui, "Add body") {
-                                let name = if cutscene_editor.name_input.is_empty() { "CS".to_string() } else { cutscene_editor.name_input.clone() };
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::AddBody { name },
-                                ));
+                                let name = if cutscene_editor.name_input.is_empty() {
+                                    "CS".to_string()
+                                } else {
+                                    cutscene_editor.name_input.clone()
+                                };
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::AddBody { name },
+                                    ));
                             }
                             if wide_button(ui, "Remove body") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::RemoveBody { body },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::RemoveBody { body },
+                                    ));
                             }
                             if wide_button(ui, "Rename body") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::RenameBody { body, name: cutscene_editor.name_input.clone() },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::RenameBody {
+                                            body,
+                                            name: cutscene_editor.name_input.clone(),
+                                        },
+                                    ));
                             }
                             if wide_button(ui, "Set camera") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::SetCamera { body, camera_id: cutscene_editor.camera_id.max(0) as u32 },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::SetCamera {
+                                            body,
+                                            camera_id: cutscene_editor.camera_id.max(0) as u32,
+                                        },
+                                    ));
                             }
                             if wide_button(ui, "Add track") {
-                                let title = if cutscene_editor.track_title.is_empty() { "START".to_string() } else { cutscene_editor.track_title.clone() };
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::AddTrack { body, title },
-                                ));
+                                let title = if cutscene_editor.track_title.is_empty() {
+                                    "START".to_string()
+                                } else {
+                                    cutscene_editor.track_title.clone()
+                                };
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::AddTrack { body, title },
+                                    ));
                             }
                             if wide_button(ui, "Remove track") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::RemoveTrack { body, track },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::RemoveTrack { body, track },
+                                    ));
                             }
                             if wide_button(ui, "Add event") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::AddEvent { body, track, time: cutscene_editor.time_input },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::AddEvent {
+                                            body,
+                                            track,
+                                            time: cutscene_editor.time_input,
+                                        },
+                                    ));
                             }
                             if wide_button(ui, "Remove event") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::RemoveEvent { body, track, event },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::RemoveEvent {
+                                            body,
+                                            track,
+                                            event,
+                                        },
+                                    ));
                             }
                             if wide_button(ui, "Set event time") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::SetEventTime { body, track, event, time: cutscene_editor.time_input },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::SetEventTime {
+                                            body,
+                                            track,
+                                            event,
+                                            time: cutscene_editor.time_input,
+                                        },
+                                    ));
                             }
                             if wide_button(ui, "Set script") {
-                                actions.borrow_mut().push(crate::state::GuiAction::CutsceneOp(
-                                    crate::state::CutsceneOp::SetScript { body, track, event, source: cutscene_editor.script_input.clone() },
-                                ));
+                                actions
+                                    .borrow_mut()
+                                    .push(crate::state::GuiAction::CutsceneOp(
+                                        crate::state::CutsceneOp::SetScript {
+                                            body,
+                                            track,
+                                            event,
+                                            source: cutscene_editor.script_input.clone(),
+                                        },
+                                    ));
                             }
                             ui.text_disabled("Saves back to the loaded .omp");
                         }

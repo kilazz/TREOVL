@@ -171,6 +171,10 @@ mod tests {
 
     #[test]
     fn rejects_paths_outside_the_game_root() {
-        assert!(source_path(Path::new("C:/game"), "../evil").as_os_str().is_empty());
+        assert!(
+            source_path(Path::new("C:/game"), "../evil")
+                .as_os_str()
+                .is_empty()
+        );
     }
 }

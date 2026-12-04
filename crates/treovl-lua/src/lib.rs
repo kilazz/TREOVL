@@ -50,7 +50,9 @@ pub enum Numerals {
 static COMPILER_LOCK: Mutex<()> = Mutex::new(());
 
 fn lock() -> MutexGuard<'static, ()> {
-    COMPILER_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    COMPILER_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Windows-1252 replacement for U+0080..U+009F. `None` is not representable.

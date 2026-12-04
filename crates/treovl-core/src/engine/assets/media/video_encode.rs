@@ -49,12 +49,7 @@ pub fn encode_args(
     crf: u8,
     preset: &str,
 ) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec![
-        "-v".into(),
-        "error".into(),
-        "-nostdin".into(),
-        "-y".into(),
-    ];
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-nostdin".into(), "-y".into()];
     if let Some(seconds) = start {
         args.push("-ss".into());
         args.push(format!("{seconds:.3}").into());
@@ -130,8 +125,10 @@ mod tests {
         assert!(text.contains(&"1.500".to_string()));
         assert!(text.contains(&"18".to_string()));
         assert!(text.contains(&"slow".to_string()));
-        assert!(text.iter().position(|arg| arg == "-ss").unwrap()
-            < text.iter().position(|arg| arg == "-i").unwrap());
+        assert!(
+            text.iter().position(|arg| arg == "-ss").unwrap()
+                < text.iter().position(|arg| arg == "-i").unwrap()
+        );
         assert_eq!(text.last().unwrap(), "clip.mp4");
     }
 

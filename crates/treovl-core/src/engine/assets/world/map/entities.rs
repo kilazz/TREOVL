@@ -184,14 +184,10 @@ pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {
                     }
                 }
                 FIELD_TAG22 if fdata.len() >= 4 => {
-                    tag22 = Some(u32::from_le_bytes([
-                        fdata[0], fdata[1], fdata[2], fdata[3],
-                    ]));
+                    tag22 = Some(u32::from_le_bytes([fdata[0], fdata[1], fdata[2], fdata[3]]));
                 }
                 FIELD_TAG23 if fdata.len() >= 4 => {
-                    tag23 = Some(u32::from_le_bytes([
-                        fdata[0], fdata[1], fdata[2], fdata[3],
-                    ]));
+                    tag23 = Some(u32::from_le_bytes([fdata[0], fdata[1], fdata[2], fdata[3]]));
                 }
                 FIELD_TEMPLATE_REF if fdata.len() >= 4 => {
                     let value = Cursor::new(fdata).read_u32::<LittleEndian>().unwrap_or(0);
@@ -318,10 +314,7 @@ mod tests {
         let table = build_chunk_from_elements(true, &records);
         let chunk = build_typed_container(
             0x00460009,
-            &[
-                (0x1F, b"\x04\x00\x00\x00BASE".to_vec()),
-                (0x20, table),
-            ],
+            &[(0x1F, b"\x04\x00\x00\x00BASE".to_vec()), (0x20, table)],
         );
 
         let spawners = parse_omp_spawners(&chunk);

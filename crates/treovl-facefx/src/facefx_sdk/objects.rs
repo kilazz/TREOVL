@@ -86,14 +86,9 @@ pub fn read_class_registry(data: &[u8]) -> Vec<(u32, u32, String, u16)> {
             break;
         }
         let bucket = u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]);
-        let bucket_count =
-            u32::from_le_bytes([data[o + 4], data[o + 5], data[o + 6], data[o + 7]]);
-        let name_len = u32::from_le_bytes([
-            data[o + 8],
-            data[o + 9],
-            data[o + 10],
-            data[o + 11],
-        ]) as usize;
+        let bucket_count = u32::from_le_bytes([data[o + 4], data[o + 5], data[o + 6], data[o + 7]]);
+        let name_len =
+            u32::from_le_bytes([data[o + 8], data[o + 9], data[o + 10], data[o + 11]]) as usize;
         o += 12;
         if o + name_len + 2 > data.len() {
             break;

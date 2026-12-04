@@ -89,12 +89,7 @@ pub fn extract_all_embedded_facefx(data: &[u8]) -> Vec<Vec<u8>> {
         let i = search + rel;
         search = i + 4;
         if i + 8 <= data.len() {
-            let version = u32::from_le_bytes([
-                data[i + 4],
-                data[i + 5],
-                data[i + 6],
-                data[i + 7],
-            ]);
+            let version = u32::from_le_bytes([data[i + 4], data[i + 5], data[i + 6], data[i + 7]]);
             if version == 1700 || version == 1720 {
                 positions.push(i);
             }

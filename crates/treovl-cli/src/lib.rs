@@ -15,8 +15,6 @@ use treovl_core::engine::assets::dta::{
 use treovl_core::engine::assets::lua::{
     decompile_lua_bytecode, disassemble_lua_bytecode, inspect_lua_bytecode,
 };
-use treovl_core::engine::assets::ui::layout::UiControl;
-use treovl_core::engine::format::{extract_slices_from_table, parse_raw_container_table};
 use treovl_core::engine::assets::map::{
     assemble_level_scene_glb, export_level_to_glb, parse_omp_map,
 };
@@ -26,6 +24,7 @@ use treovl_core::engine::assets::media::facefx_animation::{
 use treovl_core::engine::assets::shader::{ShaderType, export_shader};
 use treovl_core::engine::assets::sniffer::AssetKind;
 use treovl_core::engine::assets::spf::{export_spf_to_json, import_spf_from_json, parse_spf};
+use treovl_core::engine::assets::ui::layout::UiControl;
 use treovl_core::engine::container::identity::IdentityMap;
 use treovl_core::engine::container::project::{pack_archive, unpack_archive_with_options};
 use treovl_core::engine::container::schema::{parse_chunk_elements_as_values, parse_with_schema};
@@ -35,6 +34,7 @@ use treovl_core::engine::container::sync::{
 use treovl_core::engine::container::validator::{
     build_tag_tree, format_report, tag_tree_dump, validate_container,
 };
+use treovl_core::engine::format::{extract_slices_from_table, parse_raw_container_table};
 use treovl_core::engine::project::library::AssetLibrary;
 use treovl_core::engine::project::scan::scan_project_assets;
 use treovl_core::engine::service;
@@ -486,23 +486,72 @@ pub enum Commands {
         match_index: usize,
     },
     /// Add a minimal end-point event to a cutscene track
-    CutsceneAddEvent { map: PathBuf, body: usize, track: usize, time: f32, output: PathBuf },
+    CutsceneAddEvent {
+        map: PathBuf,
+        body: usize,
+        track: usize,
+        time: f32,
+        output: PathBuf,
+    },
     /// Remove a cutscene event by index
-    CutsceneRemoveEvent { map: PathBuf, body: usize, track: usize, event: usize, output: PathBuf },
+    CutsceneRemoveEvent {
+        map: PathBuf,
+        body: usize,
+        track: usize,
+        event: usize,
+        output: PathBuf,
+    },
     /// Add a minimal cutscene track
-    CutsceneAddTrack { map: PathBuf, body: usize, title: String, output: PathBuf },
+    CutsceneAddTrack {
+        map: PathBuf,
+        body: usize,
+        title: String,
+        output: PathBuf,
+    },
     /// Remove a cutscene track by index
-    CutsceneRemoveTrack { map: PathBuf, body: usize, track: usize, output: PathBuf },
+    CutsceneRemoveTrack {
+        map: PathBuf,
+        body: usize,
+        track: usize,
+        output: PathBuf,
+    },
     /// Add a minimal cutscene body
-    CutsceneAddBody { map: PathBuf, name: String, output: PathBuf },
+    CutsceneAddBody {
+        map: PathBuf,
+        name: String,
+        output: PathBuf,
+    },
     /// Remove a cutscene body by index
-    CutsceneRemoveBody { map: PathBuf, body: usize, output: PathBuf },
+    CutsceneRemoveBody {
+        map: PathBuf,
+        body: usize,
+        output: PathBuf,
+    },
     /// Rename a cutscene body
-    CutsceneRenameBody { map: PathBuf, body: usize, name: String, output: PathBuf },
+    CutsceneRenameBody {
+        map: PathBuf,
+        body: usize,
+        name: String,
+        output: PathBuf,
+    },
     /// Set a cutscene body's camera id
-    CutsceneSetCamera { map: PathBuf, body: usize, camera_id: u32, output: PathBuf },
+    CutsceneSetCamera {
+        map: PathBuf,
+        body: usize,
+        camera_id: u32,
+        output: PathBuf,
+    },
     /// Set Lua source of a SCRIPT event. `--source-file` reads the source from a file
-    CutsceneSetScript { map: PathBuf, body: usize, track: usize, event: usize, source: String, #[arg(long)] source_file: Option<PathBuf>, output: PathBuf },
+    CutsceneSetScript {
+        map: PathBuf,
+        body: usize,
+        track: usize,
+        event: usize,
+        source: String,
+        #[arg(long)]
+        source_file: Option<PathBuf>,
+        output: PathBuf,
+    },
     /// Capture a mod recipe from an original and an edited file
     CaptureModRecipe {
         /// Original file from the installation
@@ -1142,7 +1191,11 @@ pub fn handle_cli() -> Result<()> {
             let new_bytes = parse_field_value(&value, float)?;
             let rebuilt = rebuild_typed_field(&bytes, field, Some(&new_bytes))?;
             fs::write(&output, &rebuilt)?;
-            println!("[+] Added field {field} ({} bytes), wrote {}", new_bytes.len(), output.display());
+            println!(
+                "[+] Added field {field} ({} bytes), wrote {}",
+                new_bytes.len(),
+                output.display()
+            );
         }
         Commands::RemoveTableField {
             chunk,
@@ -1222,7 +1275,9 @@ pub fn handle_cli() -> Result<()> {
                     .unwrap_or("");
                 println!(
                     "{} item={:?} {} type=0x{:08X} fields={}",
-                    path.strip_prefix(&project).unwrap_or(path.as_path()).display(),
+                    path.strip_prefix(&project)
+                        .unwrap_or(path.as_path())
+                        .display(),
                     item_id,
                     table_name,
                     type_id,
@@ -1294,8 +1349,7 @@ pub fn handle_cli() -> Result<()> {
             if reach {
                 let flow = call_flow(&chunk.main);
                 let pcs: Vec<u32> = flow.calls.iter().map(|call| call.pc).collect();
-                let reaches =
-                    reach_of(&chunk.main, &flow.branches, &pcs, &|_: &CallArgument| None);
+                let reaches = reach_of(&chunk.main, &flow.branches, &pcs, &|_: &CallArgument| None);
                 println!(
                     "{} call(s) in the main function, {} test(s)",
                     flow.calls.len(),
@@ -1603,38 +1657,76 @@ pub fn handle_cli() -> Result<()> {
             fs::write(&output, &pcm)?;
             println!("[+] PCM16 WAV written: {} bytes", pcm.len());
         }
-        Commands::CutsceneAddEvent { map, body, track, time, output } => {
+        Commands::CutsceneAddEvent {
+            map,
+            body,
+            track,
+            time,
+            output,
+        } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
                 let event = treovl_core::engine::assets::build_typed_container(
                     0x0046_066A,
-                    &[(20, time.to_le_bytes().to_vec()), (22, 0x00FF_FFFFi32.to_le_bytes().to_vec())],
+                    &[
+                        (20, time.to_le_bytes().to_vec()),
+                        (22, 0x00FF_FFFFi32.to_le_bytes().to_vec()),
+                    ],
                 );
-                let raw = m::RawEvent { class: 0x0046_066A, bytes: event };
-                edit_track(bodies, body, track, |track_bytes| m::add_raw_event(track_bytes, &raw))
+                let raw = m::RawEvent {
+                    class: 0x0046_066A,
+                    bytes: event,
+                };
+                edit_track(bodies, body, track, |track_bytes| {
+                    m::add_raw_event(track_bytes, &raw)
+                })
             })?;
         }
-        Commands::CutsceneRemoveEvent { map, body, track, event, output } => {
+        Commands::CutsceneRemoveEvent {
+            map,
+            body,
+            track,
+            event,
+            output,
+        } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                edit_track(bodies, body, track, |track_bytes| m::remove_raw_event(track_bytes, event))
+                edit_track(bodies, body, track, |track_bytes| {
+                    m::remove_raw_event(track_bytes, event)
+                })
             })?;
         }
-        Commands::CutsceneAddTrack { map, body, title, output } => {
+        Commands::CutsceneAddTrack {
+            map,
+            body,
+            title,
+            output,
+        } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
                 let title_bytes = treovl_core::engine::format::write_length_prefixed_string(&title);
                 let track = treovl_core::engine::assets::build_typed_container(
-                    0x0046_0654, &[(20, title_bytes)]);
-                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                    0x0046_0654,
+                    &[(20, title_bytes)],
+                );
+                let target = bodies
+                    .get_mut(body)
+                    .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
                 *target = m::add_track(target, &track)?;
                 Ok(())
             })?;
         }
-        Commands::CutsceneRemoveTrack { map, body, track, output } => {
+        Commands::CutsceneRemoveTrack {
+            map,
+            body,
+            track,
+            output,
+        } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                let target = bodies
+                    .get_mut(body)
+                    .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
                 *target = m::remove_track(target, track)?;
                 Ok(())
             })?;
@@ -1644,7 +1736,9 @@ pub fn handle_cli() -> Result<()> {
                 use treovl_core::engine::assets::world::map as m;
                 let name_bytes = treovl_core::engine::format::write_length_prefixed_string(&name);
                 let new_body = treovl_core::engine::assets::build_typed_container(
-                    0x0046_0653, &[(12, name_bytes)]);
+                    0x0046_0653,
+                    &[(12, name_bytes)],
+                );
                 *bodies = m::add_body(bodies, &new_body);
                 Ok(())
             })?;
@@ -1656,27 +1750,50 @@ pub fn handle_cli() -> Result<()> {
                 Ok(())
             })?;
         }
-        Commands::CutsceneRenameBody { map, body, name, output } => {
+        Commands::CutsceneRenameBody {
+            map,
+            body,
+            name,
+            output,
+        } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                let target = bodies
+                    .get_mut(body)
+                    .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
                 *target = m::rename_body(target, &name)?;
                 Ok(())
             })?;
         }
-        Commands::CutsceneSetCamera { map, body, camera_id, output } => {
+        Commands::CutsceneSetCamera {
+            map,
+            body,
+            camera_id,
+            output,
+        } => {
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                let target = bodies.get_mut(body).ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
+                let target = bodies
+                    .get_mut(body)
+                    .ok_or_else(|| anyhow::anyhow!("no body at index {body}"))?;
                 *target = m::set_body_camera(target, camera_id)?;
                 Ok(())
             })?;
         }
-        Commands::CutsceneSetScript { map, body, track, event, source, source_file, output } => {
+        Commands::CutsceneSetScript {
+            map,
+            body,
+            track,
+            event,
+            source,
+            source_file,
+            output,
+        } => {
             // `--source-file` overrides the inline source; both are compiled.
             let source = match source_file {
-                Some(path) => fs::read_to_string(&path)
-                    .map_err(|error| anyhow::anyhow!("read script source {}: {error}", path.display()))?,
+                Some(path) => fs::read_to_string(&path).map_err(|error| {
+                    anyhow::anyhow!("read script source {}: {error}", path.display())
+                })?,
                 None => source,
             };
             // Recompile Lua 5.0.3 source to bytecode with the built-in compiler.
@@ -1684,7 +1801,9 @@ pub fn handle_cli() -> Result<()> {
                 .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
             cutscene_edit_omp(&map, &output, |bodies| {
                 use treovl_core::engine::assets::world::map as m;
-                edit_track(bodies, body, track, |track_bytes| m::set_cutscene_script(track_bytes, event, &source, &bytecode))
+                edit_track(bodies, body, track, |track_bytes| {
+                    m::set_cutscene_script(track_bytes, event, &source, &bytecode)
+                })
             })?;
         }
         Commands::SetCutsceneEventTime {
@@ -1702,7 +1821,10 @@ pub fn handle_cli() -> Result<()> {
                 match_index,
             )?;
             fs::write(&output, &patched)?;
-            println!("[+] Set cutscene event {event_name:?} time={seconds}, wrote {}", output.display());
+            println!(
+                "[+] Set cutscene event {event_name:?} time={seconds}, wrote {}",
+                output.display()
+            );
         }
         Commands::CaptureModRecipe {
             original,
@@ -1892,12 +2014,16 @@ fn patch_typed_field(data: &[u8], field_id: u32, value: &[u8]) -> Result<Vec<u8>
 
 fn parse_field_value(value: &str, float: bool) -> Result<Vec<u8>> {
     if float {
-        let number: f32 = value.parse().with_context(|| format!("invalid f32: {value}"))?;
+        let number: f32 = value
+            .parse()
+            .with_context(|| format!("invalid f32: {value}"))?;
         Ok(number.to_le_bytes().to_vec())
     } else if let Some(hex) = value.strip_prefix("0x") {
         Ok(hex::decode(hex).with_context(|| format!("invalid hex bytes: {value}"))?)
     } else {
-        let number: i32 = value.parse().with_context(|| format!("invalid i32: {value}"))?;
+        let number: i32 = value
+            .parse()
+            .with_context(|| format!("invalid i32: {value}"))?;
         Ok(number.to_le_bytes().to_vec())
     }
 }
@@ -1965,7 +2091,6 @@ fn rebuild_typed_field(data: &[u8], field_id: u32, value: Option<&[u8]>) -> Resu
     }
     Ok(out)
 }
-
 
 #[allow(clippy::ptr_arg)] // callers replace the whole body list (add/remove body)
 fn cutscene_edit_omp(
@@ -2035,10 +2160,7 @@ mod table_edit_tests {
 
     #[test]
     fn add_and_remove_a_field_keeps_the_rest() {
-        let original = build_typed_container(
-            0x0041004B,
-            &[(20, vec![1, 2]), (21, vec![3, 4, 5])],
-        );
+        let original = build_typed_container(0x0041004B, &[(20, vec![1, 2]), (21, vec![3, 4, 5])]);
         let added = rebuild_typed_field(&original, 30, Some(&[9, 9])).unwrap();
         let (_, fields) = treovl_core::engine::assets::parse_typed_container(&added).unwrap();
         assert_eq!(fields.len(), 3);
@@ -2061,4 +2183,3 @@ mod table_edit_tests {
         );
     }
 }
-

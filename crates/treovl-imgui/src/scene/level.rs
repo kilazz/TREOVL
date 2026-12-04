@@ -60,16 +60,15 @@ impl SceneRenderer {
         if let Some(lm) = lightmap {
             self.renderer.set_terrain_lightmap(lm.0, lm.1, &lm.2);
         }
-        self.renderer
-            .bake_terrain(treovl_render::TerrainBakeInput {
-                grid_w,
-                grid_h,
-                tiles,
-                atlas_rgba: &atlas.2,
-                atlas_w: atlas.0,
-                atlas_h: atlas.1,
-                side: side_atlas.map(|side| &**side),
-            });
+        self.renderer.bake_terrain(treovl_render::TerrainBakeInput {
+            grid_w,
+            grid_h,
+            tiles,
+            atlas_rgba: &atlas.2,
+            atlas_w: atlas.0,
+            atlas_h: atlas.1,
+            side: side_atlas.map(|side| &**side),
+        });
         self.dirty = true;
     }
 

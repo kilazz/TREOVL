@@ -25,7 +25,12 @@ impl UiControl {
         1 + self.children.iter().map(UiControl::count).sum::<usize>()
     }
     pub fn depth(&self) -> usize {
-        1 + self.children.iter().map(UiControl::depth).max().unwrap_or(0)
+        1 + self
+            .children
+            .iter()
+            .map(UiControl::depth)
+            .max()
+            .unwrap_or(0)
     }
 }
 
@@ -107,7 +112,9 @@ pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
         let Some(payload) = field(&fields, child_field) else {
             continue;
         };
-        let Ok(entries) = elements(payload) else { continue };
+        let Ok(entries) = elements(payload) else {
+            continue;
+        };
         for (_, data) in entries {
             if let Ok(child) = parse_control(&data) {
                 control.children.push(child);
@@ -186,7 +193,9 @@ mod tests {
                     walk(&path, parsed, controls);
                     continue;
                 }
-                let Ok(bytes) = std::fs::read(&path) else { continue };
+                let Ok(bytes) = std::fs::read(&path) else {
+                    continue;
+                };
                 if bytes.get(..4) != Some(&[0x23, 0x00, 0x71, 0x00]) {
                     continue;
                 }

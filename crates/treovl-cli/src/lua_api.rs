@@ -2,7 +2,10 @@
 //! The pages are embedded so `thcli lua-api` works without the docs folder.
 
 static PAGES: &[(&str, &str)] = &[
-    ("functions.md", include_str!("../../../docs/towerheart/guide/functions.md")),
+    (
+        "functions.md",
+        include_str!("../../../docs/towerheart/guide/functions.md"),
+    ),
     (
         "functions-trigger.md",
         include_str!("../../../docs/towerheart/guide/functions-trigger.md"),
@@ -129,7 +132,10 @@ mod tests {
     fn finds_a_known_function() {
         let hits = search("Enable", true);
         assert!(!hits.is_empty());
-        assert!(hits.iter().any(|(_, section)| section.contains("Enable(name)")));
+        assert!(
+            hits.iter()
+                .any(|(_, section)| section.contains("Enable(name)"))
+        );
     }
 
     #[test]

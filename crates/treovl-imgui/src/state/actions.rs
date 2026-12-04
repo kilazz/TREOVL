@@ -17,16 +17,50 @@ pub(crate) enum QuestField {
 #[derive(Clone, Debug)]
 #[allow(dead_code)] // every variant is handled by `apply_cutscene_op`
 pub(crate) enum CutsceneOp {
-    AddBody { name: String },
-    RemoveBody { body: usize },
-    RenameBody { body: usize, name: String },
-    SetCamera { body: usize, camera_id: u32 },
-    AddTrack { body: usize, title: String },
-    RemoveTrack { body: usize, track: usize },
-    AddEvent { body: usize, track: usize, time: f32 },
-    RemoveEvent { body: usize, track: usize, event: usize },
-    SetEventTime { body: usize, track: usize, event: usize, time: f32 },
-    SetScript { body: usize, track: usize, event: usize, source: String },
+    AddBody {
+        name: String,
+    },
+    RemoveBody {
+        body: usize,
+    },
+    RenameBody {
+        body: usize,
+        name: String,
+    },
+    SetCamera {
+        body: usize,
+        camera_id: u32,
+    },
+    AddTrack {
+        body: usize,
+        title: String,
+    },
+    RemoveTrack {
+        body: usize,
+        track: usize,
+    },
+    AddEvent {
+        body: usize,
+        track: usize,
+        time: f32,
+    },
+    RemoveEvent {
+        body: usize,
+        track: usize,
+        event: usize,
+    },
+    SetEventTime {
+        body: usize,
+        track: usize,
+        event: usize,
+        time: f32,
+    },
+    SetScript {
+        body: usize,
+        track: usize,
+        event: usize,
+        source: String,
+    },
 }
 
 /// Real commands queued from menus/toolbox and executed at frame start.

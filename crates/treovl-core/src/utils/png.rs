@@ -65,76 +65,34 @@ fn paeth(a: i32, b: i32, c: i32) -> i32 {
     let pa = (p - a).abs();
     let pb = (p - b).abs();
     let pc = (p - c).abs();
-    if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
 }
 
-/// Decode a non-interlaced 8-bit PNG to `(width, height, RGBA8)`.
-/// Supports color types 0 (gray), 2 (RGB), 3 (palette+tRNS, bit_depth 8),
-/// 4 (gray+alpha), 6 (RGBA), 8/16-bit, and filters 0-4.
-/// **Not** a full PNG implementation (no 16-bit, palette/tRNS, interlace,
-/// low bit-depths, or gAMA/color management). Honest partial.
-pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
-    use flate2::read::ZlibDecoder;
-    use std::io::Read;
-
-    const SIG: &[u8; 8] = &[137, 80, 78, 71, 13, 10, 26, 10];
-    if data.len() < 8 || &data[..8] != SIG {
-        anyhow::bail!("not a PNG");
-    }
-    let mut pos = 8usize;
-    let (mut w, mut h, mut color_type) = (0u32, 0u32, 0u8);
-    let mut bit_depth = 8u8;
-    let mut idat: Vec<u8> = Vec::new();
-    let mut plte: Vec<u8> = Vec::new();
-    let mut trns: Vec<u8> = Vec::new();
-    while pos + 12 <= data.len() {
-        let len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
-        let tag = &data[pos + 4..pos + 8];
-        let chunk = &data[pos + 8..(pos + 8 + len).min(data.len())];
-        match tag {
-            b"IHDR" => {
-                w = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-                h = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
-                bit_depth = chunk[8];
-                color_type = chunk[9];
-                let interlace = chunk[12];
-                if !matches!(bit_depth, 1 | 2 | 4 | 8 | 16) {
-                    anyhow::bail!("unsupported PNG bit depth {bit_depth}");
-                }
-                if bit_depth < 8 && color_type != 0 && color_type != 3 {
-                    anyhow::bail!("low bit depth requires gray or palette");
-                }
-                if interlace != 0 { anyhow::bail!("interlaced PNG unsupported"); }
-            }
-            b"IDAT" => idat.extend_from_slice(chunk),
-            b"PLTE" => plte = chunk.to_vec(),
-            b"tRNS" => trns = chunk.to_vec(),
-            b"IEND" => break,
-            _ => {}
-        }
-        pos += 12 + len;
-    }
-    let channels = match color_type {
-        0 => 1usize,
-        2 => 3,
-        3 => 1, // indexed; bit_depth 8 subset only
-        4 => 2, // grayscale + alpha
-        6 => 4,
-        other => anyhow::bail!("unsupported PNG color type {other}"),
-    };
-    if color_type == 3 && plte.is_empty() {
-        anyhow::bail!("indexed PNG missing PLTE");
-    }
+/// Decode already-inflated scanlines of a non-interlaced (or single Adam7 pass)
+/// image into RGBA8.
+fn decode_scanlines(
+    raw: &[u8],
+    w: u32,
+    h: u32,
+    channels: usize,
+    bit_depth: u8,
+    color_type: u8,
+    plte: &[u8],
+    trns: &[u8],
+) -> Result<Vec<u8>> {
     let packed = bit_depth < 8;
-    let mut raw = Vec::new();
-    ZlibDecoder::new(&idat[..]).read_to_end(&mut raw).context("PNG zlib inflate")?;
     let bps = if bit_depth == 16 { 2usize } else { 1usize };
     let stride = if packed {
         (w as usize * bit_depth as usize).div_ceil(8)
     } else {
         w as usize * channels * bps
     };
-    // PNG filters work on bytes; bpp is 1 for packed samples.
     let bpp = if packed { 1usize } else { channels * bps };
     let mut out = vec![0u8; w as usize * h as usize * 4];
     let mut prev = vec![0u8; stride];
@@ -163,41 +121,193 @@ pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
             };
             cur[x] = (recon & 0xFF) as u8;
         }
-        // expand to RGBA8 (8-bit samples; 16-bit -> high byte; packed -> scale)
         for px in 0..w as usize {
             let sample = |i: usize| -> u8 {
                 if packed {
-                    // channels == 1 for low bit depths; MSB-first within each byte
                     let pos = px * bit_depth as usize;
                     let byte = cur[pos / 8];
                     let shift = 8 - bit_depth as usize - (pos % 8);
                     (byte >> shift) & ((1u16 << bit_depth) - 1) as u8
                 } else {
-                    cur[(px * channels + i) * bps] // MSB for 16-bit BE
+                    cur[(px * channels + i) * bps]
                 }
             };
             let gray8 = |v: u8| -> u8 {
                 if packed {
                     (v as u16 * 255 / ((1u16 << bit_depth) - 1)) as u8
-                } else { v }
+                } else {
+                    v
+                }
             };
             let d = &mut out[y * w as usize * 4 + px * 4..y * w as usize * 4 + px * 4 + 4];
             match color_type {
-                0 => { let g = gray8(sample(0)); d[0] = g; d[1] = g; d[2] = g; d[3] = 255; }
-                2 => { d[0] = sample(0); d[1] = sample(1); d[2] = sample(2); d[3] = 255; }
+                0 => {
+                    let g = gray8(sample(0));
+                    d[0] = g;
+                    d[1] = g;
+                    d[2] = g;
+                    d[3] = 255;
+                }
+                2 => {
+                    d[0] = sample(0);
+                    d[1] = sample(1);
+                    d[2] = sample(2);
+                    d[3] = 255;
+                }
                 3 => {
                     let idx = sample(0) as usize;
                     let p = idx * 3;
                     if p + 2 < plte.len() {
-                        d[0] = plte[p]; d[1] = plte[p + 1]; d[2] = plte[p + 2];
-                    } else { d[0] = 0; d[1] = 0; d[2] = 0; }
+                        d[0] = plte[p];
+                        d[1] = plte[p + 1];
+                        d[2] = plte[p + 2];
+                    } else {
+                        d[0] = 0;
+                        d[1] = 0;
+                        d[2] = 0;
+                    }
                     d[3] = trns.get(idx).copied().unwrap_or(255);
                 }
-                4 => { let g = sample(0); let a = sample(1); d[0] = g; d[1] = g; d[2] = g; d[3] = a; }
-                _ => { d[0] = sample(0); d[1] = sample(1); d[2] = sample(2); d[3] = sample(3); }
+                4 => {
+                    let g = sample(0);
+                    let a = sample(1);
+                    d[0] = g;
+                    d[1] = g;
+                    d[2] = g;
+                    d[3] = a;
+                }
+                _ => {
+                    d[0] = sample(0);
+                    d[1] = sample(1);
+                    d[2] = sample(2);
+                    d[3] = sample(3);
+                }
             }
         }
         std::mem::swap(&mut prev, &mut cur);
+    }
+    Ok(out)
+}
+
+/// Decode a non-interlaced 8-bit PNG to `(width, height, RGBA8)`.
+/// Supports color types 0 (gray), 2 (RGB), 3 (palette+tRNS, bit_depth 8),
+/// 4 (gray+alpha), 6 (RGBA), 8/16-bit, and filters 0-4.
+/// **Not** a full PNG implementation (no 16-bit, palette/tRNS, interlace,
+/// low bit-depths, or gAMA/color management). Honest partial.
+pub fn decode_png_rgba8(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
+    use flate2::read::ZlibDecoder;
+    use std::io::Read;
+
+    const SIG: &[u8; 8] = &[137, 80, 78, 71, 13, 10, 26, 10];
+    if data.len() < 8 || &data[..8] != SIG {
+        anyhow::bail!("not a PNG");
+    }
+    let mut pos = 8usize;
+    let (mut w, mut h, mut color_type) = (0u32, 0u32, 0u8);
+    let mut bit_depth = 8u8;
+    let mut interlace_method = 0u8;
+    let mut idat: Vec<u8> = Vec::new();
+    let mut plte: Vec<u8> = Vec::new();
+    let mut trns: Vec<u8> = Vec::new();
+    while pos + 12 <= data.len() {
+        let len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
+        let tag = &data[pos + 4..pos + 8];
+        let chunk = &data[pos + 8..(pos + 8 + len).min(data.len())];
+        match tag {
+            b"IHDR" => {
+                w = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                h = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+                bit_depth = chunk[8];
+                color_type = chunk[9];
+                let interlace = chunk[12];
+                if !matches!(bit_depth, 1 | 2 | 4 | 8 | 16) {
+                    anyhow::bail!("unsupported PNG bit depth {bit_depth}");
+                }
+                if bit_depth < 8 && color_type != 0 && color_type != 3 {
+                    anyhow::bail!("low bit depth requires gray or palette");
+                }
+                if interlace != 0 && interlace != 1 {
+                    anyhow::bail!("unsupported PNG interlace {interlace}");
+                }
+                interlace_method = interlace;
+            }
+            b"IDAT" => idat.extend_from_slice(chunk),
+            b"PLTE" => plte = chunk.to_vec(),
+            b"tRNS" => trns = chunk.to_vec(),
+            b"IEND" => break,
+            _ => {}
+        }
+        pos += 12 + len;
+    }
+    let channels = match color_type {
+        0 => 1usize,
+        2 => 3,
+        3 => 1, // indexed; bit_depth 8 subset only
+        4 => 2, // grayscale + alpha
+        6 => 4,
+        other => anyhow::bail!("unsupported PNG color type {other}"),
+    };
+    if color_type == 3 && plte.is_empty() {
+        anyhow::bail!("indexed PNG missing PLTE");
+    }
+    let mut raw = Vec::new();
+    ZlibDecoder::new(&idat[..])
+        .read_to_end(&mut raw)
+        .context("PNG zlib inflate")?;
+    let mut out = vec![0u8; w as usize * h as usize * 4];
+    if interlace_method == 0 {
+        out = decode_scanlines(&raw, w, h, channels, bit_depth, color_type, &plte, &trns)?;
+    } else {
+        // Adam7: each pass has its own scanlines in the shared inflated stream.
+        const PASSES: [(u32, u32, u32, u32); 7] = [
+            (0, 0, 8, 8),
+            (4, 0, 8, 8),
+            (0, 4, 4, 8),
+            (2, 0, 4, 4),
+            (0, 2, 2, 4),
+            (1, 0, 2, 2),
+            (0, 1, 1, 2),
+        ];
+        let bps = if bit_depth == 16 { 2usize } else { 1usize };
+        let packed = bit_depth < 8;
+        let mut offset = 0usize;
+        for (x0, y0, dx, dy) in PASSES {
+            let pw = if w > x0 { (w - x0).div_ceil(dx) } else { 0 };
+            let ph = if h > y0 { (h - y0).div_ceil(dy) } else { 0 };
+            if pw == 0 || ph == 0 {
+                continue;
+            }
+            let stride = if packed {
+                (pw as usize * bit_depth as usize).div_ceil(8)
+            } else {
+                pw as usize * channels * bps
+            };
+            let need = ph as usize * (1 + stride);
+            let end = (offset + need).min(raw.len());
+            let pass = decode_scanlines(
+                &raw[offset..end],
+                pw,
+                ph,
+                channels,
+                bit_depth,
+                color_type,
+                &plte,
+                &trns,
+            )?;
+            offset += need;
+            for py in 0..ph as usize {
+                for px in 0..pw as usize {
+                    let src = &pass[(py * pw as usize + px) * 4..(py * pw as usize + px) * 4 + 4];
+                    let x = (x0 + px as u32 * dx) as usize;
+                    let y = (y0 + py as u32 * dy) as usize;
+                    if x < w as usize && y < h as usize {
+                        let dst = &mut out[(y * w as usize + x) * 4..(y * w as usize + x) * 4 + 4];
+                        dst.copy_from_slice(src);
+                    }
+                }
+            }
+        }
     }
     Ok((w, h, out))
 }
@@ -235,5 +345,47 @@ mod tests {
         assert_eq!(px[0..4], [0, 0, 0xFF, 255]); // idx 1 = blue
         assert_eq!(px[4..8], [0xFF, 0, 0, 255]); // idx 0 = red
         assert_eq!(px[8..12], [0, 0, 0xFF, 255]);
+    }
+
+    #[test]
+    fn decode_adam7_grayscale() {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+        const PASSES: [(u32, u32, u32, u32); 7] = [
+            (0, 0, 8, 8),
+            (4, 0, 8, 8),
+            (0, 4, 4, 8),
+            (2, 0, 4, 4),
+            (0, 2, 2, 4),
+            (1, 0, 2, 2),
+            (0, 1, 1, 2),
+        ];
+        let mut raw = Vec::new();
+        for (x0, y0, dx, dy) in PASSES {
+            for py in 0..((8 - y0).div_ceil(dy)) {
+                raw.push(0u8); // filter None
+                for px in 0..((8 - x0).div_ceil(dx)) {
+                    let x = x0 + px * dx;
+                    let y = y0 + py * dy;
+                    raw.push((x + y * 8) as u8);
+                }
+            }
+        }
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+        enc.write_all(&raw).unwrap();
+        let mut out = Vec::from(&[137, 80, 78, 71, 13, 10, 26, 10][..]);
+        let mut ihdr = 8u32.to_be_bytes().to_vec();
+        ihdr.extend_from_slice(&8u32.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 0, 0, 0, 1]);
+        write_png_chunk(&mut out, b"IHDR", &ihdr);
+        write_png_chunk(&mut out, b"IDAT", &enc.finish().unwrap());
+        write_png_chunk(&mut out, b"IEND", &[]);
+        let (w, h, px) = decode_png_rgba8(&out).unwrap();
+        assert_eq!((w, h), (8, 8));
+        for y in 0..8usize {
+            for x in 0..8usize {
+                assert_eq!(px[(y * 8 + x) * 4], (x + y * 8) as u8, "pixel {x},{y}");
+            }
+        }
     }
 }

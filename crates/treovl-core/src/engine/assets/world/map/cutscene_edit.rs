@@ -6,6 +6,8 @@
 
 use anyhow::{Result, bail};
 
+use super::cutscenes::event_class;
+use super::package::find_omp_master_table_offset;
 use crate::engine::assets::{
     build_chunk_from_elements, build_typed_container, parse_chunk_elements,
 };
@@ -13,8 +15,6 @@ use crate::engine::format::{
     Endian, extract_slices_from_table, parse_raw_container_table, read_length_prefixed_string,
     serialize_container_payload_with_endian,
 };
-use super::cutscenes::event_class;
-use super::package::find_omp_master_table_offset;
 
 /// Event record classes `(class,6,70,0)`; class 0x5C..0x74.
 fn is_event_class(class: u8) -> bool {
@@ -82,7 +82,10 @@ fn string_payload(text: &str) -> Vec<u8> {
 
 fn event_record(class: u8, time: f32, name: &str, extra: Vec<(u32, Vec<u8>)>) -> RawEvent {
     let class_id = CUTSCENE_EVENT_BASE | class as u32;
-    let mut fields = vec![(20, time.to_le_bytes().to_vec()), (21, string_payload(name))];
+    let mut fields = vec![
+        (20, time.to_le_bytes().to_vec()),
+        (21, string_payload(name)),
+    ];
     // Field 22 (order); an `extra` field 22 replaces the default.
     if !extra.iter().any(|(id, _)| *id == 22) {
         fields.push((22, (-1i32).to_le_bytes().to_vec()));
@@ -118,13 +121,23 @@ impl RawEvent {
             &[(20, string_payload(chunk)), (21, string_payload(subject))],
         );
         let field30 = build_chunk_from_elements(false, &[(20, reference)]);
-        event_record(event_class::ANIMATION, time, "", vec![(30, field30), (33, string_payload(actor))])
+        event_record(
+            event_class::ANIMATION,
+            time,
+            "",
+            vec![(30, field30), (33, string_payload(actor))],
+        )
     }
 
     /// FaceExpression `(93,6,70,0)`.
     pub fn face(actor: &str, subject: &str, time: f32) -> RawEvent {
         let field30 = build_chunk_from_elements(false, &[(31, string_payload(subject))]);
-        event_record(event_class::FACE, time, "Face Expression", vec![(30, field30), (32, string_payload(actor))])
+        event_record(
+            event_class::FACE,
+            time,
+            "Face Expression",
+            vec![(30, field30), (32, string_payload(actor))],
+        )
     }
 
     /// CameraShake `(94,6,70,0)`.
@@ -135,29 +148,60 @@ impl RawEvent {
 
     /// FadeIn `(95,6,70,0)`.
     pub fn fade_in(color: u32, duration: f32, time: f32) -> RawEvent {
-        event_record(event_class::FADE_IN, time, "FadeIn", vec![(30, color.to_le_bytes().to_vec()), (31, duration.to_le_bytes().to_vec())])
+        event_record(
+            event_class::FADE_IN,
+            time,
+            "FadeIn",
+            vec![
+                (30, color.to_le_bytes().to_vec()),
+                (31, duration.to_le_bytes().to_vec()),
+            ],
+        )
     }
 
     /// FadeOut `(104,6,70,0)`.
     pub fn fade_out(color: u32, duration: f32, time: f32) -> RawEvent {
-        event_record(event_class::FADE_OUT, time, "FadeOut", vec![(30, color.to_le_bytes().to_vec()), (31, duration.to_le_bytes().to_vec())])
+        event_record(
+            event_class::FADE_OUT,
+            time,
+            "FadeOut",
+            vec![
+                (30, color.to_le_bytes().to_vec()),
+                (31, duration.to_le_bytes().to_vec()),
+            ],
+        )
     }
 
     /// CameraPosition `(96,6,70,0)`.
     pub fn camera(camera_id: u32, time: f32) -> RawEvent {
         let field30 = build_chunk_from_elements(false, &[(10, camera_id.to_le_bytes().to_vec())]);
-        event_record(event_class::CAMERA, time, "Camera Position", vec![(30, field30)])
+        event_record(
+            event_class::CAMERA,
+            time,
+            "Camera Position",
+            vec![(30, field30)],
+        )
     }
 
     /// LuaScript `(97,6,70,0)`.
     pub fn script(source: &str, bytecode: &[u8], time: f32) -> RawEvent {
-        event_record(event_class::SCRIPT, time, "Script", vec![(30, build_script_block(source, bytecode))])
+        event_record(
+            event_class::SCRIPT,
+            time,
+            "Script",
+            vec![(30, build_script_block(source, bytecode))],
+        )
     }
 
     /// DialogueLine `(99,6,70,0)`.
     pub fn dialogue(actor: &str, subject: &str, time: f32) -> RawEvent {
         let field40 = build_chunk_from_elements(false, &[(20, string_payload(subject))]);
-        event_record(event_class::DIALOGUE, time, "Dialogue", vec![(40, field40), (43, string_payload(actor))])
+        event_record(
+            event_class::DIALOGUE,
+            time,
+            "Dialogue",
+            vec![(40, field40), (43, string_payload(actor))],
+        )
     }
 
     /// SoundEffect `(100,6,70,0)`.
@@ -166,27 +210,56 @@ impl RawEvent {
             false,
             &[(20, string_payload(chunk)), (21, string_payload(subject))],
         );
-        event_record(event_class::SOUND, time, "SFX", vec![(30, field30), (32, string_payload(actor))])
+        event_record(
+            event_class::SOUND,
+            time,
+            "SFX",
+            vec![(30, field30), (32, string_payload(actor))],
+        )
     }
 
     /// EndPoint `(106,6,70,0)`.
     pub fn end_point(time: f32) -> RawEvent {
-        event_record(event_class::END, time, "End Point", vec![(22, 0x00FF_FFFFi32.to_le_bytes().to_vec())])
+        event_record(
+            event_class::END,
+            time,
+            "End Point",
+            vec![(22, 0x00FF_FFFFi32.to_le_bytes().to_vec())],
+        )
     }
 
     /// SpawnCharacter `(110,6,70,0)`.
     pub fn spawn_minion(actor: &str, subject: &str, count: u8, time: f32) -> RawEvent {
-        event_record(event_class::SPAWN_MINION, time, "Spawn Minion", vec![(30, string_payload(subject)), (33, vec![count]), (36, string_payload(actor))])
+        event_record(
+            event_class::SPAWN_MINION,
+            time,
+            "Spawn Minion",
+            vec![
+                (30, string_payload(subject)),
+                (33, vec![count]),
+                (36, string_payload(actor)),
+            ],
+        )
     }
 
     /// CenterOn `(113,6,70,0)`.
     pub fn center(subject: &str, time: f32) -> RawEvent {
-        event_record(event_class::CENTER, time, "CenterOn", vec![(50, string_payload(subject))])
+        event_record(
+            event_class::CENTER,
+            time,
+            "CenterOn",
+            vec![(50, string_payload(subject))],
+        )
     }
 
     /// Video `(116,6,70,0)`.
     pub fn video(subject: &str, time: f32) -> RawEvent {
-        event_record(event_class::VIDEO, time, "Video", vec![(31, string_payload(subject))])
+        event_record(
+            event_class::VIDEO,
+            time,
+            "Video",
+            vec![(31, string_payload(subject))],
+        )
     }
 }
 
@@ -387,7 +460,10 @@ pub fn rename_body(body: &[u8], name: &str) -> Result<Vec<u8>> {
         bail!("not a cutscene body");
     }
     fields.retain(|(id, _)| *id != 12);
-    fields.push((12, crate::engine::format::write_length_prefixed_string(name)));
+    fields.push((
+        12,
+        crate::engine::format::write_length_prefixed_string(name),
+    ));
     Ok(build_typed_container(class, &fields))
 }
 
@@ -486,15 +562,9 @@ pub fn set_cutscene_event_time(
     let mut output = data.to_vec();
     let mut scan = 0usize;
     while scan + 4 <= data.len() {
-        let Some(rel) = data[scan..]
-            .windows(4)
-            .position(|window| {
-                window[1] == 6
-                    && window[2] == 0x46
-                    && window[3] == 0
-                    && is_event_class(window[0])
-            })
-        else {
+        let Some(rel) = data[scan..].windows(4).position(|window| {
+            window[1] == 6 && window[2] == 0x46 && window[3] == 0 && is_event_class(window[0])
+        }) else {
             break;
         };
         let event_start = scan + rel;
@@ -566,10 +636,17 @@ mod tests {
     fn add_and_remove_raw_events_roundtrip() {
         let event = build_typed_container(
             0x0046_0661,
-            &[(20, 1.0f32.to_le_bytes().to_vec()), (21, write_length_prefixed_string("Cam_1"))],
+            &[
+                (20, 1.0f32.to_le_bytes().to_vec()),
+                (21, write_length_prefixed_string("Cam_1")),
+            ],
         );
-        let raw = RawEvent { class: 0x0046_0661, bytes: event };
-        let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
+        let raw = RawEvent {
+            class: 0x0046_0661,
+            bytes: event,
+        };
+        let track =
+            build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
         let one = add_raw_event(&track, &raw).unwrap();
         assert_eq!(raw_events_in_track(&one).len(), 1);
         let back = remove_raw_event(&one, 0).unwrap();
@@ -584,27 +661,54 @@ mod tests {
         // Unknown field ids inside event/track/body survive structural rebuilds.
         let event = build_typed_container(
             0x0046_066A,
-            &[(20, 1.0f32.to_le_bytes().to_vec()), (21, write_length_prefixed_string("End Point")), (9999, vec![1, 2, 3, 4])],
+            &[
+                (20, 1.0f32.to_le_bytes().to_vec()),
+                (21, write_length_prefixed_string("End Point")),
+                (9999, vec![1, 2, 3, 4]),
+            ],
         );
-        let raw = RawEvent { class: 0x0046_066A, bytes: event };
-        let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START")), (9998, vec![9, 9])]);
-        let body = build_typed_container(BODY_CLASS, &[(12, write_length_prefixed_string("CS")), (9997, vec![7])]);
+        let raw = RawEvent {
+            class: 0x0046_066A,
+            bytes: event,
+        };
+        let track = build_typed_container(
+            TRACK_CLASS,
+            &[
+                (20, write_length_prefixed_string("START")),
+                (9998, vec![9, 9]),
+            ],
+        );
+        let body = build_typed_container(
+            BODY_CLASS,
+            &[(12, write_length_prefixed_string("CS")), (9997, vec![7])],
+        );
 
         let with = add_raw_event(&track, &raw).unwrap();
         let events = raw_events_in_track(&with);
-        let (_, ev_fields) = crate::engine::assets::parse_typed_container(&events[0].bytes).unwrap();
-        assert!(ev_fields.iter().any(|(id, _)| *id == 9999), "unknown event field lost");
+        let (_, ev_fields) =
+            crate::engine::assets::parse_typed_container(&events[0].bytes).unwrap();
+        assert!(
+            ev_fields.iter().any(|(id, _)| *id == 9999),
+            "unknown event field lost"
+        );
         let (_, tr_fields) = crate::engine::assets::parse_typed_container(&with).unwrap();
-        assert!(tr_fields.iter().any(|(id, _)| *id == 9998), "unknown track field lost");
+        assert!(
+            tr_fields.iter().any(|(id, _)| *id == 9998),
+            "unknown track field lost"
+        );
 
         let body_with = add_track(&body, &track).unwrap();
         let (_, bd_fields) = crate::engine::assets::parse_typed_container(&body_with).unwrap();
-        assert!(bd_fields.iter().any(|(id, _)| *id == 9997), "unknown body field lost");
+        assert!(
+            bd_fields.iter().any(|(id, _)| *id == 9997),
+            "unknown body field lost"
+        );
     }
 
     #[test]
     fn add_and_remove_tracks_roundtrip() {
-        let track = build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
+        let track =
+            build_typed_container(TRACK_CLASS, &[(20, write_length_prefixed_string("START"))]);
         let body = build_typed_container(BODY_CLASS, &[(12, write_length_prefixed_string("CS1"))]);
         let one = add_track(&body, &track).unwrap();
         assert_eq!(raw_tracks_in_body(&one).len(), 1);
@@ -627,12 +731,19 @@ mod tests {
 
     #[test]
     fn set_script_on_a_script_event() {
-        let event = build_typed_container(EVENT_SCRIPT, &[(21, write_length_prefixed_string("Script"))]);
-        let raw = RawEvent { class: EVENT_SCRIPT, bytes: event };
+        let event = build_typed_container(
+            EVENT_SCRIPT,
+            &[(21, write_length_prefixed_string("Script"))],
+        );
+        let raw = RawEvent {
+            class: EVENT_SCRIPT,
+            bytes: event,
+        };
         let track = rebuild_track_events(
             &build_typed_container(TRACK_CLASS, &[(20, vec![0])]),
             &[raw],
-        ).unwrap();
+        )
+        .unwrap();
         let patched = set_cutscene_script(&track, 0, "Print(\"hi\")", &[]).unwrap();
         let events = raw_events_in_track(&patched);
         assert_eq!(events.len(), 1);
@@ -659,7 +770,8 @@ mod tests {
         let track = rebuild_track_events(
             &build_typed_container(TRACK_CLASS, &[(20, vec![0])]),
             &events,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(raw_events_in_track(&track).len(), 13);
         for event in raw_events_in_track(&track) {
             let (_, fields) = crate::engine::assets::parse_typed_container(&event.bytes).unwrap();
@@ -669,19 +781,28 @@ mod tests {
         let ordered = RawEvent::end_point(1.0).with_order(6).unwrap();
         let (_, fields) = crate::engine::assets::parse_typed_container(&ordered.bytes).unwrap();
         assert_eq!(fields.iter().filter(|(id, _)| *id == 22).count(), 1);
-        assert_eq!(fields.iter().find(|(id, _)| *id == 22).unwrap().1, 6i32.to_le_bytes());
+        assert_eq!(
+            fields.iter().find(|(id, _)| *id == 22).unwrap().1,
+            6i32.to_le_bytes()
+        );
     }
 
     #[test]
     #[ignore = "requires shipped game map"]
     fn scan_shipped_cutscene_structure() {
         fn walk_omps(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
                     walk_omps(&path, out);
-                } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("omp")) {
+                } else if path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("omp"))
+                {
                     out.push(path);
                 }
             }
@@ -689,50 +810,86 @@ mod tests {
         let root = treovl_base::data::test_game_root();
         let mut omps = Vec::new();
         walk_omps(&root, &mut omps);
-        let mut event_fields: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>> = std::collections::BTreeMap::new();
+        let mut event_fields: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>> =
+            std::collections::BTreeMap::new();
         let mut track_fields = std::collections::BTreeSet::new();
         let mut body_fields = std::collections::BTreeSet::new();
         let (mut maps, mut bodies, mut tracks, mut events) = (0usize, 0usize, 0usize, 0usize);
         let (mut f34_match, mut f34_total) = (0usize, 0usize);
-        let (mut body_match, mut body_total, mut item_match, mut item_total) = (0usize, 0usize, 0usize, 0usize);
+        let (mut body_match, mut body_total, mut item_match, mut item_total) =
+            (0usize, 0usize, 0usize, 0usize);
         let (mut order_twice_index, mut order_total) = (0usize, 0usize);
-        let (mut item120_keys, mut field34_keys, mut field34_inner_keys) =
-            (std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+        let (mut item120_keys, mut field34_keys, mut field34_inner_keys) = (
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        );
         for path in omps {
-            let Ok(data) = std::fs::read(&path) else { continue };
-            let Ok(item120) = extract_master_item(&data, 120) else { continue };
+            let Ok(data) = std::fs::read(&path) else {
+                continue;
+            };
+            let Ok(item120) = extract_master_item(&data, 120) else {
+                continue;
+            };
             maps += 1;
             if let Ok((_, fields)) = crate::engine::assets::parse_chunk_elements(&item120) {
-                for (id, _) in fields { item120_keys.insert(id); }
+                for (id, _) in fields {
+                    item120_keys.insert(id);
+                }
             }
             let raw_bodies = raw_bodies_in_item120(&item120);
             item_total += 1;
-            if rebuild_item120(&raw_bodies) == item120 { item_match += 1; }
-            assert_eq!(rebuild_item120_preserving(&item120, &raw_bodies), item120, "item120 no-op {}", path.display());
-            assert_eq!(replace_master_item(&data, 120, &item120).unwrap(), data, "omp no-op {}", path.display());
+            if rebuild_item120(&raw_bodies) == item120 {
+                item_match += 1;
+            }
+            assert_eq!(
+                rebuild_item120_preserving(&item120, &raw_bodies),
+                item120,
+                "item120 no-op {}",
+                path.display()
+            );
+            assert_eq!(
+                replace_master_item(&data, 120, &item120).unwrap(),
+                data,
+                "omp no-op {}",
+                path.display()
+            );
             for body in &raw_bodies {
                 bodies += 1;
                 if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(body) {
-                    for (id, _) in fields { body_fields.insert(id); }
+                    for (id, _) in fields {
+                        body_fields.insert(id);
+                    }
                 }
                 let raw_tracks = raw_tracks_in_body(body);
                 body_total += 1;
-                if rebuild_body_tracks(body, &raw_tracks).unwrap() == *body { body_match += 1; }
-                assert_eq!(rebuild_body_tracks(body, &raw_tracks).unwrap(), *body, "body no-op {}", path.display());
+                if rebuild_body_tracks(body, &raw_tracks).unwrap() == *body {
+                    body_match += 1;
+                }
+                assert_eq!(
+                    rebuild_body_tracks(body, &raw_tracks).unwrap(),
+                    *body,
+                    "body no-op {}",
+                    path.display()
+                );
                 for track in &raw_tracks {
                     tracks += 1;
                     if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(track) {
                         for (id, payload) in fields {
                             track_fields.insert(id);
                             if id == 34
-                                && let Ok((_, outer)) = crate::engine::assets::parse_chunk_elements(&payload)
+                                && let Ok((_, outer)) =
+                                    crate::engine::assets::parse_chunk_elements(&payload)
                             {
                                 for (oid, opayload) in outer {
                                     field34_keys.insert(oid);
                                     if oid == 30
-                                        && let Ok((_, inner)) = crate::engine::assets::parse_chunk_elements(&opayload)
+                                        && let Ok((_, inner)) =
+                                            crate::engine::assets::parse_chunk_elements(&opayload)
                                     {
-                                        for (iid, _) in inner { field34_inner_keys.insert(iid); }
+                                        for (iid, _) in inner {
+                                            field34_inner_keys.insert(iid);
+                                        }
                                     }
                                 }
                             }
@@ -743,12 +900,21 @@ mod tests {
                         && let Some((_, payload)) = fields.into_iter().find(|(id, _)| *id == 34)
                     {
                         f34_total += 1;
-                        if rebuild_event_list(&raw_events) == payload { f34_match += 1; }
+                        if rebuild_event_list(&raw_events) == payload {
+                            f34_match += 1;
+                        }
                     }
-                    assert_eq!(rebuild_track_events(track, &raw_events).unwrap(), *track, "track no-op {}", path.display());
+                    assert_eq!(
+                        rebuild_track_events(track, &raw_events).unwrap(),
+                        *track,
+                        "track no-op {}",
+                        path.display()
+                    );
                     for (event_index, event) in raw_events.iter().enumerate() {
                         events += 1;
-                        if let Ok((_, fields)) = crate::engine::assets::parse_typed_container(&event.bytes) {
+                        if let Ok((_, fields)) =
+                            crate::engine::assets::parse_typed_container(&event.bytes)
+                        {
                             if let Some((_, payload)) = fields.iter().find(|(id, _)| *id == 22)
                                 && payload.len() >= 4
                             {
@@ -776,9 +942,18 @@ mod tests {
         println!("BODY_REBUILD_MATCH={body_match}/{body_total}");
         println!("ITEM120_REBUILD_MATCH={item_match}/{item_total}");
         println!("ORDER_TWICE_INDEX={order_twice_index}/{order_total}");
-        assert_eq!(f34_match, f34_total, "field34 rebuild must reproduce shipped bytes");
-        assert_eq!(body_match, body_total, "body rebuild must reproduce shipped bytes");
-        assert_eq!(item_match, item_total, "item120 rebuild must reproduce shipped bytes");
+        assert_eq!(
+            f34_match, f34_total,
+            "field34 rebuild must reproduce shipped bytes"
+        );
+        assert_eq!(
+            body_match, body_total,
+            "body rebuild must reproduce shipped bytes"
+        );
+        assert_eq!(
+            item_match, item_total,
+            "item120 rebuild must reproduce shipped bytes"
+        );
         assert!(maps > 0);
     }
 
@@ -802,10 +977,8 @@ mod tests {
 
     #[test]
     fn refuses_an_event_without_a_time_field() {
-        let event = build_typed_container(
-            0x0046_0661,
-            &[(21, write_length_prefixed_string("Cam_1"))],
-        );
+        let event =
+            build_typed_container(0x0046_0661, &[(21, write_length_prefixed_string("Cam_1"))]);
         assert!(set_cutscene_event_time(&event, "Cam_1", 1.0, 0).is_err());
     }
 }

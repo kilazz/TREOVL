@@ -40,12 +40,23 @@ pub(crate) fn draw_resources(ui: &Ui, p: &mut ResourcesDraw<'_>) {
         .build();
     ui.separator();
     let list_h = p.list_height.max(60.0);
-    let character = if *p.character_filter { p.character } else { None };
+    let character = if *p.character_filter {
+        p.character
+    } else {
+        None
+    };
     let auto_filter = *p.auto_filter;
     ui.child_window("##resource_list")
         .size([0.0, list_h])
         .build(ui, || {
-            draw_resource_list(ui, p.resources, p.selected, p.filter, character, auto_filter)
+            draw_resource_list(
+                ui,
+                p.resources,
+                p.selected,
+                p.filter,
+                character,
+                auto_filter,
+            )
         });
 }
 

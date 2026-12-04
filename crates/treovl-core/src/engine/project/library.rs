@@ -37,8 +37,8 @@ static CHARACTER_HINTS: LazyLock<&'static CharacterHintData> = LazyLock::new(|| 
     ))
 });
 
-use crate::engine::assets::parse_typed_container;
 use crate::engine::assets::localization::{LocalizationEntry, parse_localization_workbook};
+use crate::engine::assets::parse_typed_container;
 use crate::engine::assets::spf::{SpfQuest, parse_spf};
 use crate::engine::assets::vpk::{
     VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
@@ -646,13 +646,11 @@ impl AssetLibrary {
                 let mesh = if asset.kind == LibraryKind::Mesh && asset.key.contains("MESH\\") {
                     asset.chunk_path.clone()
                 } else {
-                    mesh_identity_keys(&bytes)
-                        .iter()
-                        .find_map(|key| {
-                            self.resolve_identity(key)
-                                .filter(|found| found.kind == LibraryKind::Mesh)
-                                .map(|found| found.chunk_path.clone())
-                        })?
+                    mesh_identity_keys(&bytes).iter().find_map(|key| {
+                        self.resolve_identity(key)
+                            .filter(|found| found.kind == LibraryKind::Mesh)
+                            .map(|found| found.chunk_path.clone())
+                    })?
                 };
                 Some((global_id, mesh))
             })
@@ -960,11 +958,7 @@ mod tests {
             .count();
         let resolved = instances
             .iter()
-            .filter(|inst| {
-                inst.template_ref
-                    .and_then(|key| index.get(&key))
-                    .is_some()
-            })
+            .filter(|inst| inst.template_ref.and_then(|key| index.get(&key)).is_some())
             .count();
         println!(
             "SLAVE_CAMP template_ref={} resolved={} index={} global={} scan={:.1}s index={:.1}s global={:.1}s",
@@ -977,7 +971,10 @@ mod tests {
             global_secs
         );
         assert!(global.len() > 100, "only {} global templates", global.len());
-        assert!(resolved > 0, "no marker resolved through the template index");
+        assert!(
+            resolved > 0,
+            "no marker resolved through the template index"
+        );
     }
 
     #[test]
