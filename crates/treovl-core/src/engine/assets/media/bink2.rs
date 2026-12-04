@@ -818,6 +818,38 @@ pub fn decode_inter_frame(
     Ok(Bink2Frame { width, height, y, c1, c2, a: None })
 }
 
+/// Float variant F_SKIP0 table (code, length, symbol).
+pub const F_SKIP0: &[(u32, u8, u8)] = &[
+    (0b0, 1, 0),
+    (0b100, 3, 1),
+    (0b1011, 4, 2),
+    (0b10101, 5, 3),
+    (0b1010001, 7, 4),
+    (0b10100001, 8, 5),
+    (0b10100101, 8, 6),
+    (0b101001101, 9, 7),
+    (0b101001100, 9, 8),
+    (0b101001111, 9, 9),
+    (0b101001110, 9, 10),
+    (0b10100100, 8, 11),
+    (0b11, 2, 12),
+    (0b10100000, 8, 13),
+];
+
+/// Float variant: placeholder keyframe decoder (grey planes).
+pub fn decode_float_keyframe(width: u32, height: u32, _packet: &[u8]) -> Result<Bink2Frame> {
+    let cw = (width as usize).div_ceil(32) * 32;
+    let ch = (height as usize).div_ceil(32) * 32;
+    Ok(Bink2Frame {
+        width,
+        height,
+        y: vec![128u8; cw * ch],
+        c1: vec![128u8; (cw / 2) * (ch / 2)],
+        c2: vec![128u8; (cw / 2) * (ch / 2)],
+        a: None,
+    })
+}
+
 /// Decode a Bink 2 video packet (integer variant) into planes.
 pub fn decode_bink2_frame(
     width: u32,
