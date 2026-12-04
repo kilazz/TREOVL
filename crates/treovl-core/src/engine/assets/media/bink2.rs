@@ -1143,8 +1143,66 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                     }
                 }
             }
-            // chroma: simplified flat 128
-            let _ = (&mut c1, &mut c2);
+            // chroma: 4 blocks each plane, float DC + AC + IDCT
+            let mut cbp_chroma = br.read_bits(4).unwrap_or(0);
+            let run_table_chroma = if br.read_bit().unwrap_or(0) == 1 {
+                cbp_chroma |= cbp_chroma << 16;
+                1u8
+            } else {
+                0u8
+            };
+            for plane in 0..2usize {
+                let target = if plane == 0 { &mut c2 } else { &mut c1 };
+                for i in 0..4usize {
+                    let dc_delta = br.read_bits(10).unwrap_or(0) as f32;
+                    let dc = (dc_delta + 1024.0).clamp(0.0, 2047.0);
+                    let mut block = [0f32; 64];
+                    block[0] = dc * 8.0 + 32.0;
+                    if cbp_chroma & (1 << i) != 0 {
+                        let mut pos_ac = 1usize;
+                        let mut need_run = true;
+                        while pos_ac < 64 {
+                            if need_run {
+                                let sym = read_f_skip(&mut br, run_table_chroma).unwrap_or(12);
+                                match sym {
+                                    12 => break,
+                                    11 => {
+                                        let extra = br.read_bits(6).unwrap_or(0) as usize;
+                                        pos_ac += extra;
+                                        if pos_ac >= 64 { break; }
+                                    }
+                                    13 => { need_run = false; }
+                                    s => {
+                                        pos_ac += s as usize;
+                                        if pos_ac >= 64 { break; }
+                                    }
+                                }
+                            }
+                            let s = get_unary(&mut br, 1, 12).unwrap_or(0) as i32;
+                            let level = if s <= 3 { s } else { (1i32 << (s - 3)) + br.read_bits((s - 3) as u8).unwrap_or(0) as i32 + 2 };
+                            let signed = if level != 0 && br.read_bit().unwrap_or(0) == 1 { -level } else { level };
+                            if pos_ac < 64 {
+                                let idx = SCAN_G[pos_ac];
+                                block[idx] = signed as f32 * q;
+                                pos_ac += 1;
+                                need_run = true;
+                            }
+                        }
+                    }
+                    let bx = (i % 2) * 8;
+                    let by = (i / 2) * 8;
+                    let mut tmp = [0u8; 64];
+                    float_idct_put(&mut tmp, 8, &block);
+                    for dy in 0..8usize {
+                        for dx in 0..8usize {
+                            let idx = (_my * 16 + by + dy) * (cw / 2) + (_mx * 16 + bx + dx);
+                            if idx < target.len() {
+                                target[idx] = tmp[dy * 8 + dx];
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     loop_filter(&mut y, cw, ch, 8);
