@@ -1,7 +1,8 @@
 //! Map reference helpers ported from TowerHeart
 //! (`src/formats/map/src/references.cpp`).
 
-use crate::engine::assets::world::map::model::Entity;
+use crate::engine::assets::world::map::model::{Entity, Map};
+use crate::engine::assets::world::map::script_index::MapScriptIndex;
 
 /// Highest id among a list of entity ids (0 when empty).
 pub fn highest_entity_id(ids: &[u32]) -> u32 {
@@ -39,13 +40,195 @@ pub fn names_one(names: &[String], text: &str) -> bool {
     !text.is_empty() && names.iter().any(|n| n.eq_ignore_ascii_case(text))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceKind {
+    Target,
+    Link,
+    Member,
+    Script,
+    MapChunk,
+}
+
+pub fn reference_kind_name(kind: ReferenceKind) -> &'static str {
+    match kind {
+        ReferenceKind::Target => "Target",
+        ReferenceKind::Link => "Link",
+        ReferenceKind::Member => "Member",
+        ReferenceKind::Script => "Script",
+        ReferenceKind::MapChunk => "MapChunk",
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct EntityReference {
+    pub kind: ReferenceKind,
+    pub from_entity: u32,
+    pub what: String,
+}
+
+fn entity_with_id(map: &Map, id: u32) -> Option<Entity> {
+    for group in &map.groups {
+        for e in &group.entities {
+            if e.id == id {
+                return Some(e.clone());
+            }
+        }
+    }
+    None
+}
+
+fn label(e: &Entity) -> String {
+    let name = if !e.script_name.is_empty() {
+        &e.script_name
+    } else {
+        &e.display_name
+    };
+    if name.is_empty() {
+        format!("entity {}", e.id)
+    } else {
+        format!("entity {} ({})", e.id, name)
+    }
+}
+
+pub fn carries_id(map: &Map, id: u32) -> bool {
+    if entity_with_id(map, id).is_none() {
+        return false;
+    }
+    for group in &map.groups {
+        for e in &group.entities {
+            if e.target == id || e.link == id || e.members.contains(&id) {
+                return true;
+            }
+        }
+    }
+    // script names
+    let index = MapScriptIndex::build(map);
+    for i in 0..map.scripts.len() {
+        for m in index.mentions(i) {
+            if m.entities.contains(&id) {
+                return true;
+            }
+        }
+    }
+    // map chunks
+    if let Some(target) = entity_with_id(map, id) {
+        let names = names_of(&target);
+        for chunk in &map.map_chunks {
+            if names_one(&names, chunk) {
+                return true;
+            }
+        }
+    }
+    true
+}
+
+pub fn references_to(map: &Map, index: &MapScriptIndex, id: u32) -> Vec<EntityReference> {
+    let mut out = Vec::new();
+    let Some(target) = entity_with_id(map, id) else {
+        return out;
+    };
+    let target_names = names_of(&target);
+    // by-id references
+    for group in &map.groups {
+        for e in &group.entities {
+            if e.target == id {
+                out.push(EntityReference {
+                    kind: ReferenceKind::Target,
+                    from_entity: e.id,
+                    what: format!("field 42 of {}", label(e)),
+                });
+            }
+            if e.link == id {
+                out.push(EntityReference {
+                    kind: ReferenceKind::Link,
+                    from_entity: e.id,
+                    what: format!("field 70 of {}", label(e)),
+                });
+            }
+            if e.members.contains(&id) {
+                out.push(EntityReference {
+                    kind: ReferenceKind::Member,
+                    from_entity: e.id,
+                    what: format!("field 61/1 of {}", label(e)),
+                });
+            }
+        }
+    }
+    // script names
+    for (i, script) in map.scripts.iter().enumerate() {
+        for m in index.mentions(i) {
+            if m.entities.contains(&id) {
+                out.push(EntityReference {
+                    kind: ReferenceKind::Script,
+                    from_entity: 0,
+                    what: format!("script {} (item 25)", script.name),
+                });
+                break;
+            }
+        }
+    }
+    // map chunks
+    for chunk in &map.map_chunks {
+        if names_one(&target_names, chunk) {
+            out.push(EntityReference {
+                kind: ReferenceKind::MapChunk,
+                from_entity: 0,
+                what: format!("chunk {} (item 33/36/127)", chunk),
+            });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::assets::world::map::model::{Entity, EntityGroup, Map};
 
     #[test]
     fn highest() {
         assert_eq!(highest_entity_id(&[]), 0);
         assert_eq!(highest_entity_id(&[3, 7, 1]), 7);
+    }
+
+    #[test]
+    fn references_to_by_id() {
+        let mut map = Map::default();
+        let e1 = Entity {
+            id: 1,
+            target: 2,
+            link: 2,
+            ..Default::default()
+        };
+        let e2 = Entity {
+            id: 2,
+            link: 3,
+            ..Default::default()
+        };
+        let e3 = Entity {
+            id: 3,
+            members: vec![2],
+            ..Default::default()
+        };
+        map.groups.push(EntityGroup {
+            entities: vec![e1, e2, e3],
+        });
+        let index = MapScriptIndex::build(&map);
+        let refs = references_to(&map, &index, 2);
+        assert!(refs.iter().any(|r| r.kind == ReferenceKind::Target));
+        assert!(refs.iter().any(|r| r.kind == ReferenceKind::Link));
+        assert!(refs.iter().any(|r| r.kind == ReferenceKind::Member));
+    }
+
+    #[test]
+    fn carries_id_basic() {
+        let mut map = Map::default();
+        let e = Entity {
+            id: 7,
+            ..Default::default()
+        };
+        map.groups.push(EntityGroup { entities: vec![e] });
+        assert!(carries_id(&map, 7));
+        assert!(!carries_id(&map, 99));
     }
 }

@@ -44,6 +44,9 @@ pub struct Entity {
     pub display_name: String,
     pub destructible_prop: bool,
     pub family: u8,
+    pub target: u32,
+    pub link: u32,
+    pub members: Vec<u32>,
     pub position: Vector3,
     pub has_zone_range: bool,
     pub zone_start: f32,
@@ -65,6 +68,7 @@ pub struct EntityGroup {
 pub struct Map {
     pub groups: Vec<EntityGroup>,
     pub scripts: Vec<ScriptEntry>,
+    pub map_chunks: Vec<String>,
 }
 
 impl Map {
@@ -86,7 +90,10 @@ mod tests {
     fn highest_id() {
         let mut m = Map::default();
         m.groups.push(EntityGroup {
-            entities: vec![Entity { id: 5, ..Default::default() }],
+            entities: vec![Entity {
+                id: 5,
+                ..Default::default()
+            }],
         });
         assert_eq!(m.highest_entity_id(), 5);
     }
