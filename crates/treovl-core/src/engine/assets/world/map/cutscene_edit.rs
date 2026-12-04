@@ -99,6 +99,18 @@ fn event_record(class: u8, time: f32, name: &str, extra: Vec<(u32, Vec<u8>)>) ->
 }
 
 impl RawEvent {
+    /// Override field 22 (editor order). Shipped values are often `2 * index`,
+    /// but ~16% are reordered, so this stays explicit instead of guessed.
+    pub fn with_order(self, order: i32) -> anyhow::Result<Self> {
+        let (class, mut fields) = crate::engine::assets::parse_typed_container(&self.bytes)?;
+        fields.retain(|(id, _)| *id != 22);
+        fields.push((22, order.to_le_bytes().to_vec()));
+        Ok(Self {
+            class,
+            bytes: build_typed_container(class, &fields),
+        })
+    }
+
     /// AnimActor `(92,6,70,0)`.
     pub fn animation(actor: &str, chunk: &str, subject: &str, time: f32) -> RawEvent {
         let reference = build_chunk_from_elements(
@@ -654,6 +666,10 @@ mod tests {
             assert!(fields.iter().any(|(id, _)| *id == 24), "field 24 absent");
             assert!(fields.iter().any(|(id, _)| *id == 22), "field 22 absent");
         }
+        let ordered = RawEvent::end_point(1.0).with_order(6).unwrap();
+        let (_, fields) = crate::engine::assets::parse_typed_container(&ordered.bytes).unwrap();
+        assert_eq!(fields.iter().filter(|(id, _)| *id == 22).count(), 1);
+        assert_eq!(fields.iter().find(|(id, _)| *id == 22).unwrap().1, 6i32.to_le_bytes());
     }
 
     #[test]
