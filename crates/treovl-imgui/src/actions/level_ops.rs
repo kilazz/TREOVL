@@ -961,6 +961,8 @@ impl App {
                 level_log("=== OMP OPEN ===");
                 level_log(&format!("START {}", path.display()));
                 self.loaded_level = Some(path.clone());
+                self.cutscene_editor.undo_stack.clear();
+                self.cutscene_editor.redo_stack.clear();
                 let Ok(bytes) = std::fs::read(&path) else {
                     self.log("[!] Cannot read level file");
                     level_log("FAIL read level file");

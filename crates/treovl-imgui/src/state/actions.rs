@@ -303,6 +303,10 @@ pub(crate) enum GuiAction {
     UndoEffects,
     /// Re-apply the last undone pack write.
     RedoEffects,
+    /// Undo the last cutscene edit in the loaded .omp.
+    UndoCutscene,
+    /// Redo the last undone cutscene edit.
+    RedoCutscene,
     SetQuestField {
         index: usize,
         field: QuestField,

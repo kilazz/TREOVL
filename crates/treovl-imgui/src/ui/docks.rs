@@ -1356,6 +1356,12 @@ pub(crate) fn draw_docked_workspace(
                                         },
                                     ));
                             }
+                            if wide_button(ui, "Undo") && !cutscene_editor.undo_stack.is_empty() {
+                                actions.borrow_mut().push(crate::state::GuiAction::UndoCutscene);
+                            }
+                            if wide_button(ui, "Redo") && !cutscene_editor.redo_stack.is_empty() {
+                                actions.borrow_mut().push(crate::state::GuiAction::RedoCutscene);
+                            }
                             ui.text_disabled("Saves back to the loaded .omp");
                         }
                     } else {

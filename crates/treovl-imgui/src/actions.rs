@@ -541,6 +541,9 @@ impl App {
         match m::pack_omp_with_item120(&data, &item120) {
             Ok(patched) => match std::fs::write(&path, &patched) {
                 Ok(()) => {
+                    // Snapshot the pre-edit OMP bytes for Undo.
+                    self.cutscene_editor.undo_stack.push(data.clone());
+                    self.cutscene_editor.redo_stack.clear();
                     // Refresh the displayed logic from the bytes just saved.
                     self.level_logic = Some(crate::state::LevelLogic {
                         cutscenes: m::extract_all_cutscenes(&patched),
@@ -551,6 +554,63 @@ impl App {
                 Err(error) => self.log(format!("[!] write OMP failed: {error}")),
             },
             Err(error) => self.log(format!("[!] rebuild OMP failed: {error}")),
+        }
+    }
+
+    fn undo_cutscene(&mut self) {
+        use treovl_core::engine::assets::world::map as m;
+        let Some(path) = self.loaded_level.clone() else {
+            self.log("[!] Load an .omp first");
+            return;
+        };
+        if let Some(prev) = self.cutscene_editor.undo_stack.pop() {
+            if let Ok(current) = std::fs::read(&path) {
+                self.cutscene_editor.redo_stack.push(current);
+            }
+            match std::fs::write(&path, &prev) {
+                Ok(()) => {
+                    if let Ok(data) = std::fs::read(&path) {
+                        if let Ok(item120) = m::extract_master_item(&data, 120) {
+                            let _ = item120;
+                        }
+                        self.level_logic = Some(crate::state::LevelLogic {
+                            cutscenes: m::extract_all_cutscenes(&data),
+                            quests: m::extract_quest_logic(&data),
+                        });
+                    }
+                    self.log(format!("[+] Undo cutscene edit in {}", path.display()));
+                }
+                Err(e) => self.log(format!("[!] Undo failed: {e}")),
+            }
+        } else {
+            self.log("[!] Nothing to undo".to_string());
+        }
+    }
+
+    fn redo_cutscene(&mut self) {
+        use treovl_core::engine::assets::world::map as m;
+        let Some(path) = self.loaded_level.clone() else {
+            self.log("[!] Load an .omp first");
+            return;
+        };
+        if let Some(next) = self.cutscene_editor.redo_stack.pop() {
+            if let Ok(current) = std::fs::read(&path) {
+                self.cutscene_editor.undo_stack.push(current);
+            }
+            match std::fs::write(&path, &next) {
+                Ok(()) => {
+                    if let Ok(data) = std::fs::read(&path) {
+                        self.level_logic = Some(crate::state::LevelLogic {
+                            cutscenes: m::extract_all_cutscenes(&data),
+                            quests: m::extract_quest_logic(&data),
+                        });
+                    }
+                    self.log(format!("[+] Redo cutscene edit in {}", path.display()));
+                }
+                Err(e) => self.log(format!("[!] Redo failed: {e}")),
+            }
+        } else {
+            self.log("[!] Nothing to redo".to_string());
         }
     }
 
@@ -705,6 +765,8 @@ impl App {
                 }
             }
             GuiAction::CutsceneOp(op) => self.apply_cutscene_op(op),
+            GuiAction::UndoCutscene => self.undo_cutscene(),
+            GuiAction::RedoCutscene => self.redo_cutscene(),
 
             GuiAction::LoadCubemap(path) => match std::fs::read(&path) {
                 Ok(bytes) => match self.scene.as_mut() {

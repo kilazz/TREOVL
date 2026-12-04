@@ -327,6 +327,10 @@ pub(crate) struct CutsceneEditorState {
     pub order_input: i32,
     pub script_input: String,
     pub track_title: String,
+    /// In-memory snapshots of the OMP before each cutscene write (for Undo).
+    pub undo_stack: Vec<Vec<u8>>,
+    /// Snapshots restored by Redo.
+    pub redo_stack: Vec<Vec<u8>>,
 }
 
 impl Default for CutsceneEditorState {
@@ -341,6 +345,8 @@ impl Default for CutsceneEditorState {
             order_input: -1,
             script_input: String::new(),
             track_title: String::new(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         }
     }
 }
