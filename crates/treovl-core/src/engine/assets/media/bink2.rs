@@ -1093,22 +1093,23 @@ pub fn decode_bink2_frame(
     width: u32,
     height: u32,
     packet: &[u8],
-    _is_key: bool,
+    is_key: bool,
 ) -> Result<Bink2Frame> {
-    let (frame_flags, slice_offset, slices) = split_slices(packet)?;
-    let _ = slices;
-    let _ = (frame_flags, slice_offset);
-    // Placeholder planes (grey) so callers can allocate; real decode TODO.
-    let w = (width as usize).div_ceil(32) * 32;
-    let h = (height as usize).div_ceil(32) * 32;
-    Ok(Bink2Frame {
-        width,
-        height,
-        y: vec![128u8; w * h],
-        c1: vec![128u8; (w / 2) * (h / 2)],
-        c2: vec![128u8; (w / 2) * (h / 2)],
-        a: None,
-    })
+    if is_key {
+        // try float variant? default to integer keyframe decode
+        decode_keyframe(width, height, packet)
+    } else {
+        // inter needs a reference; use grey reference as fallback
+        let reference = Bink2Frame {
+            width,
+            height,
+            y: vec![128u8; (width as usize).div_ceil(32) * 32 * ((height as usize).div_ceil(32) * 32)],
+            c1: vec![128u8; ((width as usize).div_ceil(32) * 32 / 2) * ((height as usize).div_ceil(32) * 32 / 2)],
+            c2: vec![128u8; ((width as usize).div_ceil(32) * 32 / 2) * ((height as usize).div_ceil(32) * 32 / 2)],
+            a: None,
+        };
+        decode_inter_frame(width, height, packet, &reference)
+    }
 }
 
 #[cfg(test)]
