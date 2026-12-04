@@ -107,6 +107,26 @@ pub fn is_editor_helper_model(model_chunk: &str) -> bool {
     u.contains("MAPEDITOR") || u.contains("WNBLOCKERS")
 }
 
+/// Stand-in model name the editor draws for a helper model. Returns `None`
+/// when `model_chunk` is not a helper.
+pub fn stand_in_model(model_chunk: &str) -> Option<&'static str> {
+    if !is_editor_helper_model(model_chunk) {
+        return None;
+    }
+    let u = model_chunk.to_ascii_uppercase();
+    if u.contains("POINT") || u.contains("LIGHT") {
+        Some("MAPEDITOR/point_light")
+    } else {
+        Some("MAPEDITOR/box")
+    }
+}
+
+/// Model that should actually be drawn for an entity: the stand-in for helper
+/// models, otherwise the entity's own model name.
+pub fn drawn_model(model_chunk: &str) -> &str {
+    stand_in_model(model_chunk).unwrap_or(model_chunk)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +189,13 @@ mod tests {
         assert!(is_editor_helper_model("MAPEDITOR/point_light"));
         assert!(is_editor_helper_model("wnblockers/box"));
         assert!(!is_editor_helper_model("PROPS/chest"));
+    }
+
+    #[test]
+    fn drawn_and_stand_in() {
+        assert_eq!(drawn_model("PROPS/chest"), "PROPS/chest");
+        assert_eq!(stand_in_model("PROPS/chest"), None);
+        assert!(stand_in_model("MAPEDITOR/point_light").is_some());
+        assert_ne!(drawn_model("WNBLOCKERS/box"), "WNBLOCKERS/box");
     }
 }
