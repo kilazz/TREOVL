@@ -337,8 +337,8 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
     let cw = (width as usize).div_ceil(32) * 32;
     let ch = (height as usize).div_ceil(32) * 32;
     let mut y = vec![128u8; cw * ch];
-    let c1 = vec![128u8; (cw / 2) * (ch / 2)];
-    let c2 = vec![128u8; (cw / 2) * (ch / 2)];
+    let mut c1 = vec![128u8; (cw / 2) * (ch / 2)];
+    let mut c2 = vec![128u8; (cw / 2) * (ch / 2)];
     let mb_cols = (width as usize).div_ceil(32);
     let mb_rows = (height as usize).div_ceil(32);
     for my in 0..mb_rows {
@@ -367,11 +367,29 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                     }
                 }
             }
-            // chroma: 4 blocks each plane, flat DC
+            // chroma: 4 blocks each plane, DC + simplified AC + IDCT
             let cbp_chroma = br.read_bits(4).unwrap_or(0);
-            for _plane in 0..2usize {
-                for _i in 0..4usize {
-                    let _dc = br.read_bits(10).unwrap_or(0);
+            for plane in 0..2usize {
+                let target = if plane == 0 { &mut c2 } else { &mut c1 };
+                for i in 0..4usize {
+                    let dc = br.read_bits(10).unwrap_or(0) as i32;
+                    let mut block = [0i16; 64];
+                    block[0] = (dc * 8 + 32) as i16;
+                    if cbp_chroma & (1 << i) != 0 {
+                        decode_ac_block(&mut br, &mut block, q);
+                    }
+                    let bx = (i % 2) * 8;
+                    let by = (i / 2) * 8;
+                    let mut tmp = [0u8; 64];
+                    idct_put(&mut tmp, 8, &mut block);
+                    for dy in 0..8usize {
+                        for dx in 0..8usize {
+                            let idx = (my * 16 + by + dy) * (cw / 2) + (mx * 16 + bx + dx);
+                            if idx < target.len() {
+                                target[idx] = tmp[dy * 8 + dx];
+                            }
+                        }
+                    }
                 }
             }
             let _ = cbp_chroma;
