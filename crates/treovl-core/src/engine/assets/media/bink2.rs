@@ -296,6 +296,64 @@ pub fn read_f_skip(br: &mut BitReader, table: u8) -> Result<u8> {
     Err(anyhow::anyhow!("f_skip not found"))
 }
 
+/// Population count of low 16 bits.
+fn popcount16(v: u32) -> u32 {
+    (v & 0xFFFF).count_ones()
+}
+
+/// read_luma_cbp per spec §4.3.
+pub fn read_luma_cbp(br: &mut BitReader, prev: u32, frame_flags: u32) -> Result<u32> {
+    let mut k = popcount16(prev);
+    let mut invert = false;
+    if k > 7 {
+        k = 16 - k;
+        invert = true;
+    }
+    let mut cbp = 0u32;
+    let first = br.read_bit()?;
+    if first == 0 {
+        if k < 4 {
+            for i in 0..3u32 {
+                if br.read_bit()? == 0 {
+                    let nibble = br.read_bits(4)?;
+                    cbp |= nibble << (i * 4);
+                }
+            }
+        } else {
+            cbp = br.read_bits(16)?;
+        }
+    } else {
+        let second = br.read_bit()?;
+        if second == 0 {
+            // reuse low 16 bits from prev
+            cbp = prev & 0xFFFF;
+        } else {
+            // reuse full cbp
+            cbp = prev;
+        }
+    }
+    if invert {
+        cbp ^= 0xFFFF;
+    }
+    if ((frame_flags & 0x40000) == 0 || cbp != 0) && br.read_bit()? == 1 {
+        cbp |= cbp << 16;
+    }
+    Ok(cbp)
+}
+
+/// read_chroma_cbp per spec §4.3.
+pub fn read_chroma_cbp(br: &mut BitReader, prev: u32) -> Result<u32> {
+    let mut cbp = (prev & 0xF0000) | if popcount16(prev & 0xF) >= 2 { 0xF } else { 0 };
+    if br.read_bit()? == 0 {
+        cbp = br.read_bits(4)?;
+        if br.read_bit()? == 1 {
+            cbp |= cbp << 16;
+        }
+    }
+    // when first bit is 1, upper bits inherited from prev (already in cbp)
+    Ok(cbp)
+}
+
 /// Reverse Z-order: rev[pos] = block index for grid position pos (row*4+col).
 pub const REV_ZORDER: [usize; 16] = {
     let mut r = [0usize; 16];
@@ -453,18 +511,16 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
         let mut cur_mb_luma = [0i32; 16];
         let mut cur_mb_c1 = [0i32; 4];
         let mut cur_mb_c2 = [0i32; 4];
+        let mut running_luma = 0u32;
+        let mut running_chroma = 0u32;
         for mx in 0..mb_cols {
             let left_edge = mx == 0;
             let dq = decode_dq(&mut br).unwrap_or(0);
             let q = (16 + dq).clamp(0, 36);
             // luma: 16 blocks
-            let mut cbp_luma = br.read_bits(16).unwrap_or(0);
-            let run_table_luma = if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
-                cbp_luma |= cbp_luma << 16;
-                1u8
-            } else {
-                0u8
-            };
+            let cbp_luma = read_luma_cbp(&mut br, running_luma, 0).unwrap_or(0);
+            running_luma = cbp_luma;
+            let run_table_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
                 let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
                 let grid = LUMA_REPOS[i];
@@ -539,13 +595,9 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                 }
             }
             // chroma: 4 blocks each plane, DC + simplified AC + IDCT
-            let mut cbp_chroma = br.read_bits(4).unwrap_or(0);
-            let run_table_chroma = if br.read_bit().unwrap_or(0) == 1 {
-                cbp_chroma |= cbp_chroma << 16;
-                1u8
-            } else {
-                0u8
-            };
+            let cbp_chroma = read_chroma_cbp(&mut br, running_chroma).unwrap_or(0);
+            running_chroma = cbp_chroma;
+            let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
             for plane in 0..2usize {
                 let target = if plane == 0 { &mut c2 } else { &mut c1 };
                 let cur_mb = if plane == 0 { &mut cur_mb_c2 } else { &mut cur_mb_c1 };
