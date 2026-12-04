@@ -879,7 +879,153 @@ fn mc_copy(
     }
 }
 
-/// Decode an inter frame (simplified: INTRA full, SKIP/MOTION MC copy, RESIDUE MC+skip residual).
+#[derive(Clone, Copy, Default)]
+struct MbState {
+    mv: [(i32, i32); 4],
+    q_intra: i32,
+    q_inter: i32,
+}
+
+/// Read motion vector deltas per §4.5. Returns (num_vectors, deltas as (x,y) per vector).
+#[allow(clippy::needless_range_loop)]
+fn read_mv_deltas(br: &mut BitReader) -> (usize, Vec<(i32, i32)>) {
+    let n = if br.read_bit().unwrap_or(0) == 1 { 1usize } else { 4usize };
+    let mut dx = vec![0i32; n];
+    let mut dy = vec![0i32; n];
+    // x components first
+    for j in 0..n {
+        let s = read_g_mv(br).unwrap_or(0) as i32;
+        let d = if s <= 7 {
+            s
+        } else if s <= 14 {
+            s - 15
+        } else {
+            let w = (br.read_zeros(12).unwrap_or(0) as i32) + 4;
+            let u = br.read_bits(w as u8).unwrap_or(0) as i32 + (1 << w) - 1;
+            if u % 2 == 1 { -(u >> 1) - 1 } else { u >> 1 }
+        };
+        dx[j] = d;
+    }
+    for j in 0..n {
+        let s = read_g_mv(br).unwrap_or(0) as i32;
+        let d = if s <= 7 {
+            s
+        } else if s <= 14 {
+            s - 15
+        } else {
+            let w = (br.read_zeros(12).unwrap_or(0) as i32) + 4;
+            let u = br.read_bits(w as u8).unwrap_or(0) as i32 + (1 << w) - 1;
+            if u % 2 == 1 { -(u >> 1) - 1 } else { u >> 1 }
+        };
+        dy[j] = d;
+    }
+    let mut deltas = vec![(0i32, 0i32); n];
+    for j in 0..n { deltas[j] = (dx[j], dy[j]); }
+    (n, deltas)
+}
+
+/// Median of three i32.
+fn median3(a: i32, b: i32, c: i32) -> i32 {
+    // middle value
+    let mut x = [a, b, c];
+    x.sort();
+    x[1]
+}
+
+/// MV prediction per §4.6 for one or four vectors.
+/// edges: (top_edge, left_edge). Returns stored vectors (4 of them).
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::panicking_unwrap)]
+fn predict_mv(
+    prev_row: &[MbState], cur_row: &[MbState],
+    mx: usize,
+    top_edge: bool, left_edge: bool,
+    num: usize, deltas: &[(i32, i32)],
+    intra: bool,
+) -> [(i32, i32); 4] {
+    // neighbour vectors
+    let left = if !left_edge && mx > 0 { Some(cur_row[mx - 1]) } else { None };
+    let top = if !top_edge && mx < prev_row.len() { Some(prev_row[mx]) } else { None };
+    let topleft = if !top_edge && !left_edge && mx > 0 && mx - 1 < prev_row.len() {
+        Some(prev_row[mx - 1])
+    } else { None };
+    let mut res = [(0i32, 0i32); 4];
+    if num == 1 {
+        // P selection
+        let p = if top.is_none() && left.is_none() {
+            (0, 0)
+        } else if top.is_none() {
+            // left only (top missing): median(T0,T2,T3) — but T unavailable, use left? per table: left only → median(T0,T2,T3)
+            // T unavailable → 0
+            (0, 0)
+        } else if left.is_none() {
+            (0, 0)
+        } else {
+            // none edges: median(TL3, T2, L1)
+            let tl3 = topleft.map(|m| m.mv[3]).unwrap_or((0, 0));
+            let t2 = top.map(|m| m.mv[2]).unwrap_or((0, 0));
+            let l1 = left.map(|m| m.mv[1]).unwrap_or((0, 0));
+            (median3(tl3.0, t2.0, l1.0), median3(tl3.1, t2.1, l1.1))
+        };
+        // top-only / left-only handling per table
+        let (px, py) = if top.is_none() && left.is_some() {
+            // left only: median(T0,T2,T3) with T = left? table says top MB (T). left-only means left edge present, top available? 
+            // Per §4.6 left-only: P = median(T0, T2, T3) where T is top MB
+            let t = top.unwrap();
+            (median3(t.mv[0].0, t.mv[2].0, t.mv[3].0), median3(t.mv[0].1, t.mv[2].1, t.mv[3].1))
+        } else if left.is_none() && top.is_some() {
+            let l = left.unwrap();
+            (median3(l.mv[0].0, l.mv[1].0, l.mv[3].0), median3(l.mv[0].1, l.mv[1].1, l.mv[3].1))
+        } else if top.is_none() && left.is_none() {
+            (0, 0)
+        } else {
+            p
+        };
+        let d = deltas.first().copied().unwrap_or((0, 0));
+        let base = if intra { (0, 0) } else { (px, py) };
+        // all four vectors = delta[0] + P
+        let v = (d.0 + base.0, d.1 + base.1);
+        res[0] = v; res[1] = v; res[2] = v; res[3] = v;
+    } else {
+        // four vectors
+        let d = deltas;
+        // helper to get mv from neighbour or zero
+        let getl = |idx: usize| -> (i32, i32) { left.map(|m| m.mv[idx]).unwrap_or((0, 0)) };
+        let gett = |idx: usize| -> (i32, i32) { top.map(|m| m.mv[idx]).unwrap_or((0, 0)) };
+        let gettl = |idx: usize| -> (i32, i32) { topleft.map(|m| m.mv[idx]).unwrap_or((0, 0)) };
+        if top.is_none() && left.is_none() {
+            // both edges
+            res[0] = (d[0].0, d[0].1);
+            res[1] = (d[1].0 + d[0].0, d[1].1 + d[0].1);
+            res[2] = (d[2].0 + d[0].0, d[2].1 + d[0].1);
+            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0),
+                      d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+        } else if left.is_none() && top.is_some() {
+            // top only
+            let t0 = gett(0); let t2 = gett(2); let t3 = gett(3);
+            res[0] = (d[0].0 + median3(t0.0, t2.0, t3.0), d[0].1 + median3(t0.1, t2.1, t3.1));
+            res[2] = (d[2].0 + median3(gett(1).0, t3.0, res[0].0), d[2].1 + median3(gett(1).1, t3.1, res[0].1));
+            res[1] = (d[1].0 + median3(gett(1).0, res[0].0, res[2].0), d[1].1 + median3(gett(1).1, res[0].1, res[2].1));
+            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0), d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+        } else if top.is_none() && left.is_some() {
+            let l0 = getl(0); let l1 = getl(1); let l3 = getl(3);
+            res[0] = (d[0].0 + median3(l0.0, l1.0, l3.0), d[0].1 + median3(l0.1, l1.1, l3.1));
+            res[1] = (d[1].0 + median3(getl(2).0, l3.0, res[0].0), d[1].1 + median3(getl(2).1, l3.1, res[0].1));
+            res[2] = (d[2].0 + median3(l1.0, l3.0, res[0].0), d[2].1 + median3(l1.1, l3.1, res[0].1));
+            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0), d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+        } else {
+            // none edges
+            let tl3 = gettl(3); let t2 = gett(2); let l1 = getl(1);
+            res[0] = (d[0].0 + median3(t2.0, tl3.0, l1.0), d[0].1 + median3(t2.1, tl3.1, l1.1));
+            let t3 = gett(3);
+            res[1] = (d[1].0 + median3(t2.0, t3.0, res[0].0), d[1].1 + median3(t2.1, t3.1, res[0].1));
+            let l3 = getl(3);
+            res[2] = (d[2].0 + median3(l1.0, l3.0, res[0].0), d[2].1 + median3(l1.1, l3.1, res[0].1));
+            res[3] = (d[3].0 + median3(res[0].0, res[1].0, res[2].0), d[3].1 + median3(res[0].1, res[1].1, res[2].1));
+        }
+    }
+    res
+}
 pub fn decode_inter_frame(
     width: u32, height: u32, packet: &[u8],
     reference: &Bink2Frame,
@@ -896,16 +1042,23 @@ pub fn decode_inter_frame(
     let mut c2 = vec![0u8; chw * chh];
     let mb_cols = (width as usize).div_ceil(32);
     let mb_rows = (height as usize).div_ceil(32);
+    let mut prev_row: Vec<MbState> = vec![MbState::default(); mb_cols];
     for my in 0..mb_rows {
+        let top_edge = my == 0;
+        let mut cur_row: Vec<MbState> = vec![MbState::default(); mb_cols];
         let mut lru = [2i32, 3, 1, 0];
         for mx in 0..mb_cols {
+            let left_edge = mx == 0;
             let ty = get_type(&mut br, &mut lru).unwrap_or(0);
+            let mut st = MbState::default();
             match ty {
                 0 => {
-                    // INTRA: decode like keyframe per MB (simplified DC+AC)
-                    // reuse decode_keyframe per-MB logic by reading dq/cbp/dc/ac
                     let dq = decode_dq(&mut br).unwrap_or(0);
                     let q = (16 + dq).clamp(0, 36);
+                    st.q_intra = q;
+                    st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
+                    let mv = predict_mv(&prev_row, &cur_row, mx, top_edge, left_edge, 4, &[(0,0),(0,0),(0,0),(0,0)], true);
+                    st.mv = mv;
                     let cbp_luma = read_luma_cbp(&mut br, 0, 0).unwrap_or(0);
                     let run_table_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for (i, &pos) in LUMA_REPOS.iter().enumerate() {
@@ -923,13 +1076,10 @@ pub fn decode_inter_frame(
                         for dy in 0..8usize {
                             for dx in 0..8usize {
                                 let idx = (my * 32 + by + dy) * cw + (mx * 32 + bx + dx);
-                                if idx < y.len() {
-                                    y[idx] = tmp[dy * 8 + dx];
-                                }
+                                if idx < y.len() { y[idx] = tmp[dy * 8 + dx]; }
                             }
                         }
                     }
-                    // chroma
                     let cbp_chroma = read_chroma_cbp(&mut br, 0).unwrap_or(0);
                     let run_table_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for plane in 0..2usize {
@@ -949,39 +1099,42 @@ pub fn decode_inter_frame(
                             for dy in 0..8usize {
                                 for dx in 0..8usize {
                                     let idx = (my * 16 + by + dy) * chw + (mx * 16 + bx + dx);
-                                    if idx < target.len() {
-                                        target[idx] = tmp[dy * 8 + dx];
-                                    }
+                                    if idx < target.len() { target[idx] = tmp[dy * 8 + dx]; }
                                 }
                             }
                         }
                     }
                 }
                 1 => {
-                    // SKIP: copy from reference
+                    st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
+                    st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
+                    st.mv = [(0,0);4];
                     mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
                             cw, ch, mx, my, 0, 0);
                 }
                 2 => {
-                    // MOTION: read 1 or 4 MVs (simplified: read 1 mv)
-                    let num = if br.read_bit().unwrap_or(0) == 1 { 1 } else { 4 };
-                    // read x,y for num (simplified: 0 delta)
-                    let mut mvx = 0i32;
-                    let mut mvy = 0i32;
-                    for _ in 0..num {
-                        // read G_MV-like: simplified read 4 bits each
-                        mvx = br.read_bits(4).unwrap_or(0) as i32;
-                        mvy = br.read_bits(4).unwrap_or(0) as i32;
-                    }
+                    st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
+                    st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16);
+                    let (num, deltas) = read_mv_deltas(&mut br);
+                    let mv = predict_mv(&prev_row, &cur_row, mx, top_edge, left_edge, num, &deltas, false);
+                    st.mv = mv;
+                    let mvx = mv[0].0;
+                    let mvy = mv[0].1;
                     mc_copy_halfpel(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
                             cw, ch, mx, my, mvx * 2, mvy * 2);
                 }
                 _ => {
-                    // RESIDUE: MC + residual (inter DC range, added to MC pixels)
-                    mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
-                            cw, ch, mx, my, 0, 0);
-                    let dq = decode_dq(&mut br).unwrap_or(0);
-                    let q = (16 + dq).clamp(0, 36);
+                    st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16);
+                    let (num, deltas) = read_mv_deltas(&mut br);
+                    let mv = predict_mv(&prev_row, &cur_row, mx, top_edge, left_edge, num, &deltas, false);
+                    st.mv = mv;
+                    st.q_inter = (prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16)) + decode_dq(&mut br).unwrap_or(0);
+                    st.q_inter = st.q_inter.clamp(0, 36);
+                    let q = st.q_inter;
+                    let mvx = mv[0].0;
+                    let mvy = mv[0].1;
+                    mc_copy_halfpel(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
+                            cw, ch, mx, my, mvx * 2, mvy * 2);
                     let cbp_luma = read_luma_cbp(&mut br, 0, 0).unwrap_or(0);
                     let rt_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for (i, &pos) in LUMA_REPOS.iter().enumerate() {
@@ -1007,7 +1160,6 @@ pub fn decode_inter_frame(
                             }
                         }
                     }
-                    // chroma residual
                     let cbp_chroma = read_chroma_cbp(&mut br, 0).unwrap_or(0);
                     let rt_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
                     for plane in 0..2usize {
@@ -1043,15 +1195,22 @@ pub fn decode_inter_frame(
                             }
                         }
                     }
+                    if br.read_bit().unwrap_or(0) == 1 { }
                 }
             }
+            if st.q_intra == 0 { st.q_intra = prev_row.get(mx).map(|m| m.q_intra).unwrap_or(16); }
+            if st.q_inter == 0 { st.q_inter = prev_row.get(mx).map(|m| m.q_inter).unwrap_or(16); }
+            cur_row[mx] = st;
         }
+        prev_row = cur_row.clone();
     }
     loop_filter(&mut y, cw, ch, 8);
     loop_filter(&mut c1, cw / 2, ch / 2, 8);
     loop_filter(&mut c2, cw / 2, ch / 2, 8);
     Ok(Bink2Frame { width, height, y, c1, c2, a: None })
 }
+
+
 
 /// Float variant F_SKIP0 table (code, length, symbol).
 pub const F_SKIP0: &[(u32, u8, u8)] = &[
