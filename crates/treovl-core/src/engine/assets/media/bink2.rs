@@ -676,14 +676,16 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                 }
             }
             let _ = cbp_chroma;
+            // neighbour refresh from reconstructed pixels (§4.8)
+            let refreshed_luma = refresh_luma_mb_dc(&y, cw, mx, my);
             // update state for next MB
             topleft_mb_luma = left_mb_luma;
-            left_mb_luma = cur_mb_luma;
+            left_mb_luma = refreshed_luma;
             topleft_mb_c1 = left_mb_c1;
             left_mb_c1 = cur_mb_c1;
             topleft_mb_c2 = left_mb_c2;
             left_mb_c2 = cur_mb_c2;
-            prev_row_luma[mx] = cur_mb_luma;
+            prev_row_luma[mx] = refreshed_luma;
             prev_row_c1[mx] = cur_mb_c1;
             prev_row_c2[mx] = cur_mb_c2;
         }
@@ -1339,11 +1341,17 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
     let mut c2 = vec![128u8; (cw / 2) * (ch / 2)];
     let mb_cols = (width as usize).div_ceil(32);
     let mb_rows = (height as usize).div_ceil(32);
-    for _my in 0..mb_rows {
-        for _mx in 0..mb_cols {
+    let mut prev_row_luma: Vec<[f32; 16]> = vec![[1024.0f32; 16]; mb_cols];
+    for my in 0..mb_rows {
+        let top_edge = my == 0;
+        let mut left_mb_luma = [1024.0f32; 16];
+        let mut topleft_mb_luma = [1024.0f32; 16];
+        for mx in 0..mb_cols {
+            let left_edge = mx == 0;
             let dq = decode_dq(&mut br).unwrap_or(0);
             // luma: 16 blocks
             let mut cbp_luma = br.read_bits(16).unwrap_or(0);
+            let mut cur_mb_luma = [0.0f32; 16];
             let run_table_luma = if cbp_luma != 0 && br.read_bit().unwrap_or(0) == 1 {
                 cbp_luma |= cbp_luma << 16;
                 1u8
@@ -1384,7 +1392,47 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
             }
             for i in 0..16usize { rdc[i] *= F_DC_Q[qi]; }
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
-                let dc = (1024.0 + rdc[i]).clamp(0.0, 2047.0);
+                let grid = pos;
+                let r = grid >> 2;
+                let c = grid & 3;
+                let l_opt: Option<f32> = if left_edge && c == 0 {
+                    None
+                } else if c > 0 {
+                    Some(cur_mb_luma[REV_ZORDER[r * 4 + (c - 1)]])
+                } else {
+                    Some(left_mb_luma[REV_ZORDER[r * 4 + 3]])
+                };
+                let t_opt: Option<f32> = if top_edge && r == 0 {
+                    None
+                } else if r > 0 {
+                    Some(cur_mb_luma[REV_ZORDER[(r - 1) * 4 + c]])
+                } else {
+                    Some(prev_row_luma[mx][REV_ZORDER[3 * 4 + c]])
+                };
+                let tl_opt: Option<f32> = if left_edge || top_edge {
+                    None
+                } else if r > 0 && c > 0 {
+                    Some(cur_mb_luma[REV_ZORDER[(r - 1) * 4 + (c - 1)]])
+                } else if r == 0 && c > 0 {
+                    Some(prev_row_luma[mx][REV_ZORDER[3 * 4 + (c - 1)]])
+                } else if r > 0 && c == 0 {
+                    Some(left_mb_luma[REV_ZORDER[(r - 1) * 4 + 3]])
+                } else {
+                    Some(topleft_mb_luma[REV_ZORDER[3 * 4 + 3]])
+                };
+                let pred = match (l_opt, t_opt) {
+                    (Some(l), Some(t)) => {
+                        let tl = tl_opt.unwrap_or(l);
+                        let lo = l.min(t).min(tl);
+                        let hi = l.max(t).max(tl);
+                        (l + t - tl).clamp(lo, hi)
+                    }
+                    (Some(l), None) => l,
+                    (None, Some(t)) => t,
+                    (None, None) => 1024.0,
+                };
+                let dc = (pred + rdc[i]).clamp(0.0, 2047.0);
+                cur_mb_luma[i] = dc;
                 let mut block = [0f32; 64];
                 block[0] = dc * 0.125;
                 // AC decode via f_skip
@@ -1427,7 +1475,7 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                 float_idct_put(&mut tmp, 8, &block);
                 for dy in 0..8usize {
                     for dx in 0..8usize {
-                        let idx = (_my * 32 + by + dy) * cw + (_mx * 32 + bx + dx);
+                        let idx = (my * 32 + by + dy) * cw + (mx * 32 + bx + dx);
                         if idx < y.len() {
                             y[idx] = tmp[dy * 8 + dx];
                         }
@@ -1507,7 +1555,7 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                     float_idct_put(&mut tmp, 8, &block);
                     for dy in 0..8usize {
                         for dx in 0..8usize {
-                            let idx = (_my * 16 + by + dy) * (cw / 2) + (_mx * 16 + bx + dx);
+                            let idx = (my * 16 + by + dy) * (cw / 2) + (mx * 16 + bx + dx);
                             if idx < target.len() {
                                 target[idx] = tmp[dy * 8 + dx];
                             }
@@ -1515,6 +1563,9 @@ pub fn decode_float_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<B
                     }
                 }
             }
+            topleft_mb_luma = left_mb_luma;
+            left_mb_luma = cur_mb_luma;
+            prev_row_luma[mx] = cur_mb_luma;
         }
     }
     loop_filter(&mut y, cw, ch, 8);
