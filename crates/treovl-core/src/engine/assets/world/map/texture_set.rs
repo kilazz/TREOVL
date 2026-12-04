@@ -40,6 +40,33 @@ pub struct TextureSet {
     pub side: Vec<TextureRef>, // 42..53
     pub soil: TextureRef,
     pub minimap: TextureRef,
+    /// Palette rows (field 54), parsed as raw (class, fields) pairs count.
+    pub palette_row_count: usize,
+}
+
+/// Parse a TextureSet from a list of (field_id, data) pairs.
+pub fn parse_texture_set(fields: &[(u32, Vec<u8>)]) -> TextureSet {
+    let mut ts = TextureSet::default();
+    for (id, data) in fields {
+        match *id {
+            set_field::ATLAS_COLOUR => ts.atlas_colour = texture_ref_of(data),
+            set_field::ATLAS_NORMAL => ts.atlas_normal = texture_ref_of(data),
+            x if (set_field::SIDE_FIRST..=set_field::SIDE_FIRST + 11).contains(&x) => {
+                ts.side.push(texture_ref_of(data));
+            }
+            set_field::SOIL => ts.soil = texture_ref_of(data),
+            set_field::MINIMAP => ts.minimap = texture_ref_of(data),
+            set_field::PALETTE => {
+                // Count wrapped rows: each row is a typed container; approximate
+                // by counting top-level typed containers parseable.
+                if let Ok((_, rows)) = parse_typed_container(data) {
+                    ts.palette_row_count = rows.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    ts
 }
 
 use crate::engine::assets::{parse_typed_container};
