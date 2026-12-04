@@ -22,6 +22,7 @@ No Slint feature flag.
 |---|---|
 | PRP/PSP/RPK unpack/pack, sync, patch, mass-unpack | byte-exact roundtrip |
 | JSON asset export/import, typed containers, raw hex views | works |
+| PNG decode (`decode_png_rgba8`) | bit depths 1/2/4/8/16, gray / RGB / palette+tRNS / gray+alpha / RGBA, filters 0-4, Adam7 interlace; the encoder writes RGBA8, non-interlaced |
 | 3D viewport: meshes, skinning, textures, skeleton, anim/NLA | works |
 | Composite full (body + cloth + face + attachments) | works |
 | FaceFX parse/eval/edit/write, graph compile, FXE writer | native, byte-exact on shipped data |
@@ -35,7 +36,7 @@ No Slint feature flag.
 | Bink headers (`inspect-video`) | works, no frame decoding |
 | Bink 1 frame image (`decode-video-frame`) | sidecar `ffmpeg.exe` (`bin/ffmpeg/`), optional; Bink 2 refused |
 | Bink 1 → MP4 (`encode-video`) | H.264/AAC, sidecar ffmpeg; Bink 2 refused |
-| Particle effects, sound actions (`inspect-effect`) | typed emitters/events, sound links, particle map, target priorities |
+| Particle effects, sound actions (`inspect-effect`) | typed emitters/events, sound links, particle map, target priorities; `--links` on a pack walks its namespaces instead of scanning bytes |
 | Shipped string tables (`inspect-l10n`) | `.8ld` cipher, `Language.dat`, `TAG@SCENE ID@TEXT ID` index, 5 languages |
 | UI layouts (`inspect-ui-layout`), control trees | works |
 | System table scalar edits (`edit-table-field`) | same-size patch, byte-exact elsewhere |

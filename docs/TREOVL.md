@@ -4795,6 +4795,16 @@ the streams are kept as `.bik`.
 `assets::logic::effect` reads particle effects `(52,0,115,0)`, their emitters
 and events, sound actions `(176,0,0,4)`, item 71 target priorities and item 78
 engine event slots. CLI: `TREOVL.exe inspect-effect [--json|--links|--slots]`.
+On a pack, `--json` and `--links` walk the pack's namespaces
+(`records_of_pack`: every top-level item except the string tables, editor
+data and the raw data block) instead of a four-byte grid, so records stored
+off the grid are found; `priority_links_of_pack` uses the same walk.
+Top-level items 19/20/22/26/28 are skipped exactly as TowerHeart's
+`kNamespaceSkip` does — item 26 is the pack's raw data block (32 MB of a
+35 MB `FXlibrary.prp`), not a record list. Measured on the shipped
+`Resources`: 3732 effect records and 2523 actions; 224 effects carry
+`flag 1` with an empty emitter list and are not listed (TowerHeart lists
+them), and one action has an empty event list.
 `assets::logic::text_tables` reads the encrypted `Language/*.8ld` workbooks and
 `Language.dat`, keys them as `TAG@SCENE ID@TEXT ID` in five languages, and can
 write an edited string back. CLI: `inspect-l10n`, `set-l10n-string`. Both follow
@@ -4839,13 +4849,17 @@ CLI: `cutscene-add-event [--order N]`, `cutscene-remove-event`, `cutscene-add-tr
 `cutscene-rename-body`, `cutscene-set-camera`, `cutscene-set-script`.
 `cutscene-set-script` (CLI) and `Set script` (ImGui) recompile Lua 5.0.3 source
 to bytecode with the built-in compiler; a compile error fails the edit instead
-of storing empty bytecode. Core `set_cutscene_script` itself takes pre-compiled
-bytecode.
+of storing empty bytecode; `--source-file <file>` reads the source from a file
+and overrides the inline argument. Core `set_cutscene_script` itself takes pre-compiled bytecode.
 ImGui: `Logic -> Cutscene editor` with body/track/event indices, name, title,
 camera, time, order, multiline script and buttons; `level_logic` refreshes after save.
 A new event gets field 22 = `2 * index` (what 89% of shipped events carry);
 `--order` on the CLI command and the `order` field in the ImGui editor
 override it, because ~16% of shipped events are reordered.
+Every `RawEvent::*` constructor writes field 24 `[0]` (no
+`TScriptControlCSTI` payload) next to 20/21/22, and `RawEvent::with_order`
+replaces field 22 on an existing event, so copied and rebuilt events keep
+the shipped base fields.
 
 No-op `rebuild_track_events` / `rebuild_body_tracks` / `rebuild_item120_preserving`
 short-circuit and return the original bytes; `replace_master_item` no-op is

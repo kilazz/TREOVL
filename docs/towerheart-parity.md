@@ -10,8 +10,11 @@ modeling; not in-engine verified.
 - `audio` (9): TowerHeart `audio.hpp`, `codecs`, minimp3 shim.
   TREOVL: audio clips, Bink1/MP4 sidecar, minimp3 vendored; **not** full codec
   parity; **Bink 2 refused**; FFmpeg optional (not tracked, LGPL).
-- `effect` (3): `effect.hpp`. TREOVL effects (`add/remove/edit-table-field`,
-  `.8ld` effects); partial.
+- `effect` (3): `effect.hpp`. TREOVL reads effects and sound actions by walking
+  the pack namespaces (`records_of_pack`, `priority_links_of_pack`), with
+  typed emitters/events, target priorities and event slots, plus generic
+  `add/remove/edit-table-field` edits; partial semantics (224 shipped effects
+  have an empty emitter list; unknown fields stay raw).
 - `geometry` (8): `model.hpp`, `loader`, `placement`, `material_class`.
   TREOVL mesh/`.PRP`, skeletons, FaceFX; not full geometry parity.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
