@@ -408,6 +408,9 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
     let mut c2 = vec![128u8; (cw / 2) * (ch / 2)];
     let mb_cols = (width as usize).div_ceil(32);
     let mb_rows = (height as usize).div_ceil(32);
+    let mut prev_dc_luma = [0i32; 16];
+    let mut prev_dc_c1 = [0i32; 4];
+    let mut prev_dc_c2 = [0i32; 4];
     for my in 0..mb_rows {
         for mx in 0..mb_cols {
             let dq = decode_dq(&mut br).unwrap_or(0);
@@ -421,7 +424,9 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
                 0u8
             };
             for (i, &pos) in LUMA_REPOS.iter().enumerate() {
-                let dc = br.read_bits(10).unwrap_or(0) as i32;
+                let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
+                let dc = (dc_delta + prev_dc_luma[i]).clamp(0, 2047);
+                prev_dc_luma[i] = dc;
                 let mut block = [0i16; 64];
                 block[0] = (dc * 8 + 32) as i16;
                 if cbp_luma & (1 << i) != 0 {
@@ -450,8 +455,11 @@ pub fn decode_keyframe(width: u32, height: u32, packet: &[u8]) -> Result<Bink2Fr
             };
             for plane in 0..2usize {
                 let target = if plane == 0 { &mut c2 } else { &mut c1 };
-                for i in 0..4usize {
-                    let dc = br.read_bits(10).unwrap_or(0) as i32;
+                let prev_dc = if plane == 0 { &mut prev_dc_c2 } else { &mut prev_dc_c1 };
+                for (i, pd) in prev_dc.iter_mut().enumerate() {
+                    let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
+                    let dc = (dc_delta + *pd).clamp(0, 2047);
+                    *pd = dc;
                     let mut block = [0i16; 64];
                     block[0] = (dc * 8 + 32) as i16;
                     if cbp_chroma & (1 << i) != 0 {
