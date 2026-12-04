@@ -62,6 +62,24 @@ pub struct GeometryLoader {
     by_name: HashMap<String, Vec<usize>>,
 }
 
+impl Pack {
+    /// Build a `Pack` from an iterable of (chunk, flag, name) triples.
+    /// This is the bridge from TREOVL's record sources (project/library.rs,
+    /// PRP item tables) into the geometry loader without forcing a full
+    /// pack-format dependency.
+    pub fn from_records<I>(records: I) -> Self
+    where
+        I: IntoIterator<Item = (String, [u8; 4], String)>,
+    {
+        Self {
+            records: records
+                .into_iter()
+                .map(|(chunk, flag, name)| Record { chunk, flag, name })
+                .collect(),
+        }
+    }
+}
+
 impl GeometryLoader {
     pub fn new(packs: Vec<Pack>, dangling: DanglingReference) -> Self {
         let primary = 0;
