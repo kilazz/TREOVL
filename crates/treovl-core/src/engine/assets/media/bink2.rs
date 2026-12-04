@@ -929,9 +929,72 @@ pub fn decode_inter_frame(
                             cw, ch, mx, my, mvx * 2, mvy * 2);
                 }
                 _ => {
-                    // RESIDUE: MC + residual (simplified: MC only)
+                    // RESIDUE: MC + residual (inter DC range, added to MC pixels)
                     mc_copy(&mut y, &mut c1, &mut c2, &reference.y, &reference.c1, &reference.c2,
                             cw, ch, mx, my, 0, 0);
+                    let dq = decode_dq(&mut br).unwrap_or(0);
+                    let q = (16 + dq).clamp(0, 36);
+                    let cbp_luma = read_luma_cbp(&mut br, 0, 0).unwrap_or(0);
+                    let rt_luma = if cbp_luma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
+                    for (i, &pos) in LUMA_REPOS.iter().enumerate() {
+                        let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
+                        let dc = (dc_delta + 1024).clamp(0, 2047);
+                        let mut block = [0i16; 64];
+                        block[0] = (dc * 8 + 32) as i16;
+                        if cbp_luma & (1 << i) != 0 {
+                            decode_ac_block(&mut br, &mut block, q, rt_luma);
+                        }
+                        let bx = (pos % 4) * 8;
+                        let by = (pos / 4) * 8;
+                        let mut tmp = [0u8; 64];
+                        idct_put(&mut tmp, 8, &mut block);
+                        for dy in 0..8usize {
+                            for dx in 0..8usize {
+                                let idx = (my * 32 + by + dy) * cw + (mx * 32 + bx + dx);
+                                if idx < y.len() {
+                                    let a = y[idx] as i32;
+                                    let b = tmp[dy * 8 + dx] as i32 - 128;
+                                    y[idx] = (a + b).clamp(0, 255) as u8;
+                                }
+                            }
+                        }
+                    }
+                    // chroma residual
+                    let cbp_chroma = read_chroma_cbp(&mut br, 0).unwrap_or(0);
+                    let rt_chroma = if cbp_chroma & 0xFFFF0000 != 0 { 1u8 } else { 0u8 };
+                    for plane in 0..2usize {
+                        for i in 0..4usize {
+                            let dc_delta = br.read_bits(10).unwrap_or(0) as i32;
+                            let dc = (dc_delta + 1024).clamp(0, 2047);
+                            let mut block = [0i16; 64];
+                            block[0] = (dc * 8 + 32) as i16;
+                            if cbp_chroma & (1 << i) != 0 {
+                                decode_ac_block(&mut br, &mut block, q, rt_chroma);
+                            }
+                            let bx = (i % 2) * 8;
+                            let by = (i / 2) * 8;
+                            let mut tmp = [0u8; 64];
+                            idct_put(&mut tmp, 8, &mut block);
+                            for dy in 0..8usize {
+                                for dx in 0..8usize {
+                                    let idx = (my * 16 + by + dy) * chw + (mx * 16 + bx + dx);
+                                    if plane == 0 {
+                                        if idx < c2.len() {
+                                            let a = c2[idx] as i32;
+                                            let b = tmp[dy * 8 + dx] as i32 - 128;
+                                            c2[idx] = (a + b).clamp(0, 255) as u8;
+                                        }
+                                    } else {
+                                        if idx < c1.len() {
+                                            let a = c1[idx] as i32;
+                                            let b = tmp[dy * 8 + dx] as i32 - 128;
+                                            c1[idx] = (a + b).clamp(0, 255) as u8;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
