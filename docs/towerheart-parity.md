@@ -15,7 +15,9 @@ modeling; not in-engine verified.
 - `geometry` (8): `model.hpp`, `loader`, `placement`, `material_class`.
   TREOVL mesh/`.PRP`, skeletons, FaceFX; not full geometry parity.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
-  TREOVL image decode subset; not full image-format parity.
+  TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
+  Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full
+  image-format parity.
 - `interface` (3): `layout.hpp`. TREOVL UI layouts; partial.
 - `map` (21): `map.hpp`, `map_file`, `texture_set`, `quests`, `references`,
   `reach`, `stage`, `slot`, `spreadsheet`, `material_class`. TREOVL OMP terrain
