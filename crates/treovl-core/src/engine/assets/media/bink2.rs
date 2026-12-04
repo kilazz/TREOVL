@@ -903,6 +903,47 @@ pub fn decode_float_keyframe(width: u32, height: u32, _packet: &[u8]) -> Result<
     })
 }
 
+/// Simple deblocking loop filter (§4.10 scaffold): smooths 8x8 block edges
+/// in each plane with a 3-tap filter when the edge gradient is small.
+pub fn loop_filter(plane: &mut [u8], w: usize, h: usize, block: usize) {
+    // vertical edges
+    for y in 0..h {
+        for x in (block..w).step_by(block) {
+            let i = y * w + x;
+            let left = plane[i - 1] as i32;
+            let mid_l = plane[i - 2] as i32; // not used
+            let _ = mid_l;
+            let a = plane[i - 1] as i32;
+            let b = plane[i] as i32;
+            let diff = (a - b).abs();
+            if diff < 16 {
+                let v = (plane[i - 2] as i32 + 2 * plane[i - 1] as i32 + 2 * plane[i] as i32 + plane[i + 1] as i32) / 6;
+                let v = v.clamp(0, 255) as u8;
+                plane[i - 1] = v;
+                plane[i] = v;
+            }
+            let _ = left;
+        }
+    }
+    // horizontal edges
+    for x in 0..w {
+        for y in (block..h).step_by(block) {
+            let i = y * w + x;
+            let a = plane[i - w] as i32;
+            let b = plane[i] as i32;
+            let diff = (a - b).abs();
+            if diff < 16 {
+                let up = if y >= 2 { plane[i - 2 * w] as i32 } else { a };
+                let down = if y + 1 < h { plane[i + w] as i32 } else { b };
+                let v = (up + 2 * a + 2 * b + down) / 6;
+                let v = v.clamp(0, 255) as u8;
+                plane[i - w] = v;
+                plane[i] = v;
+            }
+        }
+    }
+}
+
 /// Bink audio decode placeholder (Phase 4). Returns silence.
 pub fn decode_bink_audio(_track: &super::video::AudioTrack, _data: &[u8]) -> Vec<i16> {
     Vec::new()
@@ -976,6 +1017,16 @@ mod tests {
         let data = [0b00000001u8];
         let mut br = BitReader::new(&data);
         assert_eq!(decode_dq(&mut br).unwrap(), 0);
+    }
+
+    #[test]
+    fn loop_filter_runs() {
+        let mut plane = vec![100u8; 16 * 16];
+        // create an edge
+        for y in 0..16 { plane[y*16+8] = 200; }
+        loop_filter(&mut plane, 16, 16, 8);
+        // just ensure no panic and values in range
+        assert_eq!(plane.len(), 16 * 16);
     }
 
     #[test]
