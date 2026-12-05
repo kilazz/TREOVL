@@ -65,11 +65,72 @@ we retain raw. **Additional semantics recovered** that TREOVL did not model:
 - Event extra `34/35` (ANIMATION/FACE/SPAWN_MINION), `36`, `23`, etc.:
   present + preserved; meaning not asserted here.
 
+
+## Typed wire table (all 57 shipped OMPs)
+
+The scan behind `scan_shipped_cutscene_structure` was extended to every field
+of every item-120 body, track and event. TREOVL now exposes unmodeled fields as
+`CutsceneField { id, value, raw }`; `value` uses this table while `raw` stays
+authoritative. "Meaning" is only asserted where a name/parser exists.
+
+| Record | Field | Wire type | Evidence / note |
+|---|---|---|---|
+| any event | 20 | f32 | seconds |
+| any event | 21 | length-prefixed string | label |
+| any event | 22 | i32 | `2 * index`, `0xFFFFFF` on END |
+| any event | 23 | u8 | `1` on 2 CAMERA and 4 DIALOGUE events |
+| any event | 24 | Lua block, `[0]` on 11 288 events | 4 DIALOGUE events carry `{21 -> source}`, e.g. `if (GetMetaInt(...) == 1) then return true else return false end` |
+| ANIMATION 92 | 34 | string | actor/entity name on 70 events |
+| ANIMATION 92 | 35 | u32 | 0, 1, 2 |
+| FACE 93 | 33, 34, 36 | f32 | 51, 21, 3 events |
+| FACE 93 | 35 | u8 | `1` on 36 events |
+| SHAKE 94 | 50 | list `{20..27}` | 27 is the f32 duration; other slots stay raw |
+| FADE 95/104 | 30 | u32 colour | matches `color` |
+| FADE 95/104 | 31 | f32 | duration |
+| CAMERA 96 | 30 | `{10 -> u32 id}` | camera of item 102 |
+| CAMERA 96 | 31, 32, 33 | f32 | 139 / 1 162 / 542 events |
+| SCRIPT 97 | 30 | `{21 source, 23 bytecode}` | `script` |
+| SCRIPT 97 | 32 | structure `{30 -> ...}` | 2 302 events; inner payload stays raw |
+| DIALOGUE 99 | 40 | `{20 -> text key}` | subject |
+| DIALOGUE 99 | 43 | string | actor |
+| SOUND 100 | 30 | `{20 chunk, 21 name}` | pair |
+| SOUND 100 | 32 | string | actor |
+| SOUND 100 | 33 | u32 | 15 events |
+| SPAWN 110 | 30 | string | spawn point |
+| SPAWN 110 | 31 | string | layer/entity, e.g. `PLAYER1` |
+| SPAWN 110 | 33 | u8 | count |
+| SPAWN 110 | 34 | structure `{20..24}` | 247 events |
+| SPAWN 110 | 35 | u32 | 0, 1, 2 |
+| SPAWN 110 | 36 | string | actor |
+| CENTER 113 | 50 | string | centre entity |
+| VIDEO 116 | 31 | string | video file |
+| track 84 | 20, 21 | string | title, description |
+| track 84 | 30 | u8 | `1` on 133 tracks |
+| track 84 | 31 | hook list | `{10 -> hook id}` |
+| track 84 | 32, 33 | Lua block | 2 tracks each, `{21 -> source}` |
+| track 84 | 34 | event list | `{30 -> {1 -> events}}` |
+| body 83 | 10 | u32 | body id |
+| body 83 | 11 | i32 | `-1` on all 431 bodies |
+| body 83 | 12 | string | name |
+| body 83 | 20 | track list | |
+| body 83 | 40 | hook list | |
+| body 83 | 41 | u32 | 352 bodies |
+| body 83 | 42, 43, 45, 49, 51 | u8 | 16 / 18 / 211 / 7 / 3 bodies |
+| body 83 | 46 | f32 | 9 bodies |
+| body 83 | 47 | u8 or `{10 -> id}` | camera id |
+| body 83 | 48 | string | centre entity |
+
+Still unasserted: what the ids mean where the table gives only a type
+(especially body `41/42/43/45/46/49/51`, animation `34/35`, face `33/34/35/36`,
+camera `31/32/33`, sound `33`, spawn `31/34/35`) and the inner slots of SHAKE
+`50` and SPAWN `34`.
+
 ## Unknown (not recovered; honest boundary)
 
-- Exact meaning of event `24`, `23`, `34`, `35`, `36`, track `30`, `32`,
-  `33`, body `11`, `41`, `42`, `43`, `45`, `46`, `49`, `51`, `40`, `41`...
-  (body `40`=script hooks per TowerHeart; rest unknown). No `.pdb`.
+- Exact meaning of event `23`, `34`, `35`, `36`, track `30`, `32`, `33`,
+  body `11`, `41`, `42`, `43`, `45`, `46`, `49`, `51` — their wire types are
+  now known and exposed, their semantics are not. Event `24` is decoded as a
+  Lua conditional block on the 4 events that carry one. No `.pdb`.
 - **Runtime character registry** (`421/503` unresolved marker refs): a runtime
   structure populated at game start (`TCharacter`/spawned `TMR` instances,
   `SpawnCharacter`, `TSpawnMinionCSTI`...). Static scan cannot recover live

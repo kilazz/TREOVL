@@ -69,6 +69,52 @@ impl CutsceneScript {
     }
 }
 
+/// A Lua block embedded in an event, track or conditional field: the source
+/// lines the editor kept, plus the exact bytes it was read from.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CutsceneLuaBlock {
+    /// Field 21 of the block: line count and length-prefixed lines.
+    pub source: String,
+    /// The untouched payload.
+    pub raw: Vec<u8>,
+}
+
+/// One field that TREOVL does not model semantically, typed by its wire shape.
+/// `raw` always holds the exact payload, so an unknown field can be inspected
+/// or rewritten without losing bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutsceneField {
+    /// Field id inside its record.
+    pub id: u32,
+    /// The interpreted payload.
+    pub value: CutsceneValue,
+    /// The exact payload as shipped.
+    pub raw: Vec<u8>,
+}
+
+/// Wire type of an otherwise unknown cutscene field. The type comes from the
+/// per-class table in `docs/rea/cutscene-rea-findings.md`; the meaning of the
+/// id is still not asserted.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CutsceneValue {
+    /// One byte.
+    U8(u8),
+    /// Little-endian signed 32-bit integer.
+    I32(i32),
+    /// Little-endian unsigned 32-bit integer.
+    U32(u32),
+    /// Little-endian finite f32.
+    F32(f32),
+    /// Length-prefixed string.
+    Text(String),
+    /// Nested chunk table, parsed one level.
+    Structure(Vec<CutsceneField>),
+    /// Embedded Lua source block.
+    Lua(CutsceneLuaBlock),
+    /// Payload whose shape is not known; `raw` is authoritative.
+    Bytes,
+}
+
 /// One event on the timeline of a cutscene body. Every event carries the common
 /// head; the rest is filled by the class and left empty by the others.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -111,6 +157,8 @@ pub struct CutsceneEvent {
     pub conditional_script: bool,
     /// Script event: the chunk of field 30.
     pub script: Option<CutsceneScript>,
+    /// Fields not covered by the typed view above, with their wire types.
+    pub unmodeled: Vec<CutsceneField>,
 }
 
 impl CutsceneEvent {
@@ -186,6 +234,8 @@ pub struct CutsceneTrack {
     pub hooks: Vec<ScriptHook>,
     /// Field 34, in file order, which is the order of the editor.
     pub events: Vec<CutsceneEvent>,
+    /// Fields not covered by the typed view above, with their wire types.
+    pub unmodeled: Vec<CutsceneField>,
 }
 
 /// A cutscene body of main list item 120: record `(83,6,70,0)` wrapping the
@@ -205,6 +255,8 @@ pub struct CutsceneBody {
     pub hooks: Vec<ScriptHook>,
     /// Field 20: the tracks, in file order. Two bodies of the game wrap none.
     pub tracks: Vec<CutsceneTrack>,
+    /// Fields not covered by the typed view above, with their wire types.
+    pub unmodeled: Vec<CutsceneField>,
 }
 
 impl CutsceneBody {
@@ -362,6 +414,139 @@ fn script_block(fields: &Fields) -> CutsceneScript {
     }
 }
 
+/// Table of unmodeled event fields: class -> id -> wire type. Derived from every
+/// shipped OMP (see `docs/rea/cutscene-rea-findings.md`); a `None` means the
+/// field is already modeled above or its shape is not asserted.
+fn event_extra_kind(class: u8, id: u32) -> Option<CutsceneValueKind> {
+    if id == 23 {
+        return Some(CutsceneValueKind::U8);
+    }
+    if id == 24 {
+        return Some(CutsceneValueKind::Lua);
+    }
+    let kind = match class {
+        event_class::ANIMATION => match id {
+            34 => CutsceneValueKind::Text,
+            35 => CutsceneValueKind::U32,
+            _ => return None,
+        },
+        event_class::FACE => match id {
+            33 | 34 | 36 => CutsceneValueKind::F32,
+            35 => CutsceneValueKind::U8,
+            _ => return None,
+        },
+        event_class::CAMERA => match id {
+            31..=33 => CutsceneValueKind::F32,
+            _ => return None,
+        },
+        event_class::SCRIPT => match id {
+            32 => CutsceneValueKind::Structure,
+            _ => return None,
+        },
+        event_class::SOUND => match id {
+            33 => CutsceneValueKind::U32,
+            _ => return None,
+        },
+        event_class::SPAWN_MINION => match id {
+            31 => CutsceneValueKind::Text,
+            34 => CutsceneValueKind::Structure,
+            35 => CutsceneValueKind::U32,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(kind)
+}
+
+fn track_extra_kind(id: u32) -> Option<CutsceneValueKind> {
+    match id {
+        30 => Some(CutsceneValueKind::U8),
+        32 | 33 => Some(CutsceneValueKind::Lua),
+        _ => None,
+    }
+}
+
+fn body_extra_kind(id: u32) -> Option<CutsceneValueKind> {
+    match id {
+        11 => Some(CutsceneValueKind::I32),
+        41 => Some(CutsceneValueKind::U32),
+        42 | 43 | 45 | 49 | 51 => Some(CutsceneValueKind::U8),
+        46 => Some(CutsceneValueKind::F32),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum CutsceneValueKind {
+    U8,
+    I32,
+    U32,
+    F32,
+    Text,
+    Structure,
+    Lua,
+}
+
+fn find_lua_source(payload: &[u8], depth: u8) -> Option<String> {
+    if depth > 4 {
+        return None;
+    }
+    let fields = list(payload)?;
+    if let Some(text) = field(&fields, 21).and_then(script_source) {
+        return Some(text);
+    }
+    fields
+        .iter()
+        .find_map(|(_, inner)| find_lua_source(inner, depth + 1))
+}
+
+fn typed_value(kind: CutsceneValueKind, raw: &[u8]) -> CutsceneValue {
+    match kind {
+        CutsceneValueKind::U8 => raw
+            .first()
+            .map_or(CutsceneValue::Bytes, |value| CutsceneValue::U8(*value)),
+        CutsceneValueKind::I32 => read_i32(raw).map_or(CutsceneValue::Bytes, CutsceneValue::I32),
+        CutsceneValueKind::U32 => read_u32(raw, 0).map_or(CutsceneValue::Bytes, CutsceneValue::U32),
+        CutsceneValueKind::F32 => read_f32(raw).map_or(CutsceneValue::Bytes, CutsceneValue::F32),
+        CutsceneValueKind::Text => {
+            read_length_prefixed_string(raw).map_or(CutsceneValue::Bytes, CutsceneValue::Text)
+        }
+        CutsceneValueKind::Structure => list(raw).map_or(CutsceneValue::Bytes, |entries| {
+            CutsceneValue::Structure(
+                entries
+                    .into_iter()
+                    .map(|(id, payload)| CutsceneField {
+                        id,
+                        value: CutsceneValue::Bytes,
+                        raw: payload,
+                    })
+                    .collect(),
+            )
+        }),
+        CutsceneValueKind::Lua => CutsceneValue::Lua(CutsceneLuaBlock {
+            source: find_lua_source(raw, 0).unwrap_or_default(),
+            raw: raw.to_vec(),
+        }),
+    }
+}
+
+fn extra_fields(
+    fields: &Fields,
+    kind: impl Fn(u32) -> Option<CutsceneValueKind>,
+) -> Vec<CutsceneField> {
+    fields
+        .iter()
+        .filter_map(|(id, raw)| {
+            let kind = kind(*id)?;
+            Some(CutsceneField {
+                id: *id,
+                value: typed_value(kind, raw),
+                raw: raw.clone(),
+            })
+        })
+        .collect()
+}
+
 fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
     let mut event = CutsceneEvent::new((class & 0xFF) as u8);
     if let Some(payload) = field(fields, 20)
@@ -454,6 +639,7 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
         _ => {}
     }
 
+    event.unmodeled = extra_fields(fields, |id| event_extra_kind(event.record_class, id));
     event
 }
 
@@ -469,7 +655,10 @@ fn parse_body(fields: &Fields) -> CutsceneBody {
             .map(parse_script_hooks)
             .unwrap_or_default(),
         tracks: Vec::new(),
+        unmodeled: Vec::new(),
     };
+
+    body.unmodeled = extra_fields(fields, body_extra_kind);
 
     if let Some(payload) = field(fields, 20) {
         let mut records = Vec::new();
@@ -491,6 +680,7 @@ fn parse_track(fields: &Fields) -> CutsceneTrack {
             .map(parse_script_hooks)
             .unwrap_or_default(),
         events: Vec::new(),
+        unmodeled: Vec::new(),
     };
     if let Some(payload) = field(fields, 34) {
         let mut records = Vec::new();
@@ -503,6 +693,7 @@ fn parse_track(fields: &Fields) -> CutsceneTrack {
             .map(|(class, fields)| parse_event(class, &fields))
             .collect();
     }
+    track.unmodeled = extra_fields(fields, track_extra_kind);
     track
 }
 
@@ -804,6 +995,76 @@ mod tests {
     }
 
     #[test]
+    fn unmodeled_fields_are_typed_and_keep_raw() {
+        let lua = |source: &str| {
+            let mut payload = 1i32.to_le_bytes().to_vec();
+            payload.extend_from_slice(&text(source));
+            table(&[(21, payload)])
+        };
+        let event = build_typed_container(
+            event_class::ANIMATION as u32 + 0x0046_0600,
+            &[
+                (24, lua("return true")),
+                (34, text("GUARDLEFT")),
+                (35, 2u32.to_le_bytes().to_vec()),
+            ],
+        );
+        let track = build_typed_container(
+            TRACK_CLASS,
+            &[
+                (30, vec![1]),
+                (32, lua("StopCutScene()")),
+                (34, table(&[(30, table(&[(1, event)]))])),
+            ],
+        );
+        let body = build_typed_container(
+            BODY_CLASS,
+            &[
+                (10, 7u32.to_le_bytes().to_vec()),
+                (11, (-1i32).to_le_bytes().to_vec()),
+                (41, 44u32.to_le_bytes().to_vec()),
+                (45, vec![127]),
+                (46, 0.5f32.to_le_bytes().to_vec()),
+                (20, table(&[(0, track)])),
+            ],
+        );
+        let parsed = parse_cutscene_body_chunk(&table(&[(0, body)]));
+        let body = &parsed[0];
+        assert_eq!(
+            body.unmodeled.iter().map(|f| f.id).collect::<Vec<_>>(),
+            vec![11, 41, 45, 46]
+        );
+        assert_eq!(body.unmodeled[0].value, CutsceneValue::I32(-1));
+        assert_eq!(body.unmodeled[1].value, CutsceneValue::U32(44));
+        assert_eq!(body.unmodeled[2].value, CutsceneValue::U8(127));
+        assert_eq!(body.unmodeled[3].value, CutsceneValue::F32(0.5));
+        assert_eq!(body.unmodeled[3].raw, 0.5f32.to_le_bytes());
+
+        let track = &body.tracks[0];
+        assert_eq!(
+            track.unmodeled.iter().map(|f| f.id).collect::<Vec<_>>(),
+            vec![30, 32]
+        );
+        assert_eq!(track.unmodeled[0].value, CutsceneValue::U8(1));
+        let CutsceneValue::Lua(block) = &track.unmodeled[1].value else {
+            panic!("track 32 is not a Lua block");
+        };
+        assert_eq!(block.source, "StopCutScene()");
+
+        let event = &track.events[0];
+        assert_eq!(
+            event.unmodeled.iter().map(|f| f.id).collect::<Vec<_>>(),
+            vec![24, 34, 35]
+        );
+        let CutsceneValue::Lua(block) = &event.unmodeled[0].value else {
+            panic!("field 24 is not a Lua block");
+        };
+        assert_eq!(block.source, "return true");
+        assert_eq!(event.unmodeled[1].value, CutsceneValue::Text("GUARDLEFT".into()));
+        assert_eq!(event.unmodeled[2].value, CutsceneValue::U32(2));
+    }
+
+    #[test]
     fn script_events_carry_source_and_bytecode() {
         let mut source = 1i32.to_le_bytes().to_vec();
         source.extend_from_slice(&text("SetState(\"A\")"));
@@ -879,6 +1140,7 @@ mod tests {
         let mut omps = Vec::new();
         walk(&root, &mut omps);
         let (mut hooks_b, mut hooks_t, mut cond, mut maps) = (0, 0, 0, 0);
+        let (mut typed, mut bytes) = (0, 0);
         for p in omps {
             let Ok(d) = std::fs::read(&p) else { continue };
             let bodies = parse_cutscene_bodies(&d);
@@ -887,10 +1149,18 @@ mod tests {
             }
             maps += 1;
             for b in &bodies {
+                typed += b.unmodeled.len();
                 hooks_b += b.hooks.len();
                 for t in &b.tracks {
+                    typed += t.unmodeled.len();
                     hooks_t += t.hooks.len();
                     for e in &t.events {
+                        typed += e.unmodeled.len();
+                        bytes += e
+                            .unmodeled
+                            .iter()
+                            .filter(|f| matches!(f.value, CutsceneValue::Bytes))
+                            .count();
                         if e.conditional_script {
                             cond += 1;
                         }
@@ -898,8 +1168,9 @@ mod tests {
                 }
             }
         }
+        assert_eq!(bytes, 0, "a typed event field did not parse");
         println!(
-            "HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond}"
+            "HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond} typed_fields={typed} unparsed_event_fields={bytes}"
         );
     }
 
