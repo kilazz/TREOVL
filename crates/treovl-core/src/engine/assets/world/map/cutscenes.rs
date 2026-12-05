@@ -197,6 +197,10 @@ pub struct CutsceneEvent {
     /// Camera: field 33, field of view in degrees (TowerHeart:
     /// `fieldOfView`, hypothesis). Zero when absent.
     pub field_of_view: f32,
+    /// Camera: field 31, move parameter (TowerHeart: `camera31`, hypothesis).
+    pub camera_31: f32,
+    /// Camera: field 32, move parameter (TowerHeart: `camera32`, hypothesis).
+    pub camera_32: f32,
     /// Spawn: field 34, the minion colour/type mask (TowerHeart:
     /// `minionTypes`, hypothesis). Empty when absent.
     pub minion_types: Vec<u8>,
@@ -508,13 +512,7 @@ fn event_extra_kind(class: u8, id: u32) -> Option<CutsceneValueKind> {
                 return None;
             }
         }
-        event_class::CAMERA => {
-            if id == 31 || id == 32 {
-                CutsceneValueKind::F32
-            } else {
-                return None;
-            }
-        }
+        event_class::CAMERA => return None,
         event_class::SCRIPT => {
             if id == 32 {
                 CutsceneValueKind::Structure
@@ -688,6 +686,8 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
         event_class::CAMERA => {
             event.camera_id = field(fields, 30).and_then(read_ref).unwrap_or(0);
             event.field_of_view = field(fields, 33).and_then(read_f32).unwrap_or(0.0);
+            event.camera_31 = field(fields, 31).and_then(read_f32).unwrap_or(0.0);
+            event.camera_32 = field(fields, 32).and_then(read_f32).unwrap_or(0.0);
         }
         event_class::SCRIPT => {
             event.script = field(fields, 30)
