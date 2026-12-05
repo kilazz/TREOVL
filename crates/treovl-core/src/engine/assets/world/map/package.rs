@@ -365,6 +365,7 @@ pub fn parse_omp_map_model(chunk_data: &[u8]) -> Result<Map> {
     for inst in &instances {
         let entity = Entity {
             id: inst.id,
+            template_ref: inst.template_ref,
             script_name: inst.name.clone(),
             display_name: inst.name.clone(),
             position: Vector3 {

@@ -29,8 +29,12 @@ modeling; not in-engine verified.
   `Map`/`Entity` model, placement, environment, texture sets, stage, script
   index, references (by id/script/map chunk), template records and script
   hooks. The Map panel edits entity positions and writes them back byte-exactly
-  (`pack_omp_with_positions`) with Undo/Redo; renames and added/removed entities
-  are session-only. Cutscene `EventScript`/`Event`/`Body` references are
+  (`pack_omp_with_positions`); renames repack the entity/spawner/master
+  containers (`pack_omp_with_entity_edits`) with Undo/Redo; added entities are
+  cloned from the first remaining record and removed entities are dropped from
+  the table. The panel shows template refs, resolves entity names to scene
+  entities for viewport selection, and lists references including cutscene
+  events/scripts. Cutscene `EventScript`/`Event`/`Body` references are
   ported as `CutsceneScript`/`CutsceneEvent`/`CutsceneBody` over parsed
   cutscene bodies and shown in the panel. `AssetLibrary::build_template_records`
   indexes the full pack-driven template records (chunk, name, global id, model

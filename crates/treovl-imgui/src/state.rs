@@ -424,6 +424,12 @@ pub(crate) struct MapEditorState {
     pub(crate) pos_buf: [f32; 3],
     pub(crate) error: Option<String>,
     pub(crate) dirty: bool,
+    /// Names changed in this session, keyed by entity id.
+    pub(crate) renamed: std::collections::HashMap<u32, String>,
+    /// Entity ids added in this session.
+    pub(crate) added: Vec<u32>,
+    /// Entity ids removed in this session.
+    pub(crate) removed: Vec<u32>,
     /// OMP bytes before each save, newest last.
     pub(crate) undo_stack: Vec<Vec<u8>>,
     /// OMP bytes restored by redo, newest last.

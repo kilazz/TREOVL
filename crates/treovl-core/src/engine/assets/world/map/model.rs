@@ -50,6 +50,8 @@ pub struct Entity {
     pub template_id: u32,
     pub script_name: String,
     pub display_name: String,
+    /// OMP field 11: `(dependency index, object index)` of the template.
+    pub template_ref: Option<(u32, u32)>,
     pub destructible_prop: bool,
     pub family: u8,
     pub target: u32,

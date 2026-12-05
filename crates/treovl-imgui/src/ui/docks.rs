@@ -1138,7 +1138,7 @@ pub(crate) fn draw_docked_workspace(
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Map") {
-                    draw_map_panel(ui, loaded_level, map_editor);
+                    draw_map_panel(ui, loaded_level, map_editor, entities, actions);
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Material Editor") {
@@ -2450,6 +2450,8 @@ fn draw_map_panel(
     ui: &Ui,
     loaded_level: Option<&PathBuf>,
     state: &mut crate::state::MapEditorState,
+    entities: &[SceneEntity],
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
 ) {
     let Some(path) = loaded_level else {
         ui.text_disabled("No level loaded");
@@ -2500,7 +2502,7 @@ fn draw_map_panel(
     if let Some(err) = &state.error {
         ui.text_colored([0.9, 0.35, 0.35, 1.0], err);
     }
-    ui.text_disabled("Positions are written to the OMP; names and added/removed entities stay in this session.");
+    ui.text_disabled("Names, positions, added and removed entities are written to the OMP; a new entity clones the first existing record.");
 
     let Some(map) = &state.map else {
         ui.text_disabled("Failed to parse map");
@@ -2542,17 +2544,30 @@ fn draw_map_panel(
         if let Some(e) = map.entity(id) {
             state.name_buf = e.display_name.clone();
             state.pos_buf = [e.position.x, e.position.y, e.position.z];
+            select_in_viewport(&e.display_name, entities, actions);
         }
     }
 
     if let Some(id) = state.selected {
         ui.separator();
         ui.text(format!("Entity #{id}"));
-        ui.input_text("Name (session)##map_entity_name", &mut state.name_buf)
+        if let Some(entity) = state.map.as_ref().and_then(|m| m.entity(id)) {
+            if let Some((dep, object)) = entity.template_ref {
+                ui.text(format!(
+                    "Template: dependency {dep}, object {object} (field 11)"
+                ));
+            }
+            ui.text(format!("Family: {:?}", entity.family()));
+        }
+        ui.input_text("Name##map_entity_name", &mut state.name_buf)
             .build();
         ui.input_float("X##map_entity_x", &mut state.pos_buf[0]);
         ui.input_float("Y##map_entity_y", &mut state.pos_buf[1]);
         ui.input_float("Z##map_entity_z", &mut state.pos_buf[2]);
+        if ui.button("Select in viewport") {
+            select_in_viewport(&state.name_buf, entities, actions);
+        }
+        ui.same_line();
         if ui.button("Apply") {
             let name = state.name_buf.clone();
             let pos = treovl_core::engine::math::Vector3 {
@@ -2560,10 +2575,18 @@ fn draw_map_panel(
                 y: state.pos_buf[1],
                 z: state.pos_buf[2],
             };
+            let old_name = state
+                .map
+                .as_ref()
+                .and_then(|m| m.entity(id))
+                .map(|e| e.display_name.clone());
             if let Some(map) = state.map.as_mut() {
                 map.rename_entity(id, &name);
                 map.move_entity(id, pos);
                 state.dirty = true;
+            }
+            if old_name.as_deref() != Some(name.as_str()) {
+                state.renamed.insert(id, name);
             }
         }
         ui.same_line();
@@ -2571,6 +2594,12 @@ fn draw_map_panel(
             if let Some(map) = state.map.as_mut() {
                 map.remove_entity(id);
                 state.dirty = true;
+            }
+            state.renamed.remove(&id);
+            if let Some(pos) = state.added.iter().position(|a| *a == id) {
+                state.added.remove(pos);
+            } else {
+                state.removed.push(id);
             }
             state.selected = None;
         }
@@ -2606,6 +2635,7 @@ fn draw_map_panel(
         };
         if let Some(map) = state.map.as_mut() {
             let id = map.insert_entity(entity);
+            state.added.push(id);
             state.selected = Some(id);
             state.name_buf = "new_entity".into();
             state.pos_buf = [0.0; 3];
@@ -2619,6 +2649,9 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     state.selected = None;
     state.dirty = false;
     state.error = None;
+    state.renamed.clear();
+    state.added.clear();
+    state.removed.clear();
     let data = match std::fs::read(path) {
         Ok(data) => data,
         Err(err) => {
@@ -2664,6 +2697,26 @@ fn write_map_bytes(
 }
 
 fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) {
+    let names = state.renamed.clone();
+    let removed = state.removed.clone();
+    let added = {
+        let Some(map) = &state.map else {
+            return;
+        };
+        state
+            .added
+            .iter()
+            .filter_map(|id| {
+                map.entity(*id).map(|e| {
+                    (
+                        *id,
+                        e.display_name.clone(),
+                        [e.position.x, e.position.y, e.position.z],
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
     let positions = {
         let Some(map) = &state.map else {
             return;
@@ -2679,7 +2732,16 @@ fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) 
             return;
         }
     };
-    match treovl_core::engine::assets::map::pack_omp_with_positions(&current, &positions) {
+    let repacked = match treovl_core::engine::assets::map::pack_omp_with_entity_edits(
+        &current, &names, &added, &removed,
+    ) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            state.error = Some(err.to_string());
+            return;
+        }
+    };
+    match treovl_core::engine::assets::map::pack_omp_with_positions(&repacked, &positions) {
         Ok(packed) => {
             state.undo_stack.push(current);
             state.redo_stack.clear();
@@ -2710,5 +2772,15 @@ fn redo_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     }
     if !write_map_bytes(state, path, &next) {
         state.redo_stack.push(next);
+    }
+}
+
+fn select_in_viewport(
+    name: &str,
+    entities: &[SceneEntity],
+    actions: &Rc<RefCell<Vec<GuiAction>>>,
+) {
+    if let Some(index) = entities.iter().position(|e| e.name == name) {
+        actions.borrow_mut().push(GuiAction::SelectEntity(index));
     }
 }
