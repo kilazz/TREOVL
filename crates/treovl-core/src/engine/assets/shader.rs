@@ -17,8 +17,8 @@ pub fn is_include(class: u32) -> bool {
 }
 
 /// D3D9 shader stage. TowerHeart `shader::Stage`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShaderStage { Vertex, Pixel }
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ShaderStage { #[default] Vertex, Pixel }
 
 pub fn stage_name(stage: ShaderStage) -> &'static str {
     match stage { ShaderStage::Vertex => "vertex", ShaderStage::Pixel => "pixel" }
@@ -894,6 +894,90 @@ pub fn parse_constant_table(data: &[u8]) -> Result<ConstantTable> {
     Ok(table)
 }
 
+/// Header and counts of a D3D9 token stream. TowerHeart `shader::ByteCode`;
+/// input/sampler declarations are not modelled here.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShaderByteCode {
+    pub stage: ShaderStage,
+    pub major: u8,
+    pub minor: u8,
+    pub constant_table: Option<ConstantTable>,
+    pub instructions: u32,
+    pub texture_loads: u32,
+}
+
+impl ShaderByteCode {
+    pub fn profile(&self) -> String {
+        let prefix = match self.stage { ShaderStage::Vertex => "vs", ShaderStage::Pixel => "ps" };
+        format!("{}_{}_{}", prefix, self.major, self.minor)
+    }
+}
+
+/// Read a shader token stream: version, CTAB comment, instruction counts.
+/// TowerHeart `shader::parseByteCode` (declarations aside).
+pub fn parse_shader_bytecode(tokens: &[u8]) -> Result<ShaderByteCode> {
+    if tokens.len() < 8 || !tokens.len().is_multiple_of(4) {
+        bail!("a token stream holds whole tokens and at least a version and an end");
+    }
+    let version = u32_at(tokens, 0)?;
+    let kind = (version >> 16) as u16;
+    if kind != 0xFFFE && kind != 0xFFFF {
+        bail!("not a shader token stream: no version token in front");
+    }
+    let mut out = ShaderByteCode {
+        stage: if kind == 0xFFFE { ShaderStage::Vertex } else { ShaderStage::Pixel },
+        major: ((version >> 8) & 0xFF) as u8,
+        minor: (version & 0xFF) as u8,
+        ..Default::default()
+    };
+    let mut at = 4usize;
+    let mut ended = false;
+    while at + 4 <= tokens.len() {
+        let token = u32_at(tokens, at)?;
+        at += 4;
+        if token == 0x0000_FFFF {
+            ended = true;
+            break;
+        }
+        let opcode = (token & 0xFFFF) as u16;
+        if opcode == 0xFFFE {
+            let length = ((token >> 16) & 0x7FFF) as usize * 4;
+            if at + length > tokens.len() {
+                bail!("comment block runs past the end of the token stream");
+            }
+            let body = &tokens[at..at + length];
+            if body.len() >= 4 && &body[..4] == b"CTAB" {
+                out.constant_table = Some(parse_constant_table(&body[4..])?);
+            }
+            at += length;
+            continue;
+        }
+        let mut parameters = ((token >> 24) & 0xF) as usize;
+        if out.major < 2 {
+            parameters = 0;
+            while at + parameters * 4 + 4 <= tokens.len()
+                && (u32_at(tokens, at + parameters * 4)? & 0x8000_0000) != 0
+            {
+                parameters += 1;
+            }
+        }
+        if at + parameters * 4 > tokens.len() {
+            bail!("instruction runs past the end of the token stream");
+        }
+        if opcode != 31 && opcode != 81 && opcode != 47 && opcode != 48 {
+            out.instructions += 1;
+            if matches!(opcode, 66 | 93 | 95) {
+                out.texture_loads += 1;
+            }
+        }
+        at += parameters * 4;
+    }
+    if !ended {
+        bail!("token stream has no end token");
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod towerheart_shader_names_tests {
     use super::*;
@@ -914,7 +998,7 @@ mod towerheart_shader_names_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_constant_table, sanitize_hlsl_for_fxc};
+    use super::{ShaderStage, parse_constant_table, parse_shader_bytecode, sanitize_hlsl_for_fxc};
 
     #[test]
     fn collapses_a_single_member_struct_array() {
@@ -1002,5 +1086,20 @@ mod tests {
         assert_eq!(constant.register_index, 19);
         assert_eq!(constant.type_.parameter_type, 3);
         assert_eq!(constant.type_.columns, 3);
+    }
+
+    #[test]
+    fn parses_shader_token_stream() {
+        let mut tokens = Vec::new();
+        tokens.extend_from_slice(&0xFFFE0200u32.to_le_bytes()); // vs_2_0
+        tokens.extend_from_slice(&0u32.to_le_bytes()); // opcode 0, no parameters
+        tokens.extend_from_slice(&66u32.to_le_bytes()); // texld, no parameters
+        tokens.extend_from_slice(&0x0000_FFFFu32.to_le_bytes()); // end
+        let code = parse_shader_bytecode(&tokens).unwrap();
+        assert_eq!(code.stage, ShaderStage::Vertex);
+        assert_eq!(code.profile(), "vs_2_0");
+        assert_eq!(code.instructions, 2);
+        assert_eq!(code.texture_loads, 1);
+        assert!(parse_shader_bytecode(&[0u8; 8]).is_err());
     }
 }
