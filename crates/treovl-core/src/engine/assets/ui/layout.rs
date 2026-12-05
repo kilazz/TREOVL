@@ -171,6 +171,43 @@ fn number(fields: &[(u32, Vec<u8>)], id: u32) -> i32 {
         .unwrap_or(0)
 }
 
+/// A reference block of a control: `{20 -> chunk, 21 -> name}` (a picture,
+/// model or animation record of a pack), `{21 -> name}` (a named picture), or
+/// `{20 -> text}` (the text of a label/button). TowerHeart `ui::Reference`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UiReference {
+    pub chunk: String,
+    pub name: String,
+    pub has_chunk: bool,
+    pub has_name: bool,
+}
+
+/// Parse a control reference from a field payload. Refuses anything but ids
+/// 20/21 of printable text, matching TowerHeart `readReference`.
+pub fn parse_reference(payload: &[u8]) -> Result<UiReference> {
+    let (_, entries) = parse_chunk_elements(payload)?;
+    if entries.is_empty() || entries.len() > 2 {
+        bail!("a reference holds no more than two fields");
+    }
+    let mut out = UiReference::default();
+    for (id, data) in entries {
+        let text = read_length_prefixed_string(&data)
+            .ok_or_else(|| anyhow::anyhow!("reference field {id} is not text"))?;
+        match id {
+            20 if !out.has_chunk => {
+                out.chunk = text;
+                out.has_chunk = true;
+            }
+            21 if !out.has_name => {
+                out.name = text;
+                out.has_name = true;
+            }
+            other => bail!("duplicate or unknown reference field {other}"),
+        }
+    }
+    Ok(out)
+}
+
 /// Whether control text is a key of the string tables (`TAG@SCENE@ID`) rather
 /// than a literal. TowerHeart `ui::isTextKey`: at least two `@`.
 pub fn is_text_key(text: &str) -> bool {
@@ -445,5 +482,23 @@ mod tests {
         assert_eq!(picture_standing("Button", 64), "not drawn");
         assert_eq!(picture_standing("Gauge", 65), "not known");
         assert_eq!(picture_standing("Label", 50), "none");
+    }
+
+    #[test]
+    fn parses_control_reference() {
+        use crate::engine::assets::build_chunk_from_elements;
+        let payload = build_chunk_from_elements(
+            true,
+            &[
+                (20, crate::engine::format::write_length_prefixed_string("IMG\\1")),
+                (21, crate::engine::format::write_length_prefixed_string("Panel")),
+            ],
+        );
+        let reference = parse_reference(&payload).unwrap();
+        assert!(reference.has_chunk && reference.has_name);
+        assert_eq!(reference.chunk, "IMG\\1");
+        assert_eq!(reference.name, "Panel");
+        let bad = build_chunk_from_elements(true, &[(22, b"\x01\0\0\0x".to_vec())]);
+        assert!(parse_reference(&bad).is_err());
     }
 }
