@@ -4870,13 +4870,14 @@ Lua dump, not part of it. No chunk differed inside the dump and no call failed.
 `PATH`. Only Bink 1 (`BIKi`) is supported; Bink 2 is refused. The local
 `bin/ffmpeg/` binaries are optional, gitignored, and carry their own LGPL
 obligations — they are not shipped with the source.
-Synthetic constructs outside the shipped scripts are the known edge: `while`,
-`repeat`, `for i=a,b,c`, `if/elseif/else`, `repeat...until` roundtrip exactly,
-but the decompiler rejects `TFORPREP` (for-in) and `CLOSURE` (nested functions
-/ upvalues) because they are not used by Overlord's shipped scripts, reconstructs
-`and/or` imperfectly in one tested case, and the vendored Lua 5.0.3 rejected
-`...` varargs in a named function. The 877-script result above is therefore not
-a claim of universal Lua roundtrip.
+`while`, `repeat`, `for i=a,b,c`, `if/elseif/else`, generic `for` (TFORPREP),
+closures and upvalues, and `and`/`or` (including mixed and parenthesised forms)
+roundtrip exactly. A vararg parameter list (`function f(a, ...)`) roundtrips;
+Lua 5.0 has no `...` expression, the extra arguments are read through the
+implicit `arg` table. The decompiler still refuses `SETTABLE`, `SELF`, `POW`,
+`TAILCALL`, `CLOSE` and `SETLISTO`, which Overlord's shipped scripts do not
+use. The 877-script result above is therefore not a claim of universal Lua
+roundtrip.
 ## 24. Cutscene structure editing
 
 OMP cutscene bodies `(83,6,70,0)`, tracks `(84,6,70,0)` and events

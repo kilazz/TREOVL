@@ -76,7 +76,10 @@ fn round_trips_conditions() {
         "local ok = a == b",
         "local v = a or b",
         "local v = a and b",
-        "local v = not a",
+        "local v = a and b or c",
+        "local v = (a or b) and c",
+        "if a and (b or c) then x = 1 end",
+        "local v = not (a and b)",
     ] {
         round_trip(source);
     }
@@ -102,6 +105,8 @@ fn round_trips_closures() {
         "local function f() return 1 end\nprint(f())",
         "local function f(x) return x + 1 end\nprint(f(2))",
         "print((function(x) return x * 2 end)(5))",
+        "function f(a, ...) return a, arg end
+print(f(1, 2, 3))",
     ] {
         round_trip(source);
     }
