@@ -25,6 +25,262 @@ use std::collections::HashMap;
 use std::time::Instant;
 use texture::RgbaBuffer;
 
+/// Convert TREOVL geometry skin matrices to the renderer's `BonesUniform`.
+///
+/// Geometry stores row-vector matrices with the translation in the last row,
+/// while the mesh shader multiplies `matrix * vec4(position, 1)` and converts
+/// the Z-up chunk space to Y-up before skinning. The conversion transposes the
+/// row-vector matrix and conjugates it with the Z-up -> Y-up axis swap, so the
+/// result can be written into `BonesUniform.matrices` unchanged.
+pub fn geometry_skin_palette(
+    matrices: &[treovl_core::engine::assets::geometry::Mat4],
+) -> Vec<glam::Mat4> {
+    // (x, y, z) -> (x, -z, y): maps Z-up chunk space into the Y-up render space.
+    let axis = glam::Mat4::from_cols_array(&[
+        1.0, 0.0, 0.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, //
+        0.0, -1.0, 0.0, 0.0, //
+        0.0, 0.0, 0.0, 1.0,
+    ]);
+    matrices
+        .iter()
+        .map(|matrix| {
+            let rows = matrix.m;
+            // Column 0 is the original row 0: this is the transpose that turns
+            // the game's row-vector matrix into a column-vector matrix.
+            let column_major = glam::Mat4::from_cols_array(&[
+                rows[0][0], rows[0][1], rows[0][2], rows[0][3],
+                rows[1][0], rows[1][1], rows[1][2], rows[1][3],
+                rows[2][0], rows[2][1], rows[2][2], rows[2][3],
+                rows[3][0], rows[3][1], rows[3][2], rows[3][3],
+            ]);
+            axis * column_major * axis.transpose()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod geometry_palette_tests {
+    use super::geometry_skin_palette;
+    use treovl_core::engine::assets::geometry::Mat4 as GeometryMatrix;
+
+    #[test]
+    fn palette_applies_the_game_translation_in_y_up_space() {
+        let mut matrix = GeometryMatrix::identity();
+        matrix.m[3][0] = 2.0;
+        matrix.m[3][1] = 3.0;
+        matrix.m[3][2] = 4.0;
+        let palette = geometry_skin_palette(&[matrix]);
+        // Z-up (2, 3, 4) becomes Y-up (2, -4, 3).
+        let point = palette[0].transform_point3(glam::Vec3::new(2.0, -4.0, 3.0));
+        assert!((point - glam::Vec3::new(4.0, -8.0, 6.0)).length() < 1e-5);
+    }
+
+    #[test]
+    fn palette_matches_geometry_skinning_for_a_y_up_vertex() {
+        let mut rotation = GeometryMatrix::identity();
+        // 90 degrees around Z in row-vector convention.
+        rotation.m[0][0] = 0.0;
+        rotation.m[0][1] = 1.0;
+        rotation.m[1][0] = -1.0;
+        rotation.m[1][1] = 0.0;
+        rotation.m[3][2] = 5.0;
+        let palette = geometry_skin_palette(&[rotation])[0];
+        // Raw Z-up vertex (x=1, y=0, z=0) -> shader input (1, 0, 0).
+        let skinned = palette.transform_point3(glam::Vec3::new(1.0, 0.0, 0.0));
+        // The same matrix in TREOVL's row-vector form gives (0, 1, 5) Z-up,
+        // which is (0, -5, 1) after the axis swap.
+        assert!((skinned - glam::Vec3::new(0.0, -5.0, 1.0)).length() < 1e-5);
+    }
+
+    fn options(size: (u32, u32)) -> crate::RenderOptions {
+        crate::RenderOptions {
+            is_skinning_enabled: true,
+            show_grid: false,
+            show_axes: false,
+            show_wire: false,
+            show_xray: false,
+            skin_debug: false,
+            smooth_weights: false,
+            shadows: false,
+            ao: false,
+            ssr_strength: 0.0,
+            far_plane: 100.0,
+            skin_debug_bone: None,
+            surface_wire: false,
+            wire_opacity: 1.0,
+            brightness: 1.0,
+            light_set: 0,
+            point_lights: [crate::PointLight::default(); 8],
+            point_light_count: 0,
+            debug_view: 0,
+            size,
+            bounds_min: [-10.0; 3],
+            bounds_max: [10.0; 3],
+            lightmap_uv: [1.0, 1.0, 0.0, 0.0],
+            lightmap_extra: [0.0, 1.0, 0.0, 0.0],
+            mask_debug0: [0.0; 4],
+            mask_debug1: [0.0; 4],
+            tile_debug0: [0.0; 4],
+            tile_debug1: [0.0; 4],
+        }
+    }
+
+    #[test]
+    fn renders_a_gpu_frame_with_a_geometry_skin_palette() {
+        use treovl_core::engine::math::{Vector3, Vector4};
+        use treovl_core::engine::assets::geometry::Mat4 as GeometryMatrix;
+
+        // Match the application's device limits; the CORTAO prepass needs
+        // eight storage textures per compute stage.
+        let instance = wgpu::Instance::default();
+        let adapter = match pollster::block_on(instance.request_adapter(
+            &wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+                apply_limit_buckets: false,
+            },
+        )) {
+            Ok(adapter) => adapter,
+            Err(_) => return, // No GPU adapter in this environment.
+        };
+        if !adapter
+            .features()
+            .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM)
+        {
+            return;
+        }
+        let Ok((device, queue)) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+                required_limits: wgpu::Limits {
+                    max_storage_textures_per_shader_stage: 8,
+                    ..wgpu::Limits::default()
+                },
+                ..Default::default()
+            }))
+        else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+        let positions = [
+            Vector3 { x: -1.0, y: -1.0, z: 0.0 },
+            Vector3 { x: 1.0, y: -1.0, z: 0.0 },
+            Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+        ];
+        let normals = [Vector3 { x: 0.0, y: 0.0, z: 1.0 }; 3];
+        let tangents = [Vector4::default(); 3];
+        let uvs = [treovl_core::engine::math::Vector2::default(); 3];
+        let joints = [[0u16; 4]; 3];
+        let weights = [Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 }; 3];
+        let indices = [0u32, 1, 2];
+        let submesh = crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: true,
+            is_terrain: false,
+            joint_remap: None,
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+        };
+        let camera = crate::ViewportCamera {
+            lighting_mode: 2, // Unlit: the palette result is visible directly.
+            ..Default::default()
+        };
+        let size = (96, 96);
+        let submeshes = [submesh];
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Geometry Palette Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let read = |renderer: &mut crate::WgpuRenderer, matrices: &[GeometryMatrix]| {
+            renderer.render_to_view(
+                &submeshes,
+                &[],
+                &crate::geometry_skin_palette(matrices),
+                options(size),
+                &camera,
+                &view,
+            );
+            let stride = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+                * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Geometry Palette Readback"),
+                size: (stride * size.1) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder = renderer
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("Geometry Palette Readback Encoder"),
+                });
+            encoder.copy_texture_to_buffer(
+                target.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: Some(size.1),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let submission = renderer.queue.submit(std::iter::once(encoder.finish()));
+            let slice = buffer.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            renderer
+                .device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: Some(submission),
+                    timeout: None,
+                })
+                .expect("poll");
+            rx.recv().expect("map channel").expect("map");
+            let data = slice.get_mapped_range().expect("mapped range").to_vec();
+            buffer.unmap();
+            data
+        };
+        let rest = read(&mut renderer, &[GeometryMatrix::identity()]);
+        let mut moved_matrix = GeometryMatrix::identity();
+        moved_matrix.m[3][0] = 1.0;
+        let moved = read(&mut renderer, &[moved_matrix]);
+        assert_eq!(rest.len(), moved.len());
+        assert!(
+            rest != moved,
+            "a geometry skin-matrix translation did not change the GPU frame"
+        );
+    }
+}
+
 use pipelines::{ParticleVertex, Pipelines, create_pipelines};
 use targets::RenderTargetManager;
 use treovl_core::engine::math::{GridVertex, Vector2, Vector3, Vector4};

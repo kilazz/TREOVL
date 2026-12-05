@@ -38,8 +38,12 @@ modeling; not in-engine verified.
   rigid single-bone palettes and inverse-bind weighting. Index validation
   accepts 16-bit (Overlord I) and 32-bit (some Overlord II) triangle lists.
   The engine skinning module poses and skins real shipped character meshes in
-  a test, not only synthetic records. No GPU frame has been rendered from the
-  new path.
+  a test, not only synthetic records. `treovl_render::geometry_skin_palette`
+  transposes the row-vector matrices and conjugates them with the Z-up -> Y-up
+  swap, so geometry pose matrices can be written into `BonesUniform` unchanged;
+  a renderer test renders a real offscreen GPU frame through `render_to_view`
+  with that palette and verifies the translated pose changes the pixels. The
+  interactive scene still evaluates its own NLA palette.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
   TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
   Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full
