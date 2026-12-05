@@ -43,6 +43,23 @@ impl SaveSlot {
     }
 }
 
+/// Meta ints a stage is laid with: the optional slot's meta table, then the
+/// `name=value` pairs over it (TowerHeart `save::metaIntsOf`). An empty slot
+/// path means no file is read; pairs always override slot values.
+pub fn meta_ints_of(
+    slot: Option<&std::path::Path>,
+    pairs: &str,
+) -> Result<crate::engine::assets::world::map::stage::MetaInts> {
+    use crate::engine::assets::world::map::stage::parse_meta_ints;
+    let mut out = match slot {
+        Some(path) => read_slot_file(path)?.meta_ints(),
+        None => Default::default(),
+    };
+    let given = parse_meta_ints(pairs).map_err(anyhow::Error::msg)?;
+    out.extend(given);
+    Ok(out)
+}
+
 const MAX_SLOT_BYTES: u32 = 1 << 20;
 
 /// Values inside slot lists are little-endian; only the leading version word
@@ -178,6 +195,14 @@ pub fn read_slot_file(path: &std::path::Path) -> Result<SaveSlot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn meta_ints_of_applies_pairs_without_a_slot() {
+        let ints = meta_ints_of(None, "A=1,B=-2").unwrap();
+        assert_eq!(ints.get("A"), Some(&1));
+        assert_eq!(ints.get("B"), Some(&-2));
+        assert!(meta_ints_of(None, "A=not-a-number").is_err());
+    }
 
     #[test]
     fn rejects_a_slot_with_a_bad_length() {

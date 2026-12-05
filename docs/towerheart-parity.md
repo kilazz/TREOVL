@@ -76,7 +76,11 @@ Ported: minimal
   cutscene bodies and shown in the panel. `AssetLibrary::build_template_records`
   indexes the full pack-driven template records (chunk, name, global id, model
   refs, distances, scales, state count) by global id.
-- `save` (3): `slot.hpp`. TREOVL save slots; partial.
+- `save` (3): `slot.hpp`. TREOVL save slots (`slotN.osg.tzf` inflate/length,
+  version+magic, meta names/values table, forge upgrades from field 57),
+  `SaveSlot::meta_ints`, `read_slot_file` and `meta_ints_of` (slot meta table
+  then `name=value` pairs). File never written; shipped slot test is ignored
+  unless `TREOVL_TEST_SAVE` is set. Partial.
 - `script` (12): `lua50`, `compile`, `script_calls`, `script_index`,
   `template_index`. TREOVL Lua 5.0.3 compiler + structured decompiler + 
   `lua-calls`; **not full source-level**. Structured roundtrips cover generic
