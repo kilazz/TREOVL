@@ -761,6 +761,139 @@ pub fn shader_name_from_filename(file_name: &str) -> Option<String> {
     }
 }
 
+/// Type of a D3DXSHADER constant. TowerHeart `shader::ConstantType`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ConstantType {
+    pub parameter_class: u16,
+    pub parameter_type: u16,
+    pub rows: u16,
+    pub columns: u16,
+    pub elements: u16,
+    pub members: Vec<StructMember>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StructMember {
+    pub name: String,
+    pub type_: ConstantType,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Constant {
+    pub name: String,
+    pub register_set: u16,
+    pub register_index: u16,
+    pub register_count: u16,
+    pub type_: ConstantType,
+    pub default_value: Vec<f32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ConstantTable {
+    pub version: u32,
+    pub creator: String,
+    pub target: String,
+    pub flags: u32,
+    pub constants: Vec<Constant>,
+}
+
+impl ConstantTable {
+    pub fn find(&self, name: &str) -> Option<&Constant> {
+        self.constants.iter().find(|constant| constant.name == name)
+    }
+}
+
+fn u32_at(data: &[u8], at: usize) -> Result<u32> {
+    data.get(at..at + 4)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_le_bytes)
+        .ok_or_else(|| anyhow!("shader constant table runs past the end"))
+}
+
+fn u16_at(data: &[u8], at: usize) -> Result<u16> {
+    data.get(at..at + 2)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u16::from_le_bytes)
+        .ok_or_else(|| anyhow!("shader constant table runs past the end"))
+}
+
+fn cstring_at(data: &[u8], at: u32) -> Result<String> {
+    let start = at as usize;
+    let bytes = data.get(start..).ok_or_else(|| anyhow!("string runs past the table"))?;
+    let end = bytes.iter().position(|byte| *byte == 0).ok_or_else(|| anyhow!("unterminated string"))?;
+    Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
+}
+
+fn read_type(data: &[u8], at: u32, depth: u8) -> Result<ConstantType> {
+    if depth > 8 {
+        bail!("shader constant type nests too deep");
+    }
+    let at = at as usize;
+    let member_count = u16_at(data, at + 10)? as usize;
+    let member_info = u32_at(data, at + 12)? as usize;
+    let mut type_ = ConstantType {
+        parameter_class: u16_at(data, at)?,
+        parameter_type: u16_at(data, at + 2)?,
+        rows: u16_at(data, at + 4)?,
+        columns: u16_at(data, at + 6)?,
+        elements: u16_at(data, at + 8)?,
+        members: Vec::new(),
+    };
+    for index in 0..member_count {
+        let member_at = member_info + index * 8;
+        type_.members.push(StructMember {
+            name: cstring_at(data, u32_at(data, member_at)?)?,
+            type_: read_type(data, u32_at(data, member_at + 4)?, depth + 1)?,
+        });
+    }
+    Ok(type_)
+}
+
+/// Parse the CTAB comment body (the bytes after the `CTAB` tag). TowerHeart
+/// `shader::parseConstantTable`.
+pub fn parse_constant_table(data: &[u8]) -> Result<ConstantTable> {
+    let size = u32_at(data, 0)?;
+    if size < 28 {
+        bail!("constant table header of {size} bytes is too small");
+    }
+    let count = u32_at(data, 12)?;
+    if count > 4096 {
+        bail!("constant table claims {count} constants");
+    }
+    let info_at = u32_at(data, 16)? as usize;
+    let mut table = ConstantTable {
+        version: u32_at(data, 8)?,
+        creator: cstring_at(data, u32_at(data, 4)?)?,
+        flags: u32_at(data, 20)?,
+        target: cstring_at(data, u32_at(data, 24)?)?,
+        constants: Vec::new(),
+    };
+    for index in 0..count as usize {
+        let at = info_at + index * 20;
+        let type_offset = u32_at(data, at + 12)?;
+        let default_at = u32_at(data, at + 16)?;
+        let register_count = u16_at(data, at + 8)?;
+        let mut constant = Constant {
+            name: cstring_at(data, u32_at(data, at)?)?,
+            register_set: u16_at(data, at + 4)?,
+            register_index: u16_at(data, at + 6)?,
+            register_count,
+            type_: read_type(data, type_offset, 0)?,
+            default_value: Vec::new(),
+        };
+        if default_at != 0 {
+            for float in 0..register_count as usize * 4 {
+                let bytes = data
+                    .get(default_at as usize + float * 4..default_at as usize + float * 4 + 4)
+                    .ok_or_else(|| anyhow!("constant default value runs past the table"))?;
+                constant.default_value.push(f32::from_le_bytes(bytes.try_into()?));
+            }
+        }
+        table.constants.push(constant);
+    }
+    Ok(table)
+}
+
 #[cfg(test)]
 mod towerheart_shader_names_tests {
     use super::*;
@@ -781,7 +914,7 @@ mod towerheart_shader_names_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_hlsl_for_fxc;
+    use super::{parse_constant_table, sanitize_hlsl_for_fxc};
 
     #[test]
     fn collapses_a_single_member_struct_array() {
@@ -828,5 +961,46 @@ mod tests {
         assert!(out.contains("struct2 PL[5] : register(c21);"));
         assert!(out.contains("PL[0].Pos"));
         assert!(out.contains("PL[1].Color"));
+    }
+
+    #[test]
+    fn parses_constant_table() {
+        let mut table = vec![0u8; 96];
+        let put32 = |at: usize, value: u32, buf: &mut Vec<u8>| {
+            buf[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        };
+        let put16 = |at: usize, value: u16, buf: &mut Vec<u8>| {
+            buf[at..at + 2].copy_from_slice(&value.to_le_bytes());
+        };
+        put32(0, 28, &mut table);
+        put32(4, 28, &mut table); // creator
+        put32(8, 0xFFFE0200, &mut table);
+        put32(12, 1, &mut table); // one constant
+        put32(16, 44, &mut table); // info offset
+        put32(20, 8, &mut table); // row-major
+        put32(24, 36, &mut table); // target
+        table[28..36].copy_from_slice(b"creator\0");
+        table[36..43].copy_from_slice(b"vs_2_0\0");
+        put32(44, 64, &mut table); // name
+        put16(48, 2, &mut table); // Float4
+        put16(50, 19, &mut table);
+        put16(52, 1, &mut table);
+        put32(56, 72, &mut table); // type info
+        put32(60, 0, &mut table); // no default
+        table[64..70].copy_from_slice(b"Light\0");
+        put16(72, 1, &mut table); // Vector
+        put16(74, 3, &mut table); // Float
+        put16(76, 1, &mut table); // rows
+        put16(78, 3, &mut table); // columns
+        put16(80, 1, &mut table); // elements
+        let parsed = parse_constant_table(&table).unwrap();
+        assert_eq!(parsed.target, "vs_2_0");
+        assert_eq!(parsed.creator, "creator");
+        assert_eq!(parsed.version, 0xFFFE0200);
+        let constant = parsed.find("Light").unwrap();
+        assert_eq!(constant.register_set, 2);
+        assert_eq!(constant.register_index, 19);
+        assert_eq!(constant.type_.parameter_type, 3);
+        assert_eq!(constant.type_.columns, 3);
     }
 }
