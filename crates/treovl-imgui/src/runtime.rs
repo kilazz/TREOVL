@@ -534,21 +534,33 @@ impl AppHandler {
 
         // Load a mesh queued from the Inspector.
         let mut load_msg: Option<String> = None;
-        if let Some(path) = app.pending_mesh.take()
-            && let Ok(bytes) = std::fs::read(&path)
-        {
-            let loaded = app
-                .scene
-                .as_mut()
-                .and_then(|s| s.load_mesh(device, queue, &bytes, Some(&path)).ok());
-            if loaded.is_some() {
+        if let Some(path) = app.pending_mesh.take() {
+            let is_pack = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("prp"));
+            let loaded = if is_pack {
+                app.scene
+                    .as_mut()
+                    .and_then(|s| s.load_geometry_pack(&path).ok())
+            } else {
+                std::fs::read(&path).ok().and_then(|bytes| {
+                    app.scene
+                        .as_mut()
+                        .and_then(|s| s.load_mesh(device, queue, &bytes, Some(&path)).ok())
+                        .map(|vertices| (vertices, String::new()))
+                })
+            };
+            if let Some((vertices, model)) = loaded {
                 app.viewport.skeleton_target = 0;
                 app.rig_dirty = false;
+                load_msg = Some(if is_pack {
+                    format!("[+] Loaded geometry {model}: {vertices} vertices from {}", path.display())
+                } else {
+                    format!("[+] Loaded mesh: {vertices} vertices from {}", path.display())
+                });
+            } else {
+                load_msg = Some("[!] Mesh load failed".to_string());
             }
-            load_msg = Some(match loaded {
-                Some(v) => format!("[+] Loaded mesh: {} vertices from {}", v, path.display()),
-                None => "[!] Mesh load failed".to_string(),
-            });
         }
         if let Some(m) = load_msg {
             app.log(m);
@@ -1118,7 +1130,11 @@ impl AppHandler {
         if selected != app.last_loaded_selection {
             if let Some(idx) = selected {
                 if let Some(r) = resources_snapshot.get(idx) {
-                    if r.kind_name.to_lowercase().contains("mesh") {
+                    if r.kind_name.to_lowercase().contains("mesh")
+                        || std::path::Path::new(&r.path)
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("prp"))
+                    {
                         app.pending_mesh = Some(PathBuf::from(&r.path));
                     }
                 }

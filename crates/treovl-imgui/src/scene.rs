@@ -19,7 +19,14 @@ use anyhow::Result;
 use treovl_core::engine::assets::animation::{
     AnimationClip, ObjectBone, compute_skinning_matrices,
 };
+use std::path::Path;
+use std::sync::Arc;
+
 use treovl_core::engine::assets::collision::{OrientedBoundingBox, parse_collision_boxes};
+use treovl_core::engine::assets::geometry::{
+    Animation as GeometryAnimation, DanglingReference, GeometryLoader, Mesh as GeometryMesh,
+    Pack, Skeleton as GeometrySkeleton, bind as bind_geometry, pose_skeleton, skin_palette,
+};
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::GridVertex;
 use treovl_core::engine::math::Vector3;
@@ -97,6 +104,15 @@ pub struct CharacterPart {
     pub enabled: bool,
 }
 
+/// A model animated by the ported geometry loader: the skeleton, one clip and
+/// the raw meshes whose `skin_ids`/inverse-bind blocks build the GPU palette.
+struct GeometryRig {
+    skeleton: GeometrySkeleton,
+    animation: GeometryAnimation,
+    bind: Vec<i32>,
+    meshes: Vec<Arc<GeometryMesh>>,
+}
+
 /// World-space skin matrices for one animated level actor at `time`.
 /// Frame state kept on the ImGui side (the original renderer owns camera/opts).
 pub struct SceneRenderer {
@@ -109,6 +125,9 @@ pub struct SceneRenderer {
     level_parts: Vec<LevelPart>,
     /// NLA track stack. Index 0 is Body, index 1 is FaceFX by default.
     tracks: Vec<NlaTrack>,
+    /// Set when the current character was opened from a `.prp` through the
+    /// geometry loader; its palette replaces the NLA evaluation.
+    geometry_rig: Option<GeometryRig>,
     rig_bones: Vec<ObjectBone>,
     rig_name: String,
     hdri_name: Option<String>,
@@ -207,6 +226,7 @@ impl SceneRenderer {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
@@ -221,6 +241,7 @@ impl SceneRenderer {
                 NlaTrack::new(0, "Body", [0.30, 0.65, 1.0, 1.0]),
                 NlaTrack::new(1, "FaceFX", [1.0, 0.70, 0.25, 1.0]),
             ],
+            geometry_rig: None,
             rig_bones: Vec::new(),
             rig_name: String::new(),
             hdri_name: None,
@@ -560,6 +581,7 @@ impl SceneRenderer {
     }
     /// Replace the whole character stack.
     pub fn set_parts(&mut self, parts: Vec<CharacterPart>) {
+        self.geometry_rig = None;
         self.mesh_palette = parts
             .iter()
             .find(|p| p.enabled)
@@ -573,6 +595,7 @@ impl SceneRenderer {
     }
 
     pub fn clear_parts(&mut self) {
+        self.geometry_rig = None;
         self.parts.clear();
         self.dirty = true;
         self.renderer.invalidate_temporal();
@@ -842,6 +865,7 @@ impl SceneRenderer {
     }
 
     pub fn load_default_cube(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue) {
+        self.geometry_rig = None;
         self.mesh = None;
         self.has_custom_mesh = false;
         self.bounds_min = [-1.0; 3];
@@ -875,6 +899,7 @@ impl SceneRenderer {
             self.mask_tex = mask;
         }
         let mesh = treovl_core::engine::assets::mesh::extract_mesh_geometry(chunk)?;
+        self.geometry_rig = None;
         if mesh.positions.is_empty() || mesh.indices.is_empty() {
             anyhow::bail!("empty mesh");
         }
@@ -911,6 +936,252 @@ impl SceneRenderer {
         self.mesh = Some(mesh);
         self.dirty = true;
         Ok(verts)
+    }
+
+    /// Open a shipped `.prp` and load its first model through the ported
+    /// geometry loader. The model's meshes become character parts and its
+    /// skeleton/clip drive the GPU palette instead of the NLA tracks.
+    pub fn load_geometry_pack(&mut self, pack_path: &Path) -> Result<(usize, String)> {
+        use anyhow::Context;
+        let resources = pack_path
+            .parent()
+            .context("pack path has no Resources folder")?;
+        let mut packs = vec![Pack::open_prp(pack_path).context("open primary pack")?];
+        if let Ok(entries) = std::fs::read_dir(resources) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path == pack_path
+                    || !path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("prp"))
+                {
+                    continue;
+                }
+                if let Ok(pack) = Pack::open_prp(&path) {
+                    packs.push(pack);
+                }
+            }
+        }
+        let loader = GeometryLoader::from_installation(packs, DanglingReference::MatchByName);
+        let mut chosen = None;
+        for loc in loader.models() {
+            let Some(record) = loader.record(&loc) else {
+                continue;
+            };
+            let chunk = record.chunk.clone();
+            let Ok(model) = loader.load_model(&chunk) else {
+                continue;
+            };
+            if model.skeleton.is_none()
+                || !model.meshes.iter().any(|slot| {
+                    slot.mesh
+                        .as_ref()
+                        .is_some_and(|mesh| !mesh.vertices.is_empty() && !mesh.indices.is_empty())
+                })
+            {
+                continue;
+            }
+            chosen = Some((chunk, model));
+            break;
+        }
+        let (model_chunk, model) = chosen.context("no skinned model in the pack")?;
+        let skeleton = model.skeleton.clone().context("model has no skeleton")?;
+
+        let mut animation = GeometryAnimation::default();
+        let mut bind = Vec::new();
+        for animation_chunk in &model.animations {
+            let Ok(candidate) = loader.load_animation(animation_chunk) else {
+                continue;
+            };
+            let candidate_bind = bind_geometry(&candidate, &skeleton);
+            if candidate_bind.iter().any(|index| *index >= 0) {
+                animation = candidate;
+                bind = candidate_bind;
+                break;
+            }
+        }
+
+        let project = pack_path
+            .ancestors()
+            .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir());
+        let mut parts = Vec::new();
+        let mut raw_meshes = Vec::new();
+        let mut bmin = [f32::INFINITY; 3];
+        let mut bmax = [f32::NEG_INFINITY; 3];
+        let mut vertex_count = 0usize;
+        for slot in &model.meshes {
+            let Some(mesh) = slot.mesh.clone() else {
+                continue;
+            };
+            if mesh.vertices.is_empty() || mesh.indices.is_empty() {
+                continue;
+            }
+            let chunk_bytes = loader
+                .locate(&mesh.chunk)
+                .and_then(|loc| loader.record(&loc))
+                .and_then(|record| record.bytes().ok());
+            let (texture, normal_texture, mask_texture) = resolve_smart_textures_for_mesh(
+                project,
+                &mesh.chunk,
+                chunk_bytes.as_deref(),
+            );
+            let mut positions = Vec::with_capacity(mesh.vertices.len());
+            let mut normals = Vec::with_capacity(mesh.vertices.len());
+            let mut tangents = Vec::with_capacity(mesh.vertices.len());
+            let mut uvs = Vec::with_capacity(mesh.vertices.len());
+            let mut joints = Vec::with_capacity(mesh.vertices.len());
+            let mut weights = Vec::with_capacity(mesh.vertices.len());
+            for vertex in &mesh.vertices {
+                positions.push(vertex.position);
+                normals.push(vertex.normal);
+                tangents.push(vertex.tangent);
+                uvs.push(vertex.uv);
+                joints.push(vertex.bone_index.map(u16::from));
+                weights.push(treovl_core::engine::math::Vector4 {
+                    x: vertex.bone_weight[0],
+                    y: vertex.bone_weight[1],
+                    z: vertex.bone_weight[2],
+                    w: vertex.bone_weight[3],
+                });
+                for (axis, value) in [vertex.position.x, vertex.position.y, vertex.position.z]
+                    .into_iter()
+                    .enumerate()
+                {
+                    bmin[axis] = bmin[axis].min(value);
+                    bmax[axis] = bmax[axis].max(value);
+                }
+            }
+            vertex_count += positions.len();
+            let attribute_names = mesh
+                .layout
+                .attributes
+                .iter()
+                .map(|attribute| format!("usage {} type {}", attribute.usage, attribute.ty))
+                .collect();
+            parts.push(CharacterPart {
+                name: slot.name.clone(),
+                mesh_path: mesh.chunk.clone(),
+                mesh: RenderSubmesh {
+                    name: slot.name.clone(),
+                    rest_positions: positions,
+                    rest_normals: normals,
+                    rest_tangents: tangents,
+                    joints,
+                    weights,
+                    bones: Vec::new(),
+                    indices: mesh.indices.clone(),
+                    uvs,
+                    texture: texture.map(|t| Arc::new((t.width, t.height, t.rgba))),
+                    normal_texture: normal_texture.map(|t| Arc::new((t.width, t.height, t.rgba))),
+                    mask_texture: mask_texture.map(|t| Arc::new((t.width, t.height, t.rgba))),
+                    has_skin_data: mesh.skinned || !mesh.skin_ids.is_empty(),
+                    is_terrain: false,
+                    stride: mesh.layout.stride as usize,
+                    attribute_names,
+                    palette_names: Vec::new(),
+                    aux_block_ids: Vec::new(),
+                    auxiliary_matrix_count: mesh.inverse_bind.len(),
+                    deform_centers: Vec::new(),
+                },
+                rig: None,
+                rig_name: String::new(),
+                enabled: true,
+            });
+            raw_meshes.push(mesh);
+        }
+        if parts.is_empty() {
+            anyhow::bail!("model {model_chunk} has no renderable meshes");
+        }
+        self.mesh = None;
+        self.parts = parts;
+        self.mesh_palette.clear();
+        self.rig_bones.clear();
+        self.rig_name = format!(
+            "Geometry Rig ({} bones, {})",
+            skeleton.bones.len(),
+            model.name
+        );
+        self.duration = (animation.duration_us as f32 / 1_000_000.0).max(1.0 / 30.0);
+        self.frame_rate = animation.fps.unwrap_or(30.0);
+        self.time = 0.0;
+        self.playing = !animation.tracks.is_empty();
+        self.bounds_min = bmin;
+        self.bounds_max = bmax;
+        self.camera.target = Vector3 {
+            x: (bmin[0] + bmax[0]) * 0.5,
+            y: (bmin[1] + bmax[1]) * 0.5,
+            z: (bmin[2] + bmax[2]) * 0.5,
+        };
+        self.geometry_rig = Some(GeometryRig {
+            skeleton,
+            animation,
+            bind,
+            meshes: raw_meshes,
+        });
+        self.has_custom_mesh = true;
+        self.selected = true;
+        self.reset_object();
+        self.renderer.invalidate_temporal();
+        self.dirty = true;
+        Ok((vertex_count, format!("{} ({model_chunk})", model.name)))
+    }
+
+    /// GPU palette and per-part joint remaps from the geometry skeleton pose.
+    fn geometry_palette(&self) -> Option<(Vec<glam::Mat4>, Vec<Vec<u16>>)> {
+        let rig = self.geometry_rig.as_ref()?;
+        let time_us = (self.time.max(0.0) * 1_000_000.0) as u64;
+        let worlds = pose_skeleton(&rig.skeleton, &rig.animation, &rig.bind, time_us);
+        let mut matrices = Vec::new();
+        let mut remaps = Vec::with_capacity(rig.meshes.len());
+        for mesh in &rig.meshes {
+            let row_palette = skin_palette(mesh, &rig.skeleton, &worlds);
+            let offset = matrices.len();
+            remaps.push(
+                (0..row_palette.len())
+                    .map(|slot| (offset + slot) as u16)
+                    .collect(),
+            );
+            matrices.extend(treovl_render::geometry_skin_palette(&row_palette));
+        }
+        Some((matrices, remaps))
+    }
+
+    /// Skeleton overlay for the geometry rig, in renderer Y-up space.
+    fn geometry_bone_lines(&self) -> Vec<GridVertex> {
+        let Some(rig) = self.geometry_rig.as_ref() else {
+            return Vec::new();
+        };
+        let time_us = (self.time.max(0.0) * 1_000_000.0) as u64;
+        let worlds = pose_skeleton(&rig.skeleton, &rig.animation, &rig.bind, time_us);
+        let mut lines = Vec::new();
+        for (index, bone) in rig.skeleton.bones.iter().enumerate() {
+            if bone.parent < 0 || bone.parent as usize >= worlds.len() {
+                continue;
+            }
+            let mut from = [0.0; 3];
+            let mut to = [0.0; 3];
+            for (slot, matrix) in [&worlds[index], &worlds[bone.parent as usize]]
+                .into_iter()
+                .enumerate()
+            {
+                let point = [matrix[3][0], matrix[3][1], matrix[3][2]];
+                let yup = [point[0], -point[2], point[1]];
+                if slot == 0 {
+                    from = yup;
+                } else {
+                    to = yup;
+                }
+            }
+            lines.push(GridVertex {
+                position: from,
+                color: [0.25, 0.85, 1.0, 1.0],
+            });
+            lines.push(GridVertex {
+                position: to,
+                color: [0.25, 0.85, 1.0, 1.0],
+            });
+        }
+        lines
     }
 
     pub fn load_texture(

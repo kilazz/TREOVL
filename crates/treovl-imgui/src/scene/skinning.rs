@@ -494,6 +494,124 @@ mod tests {
     };
 
     #[test]
+    fn loads_a_shipped_character_through_the_geometry_loader() {
+        let resources = treovl_base::data::test_game_root().join("Resources");
+        let pack_path = resources.join("Character Beetle.prp");
+        if !pack_path.exists() {
+            return;
+        }
+        let instance = wgpu::Instance::default();
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: None,
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        })) else {
+            return;
+        };
+        if !adapter
+            .features()
+            .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM)
+        {
+            return;
+        }
+        let Ok((device, queue)) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+            required_limits: wgpu::Limits {
+                max_storage_textures_per_shader_stage: 8,
+                ..wgpu::Limits::default()
+            },
+            ..Default::default()
+        })) else {
+            return;
+        };
+        let mut scene = crate::scene::SceneRenderer::new(
+            &device,
+            queue.clone(),
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            128,
+            128,
+        );
+        let (vertices, model) = scene
+            .load_geometry_pack(&pack_path)
+            .expect("geometry character");
+        assert!(vertices > 0, "{model} loaded no vertices");
+        assert!(!scene.parts.is_empty(), "{model} loaded no parts");
+        let (rest, remaps) = scene.geometry_palette().expect("geometry palette");
+        assert!(!rest.is_empty());
+        assert_eq!(remaps.len(), scene.parts.len());
+        assert!(rest.iter().all(|matrix| matrix.is_finite()));
+        let duration = scene.timeline().2.max(0.1);
+        scene.set_time(duration * 0.5);
+        let (posed, _) = scene.geometry_palette().expect("posed palette");
+        assert!(
+            rest != posed,
+            "{model} did not animate its geometry palette"
+        );
+
+        // Render the loaded character twice through the app's GPU path and
+        // check that the geometry pose actually changes the pixels.
+        let read = |scene: &crate::scene::SceneRenderer| {
+            let (width, height) = (scene.width, scene.height);
+            let stride = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+                * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Geometry Character Readback"),
+                size: (stride * height) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Geometry Character Readback Encoder"),
+            });
+            encoder.copy_texture_to_buffer(
+                scene.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: Some(height),
+                    },
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let submission = queue.submit(std::iter::once(encoder.finish()));
+            let slice = buffer.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: Some(submission),
+                    timeout: None,
+                })
+                .expect("poll");
+            rx.recv().expect("map channel").expect("map");
+            let data = slice.get_mapped_range().expect("mapped range").to_vec();
+            buffer.unmap();
+            data
+        };
+        scene.playing = false;
+        scene.set_time(0.0);
+        scene.render(&device, &queue, 0.0);
+        let rest_pixels = read(&scene);
+        scene.set_time(scene.timeline().2 * 0.5);
+        scene.render(&device, &queue, 0.0);
+        let posed_pixels = read(&scene);
+        assert_eq!(rest_pixels.len(), posed_pixels.len());
+        assert!(
+            rest_pixels != posed_pixels,
+            "{model} did not change a GPU frame through the geometry palette"
+        );
+    }
+
+    #[test]
     fn geometry_pose_and_skinning_run_on_a_shipped_character() {
         let resources = treovl_base::data::test_game_root().join("Resources");
         let mut packs = Vec::new();

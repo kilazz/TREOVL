@@ -38,7 +38,21 @@ impl SceneRenderer {
         let mut part_mats: Option<Vec<glam::Mat4>> = None;
         let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
-        if has_parts && self.skinning && !anim_bones.is_empty() {
+        if has_parts
+            && self.skinning
+            && let Some((matrices, remaps)) = self.geometry_palette()
+        {
+            // Geometry-loaded characters skip the NLA evaluation: their
+            // palette is `inverseBind * geometry pose` in shader space.
+            part_mats = Some(matrices);
+            part_remaps = remaps.into_iter().map(Some).collect();
+            part_meshes = self
+                .parts
+                .iter()
+                .filter(|part| part.enabled)
+                .map(|part| &part.mesh)
+                .collect();
+        } else if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
             // A part whose bones are not named by any active clip would stay
             // in bind pose while the body animates (typical for a separate
@@ -218,6 +232,9 @@ impl SceneRenderer {
             self.skeleton_target,
         );
         let mut lines = frame.lines;
+        if self.show_bones && self.show_skeleton {
+            lines.extend(self.geometry_bone_lines());
+        }
         lines.extend(self.collision_overlay_lines());
         lines.extend(self.level_overlay_lines());
         // With Skin OFF the mesh must stay in its authored bind pose. Passing

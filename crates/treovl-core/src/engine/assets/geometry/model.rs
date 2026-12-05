@@ -617,23 +617,17 @@ pub fn pose_skeleton(
     worlds
 }
 
-/// Deformed vertex positions in game space: the weighed sum of
-/// `position * inverseBind(entry) * world(bone of entry)`. A rigid mesh
-/// (palette of one, no inverse bind matrices) rides its bone whole, and a mesh
-/// without a palette comes back unchanged.
-pub fn skin_vertices(mesh: &Mesh, skeleton: &Skeleton, worlds: &[Mat4]) -> Vec<Vector3> {
-    if mesh.skin_ids.is_empty() {
-        return mesh.vertices.iter().map(|vertex| vertex.position).collect();
-    }
+/// Per-slot skin matrices for one mesh: `inverseBind[slot] * world(bone)` (or
+/// the world matrix alone for a rigid slot), in the game's row-vector space.
+/// The order matches the mesh's local joint indices.
+pub fn skin_palette(mesh: &Mesh, skeleton: &Skeleton, worlds: &[Mat4]) -> Vec<Mat4> {
     let mut bone_of = std::collections::HashMap::new();
     for (index, bone) in skeleton.bones.iter().enumerate() {
         if bone.skin_id != -1 {
             bone_of.entry(bone.skin_id).or_insert(index);
         }
     }
-
-    let palette: Vec<Mat4> = mesh
-        .skin_ids
+    mesh.skin_ids
         .iter()
         .enumerate()
         .map(|(index, skin_id)| {
@@ -647,7 +641,18 @@ pub fn skin_vertices(mesh: &Mesh, skeleton: &Skeleton, worlds: &[Mat4]) -> Vec<V
                 world
             }
         })
-        .collect();
+        .collect()
+}
+
+/// Deformed vertex positions in game space: the weighed sum of
+/// `position * inverseBind(entry) * world(bone of entry)`. A rigid mesh
+/// (palette of one, no inverse bind matrices) rides its bone whole, and a mesh
+/// without a palette comes back unchanged.
+pub fn skin_vertices(mesh: &Mesh, skeleton: &Skeleton, worlds: &[Mat4]) -> Vec<Vector3> {
+    if mesh.skin_ids.is_empty() {
+        return mesh.vertices.iter().map(|vertex| vertex.position).collect();
+    }
+    let palette = skin_palette(mesh, skeleton, worlds);
 
     if mesh.inverse_bind.is_empty() && palette.len() == 1 {
         return mesh

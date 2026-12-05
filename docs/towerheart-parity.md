@@ -42,8 +42,12 @@ modeling; not in-engine verified.
   transposes the row-vector matrices and conjugates them with the Z-up -> Y-up
   swap, so geometry pose matrices can be written into `BonesUniform` unchanged;
   a renderer test renders a real offscreen GPU frame through `render_to_view`
-  with that palette and verifies the translated pose changes the pixels. The
-  interactive scene still evaluates its own NLA palette.
+  with that palette and verifies the translated pose changes the pixels.
+  Opening a shipped `.prp` (Load Mesh dialog or a `.prp` resource) routes
+  through `SceneRenderer::load_geometry_pack`: the model's meshes become
+  character parts, and the scene builds its GPU palette from
+  `pose_skeleton` + `skin_palette` while that geometry rig is active. Assets
+  opened as single meshes or character assemblies keep the NLA palette.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
   TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
   Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full
