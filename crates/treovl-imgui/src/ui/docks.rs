@@ -2574,6 +2574,27 @@ fn draw_map_panel(
             }
             state.selected = None;
         }
+        if let Some(map) = &state.map {
+            ui.separator();
+            ui.text("References");
+            let index = treovl_core::engine::assets::map::MapScriptIndex::build(map);
+            let refs = treovl_core::engine::assets::map::references_to_in(
+                map,
+                &index,
+                id,
+                &state.bodies,
+            );
+            if refs.is_empty() {
+                ui.text_disabled("None");
+            }
+            for r in refs.iter().take(30) {
+                ui.text(format!(
+                    "{}: {}",
+                    treovl_core::engine::assets::map::reference_kind_name(r.kind),
+                    r.what
+                ));
+            }
+        }
     }
 
     ui.separator();
@@ -2598,13 +2619,18 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     state.selected = None;
     state.dirty = false;
     state.error = None;
-    match std::fs::read(path)
-        .map_err(|e| e.to_string())
-        .and_then(|data| {
-            treovl_core::engine::assets::map::package::parse_omp_map_model(&data)
-                .map_err(|e| e.to_string())
-        }) {
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(err) => {
+            state.map = None;
+            state.bodies.clear();
+            state.error = Some(err.to_string());
+            return;
+        }
+    };
+    match treovl_core::engine::assets::map::package::parse_omp_map_model(&data) {
         Ok(map) => {
+            state.bodies = treovl_core::engine::assets::map::parse_cutscene_bodies(&data);
             state.selected = map.entities().next().map(|e| e.id);
             if let Some(e) = state.selected.and_then(|id| map.entity(id)) {
                 state.name_buf = e.display_name.clone();
@@ -2614,7 +2640,8 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
         }
         Err(err) => {
             state.map = None;
-            state.error = Some(err);
+            state.bodies.clear();
+            state.error = Some(err.to_string());
         }
     }
 }

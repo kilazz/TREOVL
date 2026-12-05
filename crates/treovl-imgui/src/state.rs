@@ -417,6 +417,8 @@ pub(crate) struct MapEditorState {
     /// OMP path the map was parsed from.
     pub(crate) loaded_path: Option<PathBuf>,
     pub(crate) map: Option<treovl_core::engine::assets::map::Map>,
+    /// Cutscene bodies parsed from the same OMP, for reference scanning.
+    pub(crate) bodies: Vec<treovl_core::engine::assets::map::CutsceneBody>,
     pub(crate) selected: Option<u32>,
     pub(crate) name_buf: String,
     pub(crate) pos_buf: [f32; 3],

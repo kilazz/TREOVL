@@ -30,8 +30,10 @@ modeling; not in-engine verified.
   index, references (by id/script/map chunk), template records and script
   hooks. The Map panel edits entity positions and writes them back byte-exactly
   (`pack_omp_with_positions`) with Undo/Redo; renames and added/removed entities
-  are session-only. Cutscene `EventScript`/`Event`/`Body` references and full
-  pack-driven `template_index` are not ported.
+  are session-only. Cutscene `EventScript`/`Event`/`Body` references are
+  ported as `CutsceneScript`/`CutsceneEvent`/`CutsceneBody` over parsed
+  cutscene bodies and shown in the panel. Full pack-driven `template_index`
+  remains a gap.
 - `save` (3): `slot.hpp`. TREOVL save slots; partial.
 - `script` (12): `lua50`, `compile`, `script_calls`, `script_index`,
   `template_index`. TREOVL Lua 5.0.3 compiler + structured decompiler + 

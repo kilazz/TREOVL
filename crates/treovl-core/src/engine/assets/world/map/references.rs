@@ -1,6 +1,7 @@
 //! Map reference helpers ported from TowerHeart
 //! (`src/formats/map/src/references.cpp`).
 
+use crate::engine::assets::world::map::cutscenes::CutsceneBody;
 use crate::engine::assets::world::map::model::{Entity, Map};
 use crate::engine::assets::world::map::script_index::MapScriptIndex;
 
@@ -47,6 +48,9 @@ pub enum ReferenceKind {
     Member,
     Script,
     MapChunk,
+    CutsceneEvent,
+    CutsceneScript,
+    CutsceneBody,
 }
 
 pub fn reference_kind_name(kind: ReferenceKind) -> &'static str {
@@ -56,7 +60,17 @@ pub fn reference_kind_name(kind: ReferenceKind) -> &'static str {
         ReferenceKind::Member => "Member",
         ReferenceKind::Script => "Script",
         ReferenceKind::MapChunk => "MapChunk",
+        ReferenceKind::CutsceneEvent => "CutsceneEvent",
+        ReferenceKind::CutsceneScript => "CutsceneScript",
+        ReferenceKind::CutsceneBody => "CutsceneBody",
     }
+}
+
+/// Whether a script source mentions one of `names` as a whole token.
+fn source_mentions(source: &str, names: &[String]) -> bool {
+    source
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .any(|token| names_one(names, token))
 }
 
 #[derive(Debug, Clone)]
@@ -122,7 +136,72 @@ pub fn carries_id(map: &Map, id: u32) -> bool {
     true
 }
 
+/// Cutscene references to `id`: body centre, event actor and script source.
+pub fn cutscene_references_to(
+    id: u32,
+    target_names: &[String],
+    bodies: &[CutsceneBody],
+) -> Vec<EntityReference> {
+    let mut out = Vec::new();
+    for body in bodies {
+        if names_one(target_names, &body.center_entity) {
+            out.push(EntityReference {
+                kind: ReferenceKind::CutsceneBody,
+                from_entity: id,
+                what: format!(
+                    "body {} centre (field 48)",
+                    if body.name.is_empty() {
+                        body.id.to_string()
+                    } else {
+                        body.name.clone()
+                    }
+                ),
+            });
+        }
+        for track in &body.tracks {
+            for event in &track.events {
+                if names_one(target_names, &event.actor) {
+                    out.push(EntityReference {
+                        kind: ReferenceKind::CutsceneEvent,
+                        from_entity: id,
+                        what: format!(
+                            "event {} of body {} (actor)",
+                            if event.name.is_empty() {
+                                "?".to_string()
+                            } else {
+                                event.name.clone()
+                            },
+                            body.name
+                        ),
+                    });
+                }
+                if let Some(script) = &event.script
+                    && source_mentions(&script.source, target_names)
+                {
+                    out.push(EntityReference {
+                        kind: ReferenceKind::CutsceneScript,
+                        from_entity: id,
+                        what: format!("event script {} of body {}", event.name, body.name),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn references_to(map: &Map, index: &MapScriptIndex, id: u32) -> Vec<EntityReference> {
+    references_to_in(map, index, id, &[])
+}
+
+/// Like [`references_to`], also scanning cutscene bodies for event, script and
+/// body-centre references.
+pub fn references_to_in(
+    map: &Map,
+    index: &MapScriptIndex,
+    id: u32,
+    bodies: &[CutsceneBody],
+) -> Vec<EntityReference> {
     let mut out = Vec::new();
     let Some(target) = entity_with_id(map, id) else {
         return out;
@@ -177,6 +256,7 @@ pub fn references_to(map: &Map, index: &MapScriptIndex, id: u32) -> Vec<EntityRe
             });
         }
     }
+    out.extend(cutscene_references_to(id, &target_names, bodies));
     out
 }
 
@@ -231,6 +311,56 @@ mod tests {
         assert!(carries_id(&map, 7));
         assert!(!carries_id(&map, 99));
     }
+    #[test]
+    fn references_to_cutscene_event_script_and_body() {
+        use crate::engine::assets::world::map::cutscenes::{
+            CutsceneBody, CutsceneEvent, CutsceneScript, CutsceneTrack,
+        };
+        let mut map = Map::default();
+        let e = Entity {
+            id: 9,
+            script_name: "CHEST".to_string(),
+            ..Default::default()
+        };
+        map.groups.push(EntityGroup { entities: vec![e] });
+        let index = MapScriptIndex::build(&map);
+        let body = CutsceneBody {
+            id: 4,
+            name: "CS_TEST".into(),
+            center_entity: "chest".into(),
+            tracks: vec![CutsceneTrack {
+                events: vec![
+                    CutsceneEvent {
+                        actor: "CHEST".into(),
+                        name: "Face".into(),
+                        ..Default::default()
+                    },
+                    CutsceneEvent {
+                        name: "Script".into(),
+                        script: Some(CutsceneScript {
+                            source: "local x = CHEST; chest_2 = 1".into(),
+                            bytecode: Vec::new(),
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let refs = references_to_in(&map, &index, 9, &[body]);
+        assert!(refs.iter().any(|r| r.kind == ReferenceKind::CutsceneBody));
+        assert!(refs.iter().any(|r| r.kind == ReferenceKind::CutsceneEvent));
+        assert!(refs.iter().any(|r| r.kind == ReferenceKind::CutsceneScript));
+        assert_eq!(
+            refs.iter()
+                .filter(|r| r.kind == ReferenceKind::CutsceneScript)
+                .count(),
+            1,
+            "chest_2 is a different token"
+        );
+    }
+
     #[test]
     fn references_to_map_chunk() {
         let mut map = Map::default();
