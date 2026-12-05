@@ -220,6 +220,42 @@ pub fn reference_kind(kind: &str, field_id: u32) -> &'static str {
     }
 }
 
+/// Whether the game draws a picture field of a control class:
+/// `drawn` (frame/ground/picture), `not drawn`, `not known`, `none`.
+/// TowerHeart `ui::pictureStanding`.
+pub fn picture_standing(kind: &str, field_id: u32) -> &'static str {
+    if reference_kind(kind, field_id) != "picture" {
+        return "none";
+    }
+    if kind == "Image" {
+        return "drawn";
+    }
+    let framed = matches!(kind, "Panel" | "Button" | "ListBox" | "Memo" | "Edit");
+    if framed && (field_id == 50 || field_id == 51) {
+        return "drawn";
+    }
+    if drawn_instead(kind, field_id) != 0
+        || (kind == "Button" && (field_id == 64 || field_id == 65))
+    {
+        "not drawn"
+    } else {
+        "not known"
+    }
+}
+
+/// The field the game draws in place of 54/55 of a framed control.
+/// TowerHeart `ui::drawnInstead`.
+pub fn drawn_instead(kind: &str, field_id: u32) -> u32 {
+    if !matches!(kind, "Panel" | "Button" | "ListBox" | "Memo" | "Edit") {
+        return 0;
+    }
+    match field_id {
+        54 => 50,
+        55 => 51,
+        _ => 0,
+    }
+}
+
 fn kind_name(type_id: u32) -> &'static str {
     match type_id & 0xFF {
         4 => "Panel",
@@ -397,5 +433,17 @@ mod tests {
         assert_eq!(reference_kind("Effect", 83), "effect");
         assert_eq!(reference_kind("Image", 50), "picture");
         assert_eq!(reference_kind("Image", 51), "unknown");
+    }
+
+    #[test]
+    fn picture_standing_matches_towerheart() {
+        assert_eq!(picture_standing("Image", 50), "drawn");
+        assert_eq!(picture_standing("Panel", 50), "drawn");
+        assert_eq!(picture_standing("Panel", 54), "not drawn");
+        assert_eq!(drawn_instead("Panel", 54), 50);
+        assert_eq!(drawn_instead("Panel", 55), 51);
+        assert_eq!(picture_standing("Button", 64), "not drawn");
+        assert_eq!(picture_standing("Gauge", 65), "not known");
+        assert_eq!(picture_standing("Label", 50), "none");
     }
 }
