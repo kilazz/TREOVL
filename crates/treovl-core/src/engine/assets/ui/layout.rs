@@ -72,6 +72,49 @@ impl UiControl {
         }
     }
 
+    /// Detailed reason a picture field is or is not drawn, TowerHeart
+    /// `ui::pictureDrawnText`.
+    pub fn picture_drawn_text(&self, id: u32) -> String {
+        let Some(reference) = self.reference(id) else {
+            return "no picture".into();
+        };
+        let _ = reference;
+        match picture_standing(&self.kind, id) {
+            "drawn" => {
+                if self.draws_picture(id) {
+                    let role = if self.kind == "Image" {
+                        "the picture"
+                    } else if id == 50 {
+                        "the frame"
+                    } else {
+                        "the ground"
+                    };
+                    format!("drawn: {role}")
+                } else {
+                    "not drawn: a name alone, the game draws a reference with its chunk".into()
+                }
+            }
+            "not drawn" => {
+                if self.kind == "Button" && (id == 64 || id == 65) {
+                    "not drawn: the highlighted state, which the game shows by the colour of the text".into()
+                } else {
+                    format!("not drawn: the game draws {}", drawn_instead(&self.kind, id))
+                }
+            }
+            "not known" => {
+                let role = if self.kind == "Button" && (id == 77 || id == 78) {
+                    "the selected state"
+                } else if matches!(self.kind.as_str(), "TabControl" | "Gauge" | "VScrollBar" | "HScrollBar") {
+                    "a piece of a control the view does not lay out"
+                } else {
+                    "never seen in a frame of the game"
+                };
+                format!("not known: {role}")
+            }
+            _ => "no picture field".into(),
+        }
+    }
+
     pub fn count(&self) -> usize {
         1 + self.children.iter().map(UiControl::count).sum::<usize>()
     }
@@ -431,6 +474,20 @@ pub fn assign_walks(controls: &mut [UiControl], prefix: &str, parent_field: u32)
     }
 }
 
+/// Full walk of a control, prefixed by the layout walk and optionally ending
+/// in a field id. TowerHeart `ui::layoutWalk`.
+pub fn layout_walk(layout_walk: &str, control: &UiControl, field: Option<u32>) -> String {
+    let mut out = if layout_walk.is_empty() {
+        control.walk.clone()
+    } else {
+        format!("{layout_walk}/{}", control.walk)
+    };
+    if let Some(field) = field {
+        out.push_str(&format!("/{field}"));
+    }
+    out
+}
+
 /// Parse one control record and everything nested in it.
 pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
     let (type_id, fields) = parse_typed_container(bytes)?;
@@ -695,5 +752,13 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(gauge.picture_drawn_word(65), "not known");
+        assert_eq!(panel.picture_drawn_text(50), "drawn: the frame");
+        assert_eq!(panel.picture_drawn_text(54), "not drawn: the game draws 50");
+        assert_eq!(gauge.picture_drawn_text(65), "not known: a piece of a control the view does not lay out");
+        let empty = UiControl { kind: "Panel".into(), ..Default::default() };
+        assert_eq!(empty.picture_drawn_text(50), "no picture");
+        let walk = UiControl { walk: "1/30/#\"Root\"".into(), ..Default::default() };
+        assert_eq!(layout_walk("39/21/#'Win'", &walk, Some(20)), "39/21/#'Win'/1/30/#\"Root\"/20");
+        assert_eq!(layout_walk("", &walk, None), "1/30/#\"Root\"");
     }
 }
