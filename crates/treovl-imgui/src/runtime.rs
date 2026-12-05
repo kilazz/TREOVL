@@ -914,6 +914,7 @@ impl AppHandler {
                 entities: &app.entities,
                 active_entity: app.active_entity,
                 loaded_level: app.loaded_level.as_ref(),
+                map_editor: &mut app.map_editor,
                 level_explorer_filter: &mut app.level_explorer_filter,
                 selected_level_part: &mut app.selected_level_part,
                 level_logic: app.level_logic.as_ref(),

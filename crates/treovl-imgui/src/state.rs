@@ -411,6 +411,19 @@ pub(crate) struct ClassBrowserState {
     pub(crate) tree_view: bool,
 }
 
+/// In-memory state for the Map editor panel.
+#[derive(Default)]
+pub(crate) struct MapEditorState {
+    /// OMP path the map was parsed from.
+    pub(crate) loaded_path: Option<PathBuf>,
+    pub(crate) map: Option<treovl_core::engine::assets::map::Map>,
+    pub(crate) selected: Option<u32>,
+    pub(crate) name_buf: String,
+    pub(crate) pos_buf: [f32; 3],
+    pub(crate) error: Option<String>,
+    pub(crate) dirty: bool,
+}
+
 /// Editor state for the CE-style Material Editor panel.
 #[derive(Default)]
 pub(crate) struct MaterialEditorState {
@@ -458,6 +471,7 @@ pub(crate) struct App {
     pub(crate) camera_input: crate::state::CameraInput,
     /// Last opened OMP path, used by the orientation-slider reload.
     pub(crate) loaded_level: Option<PathBuf>,
+    pub(crate) map_editor: MapEditorState,
     pub(crate) viewport: ViewportSettings,
     pub(crate) scene_tex: Option<dear_imgui_wgpu::ExternalTextureId>,
 
@@ -577,6 +591,7 @@ impl App {
             scene: None,
             camera_input: CameraInput::default(),
             loaded_level: None,
+            map_editor: MapEditorState::default(),
             viewport: ViewportSettings::default(),
             scene_tex: None,
             log: Rc::new(RefCell::new(log)),

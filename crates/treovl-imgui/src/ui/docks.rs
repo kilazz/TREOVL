@@ -911,6 +911,7 @@ pub(crate) fn draw_docked_workspace(
     entities: &[SceneEntity],
     active_entity: Option<usize>,
     loaded_level: Option<&PathBuf>,
+    map_editor: &mut crate::state::MapEditorState,
     level_explorer_filter: &mut String,
     selected_level_part: &mut Option<usize>,
     catalog: &i18n::Catalog,
@@ -1137,7 +1138,7 @@ pub(crate) fn draw_docked_workspace(
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Map") {
-                    draw_map_panel(ui, loaded_level);
+                    draw_map_panel(ui, loaded_level, map_editor);
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Material Editor") {
@@ -2443,31 +2444,164 @@ fn draw_actions_section(
     }
 }
 
-/// Minimal map editor panel: lists entities parsed from the loaded OMP.
-fn draw_map_panel(ui: &Ui, loaded_level: Option<&PathBuf>) {
-    if let Some(path) = loaded_level {
-        ui.text_colored(theme::accent::MINT, path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-        if let Ok(data) = std::fs::read(path)
-            && let Ok(map) = treovl_core::engine::assets::map::package::parse_omp_map_model(&data)
-        {
-            let mut count = 0usize;
-            for g in &map.groups {
-                count += g.entities.len();
-            }
-            ui.text(format!("Entities: {}", count));
-            ui.separator();
-            for g in &map.groups {
-                for e in &g.entities {
-                    ui.text(format!(
-                        "#{} {} @ ({:.1}, {:.1}, {:.1})",
-                        e.id, e.display_name, e.position.x, e.position.y, e.position.z
-                    ));
+/// Map editor panel: parses the loaded OMP, lists entities and edits them in
+/// memory. Edits can be exported as JSON next to the map.
+fn draw_map_panel(
+    ui: &Ui,
+    loaded_level: Option<&PathBuf>,
+    state: &mut crate::state::MapEditorState,
+) {
+    let Some(path) = loaded_level else {
+        ui.text_disabled("No level loaded");
+        return;
+    };
+
+    if state.loaded_path.as_deref() != Some(path.as_path()) {
+        reload_map(state, path);
+    }
+
+    ui.text_colored(
+        theme::accent::MINT,
+        path.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    );
+    if ui.button("Reload") {
+        reload_map(state, path);
+    }
+    ui.same_line();
+    let can_save = state.map.is_some();
+    if can_save
+        && ui.button("Export JSON...")
+        && let Some(target) = crate::dialogs::save_file("Save Map JSON", "json")
+        && let Some(map) = &state.map
+    {
+        match serde_json::to_string_pretty(map) {
+            Ok(text) => {
+                if let Err(err) = std::fs::write(&target, text) {
+                    state.error = Some(err.to_string());
                 }
             }
-        } else {
-            ui.text_disabled("Failed to parse map");
+            Err(err) => state.error = Some(err.to_string()),
         }
-    } else {
-        ui.text_disabled("No level loaded");
+    }
+    if let Some(err) = &state.error {
+        ui.text_colored([0.9, 0.35, 0.35, 1.0], err);
+    }
+
+    let Some(map) = &state.map else {
+        ui.text_disabled("Failed to parse map");
+        return;
+    };
+
+    let mut count = 0usize;
+    for g in &map.groups {
+        count += g.entities.len();
+    }
+    ui.text(format!("Entities: {}  (dirty: {})", count, state.dirty));
+    ui.separator();
+
+    let mut clicked = None;
+    ui.child_window("##map_entities")
+        .size([0.0, 220.0])
+        .build(ui, || {
+        for g in &map.groups {
+            for e in &g.entities {
+                let label = format!(
+                    "#{} {} @ ({:.1}, {:.1}, {:.1})",
+                    e.id, e.display_name, e.position.x, e.position.y, e.position.z
+                );
+                let _id = ui.push_id(e.id as i32);
+                if ui
+                    .selectable_config(&label)
+                    .selected(state.selected == Some(e.id))
+                    .build()
+                {
+                    clicked = Some(e.id);
+                }
+                drop(_id);
+            }
+        }
+    });
+
+    if let Some(id) = clicked {
+        state.selected = Some(id);
+        if let Some(e) = map.entity(id) {
+            state.name_buf = e.display_name.clone();
+            state.pos_buf = [e.position.x, e.position.y, e.position.z];
+        }
+    }
+
+    if let Some(id) = state.selected {
+        ui.separator();
+        ui.text(format!("Entity #{id}"));
+        ui.input_text("Name##map_entity_name", &mut state.name_buf)
+            .build();
+        ui.input_float("X##map_entity_x", &mut state.pos_buf[0]);
+        ui.input_float("Y##map_entity_y", &mut state.pos_buf[1]);
+        ui.input_float("Z##map_entity_z", &mut state.pos_buf[2]);
+        if ui.button("Apply") {
+            let name = state.name_buf.clone();
+            let pos = treovl_core::engine::math::Vector3 {
+                x: state.pos_buf[0],
+                y: state.pos_buf[1],
+                z: state.pos_buf[2],
+            };
+            if let Some(map) = state.map.as_mut() {
+                map.rename_entity(id, &name);
+                map.move_entity(id, pos);
+                state.dirty = true;
+            }
+        }
+        ui.same_line();
+        if ui.button("Delete") {
+            if let Some(map) = state.map.as_mut() {
+                map.remove_entity(id);
+                state.dirty = true;
+            }
+            state.selected = None;
+        }
+    }
+
+    ui.separator();
+    if ui.button("Add Entity") {
+        let entity = treovl_core::engine::assets::map::Entity {
+            display_name: "new_entity".into(),
+            script_name: "new_entity".into(),
+            ..Default::default()
+        };
+        if let Some(map) = state.map.as_mut() {
+            let id = map.insert_entity(entity);
+            state.selected = Some(id);
+            state.name_buf = "new_entity".into();
+            state.pos_buf = [0.0; 3];
+            state.dirty = true;
+        }
+    }
+}
+
+fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
+    state.loaded_path = Some(path.clone());
+    state.selected = None;
+    state.dirty = false;
+    state.error = None;
+    match std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|data| {
+            treovl_core::engine::assets::map::package::parse_omp_map_model(&data)
+                .map_err(|e| e.to_string())
+        }) {
+        Ok(map) => {
+            state.selected = map.entities().next().map(|e| e.id);
+            if let Some(e) = state.selected.and_then(|id| map.entity(id)) {
+                state.name_buf = e.display_name.clone();
+                state.pos_buf = [e.position.x, e.position.y, e.position.z];
+            }
+            state.map = Some(map);
+        }
+        Err(err) => {
+            state.map = None;
+            state.error = Some(err);
+        }
     }
 }
