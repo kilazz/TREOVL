@@ -2502,7 +2502,7 @@ fn draw_map_panel(
     if let Some(err) = &state.error {
         ui.text_colored([0.9, 0.35, 0.35, 1.0], err);
     }
-    ui.text_disabled("Names, positions, added and removed entities are written to the OMP; a new entity clones the first existing record.");
+    ui.text_disabled("Names, positions, added and removed entities are written to the OMP; a new entity is a fresh field-10/11/20/60/61 record.");
 
     let Some(map) = &state.map else {
         ui.text_disabled("Failed to parse map");
@@ -2596,6 +2596,7 @@ fn draw_map_panel(
                 state.dirty = true;
             }
             state.renamed.remove(&id);
+            state.added_templates.remove(&id);
             if let Some(pos) = state.added.iter().position(|a| *a == id) {
                 state.added.remove(pos);
             } else {
@@ -2627,15 +2628,25 @@ fn draw_map_panel(
     }
 
     ui.separator();
+    ui.input_text(
+        "Template global id (empty or 0xFFFFFFFF = none)##map_new_template",
+        &mut state.new_template_id,
+    )
+    .build();
     if ui.button("Add Entity") {
-        let entity = treovl_core::engine::assets::map::Entity {
+        let template = parse_template_global_id(&state.new_template_id);
+        let mut entity = treovl_core::engine::assets::map::Entity {
             display_name: "new_entity".into(),
             script_name: "new_entity".into(),
             ..Default::default()
         };
+        if template != u32::MAX {
+            entity.template_ref = Some((template >> 22, template & 0x003F_FFFF));
+        }
         if let Some(map) = state.map.as_mut() {
             let id = map.insert_entity(entity);
             state.added.push(id);
+            state.added_templates.insert(id, template);
             state.selected = Some(id);
             state.name_buf = "new_entity".into();
             state.pos_buf = [0.0; 3];
@@ -2651,6 +2662,7 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     state.error = None;
     state.renamed.clear();
     state.added.clear();
+    state.added_templates.clear();
     state.removed.clear();
     let data = match std::fs::read(path) {
         Ok(data) => data,
@@ -2712,6 +2724,7 @@ fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) 
                         *id,
                         e.display_name.clone(),
                         [e.position.x, e.position.y, e.position.z],
+                        *state.added_templates.get(id).unwrap_or(&u32::MAX),
                     )
                 })
             })
@@ -2782,5 +2795,22 @@ fn select_in_viewport(
 ) {
     if let Some(index) = entities.iter().position(|e| e.name == name) {
         actions.borrow_mut().push(GuiAction::SelectEntity(index));
+    }
+}
+
+/// Parse a template global id as decimal or `0x` hex; empty/invalid means none.
+fn parse_template_global_id(text: &str) -> u32 {
+    let text = text.trim();
+    if text.is_empty() {
+        return u32::MAX;
+    }
+    let parsed = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        u32::from_str_radix(hex, 16)
+    } else {
+        text.parse::<u32>()
+    };
+    match parsed {
+        Ok(0) | Err(_) => u32::MAX,
+        Ok(value) => value,
     }
 }

@@ -86,12 +86,12 @@ fn offset_in(slice: &[u8], whole: &[u8]) -> usize {
 /// This repacks the entity, spawner and master containers because the
 /// length-prefixed names and entity count change their sizes. All other
 /// fields, element ids and the OMP prefix are preserved. `names` only needs
-/// the entities whose name actually changed. An added entity clones the first
-/// remaining entity record, then overwrites its name and position.
+/// the entities whose name actually changed. Added entities are fresh records
+/// with fields 10/11/20/60/61.
 pub fn pack_omp_with_entity_edits(
     data: &[u8],
     names: &HashMap<u32, String>,
-    added: &[(u32, String, [f32; 3])],
+    added: &[(u32, String, [f32; 3], u32)],
     removed: &[u32],
 ) -> Result<Vec<u8>> {
     use std::collections::HashSet;
@@ -133,14 +133,12 @@ pub fn pack_omp_with_entity_edits(
     let entities = extract_slices_from_table(entity_blob, &entity_table);
 
     let mut new_entities: Vec<(u32, bool, Vec<u8>)> = Vec::with_capacity(entities.len());
-    let mut donor: Option<Vec<u8>> = None;
     for (id, is_large, chunk) in entities {
         if removed.contains(&id) {
             continue;
         }
         let Some(name) = names.get(&id) else {
             new_entities.push((id, is_large, chunk.to_vec()));
-            donor.get_or_insert_with(|| chunk.to_vec());
             continue;
         };
         let (type_id, mut fields) = parse_typed_container(chunk)?;
@@ -150,38 +148,16 @@ pub fn pack_omp_with_entity_edits(
             None => fields.push((60, encoded)),
         }
         let rebuilt = treovl_base::build_typed_container_with_endian(type_id, &fields, entity_endian);
-        donor.get_or_insert_with(|| rebuilt.clone());
         new_entities.push((id, is_large, rebuilt));
     }
-    for (id, name, position) in added {
-        let Some(source) = &donor else {
-            bail!("cannot add entity {id}: the map has no entity to clone");
-        };
-        let (type_id, mut fields) = parse_typed_container(source)?;
-        match fields
-            .iter_mut()
-            .find(|(fid, bytes)| *fid == 20 && bytes.len() >= 12)
-        {
-            Some((_, bytes)) => {
-                for (axis, value) in position.iter().enumerate() {
-                    bytes[axis * 4..axis * 4 + 4].copy_from_slice(&value.to_le_bytes());
-                }
-            }
-            None => {
-                let mut bytes = Vec::with_capacity(12);
-                for value in position {
-                    bytes.extend_from_slice(&value.to_le_bytes());
-                }
-                fields.retain(|(fid, _)| *fid != 20);
-                fields.push((20, bytes));
-            }
-        }
-        let encoded = write_length_prefixed_string(name);
-        match fields.iter_mut().find(|(fid, _)| *fid == 60) {
-            Some((_, bytes)) => *bytes = encoded,
-            None => fields.push((60, encoded)),
-        }
-        let rebuilt = treovl_base::build_typed_container_with_endian(type_id, &fields, entity_endian);
+    for (id, name, position, template_global_id) in added {
+        let rebuilt = crate::engine::assets::world::map::build_entity_record(
+            crate::engine::assets::world::map::ENTITY_TYPE_SPAWNER_NODE,
+            0,
+            *template_global_id,
+            name,
+            *position,
+        );
         new_entities.push((*id, true, rebuilt));
     }
     let elements: Vec<_> = new_entities
@@ -268,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn added_entity_is_cloned_and_removed_entity_disappears() {
+    fn added_entity_is_created_and_removed_entity_disappears() {
         let root = treovl_base::data::test_game_root();
         let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
             return;
@@ -278,7 +254,13 @@ mod tests {
             return;
         };
         let new_id = before.iter().map(|s| s.id).max().unwrap_or(0) + 1;
-        let added = vec![(new_id, "ADDED_ENTITY".to_string(), [4.0, 5.0, 6.0])];
+        let global = 0x1234_5678u32;
+        let added = vec![(
+            new_id,
+            "ADDED_ENTITY".to_string(),
+            [4.0, 5.0, 6.0],
+            global,
+        )];
         let packed = pack_omp_with_entity_edits(
             &data,
             &HashMap::new(),
@@ -295,6 +277,10 @@ mod tests {
             .expect("added entity");
         assert_eq!(added.name, "ADDED_ENTITY");
         assert_eq!(added.position, [4.0, 5.0, 6.0]);
+        assert_eq!(
+            added.template_ref,
+            Some((global >> 22, global & 0x003F_FFFF))
+        );
     }
 
     #[test]

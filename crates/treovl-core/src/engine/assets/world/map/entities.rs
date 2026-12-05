@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 
 use super::types::*;
-use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
+use crate::engine::assets::{build_typed_container, parse_chunk_elements, parse_typed_container};
 use crate::engine::format::{
     extract_elements_from_table, parse_raw_container_table, read_length_prefixed_string,
 };
@@ -93,6 +93,28 @@ fn find_largest_entry_table(slice: &[u8]) -> Vec<(u32, Vec<u8>)> {
     }
 
     Vec::new()
+}
+
+/// Build a fresh placed-entity record: fields 10/61 group, 11 template global
+/// id, 20 position and 60 name. Pass `u32::MAX` for an entity without a
+/// template.
+pub fn build_entity_record(
+    type_id: u32,
+    group: u32,
+    template_global_id: u32,
+    name: &str,
+    position: [f32; 3],
+) -> Vec<u8> {
+    use crate::engine::format::write_length_prefixed_string;
+    let pos: Vec<u8> = position.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let fields = vec![
+        (10, group.to_le_bytes().to_vec()),
+        (11, template_global_id.to_le_bytes().to_vec()),
+        (20, pos),
+        (60, write_length_prefixed_string(name)),
+        (61, group.to_le_bytes().to_vec()),
+    ];
+    build_typed_container(type_id, &fields)
 }
 
 pub fn parse_omp_spawners(chunk_data: &[u8]) -> Vec<OmpSpawner> {

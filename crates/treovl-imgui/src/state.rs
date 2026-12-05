@@ -428,6 +428,10 @@ pub(crate) struct MapEditorState {
     pub(crate) renamed: std::collections::HashMap<u32, String>,
     /// Entity ids added in this session.
     pub(crate) added: Vec<u32>,
+    /// Template global id chosen for each added entity (`u32::MAX` = none).
+    pub(crate) added_templates: std::collections::HashMap<u32, u32>,
+    /// Field for the template global id of the next added entity.
+    pub(crate) new_template_id: String,
     /// Entity ids removed in this session.
     pub(crate) removed: Vec<u32>,
     /// OMP bytes before each save, newest last.
