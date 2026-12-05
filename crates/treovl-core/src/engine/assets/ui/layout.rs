@@ -214,6 +214,63 @@ pub fn is_text_key(text: &str) -> bool {
     text.bytes().filter(|byte| *byte == b'@').count() >= 2
 }
 
+/// Kind of a stored control field, read by its wire shape. TowerHeart
+/// `ui::Field::Kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiFieldKind {
+    Number,
+    Byte,
+    Vec3,
+    Text,
+    Reference,
+    Children,
+    List,
+    Raw,
+}
+
+pub fn field_kind_name(kind: UiFieldKind) -> &'static str {
+    match kind {
+        UiFieldKind::Number => "number",
+        UiFieldKind::Byte => "byte",
+        UiFieldKind::Vec3 => "vec3",
+        UiFieldKind::Text => "text",
+        UiFieldKind::Reference => "reference",
+        UiFieldKind::Children => "children",
+        UiFieldKind::List => "list",
+        UiFieldKind::Raw => "raw",
+    }
+}
+
+/// Classify a control field by shape (TowerHeart `readSimple` + vec3/list
+/// cases): four bytes number, one byte, twelve bytes vec3, printable text,
+/// a 20/21 reference, a wrapped record list for children, another list.
+pub fn field_kind(payload: &[u8], id: u32) -> UiFieldKind {
+    match payload.len() {
+        4 => UiFieldKind::Number,
+        1 => UiFieldKind::Byte,
+        12 => UiFieldKind::Vec3,
+        _ => {
+            if let Some(text) = read_length_prefixed_string(payload)
+                && !text.is_empty()
+                && text.bytes().all(|byte| byte.is_ascii_graphic() || byte == b' ')
+            {
+                return UiFieldKind::Text;
+            }
+            if parse_reference(payload).is_ok() {
+                return UiFieldKind::Reference;
+            }
+            if parse_chunk_elements(payload).is_ok() {
+                return if matches!(id, 20 | 61 | 68) {
+                    UiFieldKind::Children
+                } else {
+                    UiFieldKind::List
+                };
+            }
+            UiFieldKind::Raw
+        }
+    }
+}
+
 /// What a control field's reference points at, from TowerHeart
 /// `ui::referenceKind`: picture, font, text, model, animation, effect, unknown.
 pub fn reference_kind(kind: &str, field_id: u32) -> &'static str {
@@ -500,5 +557,22 @@ mod tests {
         assert_eq!(reference.name, "Panel");
         let bad = build_chunk_from_elements(true, &[(22, b"\x01\0\0\0x".to_vec())]);
         assert!(parse_reference(&bad).is_err());
+    }
+
+    #[test]
+    fn field_kind_follows_wire_shape() {
+        use crate::engine::assets::build_chunk_from_elements;
+        assert_eq!(field_kind(&1i32.to_le_bytes(), 23), UiFieldKind::Number);
+        assert_eq!(field_kind(&[1], 27), UiFieldKind::Byte);
+        assert_eq!(field_kind(&[0u8; 12], 140), UiFieldKind::Vec3);
+        let text = crate::engine::format::write_length_prefixed_string("Continue here");
+        assert_eq!(field_kind(&text, 20), UiFieldKind::Text);
+        let reference = build_chunk_from_elements(
+            true,
+            &[(20, crate::engine::format::write_length_prefixed_string("IMG\\1"))],
+        );
+        assert_eq!(field_kind(&reference, 50), UiFieldKind::Reference);
+        assert_eq!(field_kind_name(UiFieldKind::Reference), "reference");
+        assert_eq!(field_kind(&[0xFF, 0xFE, 0xFD], 999), UiFieldKind::Raw);
     }
 }
