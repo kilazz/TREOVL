@@ -184,6 +184,22 @@ pub struct CutsceneEvent {
     /// Spawn minion: field 31, the player group the event belongs to
     /// (`PLAYER1`). Empty for the other classes.
     pub player: String,
+    /// Animation: field 34, script name of a marker entity the animation
+    /// targets (TowerHeart labels it `target`, hypothesis). Empty otherwise.
+    pub target: String,
+    /// Animation field 35 / spawn field 35: 0, 1 or 2 (TowerHeart: `mode`,
+    /// hypothesis). Zero when absent.
+    pub mode: u32,
+    /// Face: field 33, blend-in time (TowerHeart: `blendIn`, hypothesis).
+    pub blend_in: f32,
+    /// Face: field 34, blend-out time (TowerHeart: `blendOut`, hypothesis).
+    pub blend_out: f32,
+    /// Camera: field 33, field of view in degrees (TowerHeart:
+    /// `fieldOfView`, hypothesis). Zero when absent.
+    pub field_of_view: f32,
+    /// Spawn: field 34, the minion colour/type mask (TowerHeart:
+    /// `minionTypes`, hypothesis). Empty when absent.
+    pub minion_types: Vec<u8>,
     /// Fields not covered by the typed view above, with their wire types.
     pub unmodeled: Vec<CutsceneField>,
 }
@@ -482,34 +498,38 @@ fn event_extra_kind(class: u8, id: u32) -> Option<CutsceneValueKind> {
         return Some(CutsceneValueKind::Lua);
     }
     let kind = match class {
-        event_class::ANIMATION => match id {
-            34 => CutsceneValueKind::Text,
-            35 => CutsceneValueKind::U32,
-            _ => return None,
-        },
-        event_class::FACE => match id {
-            33 | 34 | 36 => CutsceneValueKind::F32,
-            35 => CutsceneValueKind::U8,
-            _ => return None,
-        },
-        event_class::CAMERA => match id {
-            31..=33 => CutsceneValueKind::F32,
-            _ => return None,
-        },
-        event_class::SCRIPT => match id {
-            32 => CutsceneValueKind::Structure,
-            _ => return None,
-        },
-        event_class::SOUND => match id {
-            33 => CutsceneValueKind::U32,
-            _ => return None,
-        },
-        event_class::SPAWN_MINION => match id {
-            31 => CutsceneValueKind::Text,
-            34 => CutsceneValueKind::Structure,
-            35 => CutsceneValueKind::U32,
-            _ => return None,
-        },
+        event_class::ANIMATION => return None,
+        event_class::FACE => {
+            if id == 35 {
+                CutsceneValueKind::U8
+            } else if id == 36 {
+                CutsceneValueKind::F32
+            } else {
+                return None;
+            }
+        }
+        event_class::CAMERA => {
+            if id == 31 || id == 32 {
+                CutsceneValueKind::F32
+            } else {
+                return None;
+            }
+        }
+        event_class::SCRIPT => {
+            if id == 32 {
+                CutsceneValueKind::Structure
+            } else {
+                return None;
+            }
+        }
+        event_class::SOUND => {
+            if id == 33 {
+                CutsceneValueKind::U32
+            } else {
+                return None;
+            }
+        }
+        event_class::SPAWN_MINION => return None,
         _ => return None,
     };
     Some(kind)
@@ -538,7 +558,6 @@ enum CutsceneValueKind {
     I32,
     U32,
     F32,
-    Text,
     Structure,
     Lua,
 }
@@ -564,9 +583,6 @@ fn typed_value(kind: CutsceneValueKind, id: u32, raw: &[u8]) -> CutsceneValue {
         CutsceneValueKind::I32 => read_i32(raw).map_or(CutsceneValue::Bytes, CutsceneValue::I32),
         CutsceneValueKind::U32 => read_u32(raw, 0).map_or(CutsceneValue::Bytes, CutsceneValue::U32),
         CutsceneValueKind::F32 => read_f32(raw).map_or(CutsceneValue::Bytes, CutsceneValue::F32),
-        CutsceneValueKind::Text => {
-            read_length_prefixed_string(raw).map_or(CutsceneValue::Bytes, CutsceneValue::Text)
-        }
         CutsceneValueKind::Structure => list(raw).map_or(CutsceneValue::Bytes, |entries| {
             CutsceneValue::Structure(
                 entries
@@ -640,6 +656,10 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
                 event.subject = field(&inner, 21).map(read_string).unwrap_or_default();
             }
             event.actor = field(fields, 33).map(read_string).unwrap_or_default();
+            event.target = field(fields, 34).map(read_string).unwrap_or_default();
+            event.mode = field(fields, 35)
+                .and_then(|payload| read_u32(payload, 0))
+                .unwrap_or(0);
         }
         event_class::FACE => {
             if let Some(payload) = field(fields, 30)
@@ -648,6 +668,8 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
                 event.subject = field(&inner, 31).map(read_string).unwrap_or_default();
             }
             event.actor = field(fields, 32).map(read_string).unwrap_or_default();
+            event.blend_in = field(fields, 33).and_then(read_f32).unwrap_or(0.0);
+            event.blend_out = field(fields, 34).and_then(read_f32).unwrap_or(0.0);
         }
         event_class::SHAKE => {
             if let Some(payload) = field(fields, 50) {
@@ -665,6 +687,7 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
         }
         event_class::CAMERA => {
             event.camera_id = field(fields, 30).and_then(read_ref).unwrap_or(0);
+            event.field_of_view = field(fields, 33).and_then(read_f32).unwrap_or(0.0);
         }
         event_class::SCRIPT => {
             event.script = field(fields, 30)
@@ -691,6 +714,18 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
             event.subject = field(fields, 30).map(read_string).unwrap_or_default();
             event.actor = field(fields, 36).map(read_string).unwrap_or_default();
             event.player = field(fields, 31).map(read_string).unwrap_or_default();
+            event.target = field(fields, 36).map(read_string).unwrap_or_default();
+            event.mode = field(fields, 35)
+                .and_then(|payload| read_u32(payload, 0))
+                .unwrap_or(0);
+            if let Some(payload) = field(fields, 34)
+                && let Some(entries) = list(payload)
+            {
+                event.minion_types = entries
+                    .into_iter()
+                    .filter_map(|(_, raw)| raw.first().copied())
+                    .collect();
+            }
             event.count = field(fields, 33)
                 .and_then(|payload| payload.first())
                 .copied()
@@ -1187,14 +1222,14 @@ mod tests {
         let event = &track.events[0];
         assert_eq!(
             event.unmodeled.iter().map(|f| f.id).collect::<Vec<_>>(),
-            vec![24, 34, 35]
+            vec![24]
         );
         let CutsceneValue::Lua(block) = &event.unmodeled[0].value else {
             panic!("field 24 is not a Lua block");
         };
         assert_eq!(block.source, "return true");
-        assert_eq!(event.unmodeled[1].value, CutsceneValue::Text("GUARDLEFT".into()));
-        assert_eq!(event.unmodeled[2].value, CutsceneValue::U32(2));
+        assert_eq!(event.target, "GUARDLEFT");
+        assert_eq!(event.mode, 2);
     }
 
     #[test]
@@ -1410,5 +1445,9 @@ mod tests {
         let seqs = parse_cutscene_sequences(&cut);
         assert_eq!(seqs.len(), 1);
         assert!(!seqs[0].rail && seqs[0].id == 3);
+
+
+
     }
+
 }

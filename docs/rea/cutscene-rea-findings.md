@@ -80,15 +80,18 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | any event | 22 | i32 | `2 * index`, `0xFFFFFF` on END |
 | any event | 23 | u8 | `1` on 2 CAMERA and 4 DIALOGUE events |
 | any event | 24 | Lua block, `[0]` on 11 288 events | 4 DIALOGUE events carry `{21 -> source}`, e.g. `if (GetMetaInt(...) == 1) then return true else return false end` |
-| ANIMATION 92 | 34 | string | actor/entity name on 70 events |
-| ANIMATION 92 | 35 | u32 | 0, 1, 2 |
-| FACE 93 | 33, 34, 36 | f32 | 51, 21, 3 events |
+| ANIMATION 92 | 34 | string | `target`: marker entity (ANIMPOINT), hypothesis |
+| ANIMATION 92 | 35 | u32 | `mode`: 0/1/2, hypothesis |
+| FACE 93 | 33 | f32 | `blendIn`: 0/0.1/0.2, hypothesis |
+| FACE 93 | 34 | f32 | `blendOut`: 0/0.1/0.2, hypothesis |
 | FACE 93 | 35 | u8 | `1` on 36 events |
+| FACE 93 | 36 | f32 | 3 events |
 | SHAKE 94 | 50 | `{20 iterations u8, 21 min frequency f32, 22 max frequency f32, 23 min amplitude f32, 24 max amplitude f32, 25 relaxation f32, 26 direction 3×f32, 27 duration f32}` | exact layout of the executable shake table; all 173 shipped shakes parse |
 | FADE 95/104 | 30 | u32 colour | matches `color` |
 | FADE 95/104 | 31 | f32 | duration |
 | CAMERA 96 | 30 | `{10 -> u32 id}` | camera of item 102 |
-| CAMERA 96 | 31, 32, 33 | f32 | 139 / 1 162 / 542 events |
+| CAMERA 96 | 31, 32 | f32 | 139 / 1 162 events |
+| CAMERA 96 | 33 | f32 | `fieldOfView`: 15..80 deg, hypothesis |
 | SCRIPT 97 | 30 | `{21 source, 23 bytecode}` | `script` |
 | SCRIPT 97 | 32 | structure `{30 -> ...}` | 2 302 events; inner payload stays raw |
 | DIALOGUE 99 | 40 | `{20 -> text key}` | subject |
@@ -99,9 +102,9 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | SPAWN 110 | 30 | string | spawn point |
 | SPAWN 110 | 31 | string | player group, `PLAYER1` on all 247 shipped spawn events |
 | SPAWN 110 | 33 | u8 | count |
-| SPAWN 110 | 34 | structure `{20..24}` (inner slots typed as `u8` on the wire) | 247 events |
-| SPAWN 110 | 35 | u32 | 0, 1, 2 |
-| SPAWN 110 | 36 | string | target entity |
+| SPAWN 110 | 34 | structure `{20..24}` | `minionTypes` mask, hypothesis |
+| SPAWN 110 | 35 | u32 | `mode`: 0/1/2, hypothesis |
+| SPAWN 110 | 36 | string | `target`: target entity |
 | CENTER 113 | 50 | string | centre entity |
 | VIDEO 116 | 31 | string | video file |
 | track 84 | 20, 21 | string | title, description |
@@ -121,9 +124,13 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | body 83 | 48 | string | centre entity |
 
 Still unasserted: what the ids mean where the table gives only a type
-(especially body `42/43/45/46/49/51`, animation `34/35`, face `33/34/35/36`,
-camera `31/32/33`, sound `33`, spawn `34/35`) and the inner slots of SPAWN
-`34`. Body `41`, spawn `31/36` and every slot of SHAKE `50` are decoded.
+(especially body `42/43/45/46/49/51`, face `35/36`, camera `31/32`,
+sound `33`). Animation `34/35` (target/mode), face `33/34` (blend in/out),
+camera `33` (field of view), spawn `34/35` (minion types/mode) and spawn
+`36` (target) are now named fields, but their semantics rest on TowerHeart's
+hypothesis-level schema, not on runtime proof. Body `41`, spawn `31` and
+SHAKE `50` are decoded; the inner slots of SPAWN `34` are typed `u8` but
+unnamed.
 
 ## Unknown (not recovered; honest boundary)
 
