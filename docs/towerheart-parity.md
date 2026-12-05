@@ -25,7 +25,13 @@ modeling; not in-engine verified.
 - `map` (21): `map.hpp`, `map_file`, `texture_set`, `quests`, `references`,
   `reach`, `stage`, `slot`, `spreadsheet`, `material_class`. TREOVL OMP terrain
   `0x21`, `0x25`, B1..B4, side atlas, item 120 cutscenes + class49/59 item103,
-  quests; **unknown map fields raw-preserved**, not full parity.
+  quests; **unknown map fields raw-preserved**, not full parity. Ported: minimal
+  `Map`/`Entity` model, placement, environment, texture sets, stage, script
+  index, references (by id/script/map chunk), template records and script
+  hooks. The Map panel edits entity positions and writes them back byte-exactly
+  (`pack_omp_with_positions`) with Undo/Redo; renames and added/removed entities
+  are session-only. Cutscene `EventScript`/`Event`/`Body` references and full
+  pack-driven `template_index` are not ported.
 - `save` (3): `slot.hpp`. TREOVL save slots; partial.
 - `script` (12): `lua50`, `compile`, `script_calls`, `script_index`,
   `template_index`. TREOVL Lua 5.0.3 compiler + structured decompiler + 

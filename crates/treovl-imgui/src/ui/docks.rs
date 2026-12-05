@@ -2485,9 +2485,22 @@ fn draw_map_panel(
             Err(err) => state.error = Some(err.to_string()),
         }
     }
+    ui.same_line();
+    if ui.button("Save to OMP") {
+        save_map_positions(state, path);
+    }
+    ui.same_line();
+    if ui.button("Undo") {
+        undo_map(state, path);
+    }
+    ui.same_line();
+    if ui.button("Redo") {
+        redo_map(state, path);
+    }
     if let Some(err) = &state.error {
         ui.text_colored([0.9, 0.35, 0.35, 1.0], err);
     }
+    ui.text_disabled("Positions are written to the OMP; names and added/removed entities stay in this session.");
 
     let Some(map) = &state.map else {
         ui.text_disabled("Failed to parse map");
@@ -2535,7 +2548,7 @@ fn draw_map_panel(
     if let Some(id) = state.selected {
         ui.separator();
         ui.text(format!("Entity #{id}"));
-        ui.input_text("Name##map_entity_name", &mut state.name_buf)
+        ui.input_text("Name (session)##map_entity_name", &mut state.name_buf)
             .build();
         ui.input_float("X##map_entity_x", &mut state.pos_buf[0]);
         ui.input_float("Y##map_entity_y", &mut state.pos_buf[1]);
@@ -2603,5 +2616,72 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
             state.map = None;
             state.error = Some(err);
         }
+    }
+}
+
+fn write_map_bytes(
+    state: &mut crate::state::MapEditorState,
+    path: &PathBuf,
+    bytes: &[u8],
+) -> bool {
+    match std::fs::write(path, bytes) {
+        Ok(()) => {
+            reload_map(state, path);
+            true
+        }
+        Err(err) => {
+            state.error = Some(err.to_string());
+            false
+        }
+    }
+}
+
+fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) {
+    let positions = {
+        let Some(map) = &state.map else {
+            return;
+        };
+        map.entities()
+            .map(|e| (e.id, [e.position.x, e.position.y, e.position.z]))
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let current = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            state.error = Some(err.to_string());
+            return;
+        }
+    };
+    match treovl_core::engine::assets::map::pack_omp_with_positions(&current, &positions) {
+        Ok(packed) => {
+            state.undo_stack.push(current);
+            state.redo_stack.clear();
+            write_map_bytes(state, path, &packed);
+        }
+        Err(err) => state.error = Some(err.to_string()),
+    }
+}
+
+fn undo_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
+    let Some(previous) = state.undo_stack.pop() else {
+        return;
+    };
+    if let Ok(current) = std::fs::read(path) {
+        state.redo_stack.push(current);
+    }
+    if !write_map_bytes(state, path, &previous) {
+        state.undo_stack.push(previous);
+    }
+}
+
+fn redo_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
+    let Some(next) = state.redo_stack.pop() else {
+        return;
+    };
+    if let Ok(current) = std::fs::read(path) {
+        state.undo_stack.push(current);
+    }
+    if !write_map_bytes(state, path, &next) {
+        state.redo_stack.push(next);
     }
 }
