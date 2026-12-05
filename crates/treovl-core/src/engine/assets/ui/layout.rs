@@ -177,6 +177,49 @@ pub fn is_text_key(text: &str) -> bool {
     text.bytes().filter(|byte| *byte == b'@').count() >= 2
 }
 
+/// What a control field's reference points at, from TowerHeart
+/// `ui::referenceKind`: picture, font, text, model, animation, effect, unknown.
+pub fn reference_kind(kind: &str, field_id: u32) -> &'static str {
+    let picture = |ids: &[u32]| {
+        if ids.contains(&field_id) { "picture" } else { "unknown" }
+    };
+    match kind {
+        "Panel" => picture(&[50, 51, 54, 55]),
+        "Label" => match field_id {
+            50 => "font",
+            54 => "text",
+            _ => "unknown",
+        },
+        "Button" => match field_id {
+            60 => "font",
+            167 => "text",
+            _ => picture(&[50, 51, 54, 55, 57, 64, 65, 77, 78, 168, 169]),
+        },
+        "ListBox" | "Memo" => match field_id {
+            60 => "font",
+            _ => picture(&[50, 51, 54, 55, 67]),
+        },
+        "VScrollBar" | "HScrollBar" => picture(&[50, 53, 55, 56, 61]),
+        "Edit" => match field_id {
+            60 => "font",
+            _ => picture(&[50, 51, 54, 55]),
+        },
+        "Gauge" => picture(&[65, 66, 67]),
+        "Image" => picture(&[50]),
+        "Effect" => if field_id == 83 { "effect" } else { "unknown" },
+        "Model" => match field_id {
+            50 => "animation",
+            51 => "model",
+            _ => "unknown",
+        },
+        "TabControl" => match field_id {
+            54 => "font",
+            _ => picture(&[50, 51, 52, 60]),
+        },
+        _ => "unknown",
+    }
+}
+
 fn kind_name(type_id: u32) -> &'static str {
     match type_id & 0xFF {
         4 => "Panel",
@@ -341,5 +384,18 @@ mod tests {
         assert!(is_text_key("TAG@SCENE@ID"));
         assert!(!is_text_key("TAG@SCENE"));
         assert!(!is_text_key("Continue"));
+    }
+
+    #[test]
+    fn reference_kind_matches_towerheart() {
+        assert_eq!(reference_kind("Label", 50), "font");
+        assert_eq!(reference_kind("Label", 54), "text");
+        assert_eq!(reference_kind("Button", 167), "text");
+        assert_eq!(reference_kind("Button", 77), "picture");
+        assert_eq!(reference_kind("Model", 50), "animation");
+        assert_eq!(reference_kind("Model", 51), "model");
+        assert_eq!(reference_kind("Effect", 83), "effect");
+        assert_eq!(reference_kind("Image", 50), "picture");
+        assert_eq!(reference_kind("Image", 51), "unknown");
     }
 }
