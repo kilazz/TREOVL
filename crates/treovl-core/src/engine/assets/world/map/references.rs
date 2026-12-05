@@ -1,6 +1,8 @@
 //! Map reference helpers ported from TowerHeart
 //! (`src/formats/map/src/references.cpp`).
 
+use crate::engine::assets::logic::lua::model::parse_lua_chunk;
+use crate::engine::assets::logic::lua::script_index::chunk_names;
 use crate::engine::assets::world::map::cutscenes::CutsceneBody;
 use crate::engine::assets::world::map::model::{Entity, Map};
 use crate::engine::assets::world::map::script_index::MapScriptIndex;
@@ -66,6 +68,20 @@ pub fn reference_kind_name(kind: ReferenceKind) -> &'static str {
     }
 }
 
+/// Whether the string constants of a Lua chunk mention one of `names`.
+fn bytecode_mentions(bytecode: &[u8], names: &[String]) -> bool {
+    if bytecode.is_empty() {
+        return false;
+    }
+    let Ok(chunk) = parse_lua_chunk(bytecode) else {
+        return false;
+    };
+    chunk_names(&chunk.main)
+        .strings
+        .iter()
+        .any(|value| names_one(names, value))
+}
+
 /// Whether a script source mentions one of `names` as a whole token.
 fn source_mentions(source: &str, names: &[String]) -> bool {
     source
@@ -104,36 +120,13 @@ fn label(e: &Entity) -> String {
     }
 }
 
+/// Whether the map carries `id` at all: an entity with this id exists.
+///
+/// TowerHeart also checks spawn-group, camera, cutscene and script ids; the
+/// minimal TREOVL model only stores entities and named scripts, so those
+/// record kinds have no id to compare yet.
 pub fn carries_id(map: &Map, id: u32) -> bool {
-    if entity_with_id(map, id).is_none() {
-        return false;
-    }
-    for group in &map.groups {
-        for e in &group.entities {
-            if e.target == id || e.link == id || e.members.contains(&id) {
-                return true;
-            }
-        }
-    }
-    // script names
-    let index = MapScriptIndex::build(map);
-    for i in 0..map.scripts.len() {
-        for m in index.mentions(i) {
-            if m.entities.contains(&id) {
-                return true;
-            }
-        }
-    }
-    // map chunks
-    if let Some(target) = entity_with_id(map, id) {
-        let names = names_of(&target);
-        for chunk in &map.map_chunks {
-            if names_one(&names, chunk) {
-                return true;
-            }
-        }
-    }
-    true
+    entity_with_id(map, id).is_some()
 }
 
 /// Cutscene references to `id`: body centre, event actor and script source.
@@ -160,6 +153,18 @@ pub fn cutscene_references_to(
         }
         for track in &body.tracks {
             for event in &track.events {
+                if let Some(script) = &event.script {
+                    if bytecode_mentions(&script.bytecode, target_names)
+                        || source_mentions(&script.source, target_names)
+                    {
+                        out.push(EntityReference {
+                            kind: ReferenceKind::CutsceneScript,
+                            from_entity: id,
+                            what: format!("script event {} of body {}", event.name, body.name),
+                        });
+                    }
+                    continue;
+                }
                 if names_one(target_names, &event.actor) {
                     out.push(EntityReference {
                         kind: ReferenceKind::CutsceneEvent,
@@ -173,15 +178,6 @@ pub fn cutscene_references_to(
                             },
                             body.name
                         ),
-                    });
-                }
-                if let Some(script) = &event.script
-                    && source_mentions(&script.source, target_names)
-                {
-                    out.push(EntityReference {
-                        kind: ReferenceKind::CutsceneScript,
-                        from_entity: id,
-                        what: format!("event script {} of body {}", event.name, body.name),
                     });
                 }
             }
@@ -210,6 +206,9 @@ pub fn references_to_in(
     // by-id references
     for group in &map.groups {
         for e in &group.entities {
+            if e.id == id {
+                continue;
+            }
             if e.target == id {
                 out.push(EntityReference {
                     kind: ReferenceKind::Target,
@@ -224,11 +223,20 @@ pub fn references_to_in(
                     what: format!("field 70 of {}", label(e)),
                 });
             }
-            if e.members.contains(&id) {
+            let times = e.members.iter().filter(|m| **m == id).count();
+            if times > 0 {
                 out.push(EntityReference {
                     kind: ReferenceKind::Member,
                     from_entity: e.id,
-                    what: format!("field 61/1 of {}", label(e)),
+                    what: format!(
+                        "field 61 of {}{}",
+                        label(e),
+                        if times > 1 {
+                            format!(", {times} times")
+                        } else {
+                            String::new()
+                        }
+                    ),
                 });
             }
         }
@@ -311,6 +319,21 @@ mod tests {
         assert!(carries_id(&map, 7));
         assert!(!carries_id(&map, 99));
     }
+    #[test]
+    fn self_references_are_skipped() {
+        let mut map = Map::default();
+        let e = Entity {
+            id: 5,
+            target: 5,
+            link: 5,
+            members: vec![5],
+            ..Default::default()
+        };
+        map.groups.push(EntityGroup { entities: vec![e] });
+        let index = MapScriptIndex::build(&map);
+        assert!(references_to(&map, &index, 5).is_empty());
+    }
+
     #[test]
     fn references_to_cutscene_event_script_and_body() {
         use crate::engine::assets::world::map::cutscenes::{
