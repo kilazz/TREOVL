@@ -474,6 +474,88 @@ pub fn assign_walks(controls: &mut [UiControl], prefix: &str, parent_field: u32)
     }
 }
 
+/// How two copies of one window differ. TowerHeart `ui::LayoutDifference`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LayoutDifference {
+    pub added: usize,
+    pub removed: usize,
+    pub changed: usize,
+    pub moved: usize,
+    pub reordered: usize,
+}
+
+impl LayoutDifference {
+    pub fn differing(&self) -> usize {
+        self.added + self.removed + self.changed
+    }
+}
+
+fn key_controls<'a>(controls: &'a [UiControl], prefix: &str, out: &mut std::collections::HashMap<String, &'a UiControl>) {
+    let mut seen = std::collections::HashMap::<String, usize>::new();
+    for control in controls {
+        let step = format!("{}:{}", control.parent_field, control.name);
+        let turn = seen.entry(step.clone()).or_default();
+        let key = if *turn == 0 {
+            format!("{prefix}/{step}")
+        } else {
+            format!("{prefix}/{step}#{turn}")
+        };
+        *turn += 1;
+        out.insert(key.clone(), control);
+        key_controls(&control.children, &key, out);
+    }
+}
+
+fn own_fields_eq(a: &UiControl, b: &UiControl) -> bool {
+    a.kind == b.kind
+        && a.name == b.name
+        && a.left == b.left && a.top == b.top && a.width == b.width && a.height == b.height
+        && a.align_width == b.align_width && a.align_height == b.align_height
+        && a.top_offset == b.top_offset && a.bottom_offset == b.bottom_offset
+        && a.left_offset == b.left_offset && a.right_offset == b.right_offset
+        && a.top_percent == b.top_percent && a.bottom_percent == b.bottom_percent
+        && a.left_percent == b.left_percent && a.right_percent == b.right_percent
+        && a.width_percent == b.width_percent && a.height_percent == b.height_percent
+        && a.visible == b.visible && a.depth_order == b.depth_order
+        && a.transparent == b.transparent && a.serial == b.serial
+        && a.tab_order == b.tab_order && a.platforms == b.platforms
+        && a.references == b.references
+}
+
+/// Compare two copies of a window by their control keys. Same-key controls
+/// with different own fields are `changed`; geometry changes are also `moved`.
+/// A different `place` is `reordered`.
+pub fn compare_layouts(first: &UiLayout, second: &UiLayout) -> LayoutDifference {
+    let mut a = std::collections::HashMap::new();
+    let mut b = std::collections::HashMap::new();
+    key_controls(&first.roots, "", &mut a);
+    key_controls(&second.roots, "", &mut b);
+    let mut out = LayoutDifference::default();
+    for (key, left) in &a {
+        let Some(right) = b.get(key) else {
+            out.removed += 1;
+            continue;
+        };
+        if left.place != right.place {
+            out.reordered += 1;
+        }
+        if !own_fields_eq(left, right) {
+            out.changed += 1;
+            if left.left != right.left || left.top != right.top
+                || left.width != right.width || left.height != right.height
+            {
+                out.moved += 1;
+            }
+        }
+    }
+    for key in b.keys() {
+        if !a.contains_key(key) {
+            out.added += 1;
+        }
+    }
+    out
+}
+
 /// Full walk of a control, prefixed by the layout walk and optionally ending
 /// in a field id. TowerHeart `ui::layoutWalk`.
 pub fn layout_walk(layout_walk: &str, control: &UiControl, field: Option<u32>) -> String {
@@ -760,5 +842,26 @@ mod tests {
         let walk = UiControl { walk: "1/30/#\"Root\"".into(), ..Default::default() };
         assert_eq!(layout_walk("39/21/#'Win'", &walk, Some(20)), "39/21/#'Win'/1/30/#\"Root\"/20");
         assert_eq!(layout_walk("", &walk, None), "1/30/#\"Root\"");
+    }
+
+    #[test]
+    fn compare_layouts_counts_changes() {
+        let base = UiLayout {
+            name: "Win".into(),
+            roots: vec![UiControl { name: "A".into(), ..Default::default() }],
+        };
+        let edited = UiLayout {
+            name: "Win".into(),
+            roots: vec![
+                UiControl { name: "A".into(), left: 10, ..Default::default() },
+                UiControl { name: "B".into(), ..Default::default() },
+            ],
+        };
+        let diff = compare_layouts(&base, &edited);
+        assert_eq!(diff.added, 1);
+        assert_eq!(diff.removed, 0);
+        assert_eq!(diff.changed, 1);
+        assert_eq!(diff.moved, 1);
+        assert_eq!(diff.differing(), 2);
     }
 }
