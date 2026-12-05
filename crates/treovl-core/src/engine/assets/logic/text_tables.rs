@@ -696,6 +696,62 @@ pub fn encrypted_text_files(game_root: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Text of a cell as the SpreadsheetML sheets of the game write it.
+/// TowerHeart `text::escapeCellText`: XML entities, LF, NBSP and a hyphen
+/// followed by another hyphen.
+pub fn escape_cell_text(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'&' => out.push_str("&amp;"),
+            b'<' => out.push_str("&lt;"),
+            b'>' => out.push_str("&gt;"),
+            b'"' => out.push_str("&quot;"),
+            b'\n' => out.push_str("&#10;"),
+            b'-' => {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'-' {
+                    out.push_str("&#45;");
+                } else {
+                    out.push('-');
+                }
+            }
+            0xC2 if i + 1 < bytes.len() && bytes[i + 1] == 0xA0 => {
+                out.push_str("&#160;");
+                i += 1;
+            }
+            byte => out.push(byte as char),
+        }
+        i += 1;
+    }
+    out
+}
+
+/// What a cell rewrite did. TowerHeart `text::CellChange`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellChange {
+    Unchanged,
+    Replaced,
+    Written,
+    Inserted,
+    Plain,
+    Emptied,
+    Removed,
+}
+
+pub fn cell_change_name(change: CellChange) -> &'static str {
+    match change {
+        CellChange::Unchanged => "unchanged",
+        CellChange::Replaced => "replaced",
+        CellChange::Written => "written into an empty cell",
+        CellChange::Inserted => "inserted",
+        CellChange::Plain => "made a plain String cell",
+        CellChange::Emptied => "Data element removed",
+        CellChange::Removed => "cell removed",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -836,5 +892,14 @@ mod tests {
             .expect("first key resolves");
         assert!(!table.tag.is_empty());
         assert!(!row.scene.is_empty());
+    }
+
+    #[test]
+    fn escapes_cell_text_like_the_sheets() {
+        assert_eq!(escape_cell_text("A&B <C> \"D\""), "A&amp;B &lt;C&gt; &quot;D&quot;");
+        assert_eq!(escape_cell_text("a\nb"), "a&#10;b");
+        assert_eq!(escape_cell_text("single-hyphen double--dash"), "single-hyphen double&#45;-dash");
+        assert_eq!(escape_cell_text("no\u{00A0}break"), "no&#160;break");
+        assert_eq!(cell_change_name(CellChange::Emptied), "Data element removed");
     }
 }
