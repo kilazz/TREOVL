@@ -98,9 +98,13 @@ Ported: minimal
 - Unknown event/track/body fields are **raw-preserved**; `structural_edit_
   preserves_unknown_raw_fields` proves retained under edit.
 - **No-op byte-exact** holds for every original (short-circuit + shipped scan).
-- **Not** 100% byte-exact after structural edit for **unknown nested wrapper**
-  structure (rebuilt `field30`/`field34` lists, `item120`, etc.). Semantics of
-  unknown ids not asserted. This boundary stays.
+- No-op rebuilds are byte-exact for every shipped map (scan:
+  `FIELD34_REBUILD_MATCH`, `BODY_REBUILD_MATCH`,
+  `ITEM120_REBUILD_MATCH` all equal their totals). Structural edits preserve
+  unknown field ids and their order (`replace_field`), but a rebuilt list
+  reindexes its entries, so byte-exactness is only asserted for the no-op
+  path; edited outputs are not byte-identical to the original by construction.
+  Semantics of unknown ids remain unasserted.
 
 ## In-engine / runtime
 
