@@ -16,7 +16,16 @@ modeling; not in-engine verified.
   `add/remove/edit-table-field` edits; partial semantics (224 shipped effects
   have an empty emitter list; unknown fields stay raw).
 - `geometry` (8): `model.hpp`, `loader`, `placement`, `material_class`.
-  TREOVL mesh/`.PRP`, skeletons, FaceFX; not full geometry parity.
+  TREOVL mesh/`.PRP`, skeletons, FaceFX; not full geometry parity. The
+  geometry loader now has the TowerHeart `Pack`/`PackSource` split (records
+  read their bytes from an unpacked chunk path or memory, and a dangling
+  reference resolves through the installation source), plus real
+  `load_model` / `load_mesh` / `load_skeleton` / `load_material` /
+  `load_animation` parsers over model references, bone maps, material slots,
+  skeletons and animation tracks. Mesh vertex data still comes from the shared
+  mesh parser, so BVH nodes, local-node hierarchies, sprite anchors and vertex
+  colours are not yet filled in; a concrete `PackSource` over the installed
+  packs is still to be built.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
   TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
   Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full

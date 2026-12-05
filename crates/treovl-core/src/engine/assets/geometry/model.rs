@@ -3,6 +3,8 @@
 //! meshes, skeletons, materials and animations exactly as the files store
 //! them. Parsing/loading lives elsewhere; this module is the shared shape.
 
+use std::sync::Arc;
+
 use crate::engine::math::{Vector2, Vector3, Vector4};
 
 /// Coordinate space of stored vertex data.
@@ -306,6 +308,9 @@ pub struct Bone {
     pub translation: Vector3,
     pub rotation: Quat,
     pub skin_id: i32,
+    pub parent: i32,
+    pub next_sibling: i32,
+    pub first_child: i32,
 }
 
 /// Mesh skeleton.
@@ -314,10 +319,19 @@ pub struct Skeleton {
     pub bones: Vec<Bone>,
 }
 
-/// Model mesh slot.
-#[derive(Debug, Clone)]
+/// Model mesh slot: the mesh chunk plus the palette the model puts on it.
+#[derive(Debug, Clone, Default)]
 pub struct ModelMesh {
-    pub mesh: Option<usize>, // index into a mesh store; placeholder
+    pub chunk: String,
+    pub name: String,
+    /// Chunk as stored when the loader substituted a same-named record.
+    pub stored_chunk: String,
+    /// Material override named by the model slot.
+    pub material_chunk: String,
+    /// Bone palette: vertex bone indices select entries here.
+    pub skin_ids: Vec<i32>,
+    /// Attached mesh; `None` when the chunk is out of reach.
+    pub mesh: Option<Arc<Mesh>>,
 }
 
 /// Mesh container (minimal fields; parsing lives elsewhere).
@@ -355,10 +369,93 @@ impl Mesh {
     }
 }
 
-/// Model container (minimal).
+/// Model container.
 #[derive(Debug, Clone, Default)]
 pub struct Model {
+    pub chunk: String,
+    pub name: String,
+    pub skinned: bool,
+    pub scale: Vector3,
     pub meshes: Vec<ModelMesh>,
+    pub skeleton: Option<Skeleton>,
+    /// Animation chunk references, `[]` already substituted.
+    pub animations: Vec<String>,
+    pub bounds: Obb,
+    pub volume_sphere: Sphere,
+}
+
+impl Model {
+    pub fn has_skeleton(&self) -> bool {
+        self.skeleton.is_some()
+    }
+}
+
+/// One texture slot of a material, kept under the field id that held it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextureSlot {
+    pub field: u32,
+    pub chunk: String,
+    pub name: String,
+    /// Stored chunk when the loader resolved the slot by display name.
+    pub stored_chunk: String,
+    /// A record for the chunk was found.
+    pub resolved: bool,
+}
+
+/// Numeric material parameter under its field id.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialScalar {
+    pub field: u32,
+    pub value: f32,
+}
+
+/// Material record: shader class from flag byte 0, texture slots and numbers.
+#[derive(Debug, Clone, Default)]
+pub struct Material {
+    pub chunk: String,
+    pub name: String,
+    pub shader_class: u8,
+    pub flags: Option<u8>,
+    pub textures: Vec<TextureSlot>,
+    pub scalars: Vec<MaterialScalar>,
+}
+
+impl Material {
+    /// The slot of that field id, or `None` when the material leaves it empty.
+    pub fn slot(&self, field: u32) -> Option<&TextureSlot> {
+        self.textures.iter().find(|slot| slot.field == field)
+    }
+
+    pub fn diffuse(&self) -> Option<&TextureSlot> {
+        self.slot(30)
+    }
+}
+
+/// One sparse position key (microseconds plus the local position).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PositionKey {
+    pub time_us: u32,
+    pub value: Vector3,
+}
+
+/// One animated bone: sparse position keys and one rotation per frame.
+#[derive(Debug, Clone, Default)]
+pub struct BoneTrack {
+    pub bone: String,
+    pub duration_us: u64,
+    pub frames_per_us: f32,
+    pub positions: Vec<PositionKey>,
+    pub rotations: Vec<Quat>,
+}
+
+/// Animation record.
+#[derive(Debug, Clone, Default)]
+pub struct Animation {
+    pub chunk: String,
+    pub name: String,
+    pub duration_us: u64,
+    pub fps: Option<f32>,
+    pub tracks: Vec<BoneTrack>,
 }
 
 #[cfg(test)]
