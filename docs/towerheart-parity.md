@@ -22,10 +22,15 @@ modeling; not in-engine verified.
   reference resolves through the installation source), plus real
   `load_model` / `load_mesh` / `load_skeleton` / `load_material` /
   `load_animation` parsers over model references, bone maps, material slots,
-  skeletons and animation tracks. Mesh vertex data still comes from the shared
-  mesh parser, so BVH nodes, local-node hierarchies, sprite anchors and vertex
-  colours are not yet filled in; a concrete `PackSource` over the installed
-  packs is still to be built.
+  skeletons and animation tracks. `Pack::open_prp` indexes the main asset list
+  (top item 26) of a shipped `.prp`/`.psp` by reading its byte ranges, and
+  `GeometryLoader::from_installation` serves chunks from the other packs.
+  Meshes fill BVH nodes and triangle order, local-node hierarchies, sprite
+  anchors, vertex colours, inverse-bind matrices, bone boxes, bounds and the
+  derived placement/space. Tests load real records from
+  `Resources/Character Beetle.prp` (vertices, indices, BVH, local nodes and
+  attached model meshes). Still not ported: skinning/pose helpers and strict
+  declared-stride validation.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
   TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
   Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full

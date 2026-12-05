@@ -43,6 +43,10 @@ pub struct ParsedMeshData {
     pub joints: Vec<[u16; 4]>,
     /// Tangent-frame quaternion from the last 16 bytes of a 53/54-byte vertex.
     pub tangents: Vec<Vector4>,
+    /// Packed vertex colours as stored (blue, green, red, alpha).
+    pub colors: Vec<u32>,
+    /// Sprite anchors (usage 13) on sprite-sheet declarations, empty otherwise.
+    pub sprite_anchors: Vec<Vector3>,
     pub indices: Vec<u32>,
     pub bones: Vec<ObjectBone>,
     pub stride: usize,
@@ -277,6 +281,8 @@ pub fn extract_mesh_geometry_with_endian(
     let mut normals = Vec::with_capacity(vertex_count);
     let mut uvs = Vec::with_capacity(vertex_count);
     let mut tangents = Vec::with_capacity(vertex_count);
+    let mut colors = Vec::with_capacity(vertex_count);
+    let mut sprite_anchors = Vec::new();
     let mut weights = Vec::with_capacity(vertex_count);
     let mut joints = Vec::with_capacity(vertex_count);
 
@@ -303,6 +309,8 @@ pub fn extract_mesh_geometry_with_endian(
             z: 0.0,
             w: 1.0,
         };
+        let mut color = 0xFFFF_FFFFu32;
+        let mut anchor = None;
 
         // Direct Triumph 53/54-byte packed layout parser (Overlord 1 & 2 character/creature meshes)
         if stride == 53 || stride == 54 {
@@ -418,6 +426,23 @@ pub fn extract_mesh_geometry_with_endian(
                             weight_slot += 1;
                         }
                     }
+                    VertexSemantic::Color => {
+                        if attr.byte_size == 4 {
+                            color = u32::from_le_bytes(
+                                vdata[offset..offset + 4].try_into().unwrap_or([0xFF; 4]),
+                            );
+                        }
+                    }
+                    VertexSemantic::SpriteAnchor => {
+                        if attr.byte_size == 12 {
+                            let mut cur = Cursor::new(&vdata[offset..offset + 12]);
+                            anchor = Some(Vector3 {
+                                x: endian.read_f32(&mut cur).unwrap_or(0.0),
+                                y: endian.read_f32(&mut cur).unwrap_or(0.0),
+                                z: endian.read_f32(&mut cur).unwrap_or(0.0),
+                            });
+                        }
+                    }
                     VertexSemantic::BlendIndices => {
                         if attr.byte_size == 4 {
                             let val: [u8; 4] =
@@ -460,6 +485,10 @@ pub fn extract_mesh_geometry_with_endian(
         positions.push(pos);
         normals.push(norm);
         uvs.push(uv);
+        colors.push(color);
+        if let Some(anchor) = anchor {
+            sprite_anchors.push(anchor);
+        }
         if is_skinned {
             weights.push(w_val);
             joints.push(j_val);
@@ -516,6 +545,8 @@ pub fn extract_mesh_geometry_with_endian(
         weights,
         joints,
         tangents,
+        colors,
+        sprite_anchors,
         indices,
         bones,
         stride,

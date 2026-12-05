@@ -10,7 +10,8 @@
 //! parsed from the record containers.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use anyhow::{Context, Result, bail};
@@ -20,8 +21,11 @@ use super::model::{
     PositionKey, Quat, Skeleton, Sphere, TextureSlot, Vertex, VertexAttribute,
 };
 use crate::engine::assets::mesh::extract_mesh_geometry;
-use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
-use crate::engine::format::read_length_prefixed_string;
+use crate::engine::assets::parse_typed_container;
+use crate::engine::container::header::PrpHeader;
+use crate::engine::format::{
+    extract_slices_from_table, parse_raw_container_table, read_length_prefixed_string,
+};
 use crate::engine::math::{Vector3, Vector4};
 
 /// Record class flags understood by this module (TowerHeart recordClass).
@@ -49,6 +53,8 @@ pub struct Record {
     pub name: String,
     pub path: Option<PathBuf>,
     pub data: Option<Vec<u8>>,
+    /// Byte range of the record inside `path` when the record lives in a pack.
+    pub range: Option<(u64, usize)>,
 }
 
 impl Record {
@@ -60,7 +66,17 @@ impl Record {
             .path
             .as_ref()
             .with_context(|| format!("record {} has no chunk file", self.chunk))?;
-        std::fs::read(path).with_context(|| format!("read {}", path.display()))
+        match self.range {
+            Some((offset, len)) => {
+                let mut file = std::fs::File::open(path)
+                    .with_context(|| format!("read {}", path.display()))?;
+                file.seek(SeekFrom::Start(offset))?;
+                let mut bytes = vec![0u8; len];
+                file.read_exact(&mut bytes)?;
+                Ok(bytes)
+            }
+            None => std::fs::read(path).with_context(|| format!("read {}", path.display())),
+        }
     }
 }
 
@@ -88,6 +104,43 @@ impl Pack {
         }
     }
 
+    /// Open a shipped `.prp`/`.psp` and index its main asset list (top item 26).
+    /// Records keep their byte range, so geometry is read from the pack only
+    /// when a loader asks for it.
+    pub fn open_prp(path: &Path) -> Result<Self> {
+        let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+        Self::from_prp_bytes(&bytes, path)
+    }
+
+    /// Parse a pack image already in memory.
+    pub fn from_prp_bytes(bytes: &[u8], path: &Path) -> Result<Self> {
+        let header = PrpHeader::read(bytes)?;
+        if header.magic != "RPK" {
+            bail!("{} has no RPK signature", path.display());
+        }
+        let mut end = bytes.len();
+        if end >= 16 {
+            let first = u32::from_le_bytes(bytes[end - 16..end - 12].try_into().unwrap_or_default());
+            let second = u32::from_le_bytes(bytes[end - 12..end - 8].try_into().unwrap_or_default());
+            if first == 0xDEAD_BEEF && second == 0xFEED_DEAF {
+                end -= 16;
+            }
+        }
+        let body = &bytes[..end];
+        let top = parse_raw_container_table(body, 176, false)
+            .with_context(|| format!("{} top level list is malformed", path.display()))?;
+        let mut records = Vec::new();
+        for (id, _, item) in extract_slices_from_table(body, &top) {
+            if id != 26 {
+                continue;
+            }
+            for (_, _, wrapper) in item_records(item) {
+                parse_wrapper_records(wrapper, body, path, &mut records);
+            }
+        }
+        Ok(Self { records })
+    }
+
     /// Build a `Pack` from unpacked chunk files: the display name is the file
     /// stem, the chunk string is the `identity` key when one is known.
     pub fn from_paths<I>(records: I) -> Self
@@ -103,9 +156,52 @@ impl Pack {
                     name,
                     path: Some(path),
                     data: None,
+                    range: None,
                 })
                 .collect(),
         }
+    }
+}
+
+/// Wrapper list of item 26: each element is a list of records.
+fn item_records(item: &[u8]) -> Vec<(u32, bool, &[u8])> {
+    parse_raw_container_table(item, 0, false)
+        .map(|table| extract_slices_from_table(item, &table))
+        .unwrap_or_default()
+}
+
+fn parse_wrapper_records(wrapper: &[u8], body: &[u8], path: &Path, out: &mut Vec<Record>) {
+    let Ok(table) = parse_raw_container_table(wrapper, 0, false) else {
+        return;
+    };
+    for (_, _, record) in extract_slices_from_table(wrapper, &table) {
+        if record.len() < 5 {
+            continue;
+        }
+        let flag = [record[0], record[1], record[2], record[3]];
+        let Ok(list) = parse_raw_container_table(record, 4, false) else {
+            continue;
+        };
+        let fields = extract_slices_from_table(record, &list);
+        let chunk = fields
+            .iter()
+            .find(|(id, _, _)| *id == 20)
+            .and_then(|(_, _, data)| read_length_prefixed_string(data))
+            .unwrap_or_default();
+        let name = fields
+            .iter()
+            .find(|(id, _, _)| *id == 21)
+            .and_then(|(_, _, data)| read_length_prefixed_string(data))
+            .unwrap_or_default();
+        let offset = (record.as_ptr() as usize - body.as_ptr() as usize) as u64;
+        out.push(Record {
+            chunk,
+            flag,
+            name,
+            path: Some(path.to_path_buf()),
+            data: None,
+            range: Some((offset, record.len())),
+        });
     }
 }
 
@@ -136,6 +232,16 @@ impl Located {
 type ClassCheck = fn(&[u8; 4]) -> bool;
 type PaletteKey = (String, Vec<i32>);
 type RecordFields = Vec<(u32, Vec<u8>)>;
+
+struct IndexedSource {
+    by_chunk: HashMap<String, usize>,
+}
+
+impl PackSource for IndexedSource {
+    fn pack_for(&self, chunk: &str) -> Option<usize> {
+        self.by_chunk.get(chunk).copied()
+    }
+}
 
 pub struct GeometryLoader {
     packs: Vec<Pack>,
@@ -174,6 +280,23 @@ impl GeometryLoader {
     pub fn with_source(mut self, source: Box<dyn PackSource>) -> Self {
         self.source = Some(source);
         self
+    }
+
+    /// A loader over several installed packs: the first pack is the own pack,
+    /// and the rest answer chunks it does not hold, like the installation
+    /// packs behind a `GeometryLoader` in TowerHeart.
+    pub fn from_installation(packs: Vec<Pack>, dangling: DanglingReference) -> Self {
+        let mut by_chunk = HashMap::new();
+        for (index, pack) in packs.iter().enumerate() {
+            for record in &pack.records {
+                if !record.chunk.is_empty() {
+                    by_chunk.entry(record.chunk.clone()).or_insert(index);
+                }
+            }
+        }
+        let mut loader = Self::new(packs, dangling);
+        loader.source = Some(Box::new(IndexedSource { by_chunk }));
+        loader
     }
 
     pub fn packs(&self) -> &[Pack] {
@@ -495,9 +618,11 @@ fn fields_of(bytes: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
 }
 
 fn elements_of(bytes: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
-    parse_chunk_elements(bytes)
-        .map(|(_, elements)| elements)
-        .context("block is not a container list")
+    let table = parse_raw_container_table(bytes, 0, false).context("block is not a container list")?;
+    Ok(extract_slices_from_table(bytes, &table)
+        .into_iter()
+        .map(|(id, _, data)| (id, data.to_vec()))
+        .collect())
 }
 
 fn field(fields: &[(u32, Vec<u8>)], id: u32) -> Option<&[u8]> {
@@ -617,8 +742,85 @@ fn counted_block(data: &[u8], item_size: usize, what: &str) -> Result<(i32, Opti
     Ok((count, Some(bytes.to_vec())))
 }
 
-fn parse_inverse_bind(skin: &[u8], mesh: &mut Mesh) -> Result<()> {
+fn multiply(a: &Mat4, b: &Mat4) -> Mat4 {
+    let mut out = Mat4::default();
+    for (row, values) in out.m.iter_mut().enumerate() {
+        for (col, value) in values.iter_mut().enumerate() {
+            *value = (0..4).map(|k| a[row][k] * b[k][col]).sum();
+        }
+    }
+    out
+}
+
+fn nearly(a: &Mat4, b: &Mat4) -> bool {
+    (0..4).all(|row| (0..4).all(|col| (a[row][col] - b[row][col]).abs() <= 1e-4))
+}
+
+fn skin_to_game() -> Mat4 {
+    let mut out = Mat4::identity();
+    out[1][1] = 0.0;
+    out[1][2] = 1.0;
+    out[2][1] = -1.0;
+    out[2][2] = 0.0;
+    out
+}
+
+/// World matrix of the local node the mesh hangs on: local * world(parent).
+fn node_placement(mesh: &Mesh) -> Mat4 {
+    let mut out = Mat4::identity();
+    let mut index = mesh.local_attach_node;
+    for _ in 0..mesh.local_nodes.len() {
+        if index < 0 || index as usize >= mesh.local_nodes.len() {
+            break;
+        }
+        let node = &mesh.local_nodes[index as usize];
+        out = multiply(&out, &node.matrix);
+        index = node.parent();
+    }
+    out
+}
+
+fn space_of(placement: &Mat4) -> super::model::Space {
+    if nearly(placement, &Mat4::identity()) {
+        super::model::Space::Game
+    } else if nearly(placement, &skin_to_game()) {
+        super::model::Space::Skin
+    } else {
+        super::model::Space::Local
+    }
+}
+
+fn parse_skin_block(skin: &[u8], mesh: &mut Mesh) -> Result<()> {
     let elements = elements_of(skin)?;
+    if let Some(root) = field(&elements, 20).and_then(|data| i32_at(data, 0)) {
+        mesh.local_node_of_mesh = root;
+    }
+    if let Some(attach) = field(&elements, 23).and_then(|data| i32_at(data, 0)) {
+        mesh.local_attach_node = attach;
+    }
+    if let Some(count) = field(&elements, 21).and_then(|data| i32_at(data, 0))
+        && let Some(data) = field(&elements, 22)
+    {
+        if count < 0 || count as usize * 160 != data.len() {
+            bail!("local node buffer holds {} bytes for {count} nodes", data.len());
+        }
+        for index in 0..count as usize {
+            let base = index * 160;
+            let node = &data[base..base + 160];
+            let mut links = [-1i32; 6];
+            for (slot, link) in links.iter_mut().enumerate() {
+                *link = i32_at(node, 136 + slot * 4).unwrap_or(-1);
+            }
+            mesh.local_nodes.push(super::model::LocalNode {
+                name: fixed_string(node, 32),
+                matrix: mat4_at(node, 32).context("local node matrix truncated")?,
+                scale: vec3_at(node, 96).context("local node scale truncated")?,
+                translation: vec3_at(node, 108).context("local node translation truncated")?,
+                rotation: quat_at(node, 120).context("local node rotation truncated")?,
+                links,
+            });
+        }
+    }
     if let Some(matrices) = field(&elements, 24) {
         let (count, data) = counted_block(matrices, 64, "inverse bind")?;
         if let Some(data) = data {
@@ -629,10 +831,60 @@ fn parse_inverse_bind(skin: &[u8], mesh: &mut Mesh) -> Result<()> {
             }
         }
     }
-    if let Some(attach) = field(&elements, 23)
-        && let Some(value) = i32_at(attach, 0)
-    {
-        mesh.local_attach_node = value;
+    if let Some(boxes) = field(&elements, 25) {
+        let (count, data) = counted_block(boxes, 60, "bone box")?;
+        if let Some(data) = data {
+            for index in 0..count as usize {
+                mesh.bone_boxes
+                    .push(obb_at(&data, index * 60).context("bone box truncated")?);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn parse_boxes(data: &[u8], mesh: &mut Mesh) -> Result<()> {
+    let Ok((count, data)) = counted_block(data, 60, "box array") else {
+        return Ok(()); // an unused field stores the one byte empty list
+    };
+    if let Some(data) = data {
+        for index in 0..count as usize {
+            mesh.boxes
+                .push(obb_at(&data, index * 60).context("box truncated")?);
+        }
+    }
+    Ok(())
+}
+
+fn parse_bvh(data: &[u8], mesh: &mut Mesh) -> Result<()> {
+    let elements = elements_of(data)?;
+    let (Some(count), Some(nodes)) = (field(&elements, 20), field(&elements, 21)) else {
+        return Ok(());
+    };
+    let count = i32_at(count, 0).context("hierarchy count truncated")?;
+    if count < 0 || count as usize * 64 != nodes.len() {
+        bail!("hierarchy holds {} bytes for {count} nodes", nodes.len());
+    }
+    for index in 0..count as usize {
+        let base = index * 64;
+        let node = &nodes[base..base + 64];
+        mesh.bvh.nodes.push(super::model::BvhNode {
+            bx: obb_at(node, 0).context("hierarchy box truncated")?,
+            first: u16_at(node, 60).unwrap_or(0),
+            second: u16_at(node, 62).unwrap_or(0),
+        });
+    }
+    if let Some(order) = field(&elements, 22) {
+        let block = elements_of(order)?;
+        if let (Some(triangles), Some(data)) = (field(&block, 22), field(&block, 23)) {
+            let count = i32_at(triangles, 0).context("triangle order count truncated")?;
+            if count < 0 || count as usize * 2 != data.len() {
+                bail!("triangle order holds {} bytes for {count} triangles", data.len());
+            }
+            for index in 0..count as usize {
+                mesh.bvh.order.push(u16_at(data, index * 2).unwrap_or(0));
+            }
+        }
     }
     Ok(())
 }
@@ -685,10 +937,11 @@ pub fn parse_mesh(bytes: &[u8], chunk: &str, name: &str) -> Result<Mesh> {
                 .get(index)
                 .map(|weight| [weight.x, weight.y, weight.z, weight.w])
                 .unwrap_or([1.0, 0.0, 0.0, 0.0]),
-            color: 0xFFFF_FFFF,
+            color: parsed.colors.get(index).copied().unwrap_or(0xFFFF_FFFF),
         });
     }
     mesh.indices = parsed.indices;
+    mesh.sprite_anchors = parsed.sprite_anchors;
 
     let fields = fields_of(bytes)?;
     let geometry = field(&fields, 1).context("mesh record carries no geometry")?;
@@ -700,7 +953,13 @@ pub fn parse_mesh(bytes: &[u8], chunk: &str, name: &str) -> Result<Mesh> {
         mesh.game_bounds = bounds;
     }
     if let Some(skin) = field(&parts, 13) {
-        parse_inverse_bind(skin, &mut mesh)?;
+        parse_skin_block(skin, &mut mesh)?;
+    }
+    if let Some(hierarchy) = field(&parts, 15) {
+        parse_bvh(hierarchy, &mut mesh)?;
+    }
+    if let Some(boxes) = field(&fields, 50) {
+        parse_boxes(boxes, &mut mesh)?;
     }
     if let Some(material) = field(&parts, 18) {
         let (chunk, name) = reference(material);
@@ -713,6 +972,16 @@ pub fn parse_mesh(bytes: &[u8], chunk: &str, name: &str) -> Result<Mesh> {
             radius: f32_at(sphere, 12).unwrap_or(0.0),
         };
     }
+    mesh.placement = if mesh.local_nodes.is_empty() {
+        if mesh.skinned {
+            skin_to_game()
+        } else {
+            Mat4::identity()
+        }
+    } else {
+        node_placement(&mesh)
+    };
+    mesh.space = space_of(&mesh.placement);
     Ok(mesh)
 }
 
@@ -1197,6 +1466,62 @@ mod tests {
         assert_eq!(skeleton.bones[0].name, "Root");
         assert_eq!(skeleton.bones[0].skin_id, 7);
         assert_eq!(skeleton.bones[0].parent, -1);
+    }
+
+    fn shipped_pack(name: &str) -> Option<Pack> {
+        let path = treovl_base::data::test_game_root()
+            .join("Resources")
+            .join(name);
+        if !path.exists() {
+            return None;
+        }
+        Some(Pack::open_prp(&path).expect("shipped pack opens"))
+    }
+
+    #[test]
+    fn opens_shipped_pack_and_loads_real_meshes() {
+        let Some(pack) = shipped_pack("Character Beetle.prp") else {
+            return;
+        };
+        assert!(!pack.records.is_empty(), "pack asset list is empty");
+        let loader = GeometryLoader::from_installation(vec![pack], DanglingReference::MatchByName);
+        let meshes = loader.meshes();
+        assert!(!meshes.is_empty(), "pack holds no mesh records");
+        let mut loaded = 0;
+        let mut bvh_nodes = 0;
+        let mut local_nodes = 0;
+        for loc in meshes.iter().take(20) {
+            let chunk = loader.record(loc).expect("record").chunk.clone();
+            if let Ok(mesh) = loader.load_mesh(&chunk) {
+                assert!(!mesh.vertices.is_empty(), "{chunk} has no vertices");
+                assert!(!mesh.indices.is_empty(), "{chunk} has no indices");
+                assert!(mesh.layout.stride > 0);
+                bvh_nodes += mesh.bvh.nodes.len();
+                local_nodes += mesh.local_nodes.len();
+                loaded += 1;
+            }
+        }
+        assert!(loaded > 0, "no shipped mesh parsed");
+        assert!(bvh_nodes > 0, "no shipped mesh carried a triangle hierarchy");
+        assert!(local_nodes > 0, "no shipped mesh carried local nodes");
+    }
+
+    #[test]
+    fn opens_shipped_pack_and_attaches_model_meshes() {
+        let Some(pack) = shipped_pack("Character Beetle.prp") else {
+            return;
+        };
+        let loader = GeometryLoader::from_installation(vec![pack], DanglingReference::MatchByName);
+        let models = loader.models();
+        assert!(!models.is_empty(), "pack holds no model records");
+        let mut attached = 0;
+        for loc in models.iter().take(8) {
+            let chunk = loader.record(loc).expect("record").chunk.clone();
+            if let Ok(model) = loader.load_model(&chunk) {
+                attached += model.meshes.iter().filter(|slot| slot.mesh.is_some()).count();
+            }
+        }
+        assert!(attached > 0, "no model mesh attached from the shipped pack");
     }
 
     #[test]

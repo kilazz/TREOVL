@@ -238,7 +238,7 @@ pub fn pack_vertex_buffer_preserving_fvf(
                     let j = streams.joints.get(i).copied().unwrap_or([0, 0, 0, 0]);
                     cur_vbuf.write_all(&j[..attr.byte_size.min(4)])?;
                 }
-                VertexSemantic::Unknown => {
+                VertexSemantic::SpriteAnchor | VertexSemantic::Unknown => {
                     let zeroes = vec![0u8; attr.byte_size];
                     cur_vbuf.write_all(&zeroes)?;
                 }

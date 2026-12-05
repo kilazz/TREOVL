@@ -7,6 +7,7 @@ pub enum VertexSemantic {
     TangentQuat,
     BlendWeights,
     BlendIndices,
+    SpriteAnchor,
     Unknown,
 }
 
@@ -30,6 +31,7 @@ impl VertexAttribute {
             0x09 => VertexSemantic::TangentQuat,
             0x0A => VertexSemantic::BlendWeights,
             0x0B => VertexSemantic::BlendIndices,
+            0x0D => VertexSemantic::SpriteAnchor,
             _ => VertexSemantic::Unknown,
         };
 
