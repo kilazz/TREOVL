@@ -1116,9 +1116,109 @@ impl ConsoleHeader {
     }
 }
 
+/// D3D9 opcode spelling. TowerHeart `shader` disassembler `opcodeName`.
+pub fn opcode_name(opcode: u16) -> &'static str {
+    match opcode {
+        0 => "nop", 1 => "mov", 2 => "add", 3 => "sub", 4 => "mad", 5 => "mul",
+        6 => "rcp", 7 => "rsq", 8 => "dp3", 9 => "dp4", 10 => "min", 11 => "max",
+        12 => "slt", 13 => "sge", 14 => "exp", 15 => "log", 16 => "lit", 17 => "dst",
+        18 => "lrp", 19 => "frc", 20 => "m4x4", 21 => "m4x3", 22 => "m3x4", 23 => "m3x3",
+        24 => "m3x2", 25 => "call", 26 => "callnz", 27 => "loop", 28 => "ret",
+        29 => "endloop", 30 => "label", 31 => "dcl", 32 => "pow", 33 => "crs",
+        34 => "sgn", 35 => "abs", 36 => "nrm", 37 => "sincos", 38 => "rep", 39 => "endrep",
+        40 | 41 => "if", 42 => "else", 43 => "endif", 44 | 45 => "break", 46 => "mova",
+        47 => "defb", 48 => "defi", 64 => "texcoord", 65 => "texkill", 66 => "texld",
+        67 => "texbem", 68 => "texbeml", 69 => "texreg2ar", 70 => "texreg2gb",
+        71 => "texm3x2pad", 72 => "texm3x2tex", 73 => "texm3x3pad", 74 => "texm3x3tex",
+        75 => "reserved0", 76 => "texm3x3spec", 77 => "texm3x3vspec", 78 => "expp",
+        79 => "logp", 80 => "cnd", 81 => "def", 82 => "texreg2rgb", 83 => "texdp3tex",
+        84 => "texm3x2depth", 85 => "texdp3", 86 => "texm3x3", 87 => "texdepth",
+        88 => "cmp", 89 => "bem", 90 => "dp2add", 91 => "dsx", 92 => "dsy",
+        93 => "texldd", 94 => "setp", 95 => "texldl", 96 => "breakp",
+        _ => "?",
+    }
+}
+
+/// Register file names of D3D9 operand tokens.
+pub fn register_type_name(kind: u32) -> &'static str {
+    match kind {
+        0 => "temp", 1 => "input", 2 => "const", 3 => "address", 4 => "rasterOut",
+        5 => "attributeOut", 6 => "textureOut", 7 => "constInt", 8 => "colorOut",
+        9 => "depthOut", 10 => "sampler", 11 => "const2", 12 => "const3", 13 => "const4",
+        14 => "constBool", 15 => "loop", 16 => "tempFloat16", 17 => "misc",
+        18 => "label", 19 => "predicate",
+        _ => "?",
+    }
+}
+
+/// Text of a register token: `r#`, `v#`, `c#`, `oPos`, `s#`, etc.
+pub fn register_name(kind: u32, index: u16, stage: ShaderStage) -> String {
+    match kind {
+        0 => format!("r{index}"),
+        1 => format!("v{index}"),
+        2 => format!("c{index}"),
+        3 => if stage == ShaderStage::Pixel { format!("t{index}") } else { format!("a{index}") },
+        4 => match index { 0 => "oPos".into(), 1 => "oFog".into(), _ => "oPts".into() },
+        5 => format!("oD{index}"),
+        6 => format!("oT{index}"),
+        7 => format!("i{index}"),
+        8 => format!("oC{index}"),
+        9 => "oDepth".into(),
+        10 => format!("s{index}"),
+        11 => format!("c{}", index as u32 + 2048),
+        12 => format!("c{}", index as u32 + 4096),
+        13 => format!("c{}", index as u32 + 6144),
+        14 => format!("b{index}"),
+        15 => "aL".into(),
+        16 => format!("h{index}"),
+        17 => if index == 0 { "vPos".into() } else { "vFace".into() },
+        18 => format!("l{index}"),
+        19 => format!("p{index}"),
+        _ => "?".into(),
+    }
+}
+
+/// Whether the first parameter of an opcode writes a result.
+pub fn writes_result(opcode: u16) -> bool {
+    !matches!(opcode, 0 | 25 | 26 | 28 | 29 | 30 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 96)
+}
+
+/// Suffix of a `texld` token: `p` divides by w, `b` biases the mip level.
+pub fn texture_load_suffix(token: u32) -> &'static str {
+    match (token >> 16) & 0xFF {
+        1 => "p",
+        2 => "b",
+        _ => "",
+    }
+}
+
+pub fn component_name(component: u8) -> &'static str {
+    match component & 3 {
+        0 => "x", 1 => "y", 2 => "z", _ => "w",
+    }
+}
+
 #[cfg(test)]
 mod towerheart_shader_names_tests {
     use super::*;
+
+    #[test]
+    fn disassembler_names_match_towerheart() {
+        assert_eq!(opcode_name(1), "mov");
+        assert_eq!(opcode_name(31), "dcl");
+        assert_eq!(opcode_name(66), "texld");
+        assert_eq!(opcode_name(200), "?");
+        assert_eq!(register_type_name(10), "sampler");
+        assert_eq!(register_name(1, 5, ShaderStage::Vertex), "v5");
+        assert_eq!(register_name(3, 2, ShaderStage::Pixel), "t2");
+        assert_eq!(register_name(4, 0, ShaderStage::Vertex), "oPos");
+        assert!(!writes_result(0)); // nop
+        assert!(!writes_result(30)); // label
+        assert!(writes_result(31)); // dcl is not in TowerHeart writesResult's list
+        assert!(writes_result(1));
+        assert_eq!(texture_load_suffix(1 << 16), "p");
+        assert_eq!(component_name(3), "w");
+    }
 
     #[test]
     fn console_header_consistency() {
