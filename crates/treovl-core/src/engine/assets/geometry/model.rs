@@ -319,6 +319,22 @@ pub struct Skeleton {
     pub bones: Vec<Bone>,
 }
 
+impl Skeleton {
+    pub fn find_bone(&self, name: &str) -> i32 {
+        self.bones
+            .iter()
+            .position(|bone| bone.name == name)
+            .map_or(-1, |index| index as i32)
+    }
+
+    pub fn find_skin_id(&self, skin_id: i32) -> i32 {
+        self.bones
+            .iter()
+            .position(|bone| bone.skin_id == skin_id)
+            .map_or(-1, |index| index as i32)
+    }
+}
+
 /// Model mesh slot: the mesh chunk plus the palette the model puts on it.
 #[derive(Debug, Clone, Default)]
 pub struct ModelMesh {
@@ -458,6 +474,207 @@ pub struct Animation {
     pub tracks: Vec<BoneTrack>,
 }
 
+fn multiply(a: &Mat4, b: &Mat4) -> Mat4 {
+    let mut out = Mat4::default();
+    for (row, values) in out.m.iter_mut().enumerate() {
+        for (col, value) in values.iter_mut().enumerate() {
+            *value = (0..4).map(|k| a[row][k] * b[k][col]).sum();
+        }
+    }
+    out
+}
+
+/// Rotation matrix of a quaternion in row-vector form, translation in the last
+/// row: the composition bone records use for their rest matrix.
+fn compose(q: &Quat, t: &Vector3) -> Mat4 {
+    let mut m = Mat4::default();
+    m[0][0] = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+    m[0][1] = 2.0 * (q.x * q.y + q.z * q.w);
+    m[0][2] = 2.0 * (q.x * q.z - q.y * q.w);
+    m[1][0] = 2.0 * (q.x * q.y - q.z * q.w);
+    m[1][1] = 1.0 - 2.0 * (q.x * q.x + q.z * q.z);
+    m[1][2] = 2.0 * (q.y * q.z + q.x * q.w);
+    m[2][0] = 2.0 * (q.x * q.z + q.y * q.w);
+    m[2][1] = 2.0 * (q.y * q.z - q.x * q.w);
+    m[2][2] = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+    m[3][0] = t.x;
+    m[3][1] = t.y;
+    m[3][2] = t.z;
+    m[3][3] = 1.0;
+    m
+}
+
+fn transform_point(v: &Vector3, m: &Mat4) -> Vector3 {
+    Vector3 {
+        x: v.x * m[0][0] + v.y * m[1][0] + v.z * m[2][0] + m[3][0],
+        y: v.x * m[0][1] + v.y * m[1][1] + v.z * m[2][1] + m[3][1],
+        z: v.x * m[0][2] + v.y * m[1][2] + v.z * m[2][2] + m[3][2],
+    }
+}
+
+/// Rotation frames sit on the fps grid of the record; the track scale only
+/// substitutes on records that store no fps. A time past the last frame holds
+/// that frame.
+fn sample_rotation(track: &BoneTrack, fps: Option<f32>, bone: &Bone, time_us: u64) -> Quat {
+    if track.rotations.is_empty() {
+        return bone.rotation;
+    }
+    let rate = fps.map_or(track.frames_per_us as f64 * 1e6, |fps| fps as f64);
+    let last = track.rotations.len() as i64 - 1;
+    let frame = if rate > 0.0 {
+        (time_us as f64 * rate / 1e6).round() as i64
+    } else {
+        0
+    }
+    .clamp(0, last);
+    track.rotations[frame as usize]
+}
+
+/// Sparse keys interpolate linearly; a lone key holds for the whole clip and a
+/// track without keys keeps the rest translation.
+fn sample_position(track: &BoneTrack, bone: &Bone, time_us: u64) -> Vector3 {
+    let keys = &track.positions;
+    let Some(first) = keys.first() else {
+        return bone.translation;
+    };
+    if keys.len() == 1 || time_us <= first.time_us as u64 {
+        return first.value;
+    }
+    let last = keys.last().expect("non-empty keys");
+    if time_us >= last.time_us as u64 {
+        return last.value;
+    }
+    let mut next = 1;
+    while (keys[next].time_us as u64) < time_us {
+        next += 1;
+    }
+    let a = keys[next - 1];
+    let b = keys[next];
+    let span = b.time_us.saturating_sub(a.time_us) as f32;
+    let t = if span > 0.0 {
+        (time_us.saturating_sub(a.time_us as u64)) as f32 / span
+    } else {
+        1.0
+    };
+    Vector3 {
+        x: a.value.x + (b.value.x - a.value.x) * t,
+        y: a.value.y + (b.value.y - a.value.y) * t,
+        z: a.value.z + (b.value.z - a.value.z) * t,
+    }
+}
+
+/// Bone index of every track of the animation, matched by name; -1 when the
+/// skeleton holds no bone of that name.
+pub fn bind(animation: &Animation, skeleton: &Skeleton) -> Vec<i32> {
+    animation
+        .tracks
+        .iter()
+        .map(|track| skeleton.find_bone(&track.bone))
+        .collect()
+}
+
+/// World matrix of every bone at `time_us`, in game space, row vectors:
+/// world = local * world(parent). The track scale substitutes only when the
+/// record stores no fps. A bone without a track keeps its local rest matrix.
+pub fn pose_skeleton(
+    skeleton: &Skeleton,
+    animation: &Animation,
+    bone_indices: &[i32],
+    time_us: u64,
+) -> Vec<Mat4> {
+    let bone_count = skeleton.bones.len();
+    let mut track_of = vec![-1i32; bone_count];
+    for (track, bone) in bone_indices
+        .iter()
+        .take(animation.tracks.len())
+        .enumerate()
+    {
+        if *bone >= 0 && (*bone as usize) < bone_count {
+            track_of[*bone as usize] = track as i32;
+        }
+    }
+
+    let mut worlds = vec![Mat4::default(); bone_count];
+    for (index, bone) in skeleton.bones.iter().enumerate() {
+        let mut local = bone.local_rest;
+        if track_of[index] >= 0 {
+            let track = &animation.tracks[track_of[index] as usize];
+            // a track with nothing in it leaves the rest matrix whole: the
+            // quaternion of a bone is not unit on some bones of the game
+            if !track.rotations.is_empty() || !track.positions.is_empty() {
+                local = compose(
+                    &sample_rotation(track, animation.fps, bone, time_us),
+                    &sample_position(track, bone, time_us),
+                );
+            }
+        }
+        worlds[index] = if bone.parent < 0 {
+            local
+        } else {
+            multiply(&local, &worlds[bone.parent as usize])
+        };
+    }
+    worlds
+}
+
+/// Deformed vertex positions in game space: the weighed sum of
+/// `position * inverseBind(entry) * world(bone of entry)`. A rigid mesh
+/// (palette of one, no inverse bind matrices) rides its bone whole, and a mesh
+/// without a palette comes back unchanged.
+pub fn skin_vertices(mesh: &Mesh, skeleton: &Skeleton, worlds: &[Mat4]) -> Vec<Vector3> {
+    if mesh.skin_ids.is_empty() {
+        return mesh.vertices.iter().map(|vertex| vertex.position).collect();
+    }
+    let mut bone_of = std::collections::HashMap::new();
+    for (index, bone) in skeleton.bones.iter().enumerate() {
+        if bone.skin_id != -1 {
+            bone_of.entry(bone.skin_id).or_insert(index);
+        }
+    }
+
+    let palette: Vec<Mat4> = mesh
+        .skin_ids
+        .iter()
+        .enumerate()
+        .map(|(index, skin_id)| {
+            let world = bone_of
+                .get(skin_id)
+                .filter(|bone| **bone < worlds.len())
+                .map_or_else(Mat4::default, |bone| worlds[*bone]);
+            if index < mesh.inverse_bind.len() {
+                multiply(&mesh.inverse_bind[index], &world)
+            } else {
+                world
+            }
+        })
+        .collect();
+
+    if mesh.inverse_bind.is_empty() && palette.len() == 1 {
+        return mesh
+            .vertices
+            .iter()
+            .map(|vertex| transform_point(&vertex.position, &palette[0]))
+            .collect();
+    }
+
+    let mut out = Vec::with_capacity(mesh.vertices.len());
+    for vertex in &mesh.vertices {
+        let mut acc = Vector3::default();
+        for k in 0..4 {
+            let weight = vertex.bone_weight[k];
+            if weight <= 0.0 || vertex.bone_index[k] as usize >= palette.len() {
+                continue;
+            }
+            let point = transform_point(&vertex.position, &palette[vertex.bone_index[k] as usize]);
+            acc.x += weight * point.x;
+            acc.y += weight * point.y;
+            acc.z += weight * point.z;
+        }
+        out.push(acc);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -495,6 +712,110 @@ mod tests {
         assert_eq!(n.bind_matrix(), 5);
         assert_eq!(n.parent(), 1);
         assert_eq!(n.first_child(), 3);
+    }
+
+    #[test]
+    fn bind_matches_tracks_by_bone_name() {
+        let skeleton = Skeleton {
+            bones: vec![
+                Bone {
+                    name: "Root".into(),
+                    ..Bone::default()
+                },
+                Bone {
+                    name: "Head".into(),
+                    ..Bone::default()
+                },
+            ],
+        };
+        let animation = Animation {
+            tracks: vec![
+                BoneTrack {
+                    bone: "Head".into(),
+                    ..BoneTrack::default()
+                },
+                BoneTrack {
+                    bone: "Missing".into(),
+                    ..BoneTrack::default()
+                },
+            ],
+            ..Animation::default()
+        };
+        assert_eq!(bind(&animation, &skeleton), vec![1, -1]);
+        assert_eq!(skeleton.find_bone("Root"), 0);
+        assert_eq!(skeleton.find_skin_id(7), -1);
+    }
+
+    #[test]
+    fn poses_a_bone_from_its_track_translation() {
+        let skeleton = Skeleton {
+            bones: vec![Bone {
+                name: "Root".into(),
+                local_rest: Mat4::identity(),
+                translation: Vector3 {
+                    x: 9.0,
+                    y: 9.0,
+                    z: 9.0,
+                },
+                parent: -1,
+                ..Bone::default()
+            }],
+        };
+        let animation = Animation {
+            tracks: vec![BoneTrack {
+                bone: "Root".into(),
+                positions: vec![PositionKey {
+                    time_us: 0,
+                    value: Vector3 {
+                        x: 1.0,
+                        y: 2.0,
+                        z: 3.0,
+                    },
+                }],
+                ..BoneTrack::default()
+            }],
+            ..Animation::default()
+        };
+        let pixels = pose_skeleton(&skeleton, &animation, &[0], 0);
+        assert_eq!(pixels[0][3][0], 1.0);
+        assert_eq!(pixels[0][3][1], 2.0);
+        assert_eq!(pixels[0][3][2], 3.0);
+    }
+
+    #[test]
+    fn skins_a_rigid_mesh_and_a_weighted_vertex() {
+        let skeleton = Skeleton {
+            bones: vec![Bone {
+                name: "Root".into(),
+                skin_id: 7,
+                parent: -1,
+                ..Bone::default()
+            }],
+        };
+        let mut world = Mat4::identity();
+        world[3][0] = 10.0;
+        let worlds = vec![world];
+
+        let mut mesh = Mesh {
+            skin_ids: vec![7],
+            vertices: vec![Vertex {
+                position: Vector3 {
+                    x: 1.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+                ..Vertex::default()
+            }],
+            ..Mesh::default()
+        };
+        let rigid = skin_vertices(&mesh, &skeleton, &worlds);
+        assert_eq!(rigid[0].x, 11.0);
+
+        mesh.inverse_bind.push(Mat4::identity());
+        mesh.vertices[0].bone_index = [0, 0, 0, 0];
+        mesh.vertices[0].bone_weight = [0.5, 0.0, 0.0, 0.0];
+        let weighted = skin_vertices(&mesh, &skeleton, &worlds);
+        assert_eq!(weighted[0].x, 5.5);
     }
 
     #[test]

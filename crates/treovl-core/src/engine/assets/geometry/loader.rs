@@ -800,10 +800,9 @@ fn parse_skin_block(skin: &[u8], mesh: &mut Mesh) -> Result<()> {
     }
     if let Some(count) = field(&elements, 21).and_then(|data| i32_at(data, 0))
         && let Some(data) = field(&elements, 22)
+        && count >= 0
+        && count as usize * 160 == data.len()
     {
-        if count < 0 || count as usize * 160 != data.len() {
-            bail!("local node buffer holds {} bytes for {count} nodes", data.len());
-        }
         for index in 0..count as usize {
             let base = index * 160;
             let node = &data[base..base + 160];
@@ -821,23 +820,21 @@ fn parse_skin_block(skin: &[u8], mesh: &mut Mesh) -> Result<()> {
             });
         }
     }
-    if let Some(matrices) = field(&elements, 24) {
-        let (count, data) = counted_block(matrices, 64, "inverse bind")?;
-        if let Some(data) = data {
-            for index in 0..count as usize {
-                mesh.inverse_bind.push(
-                    mat4_at(&data, index * 64).context("inverse bind matrix truncated")?,
-                );
-            }
+    if let Some(matrices) = field(&elements, 24)
+        && let Ok((count, Some(data))) = counted_block(matrices, 64, "inverse bind")
+    {
+        for index in 0..count as usize {
+            mesh.inverse_bind.push(
+                mat4_at(&data, index * 64).context("inverse bind matrix truncated")?,
+            );
         }
     }
-    if let Some(boxes) = field(&elements, 25) {
-        let (count, data) = counted_block(boxes, 60, "bone box")?;
-        if let Some(data) = data {
-            for index in 0..count as usize {
-                mesh.bone_boxes
-                    .push(obb_at(&data, index * 60).context("bone box truncated")?);
-            }
+    if let Some(boxes) = field(&elements, 25)
+        && let Ok((count, Some(data))) = counted_block(boxes, 60, "bone box")
+    {
+        for index in 0..count as usize {
+            mesh.bone_boxes
+                .push(obb_at(&data, index * 60).context("bone box truncated")?);
         }
     }
     Ok(())
@@ -889,8 +886,142 @@ fn parse_bvh(data: &[u8], mesh: &mut Mesh) -> Result<()> {
     Ok(())
 }
 
+fn element_size(ty: u8) -> u32 {
+    match ty {
+        1 => 8,
+        2 => 12,
+        3 => 16,
+        4 | 7 => 1,
+        15 => 4,
+        _ => 0,
+    }
+}
+
+fn expected_type(usage: u8) -> u8 {
+    match usage {
+        1 | 4 | 13 => 2,
+        5 => 1,
+        6 => 15,
+        9 => 3,
+        10 => 7,
+        11 => 4,
+        _ => 0,
+    }
+}
+
+/// Field 11.20: the vertex declaration. Byte pairs are usage index, stream,
+/// usage and type; elements follow one another and their sizes sum to the
+/// declared stride.
+fn parse_declaration(data: &[u8]) -> Result<(u8, Vec<VertexAttribute>)> {
+    let elements = elements_of(data)?;
+    let kind = field(&elements, 20)
+        .and_then(|data| data.first().copied())
+        .context("vertex declaration has no kind")?;
+    let stride = field(&elements, 21)
+        .and_then(|data| i32_at(data, 0))
+        .context("vertex declaration has no stride")?;
+    let count = field(&elements, 22)
+        .and_then(|data| i32_at(data, 0))
+        .context("vertex declaration has no element count")?;
+    let descriptors = field(&elements, 23).context("vertex declaration has no elements")?;
+    if count < 0 || count as usize * 4 != descriptors.len() {
+        bail!(
+            "vertex declaration holds {} bytes for {count} elements",
+            descriptors.len()
+        );
+    }
+    let mut attributes = Vec::with_capacity(count as usize);
+    let mut offset = 0u32;
+    for index in 0..count as usize {
+        let raw = u32_at(descriptors, index * 4).context("vertex element truncated")?;
+        let attribute = VertexAttribute {
+            usage_index: (raw & 0xFF) as u8,
+            stream: ((raw >> 8) & 0xFF) as u8,
+            usage: ((raw >> 16) & 0xFF) as u8,
+            ty: ((raw >> 24) & 0xFF) as u8,
+            offset,
+            size: 0,
+        };
+        let size = element_size(attribute.ty);
+        if size == 0 {
+            bail!("unknown vertex element type {}", attribute.ty);
+        }
+        let want = expected_type(attribute.usage);
+        if want != 0 && want != attribute.ty {
+            bail!(
+                "vertex usage {} has type {} instead of {want}",
+                attribute.usage, attribute.ty
+            );
+        }
+        attributes.push(VertexAttribute {
+            size,
+            ..attribute
+        });
+        offset += size;
+    }
+    if offset == 0 {
+        bail!("vertex declaration is empty");
+    }
+    if stride != offset as i32 {
+        bail!("vertex stride is {stride}, the elements take {offset} bytes");
+    }
+    Ok((kind, attributes))
+}
+
+fn validate_vertices(data: &[u8], layout: &super::model::VertexLayout) -> Result<usize> {
+    let elements = elements_of(data)?;
+    let declaration = field(&elements, 20).context("vertex block is incomplete")?;
+    let count = field(&elements, 21)
+        .and_then(|data| i32_at(data, 0))
+        .context("vertex block is incomplete")?;
+    let vertices = field(&elements, 22).context("vertex block is incomplete")?;
+    let (_, attributes) = parse_declaration(declaration)?;
+    if attributes.len() != layout.attributes.len() {
+        bail!("vertex declaration disagrees with the decoded buffer");
+    }
+    if count < 0 || count as usize * layout.stride as usize != vertices.len() {
+        bail!(
+            "vertex buffer holds {} bytes, {count} vertices of {} bytes do not fit",
+            vertices.len(),
+            layout.stride
+        );
+    }
+    Ok(count as usize)
+}
+
+fn validate_indices(data: &[u8], vertex_count: usize) -> Result<()> {
+    let elements = elements_of(data)?;
+    let primitive = field(&elements, 20)
+        .and_then(|data| data.first().copied())
+        .context("index block is incomplete")?;
+    if primitive != 1 {
+        bail!("unsupported primitive type {primitive}");
+    }
+    let count = field(&elements, 21)
+        .and_then(|data| i32_at(data, 0))
+        .context("index block is incomplete")?;
+    let indices = field(&elements, 22).context("index block is incomplete")?;
+    if count < 0 || count % 3 != 0 {
+        bail!("index count {count} is not a whole number of triangles");
+    }
+    if count as usize * 2 != indices.len() {
+        bail!(
+            "index buffer holds {} bytes for {count} indices",
+            indices.len()
+        );
+    }
+    for index in 0..count as usize {
+        let value = u16_at(indices, index * 2).context("index truncated")? as usize;
+        if value >= vertex_count {
+            bail!("index {value} addresses {vertex_count} vertices");
+        }
+    }
+    Ok(())
+}
+
 /// Parse a mesh record. Vertex data comes from the shared mesh parser; the
-/// record-level references, bounds and palette matrices are read here.
+/// declaration, index buffer, record references, bounds and palette matrices
+/// are validated and read here.
 pub fn parse_mesh(bytes: &[u8], chunk: &str, name: &str) -> Result<Mesh> {
     let parsed = extract_mesh_geometry(bytes)?;
     let mut mesh = Mesh {
@@ -900,23 +1031,6 @@ pub fn parse_mesh(bytes: &[u8], chunk: &str, name: &str) -> Result<Mesh> {
         raw_vertices: Vec::new(),
         ..Mesh::default()
     };
-
-    let mut offset = 0u32;
-    for (index, attribute) in parsed.attributes.iter().enumerate() {
-        let descriptor = parsed.raw_descriptors.get(index).copied().unwrap_or(0);
-        let size = attribute.byte_size as u32;
-        mesh.layout.attributes.push(VertexAttribute {
-            usage_index: (descriptor & 0xFF) as u8,
-            stream: ((descriptor >> 8) & 0xFF) as u8,
-            usage: ((descriptor >> 16) & 0xFF) as u8,
-            ty: ((descriptor >> 24) & 0xFF) as u8,
-            offset,
-            size,
-        });
-        offset += size;
-    }
-    mesh.layout.stride = offset;
-    mesh.layout.kind = 1;
 
     for index in 0..parsed.positions.len() {
         mesh.vertices.push(Vertex {
@@ -946,6 +1060,22 @@ pub fn parse_mesh(bytes: &[u8], chunk: &str, name: &str) -> Result<Mesh> {
     let fields = fields_of(bytes)?;
     let geometry = field(&fields, 1).context("mesh record carries no geometry")?;
     let parts = elements_of(geometry)?;
+    let vertices_block = field(&parts, 11).context("mesh has no vertex buffer")?;
+    let vertex_elements = elements_of(vertices_block)?;
+    let declaration = field(&vertex_elements, 20)
+        .context("vertex block is incomplete")?
+        .to_vec();
+    let (kind, attributes) = parse_declaration(&declaration)?;
+    let stride: u32 = attributes.iter().map(|attribute| attribute.size).sum();
+    mesh.layout = super::model::VertexLayout {
+        attributes,
+        stride,
+        kind,
+    };
+    let vertex_count = validate_vertices(vertices_block, &mesh.layout)?;
+    if let Some(indices_block) = field(&parts, 10) {
+        validate_indices(indices_block, vertex_count)?;
+    }
     if let Some(bounds) = field(&parts, 14).and_then(|data| obb_at(data, 0)) {
         mesh.bounds = bounds;
     }
@@ -1476,6 +1606,35 @@ mod tests {
             return None;
         }
         Some(Pack::open_prp(&path).expect("shipped pack opens"))
+    }
+
+    #[test]
+    fn loads_vertex_colours_and_sprite_anchors_from_shipped_meshes() {
+        let Some(pack) = shipped_pack("Env Halfling.prp") else {
+            return;
+        };
+        let loader = GeometryLoader::from_installation(vec![pack], DanglingReference::MatchByName);
+        let mut coloured = 0;
+        let mut sheets = 0;
+        for loc in loader.meshes() {
+            let chunk = loader.record(&loc).expect("record").chunk.clone();
+            let Ok(mesh) = loader.load_mesh(&chunk) else {
+                continue;
+            };
+            if mesh.vertices.iter().any(|vertex| vertex.color != 0xFFFF_FFFF) {
+                coloured += 1;
+            }
+            if !mesh.sprite_anchors.is_empty() {
+                assert_eq!(
+                    mesh.sprite_anchors.len(),
+                    mesh.vertices.len(),
+                    "{chunk} anchors every vertex"
+                );
+                sheets += 1;
+            }
+        }
+        assert!(coloured > 0, "no shipped mesh carried vertex colours");
+        assert!(sheets > 0, "no shipped sprite sheet carried anchors");
     }
 
     #[test]

@@ -29,8 +29,13 @@ modeling; not in-engine verified.
   anchors, vertex colours, inverse-bind matrices, bone boxes, bounds and the
   derived placement/space. Tests load real records from
   `Resources/Character Beetle.prp` (vertices, indices, BVH, local nodes and
-  attached model meshes). Still not ported: skinning/pose helpers and strict
-  declared-stride validation.
+  attached model meshes; `Env Halfling.prp` also verifies non-white vertex
+  colours and sprite-anchor sheets). Mesh loading validates the vertex
+  declaration (element sizes, usage/type pairs, declared stride, vertex and
+  index counts, triangle-list primitive, index bounds). `bind`,
+  `Skeleton::find_bone`/`find_skin_id`, `pose_skeleton` and `skin_vertices`
+  are ported, including sparse position interpolation, quantised rotations,
+  rigid single-bone palettes and inverse-bind weighting.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
   TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
   Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full
