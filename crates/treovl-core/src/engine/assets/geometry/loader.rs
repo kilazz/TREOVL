@@ -1004,14 +1004,23 @@ fn validate_indices(data: &[u8], vertex_count: usize) -> Result<()> {
     if count < 0 || count % 3 != 0 {
         bail!("index count {count} is not a whole number of triangles");
     }
-    if count as usize * 2 != indices.len() {
+    // Overlord I stores 16-bit indices; several Overlord II meshes store 32.
+    let width = if count as usize * 2 == indices.len() {
+        2
+    } else if count as usize * 4 == indices.len() {
+        4
+    } else {
         bail!(
             "index buffer holds {} bytes for {count} indices",
             indices.len()
         );
-    }
+    };
     for index in 0..count as usize {
-        let value = u16_at(indices, index * 2).context("index truncated")? as usize;
+        let value = if width == 2 {
+            u16_at(indices, index * 2).context("index truncated")? as u32
+        } else {
+            u32_at(indices, index * 4).context("index truncated")?
+        } as usize;
         if value >= vertex_count {
             bail!("index {value} addresses {vertex_count} vertices");
         }
@@ -1606,6 +1615,36 @@ mod tests {
             return None;
         }
         Some(Pack::open_prp(&path).expect("shipped pack opens"))
+    }
+
+    #[test]
+    fn validates_16_and_32_bit_triangle_lists() {
+        let indices = |values: &[u32]| -> Vec<u8> {
+            values.iter().flat_map(|value| value.to_le_bytes()).collect()
+        };
+        let wide = list(vec![
+            (20, vec![1]),
+            (21, 3i32.to_le_bytes().to_vec()),
+            (22, indices(&[0, 1, 2])),
+        ]);
+        assert!(validate_indices(&wide, 4).is_ok());
+        let wide_bad = list(vec![
+            (20, vec![1]),
+            (21, 3i32.to_le_bytes().to_vec()),
+            (22, indices(&[0, 1, 9])),
+        ]);
+        assert!(validate_indices(&wide_bad, 4).is_err());
+
+        let narrow: Vec<u8> = [0u16, 1, 2]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        let narrow = list(vec![
+            (20, vec![1]),
+            (21, 3i32.to_le_bytes().to_vec()),
+            (22, narrow),
+        ]);
+        assert!(validate_indices(&narrow, 3).is_ok());
     }
 
     #[test]

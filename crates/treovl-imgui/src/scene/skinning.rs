@@ -489,6 +489,83 @@ pub(crate) fn evaluate(
 mod tests {
     use super::sample_influence;
     use crate::state::InfluenceKey;
+    use treovl_core::engine::assets::geometry::{
+        DanglingReference, GeometryLoader, Pack, bind, pose_skeleton, skin_vertices,
+    };
+
+    #[test]
+    fn geometry_pose_and_skinning_run_on_a_shipped_character() {
+        let resources = treovl_base::data::test_game_root().join("Resources");
+        let mut packs = Vec::new();
+        for name in ["Character Beetle.prp", "Human Standard [Shared].prp"] {
+            let path = resources.join(name);
+            if path.exists()
+                && let Ok(pack) = Pack::open_prp(&path)
+            {
+                packs.push(pack);
+            }
+        }
+        if packs.is_empty() {
+            return;
+        }
+        let loader = GeometryLoader::from_installation(packs, DanglingReference::MatchByName);
+        let mut posed = 0;
+        let mut deformed = 0;
+        for loc in loader.models().iter().take(12) {
+            let chunk = loader.record(loc).expect("record").chunk.clone();
+            let Ok(model) = loader.load_model(&chunk) else {
+                continue;
+            };
+            let Some(skeleton) = model.skeleton.as_ref() else {
+                continue;
+            };
+            let Some(animation_chunk) = model
+                .animations
+                .iter()
+                .find(|chunk| loader.locate(chunk).is_some())
+            else {
+                continue;
+            };
+            let Ok(animation) = loader.load_animation(animation_chunk) else {
+                continue;
+            };
+            let indices = bind(&animation, skeleton);
+            if indices.iter().all(|index| *index < 0) {
+                continue;
+            }
+            for time_us in [0, animation.duration_us / 2] {
+                let worlds = pose_skeleton(skeleton, &animation, &indices, time_us);
+                assert!(
+                    worlds.iter().all(|matrix| matrix.m.iter().flatten().all(|v| v.is_finite())),
+                    "{chunk} posed a non-finite matrix"
+                );
+                for slot in &model.meshes {
+                    let Some(mesh) = slot.mesh.as_ref() else {
+                        continue;
+                    };
+                    let rest: Vec<_> = mesh.vertices.iter().map(|v| v.position).collect();
+                    let skinned = skin_vertices(mesh, skeleton, &worlds);
+                    assert_eq!(skinned.len(), rest.len());
+                    assert!(
+                        skinned
+                            .iter()
+                            .all(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite()),
+                        "{chunk} skinned a non-finite vertex"
+                    );
+                    posed += 1;
+                    if rest.iter().zip(&skinned).any(|(a, b)| {
+                        (a.x - b.x).abs() > 1e-4
+                            || (a.y - b.y).abs() > 1e-4
+                            || (a.z - b.z).abs() > 1e-4
+                    }) {
+                        deformed += 1;
+                    }
+                }
+            }
+        }
+        assert!(posed > 0, "no shipped character mesh was posed");
+        assert!(deformed > 0, "no shipped vertex moved under the pose");
+    }
 
     #[test]
     fn influence_curve_interpolates_and_clamps() {

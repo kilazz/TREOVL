@@ -35,7 +35,11 @@ modeling; not in-engine verified.
   index counts, triangle-list primitive, index bounds). `bind`,
   `Skeleton::find_bone`/`find_skin_id`, `pose_skeleton` and `skin_vertices`
   are ported, including sparse position interpolation, quantised rotations,
-  rigid single-bone palettes and inverse-bind weighting.
+  rigid single-bone palettes and inverse-bind weighting. Index validation
+  accepts 16-bit (Overlord I) and 32-bit (some Overlord II) triangle lists.
+  The engine skinning module poses and skins real shipped character meshes in
+  a test, not only synthetic records. No GPU frame has been rendered from the
+  new path.
 - `image` (17): `dds`, `png`, `image`, `stb_codecs`, `zlib`, `colour565`.
   TREOVL PNG decodes bit depths 1/2/4/8/16, palette+tRNS, gray+alpha and
   Adam7 interlace; the encoder writes RGBA8, non-interlaced. Not full
