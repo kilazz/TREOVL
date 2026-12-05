@@ -4917,8 +4917,11 @@ fields are retained. Structural edits replace known fields where they sit
 around unknown ids also survives add/remove edits; a unit test pins the order. `field 34` is `{30 -> events}` with no `{1 -> ...}`
 wrapper in shipped OMPs. Unknown field ids are now typed by wire shape (`CutsceneField` /
 `CutsceneValue`, see `docs/rea/cutscene-rea-findings.md`), with the original
-payload kept in `raw`; their semantics are still not claimed, and constructors
-are not byte-identical for every class (`RawEvent::*` constructable,
+payload kept in `raw`. Decoded semantics: SHAKE field 50 (iterations,
+frequencies, amplitudes, relaxation, direction, duration), spawn field 31
+(player group) and 36 (target), body field 41 (activated layer id, inferred);
+other ids keep only a wire type, and constructors are not byte-identical for
+every class (`RawEvent::*` constructable,
 not necessarily byte-identical to shipped layouts).
 A scan of every shipped OMP in the install (`Maps`, `Expansion`, rest of the
 root; 58 OMP files, 57 with cutscene `item 120`) found 431 bodies, 717 tracks,

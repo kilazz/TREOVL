@@ -84,7 +84,7 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | ANIMATION 92 | 35 | u32 | 0, 1, 2 |
 | FACE 93 | 33, 34, 36 | f32 | 51, 21, 3 events |
 | FACE 93 | 35 | u8 | `1` on 36 events |
-| SHAKE 94 | 50 | list `{20..27}` | 27 is the f32 duration; other slots stay raw |
+| SHAKE 94 | 50 | `{20 iterations u8, 21 min frequency f32, 22 max frequency f32, 23 min amplitude f32, 24 max amplitude f32, 25 relaxation f32, 26 direction 3×f32, 27 duration f32}` | exact layout of the executable shake table; all 173 shipped shakes parse |
 | FADE 95/104 | 30 | u32 colour | matches `color` |
 | FADE 95/104 | 31 | f32 | duration |
 | CAMERA 96 | 30 | `{10 -> u32 id}` | camera of item 102 |
@@ -97,11 +97,11 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | SOUND 100 | 32 | string | actor |
 | SOUND 100 | 33 | u32 | 15 events |
 | SPAWN 110 | 30 | string | spawn point |
-| SPAWN 110 | 31 | string | layer/entity, e.g. `PLAYER1` |
+| SPAWN 110 | 31 | string | player group, `PLAYER1` on all 247 shipped spawn events |
 | SPAWN 110 | 33 | u8 | count |
 | SPAWN 110 | 34 | structure `{20..24}` | 247 events |
 | SPAWN 110 | 35 | u32 | 0, 1, 2 |
-| SPAWN 110 | 36 | string | actor |
+| SPAWN 110 | 36 | string | target entity |
 | CENTER 113 | 50 | string | centre entity |
 | VIDEO 116 | 31 | string | video file |
 | track 84 | 20, 21 | string | title, description |
@@ -114,16 +114,16 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | body 83 | 12 | string | name |
 | body 83 | 20 | track list | |
 | body 83 | 40 | hook list | |
-| body 83 | 41 | u32 | 352 bodies |
+| body 83 | 41 | u32 | layer id activated by the cutscene; executable string `ID of layer that will be activated in the CutScene`; 352 bodies, inferred, not runtime-proven |
 | body 83 | 42, 43, 45, 49, 51 | u8 | 16 / 18 / 211 / 7 / 3 bodies |
 | body 83 | 46 | f32 | 9 bodies |
 | body 83 | 47 | u8 or `{10 -> id}` | camera id |
 | body 83 | 48 | string | centre entity |
 
 Still unasserted: what the ids mean where the table gives only a type
-(especially body `41/42/43/45/46/49/51`, animation `34/35`, face `33/34/35/36`,
-camera `31/32/33`, sound `33`, spawn `31/34/35`) and the inner slots of SHAKE
-`50` and SPAWN `34`.
+(especially body `42/43/45/46/49/51`, animation `34/35`, face `33/34/35/36`,
+camera `31/32/33`, sound `33`, spawn `34/35`) and the inner slots of SPAWN
+`34`. Body `41`, spawn `31/36` and every slot of SHAKE `50` are decoded.
 
 ## Unknown (not recovered; honest boundary)
 

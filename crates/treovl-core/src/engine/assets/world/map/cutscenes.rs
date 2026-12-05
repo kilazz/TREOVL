@@ -115,6 +115,28 @@ pub enum CutsceneValue {
     Bytes,
 }
 
+/// Camera shake parameters of a SHAKE event, field 50. The inner ids and
+/// ranges follow the executable's shake table (`docs/towerheart/guide/system-pack.md`):
+/// `{20 Iterations, 21 Min Frequency, 22 Max Frequency, 23 Min Amplitude,
+/// 24 Max Amplitude, 25 Relaxation, 26 Direction x y z}`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CutsceneShake {
+    /// Field 50/20: iterations, 1 to 5 on shipped data.
+    pub iterations: u8,
+    /// Field 50/21: minimum frequency.
+    pub min_frequency: f32,
+    /// Field 50/22: maximum frequency.
+    pub max_frequency: f32,
+    /// Field 50/23: minimum amplitude.
+    pub min_amplitude: f32,
+    /// Field 50/24: maximum amplitude.
+    pub max_amplitude: f32,
+    /// Field 50/25: relaxation.
+    pub relaxation: f32,
+    /// Field 50/26: direction, three f32.
+    pub direction: [f32; 3],
+}
+
 /// One event on the timeline of a cutscene body. Every event carries the common
 /// head; the rest is filled by the class and left empty by the others.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -157,6 +179,11 @@ pub struct CutsceneEvent {
     pub conditional_script: bool,
     /// Script event: the chunk of field 30.
     pub script: Option<CutsceneScript>,
+    /// Shake event: the parameters of field 50.
+    pub shake: Option<CutsceneShake>,
+    /// Spawn minion: field 31, the player group the event belongs to
+    /// (`PLAYER1`). Empty for the other classes.
+    pub player: String,
     /// Fields not covered by the typed view above, with their wire types.
     pub unmodeled: Vec<CutsceneField>,
 }
@@ -251,6 +278,10 @@ pub struct CutsceneBody {
     pub camera_id: u32,
     /// Field 48: the script name of the entity the scene is centred on.
     pub center_entity: String,
+    /// Field 41: the id of the layer activated by the cutscene (the executable
+    /// carries the string "ID of layer that will be activated in the CutScene";
+    /// inferred from that and the id range, not runtime-proven).
+    pub layer_id: u32,
     /// Field 40: script hooks `(156,0,0,4)`.
     pub hooks: Vec<ScriptHook>,
     /// Field 20: the tracks, in file order. Two bodies of the game wrap none.
@@ -371,6 +402,32 @@ fn read_ref(payload: &[u8]) -> Option<u32> {
     read_u32(field(&fields, 10)?, 0)
 }
 
+/// Reads a SHAKE event's field 50. Missing inner fields stay at defaults.
+fn parse_shake(payload: &[u8]) -> Option<CutsceneShake> {
+    let fields = list(payload)?;
+    let number = |id| field(&fields, id).and_then(read_f32);
+    let mut direction = [0.0; 3];
+    if let Some(bytes) = field(&fields, 26) {
+        for (index, slot) in direction.iter_mut().enumerate() {
+            let start = index * 4;
+            let chunk = bytes.get(start..start + 4)?;
+            *slot = f32::from_bits(u32::from_le_bytes(chunk.try_into().ok()?));
+        }
+    }
+    Some(CutsceneShake {
+        iterations: field(&fields, 20)
+            .and_then(|payload| payload.first())
+            .copied()
+            .unwrap_or(0),
+        min_frequency: number(21).unwrap_or(0.0),
+        max_frequency: number(22).unwrap_or(0.0),
+        min_amplitude: number(23).unwrap_or(0.0),
+        max_amplitude: number(24).unwrap_or(0.0),
+        relaxation: number(25).unwrap_or(0.0),
+        direction,
+    })
+}
+
 /// Reads a `{20 chunk, 21 name}` record pair.
 fn record_pair(payload: &[u8]) -> (String, String) {
     let Some(fields) = list(payload) else {
@@ -469,7 +526,6 @@ fn track_extra_kind(id: u32) -> Option<CutsceneValueKind> {
 fn body_extra_kind(id: u32) -> Option<CutsceneValueKind> {
     match id {
         11 => Some(CutsceneValueKind::I32),
-        41 => Some(CutsceneValueKind::U32),
         42 | 43 | 45 | 49 | 51 => Some(CutsceneValueKind::U8),
         46 => Some(CutsceneValueKind::F32),
         _ => None,
@@ -586,10 +642,11 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
             event.actor = field(fields, 32).map(read_string).unwrap_or_default();
         }
         event_class::SHAKE => {
-            if let Some(payload) = field(fields, 50)
-                && let Some(inner) = list(payload)
-            {
-                event.duration = field(&inner, 27).and_then(read_f32).unwrap_or(0.0);
+            if let Some(payload) = field(fields, 50) {
+                event.shake = parse_shake(payload);
+                if let Some(inner) = list(payload) {
+                    event.duration = field(&inner, 27).and_then(read_f32).unwrap_or(0.0);
+                }
             }
         }
         event_class::FADE_IN | event_class::FADE_OUT => {
@@ -625,6 +682,7 @@ fn parse_event(class: u32, fields: &Fields) -> CutsceneEvent {
         event_class::SPAWN_MINION => {
             event.subject = field(fields, 30).map(read_string).unwrap_or_default();
             event.actor = field(fields, 36).map(read_string).unwrap_or_default();
+            event.player = field(fields, 31).map(read_string).unwrap_or_default();
             event.count = field(fields, 33)
                 .and_then(|payload| payload.first())
                 .copied()
@@ -649,6 +707,9 @@ fn parse_body(fields: &Fields) -> CutsceneBody {
             .and_then(|payload| read_u32(payload, 0))
             .unwrap_or(0),
         name: field(fields, 12).map(read_string).unwrap_or_default(),
+        layer_id: field(fields, 41)
+            .and_then(|payload| read_u32(payload, 0))
+            .unwrap_or(0),
         camera_id: field(fields, 47).and_then(read_ref).unwrap_or(0),
         center_entity: field(fields, 48).map(read_string).unwrap_or_default(),
         hooks: field(fields, 40)
@@ -995,6 +1056,70 @@ mod tests {
     }
 
     #[test]
+    fn shake_spawn_and_body_layer_fields_are_decoded() {
+        let mut direction = Vec::new();
+        for value in [0.0f32, 0.5, -1.0] {
+            direction.extend_from_slice(&value.to_le_bytes());
+        }
+        let shake = build_typed_container(
+            event_class::SHAKE as u32 + 0x0046_0600,
+            &[(
+                50,
+                table(&[
+                    (20, vec![3]),
+                    (21, 2.0f32.to_le_bytes().to_vec()),
+                    (22, 5.0f32.to_le_bytes().to_vec()),
+                    (23, 0.1f32.to_le_bytes().to_vec()),
+                    (24, 0.2f32.to_le_bytes().to_vec()),
+                    (25, 0.5f32.to_le_bytes().to_vec()),
+                    (26, direction),
+                    (27, 1.5f32.to_le_bytes().to_vec()),
+                ]),
+            )],
+        );
+        let spawn = build_typed_container(
+            event_class::SPAWN_MINION as u32 + 0x0046_0600,
+            &[
+                (30, text("SPAWN_1")),
+                (31, text("PLAYER1")),
+                (36, text("TARGET")),
+            ],
+        );
+        let track = build_typed_container(
+            TRACK_CLASS,
+            &[(34, table(&[(30, table(&[(1, shake), (2, spawn)]))]))],
+        );
+        let body = build_typed_container(
+            BODY_CLASS,
+            &[
+                (10, 7u32.to_le_bytes().to_vec()),
+                (41, 108u32.to_le_bytes().to_vec()),
+                (20, table(&[(0, track)])),
+            ],
+        );
+        let parsed = parse_cutscene_body_chunk(&table(&[(0, body)]));
+        assert_eq!(parsed[0].layer_id, 108);
+
+        let shake = parsed[0].tracks[0].events[0]
+            .shake
+            .as_ref()
+            .expect("shake parameters");
+        assert_eq!(shake.iterations, 3);
+        assert_eq!(shake.min_frequency, 2.0);
+        assert_eq!(shake.max_frequency, 5.0);
+        assert_eq!(shake.min_amplitude, 0.1);
+        assert_eq!(shake.max_amplitude, 0.2);
+        assert_eq!(shake.relaxation, 0.5);
+        assert_eq!(shake.direction, [0.0, 0.5, -1.0]);
+        assert_eq!(parsed[0].tracks[0].events[0].duration, 1.5);
+
+        let spawn = &parsed[0].tracks[0].events[1];
+        assert_eq!(spawn.subject, "SPAWN_1");
+        assert_eq!(spawn.player, "PLAYER1");
+        assert_eq!(spawn.actor, "TARGET");
+    }
+
+    #[test]
     fn unmodeled_fields_are_typed_and_keep_raw() {
         let lua = |source: &str| {
             let mut payload = 1i32.to_le_bytes().to_vec();
@@ -1032,13 +1157,13 @@ mod tests {
         let body = &parsed[0];
         assert_eq!(
             body.unmodeled.iter().map(|f| f.id).collect::<Vec<_>>(),
-            vec![11, 41, 45, 46]
+            vec![11, 45, 46]
         );
+        assert_eq!(body.layer_id, 44);
         assert_eq!(body.unmodeled[0].value, CutsceneValue::I32(-1));
-        assert_eq!(body.unmodeled[1].value, CutsceneValue::U32(44));
-        assert_eq!(body.unmodeled[2].value, CutsceneValue::U8(127));
-        assert_eq!(body.unmodeled[3].value, CutsceneValue::F32(0.5));
-        assert_eq!(body.unmodeled[3].raw, 0.5f32.to_le_bytes());
+        assert_eq!(body.unmodeled[1].value, CutsceneValue::U8(127));
+        assert_eq!(body.unmodeled[2].value, CutsceneValue::F32(0.5));
+        assert_eq!(body.unmodeled[2].raw, 0.5f32.to_le_bytes());
 
         let track = &body.tracks[0];
         assert_eq!(
@@ -1141,6 +1266,7 @@ mod tests {
         walk(&root, &mut omps);
         let (mut hooks_b, mut hooks_t, mut cond, mut maps) = (0, 0, 0, 0);
         let (mut typed, mut bytes) = (0, 0);
+        let (mut shakes, mut shakes_ok, mut spawns, mut layers) = (0, 0, 0, 0);
         for p in omps {
             let Ok(d) = std::fs::read(&p) else { continue };
             let bodies = parse_cutscene_bodies(&d);
@@ -1150,11 +1276,23 @@ mod tests {
             maps += 1;
             for b in &bodies {
                 typed += b.unmodeled.len();
+                if b.layer_id != 0 {
+                    layers += 1;
+                }
                 hooks_b += b.hooks.len();
                 for t in &b.tracks {
                     typed += t.unmodeled.len();
                     hooks_t += t.hooks.len();
                     for e in &t.events {
+                        if e.record_class == event_class::SHAKE {
+                            shakes += 1;
+                            if e.shake.is_some() {
+                                shakes_ok += 1;
+                            }
+                        }
+                        if e.record_class == event_class::SPAWN_MINION && !e.player.is_empty() {
+                            spawns += 1;
+                        }
                         typed += e.unmodeled.len();
                         bytes += e
                             .unmodeled
@@ -1169,8 +1307,9 @@ mod tests {
             }
         }
         assert_eq!(bytes, 0, "a typed event field did not parse");
+        assert_eq!(shakes_ok, shakes, "a SHAKE event did not expose field 50");
         println!(
-            "HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond} typed_fields={typed} unparsed_event_fields={bytes}"
+            "HOOK_SCAN maps={maps} body_hooks={hooks_b} track_hooks={hooks_t} conditional_script={cond} typed_fields={typed} unparsed_event_fields={bytes} body_layers={layers} shakes={shakes_ok}/{shakes} spawn_players={spawns}"
         );
     }
 
