@@ -204,6 +204,73 @@ fn place_axis(
     }
 }
 
+/// The axis a control is placed along. TowerHeart `ui::Axis`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis { Across, Down }
+
+/// How a control follows its parent along one axis. TowerHeart
+/// `ui::AlignMode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlignMode { Pixels, Near, Far, Both, Centre }
+
+pub fn align_mode(control: &UiControl, axis: Axis) -> AlignMode {
+    let mode = match axis {
+        Axis::Across => control.align_width,
+        Axis::Down => control.align_height,
+    };
+    match mode {
+        1 => AlignMode::Near,
+        2 => AlignMode::Far,
+        3 => AlignMode::Both,
+        4 => AlignMode::Centre,
+        _ => AlignMode::Pixels,
+    }
+}
+
+/// Field ids of one axis. TowerHeart `ui::AxisFields`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AxisFields {
+    pub mode: u32,
+    pub start: u32,
+    pub size: u32,
+    pub near_offset: u32,
+    pub far_offset: u32,
+    pub near_percent: u32,
+    pub far_percent: u32,
+    pub size_percent: u32,
+}
+
+pub fn axis_fields(axis: Axis) -> AxisFields {
+    match axis {
+        Axis::Across => AxisFields {
+            mode: 140, start: 23, size: 25,
+            near_offset: 144, far_offset: 145,
+            near_percent: 148, far_percent: 149, size_percent: 150,
+        },
+        Axis::Down => AxisFields {
+            mode: 141, start: 24, size: 26,
+            near_offset: 142, far_offset: 143,
+            near_percent: 146, far_percent: 147, size_percent: 151,
+        },
+    }
+}
+
+/// Where the game puts a control along one axis of a parent. TowerHeart
+/// `ui::placeAlong`, `(start, size)`.
+pub fn place_along(control: &UiControl, axis: Axis, parent: i32) -> (i32, i32) {
+    let f = axis_fields(axis);
+    let mode = match axis { Axis::Across => control.align_width, Axis::Down => control.align_height };
+    let pixel_pos = match axis { Axis::Across => control.left, Axis::Down => control.top };
+    let pixel_size = match axis { Axis::Across => control.width, Axis::Down => control.height };
+    let near_offset = match axis { Axis::Across => control.left_offset, Axis::Down => control.top_offset };
+    let far_offset = match axis { Axis::Across => control.right_offset, Axis::Down => control.bottom_offset };
+    let near_percent = match axis { Axis::Across => control.left_percent, Axis::Down => control.top_percent };
+    let far_percent = match axis { Axis::Across => control.right_percent, Axis::Down => control.bottom_percent };
+    let size_percent = match axis { Axis::Across => control.width_percent, Axis::Down => control.height_percent };
+    let _ = (f, near_offset, far_offset, near_percent, far_percent, size_percent);
+    place_axis(mode, pixel_pos, pixel_size, near_percent, near_offset, far_percent, far_offset, size_percent, parent)
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct UiLayout {
     pub name: String,
@@ -863,5 +930,23 @@ mod tests {
         assert_eq!(diff.changed, 1);
         assert_eq!(diff.moved, 1);
         assert_eq!(diff.differing(), 2);
+    }
+
+    #[test]
+    fn axis_helpers_follow_towerheart() {
+        let control = UiControl {
+            align_width: 3, align_height: 4,
+            left: 100, top: 20, width: 50, height: 30,
+            left_percent: 10, right_percent: 20,
+            ..Default::default()
+        };
+        assert_eq!(align_mode(&control, Axis::Across), AlignMode::Both);
+        assert_eq!(align_mode(&control, Axis::Down), AlignMode::Centre);
+        assert_eq!(axis_fields(Axis::Across).mode, 140);
+        assert_eq!(axis_fields(Axis::Down).size, 26);
+        assert_eq!(place_along(&control, Axis::Down, 100), (35, 30));
+        let pixels = UiControl { left: 7, width: 9, ..Default::default() };
+        assert_eq!(align_mode(&pixels, Axis::Across), AlignMode::Pixels);
+        assert_eq!(place_along(&pixels, Axis::Across, 100), (7, 9));
     }
 }
