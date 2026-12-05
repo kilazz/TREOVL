@@ -37,6 +37,12 @@ pub struct UiControl {
     pub serial: i32,
     pub tab_order: i32,
     pub platforms: i32,
+    /// The field of the parent this control sits in (20, 61, 68, or 0 for a root).
+    pub parent_field: u32,
+    /// Place in the list it sits in, 0 for the first record.
+    pub place: usize,
+    /// Walk from the window record, assigned by `assign_walks`.
+    pub walk: String,
     pub children: Vec<UiControl>,
 }
 
@@ -369,6 +375,37 @@ fn kind_name(type_id: u32) -> &'static str {
     }
 }
 
+/// One step of a control walk: `#"Name"` normally, `#@place` when the name is
+/// empty, shared by siblings, or holds both quote kinds. TowerHeart
+/// `ui::recordStep`.
+pub fn record_step(name: &str, place: usize, name_shared: bool) -> String {
+    let double = name.contains('"');
+    let single = name.contains('\'');
+    if name_shared || name.is_empty() || (double && single) {
+        return format!("#@{place}");
+    }
+    let quote = if double { '\'' } else { '"' };
+    format!("#{quote}{name}{quote}")
+}
+
+/// Assign walks to `controls` and everything under them. `prefix` is the walk
+/// of the list they share (`1/30` for roots); `parent_field` selects which
+/// children belong to this list. TowerHeart `ui::assignWalks`.
+pub fn assign_walks(controls: &mut [UiControl], prefix: &str, parent_field: u32) {
+    let mut names = std::collections::HashMap::<String, usize>::new();
+    for control in controls.iter().filter(|c| c.parent_field == parent_field) {
+        *names.entry(control.name.clone()).or_default() += 1;
+    }
+    for control in controls.iter_mut().filter(|c| c.parent_field == parent_field) {
+        let shared = names.get(&control.name).copied().unwrap_or(0) > 1;
+        control.walk = format!("{}/{}", prefix, record_step(&control.name, control.place, shared));
+        for field in [20u32, 61, 68] {
+            let prefix = format!("{}/{field}", control.walk);
+            assign_walks(&mut control.children, &prefix, field);
+        }
+    }
+}
+
 /// Parse one control record and everything nested in it.
 pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
     let (type_id, fields) = parse_typed_container(bytes)?;
@@ -404,6 +441,9 @@ pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
         serial: number(&fields, 33),
         tab_order: number(&fields, 153),
         platforms: number(&fields, 154),
+        parent_field: 0,
+        place: 0,
+        walk: String::new(),
         children: Vec::new(),
     };
     for child_field in [20u32, 61, 68] {
@@ -413,8 +453,10 @@ pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
         let Ok(entries) = elements(payload) else {
             continue;
         };
-        for (_, data) in entries {
-            if let Ok(child) = parse_control(&data) {
+        for (place, (_, data)) in entries.into_iter().enumerate() {
+            if let Ok(mut child) = parse_control(&data) {
+                child.parent_field = child_field;
+                child.place = place;
                 control.children.push(child);
             }
         }
@@ -438,9 +480,12 @@ pub fn parse_layout(bytes: &[u8]) -> Result<UiLayout> {
     };
     let roots_list = elements(roots_payload)?;
     let mut roots = Vec::new();
-    for (_, data) in roots_list {
-        roots.push(parse_control(&data)?);
+    for (place, (_, data)) in roots_list.into_iter().enumerate() {
+        let mut root = parse_control(&data)?;
+        root.place = place;
+        roots.push(root);
     }
+    assign_walks(&mut roots, "1/30", 0);
     Ok(UiLayout {
         name: field(&fields, 21)
             .and_then(read_length_prefixed_string)
@@ -574,5 +619,24 @@ mod tests {
         assert_eq!(field_kind(&reference, 50), UiFieldKind::Reference);
         assert_eq!(field_kind_name(UiFieldKind::Reference), "reference");
         assert_eq!(field_kind(&[0xFF, 0xFE, 0xFD], 999), UiFieldKind::Raw);
+    }
+
+    #[test]
+    fn assign_walks_uses_name_or_place() {
+        let make = |name: &str, field: u32, place: usize| UiControl {
+            name: name.to_string(), parent_field: field, place, ..Default::default()
+        };
+        let mut roots = vec![
+            make("AnnounceWin", 0, 0),
+            make("AnnounceWin", 0, 1),
+            make("Options\"Pnl", 0, 2),
+        ];
+        roots[0].children = vec![make("Child", 20, 0), make("Child", 61, 0)];
+        assign_walks(&mut roots, "1/30", 0);
+        assert_eq!(roots[0].walk, "1/30/#@0");
+        assert_eq!(roots[1].walk, "1/30/#@1");
+        assert_eq!(roots[2].walk, "1/30/#'Options\"Pnl'");
+        assert_eq!(roots[0].children[0].walk, "1/30/#@0/20/#\"Child\"");
+        assert_eq!(roots[0].children[1].walk, "1/30/#@0/61/#\"Child\"");
     }
 }
