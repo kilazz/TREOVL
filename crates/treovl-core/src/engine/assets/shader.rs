@@ -80,10 +80,11 @@ pub fn parameter_type_name(value: ParameterType) -> &'static str {
 }
 
 /// Vertex input usage. TowerHeart `shader::InputUsage`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum InputUsage {
+    #[default]
     Position, BlendWeight, BlendIndices, Normal, PointSize, TexCoord, Tangent,
-    Binormal, TessFactor, PositionT, Color, Fog, Depth, Sample,
+    Binormal, TessFactor, PositionT, Color, Fog, Depth, Sample, Unknown,
 }
 
 pub fn input_usage_name(usage: InputUsage) -> &'static str {
@@ -102,6 +103,74 @@ pub fn input_usage_name(usage: InputUsage) -> &'static str {
         InputUsage::Fog => "fog",
         InputUsage::Depth => "depth",
         InputUsage::Sample => "sample",
+        InputUsage::Unknown => "?",
+    }
+}
+
+/// Sampler shape of a `dcl_2d`/`dcl_cube` declaration. TowerHeart
+/// `shader::SamplerKind`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SamplerKind {
+    #[default]
+    Unknown,
+    Plane,
+    Cube,
+    Volume,
+}
+
+pub fn sampler_kind_name(kind: SamplerKind) -> &'static str {
+    match kind {
+        SamplerKind::Unknown => "unknown",
+        SamplerKind::Plane => "2D",
+        SamplerKind::Cube => "cube",
+        SamplerKind::Volume => "volume",
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct InputDeclaration {
+    pub usage: InputUsage,
+    pub usage_index: u8,
+    pub register_index: u16,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SamplerDeclaration {
+    pub register_index: u16,
+    pub kind: SamplerKind,
+}
+
+/// Register file a target token names. TowerHeart `registerTypeOf`.
+pub fn register_type_of(token: u32) -> u32 {
+    ((token >> 28) & 7) | (((token >> 11) & 3) << 3)
+}
+
+fn input_usage_from(value: u32) -> InputUsage {
+    match value {
+        0 => InputUsage::Position,
+        1 => InputUsage::BlendWeight,
+        2 => InputUsage::BlendIndices,
+        3 => InputUsage::Normal,
+        4 => InputUsage::PointSize,
+        5 => InputUsage::TexCoord,
+        6 => InputUsage::Tangent,
+        7 => InputUsage::Binormal,
+        8 => InputUsage::TessFactor,
+        9 => InputUsage::PositionT,
+        10 => InputUsage::Color,
+        11 => InputUsage::Fog,
+        12 => InputUsage::Depth,
+        13 => InputUsage::Sample,
+        _ => InputUsage::Unknown,
+    }
+}
+
+fn sampler_kind_from(value: u32) -> SamplerKind {
+    match value {
+        2 => SamplerKind::Plane,
+        3 => SamplerKind::Cube,
+        4 => SamplerKind::Volume,
+        _ => SamplerKind::Unknown,
     }
 }
 
@@ -902,6 +971,8 @@ pub struct ShaderByteCode {
     pub major: u8,
     pub minor: u8,
     pub constant_table: Option<ConstantTable>,
+    pub inputs: Vec<InputDeclaration>,
+    pub samplers: Vec<SamplerDeclaration>,
     pub instructions: u32,
     pub texture_loads: u32,
 }
@@ -910,6 +981,10 @@ impl ShaderByteCode {
     pub fn profile(&self) -> String {
         let prefix = match self.stage { ShaderStage::Vertex => "vs", ShaderStage::Pixel => "ps" };
         format!("{}_{}_{}", prefix, self.major, self.minor)
+    }
+
+    pub fn declares_input(&self, usage: InputUsage) -> bool {
+        self.inputs.iter().any(|input| input.usage == usage)
     }
 }
 
@@ -964,7 +1039,24 @@ pub fn parse_shader_bytecode(tokens: &[u8]) -> Result<ShaderByteCode> {
         if at + parameters * 4 > tokens.len() {
             bail!("instruction runs past the end of the token stream");
         }
-        if opcode != 31 && opcode != 81 && opcode != 47 && opcode != 48 {
+        if opcode == 31 && parameters >= 2 {
+            let declaration = u32_at(tokens, at)?;
+            let target = u32_at(tokens, at + 4)?;
+            let register_type = register_type_of(target);
+            let register_index = (target & 0x7FF) as u16;
+            if register_type == 10 {
+                out.samplers.push(SamplerDeclaration {
+                    register_index,
+                    kind: sampler_kind_from((declaration >> 27) & 0xF),
+                });
+            } else if register_type == 1 && out.stage == ShaderStage::Vertex {
+                out.inputs.push(InputDeclaration {
+                    usage: input_usage_from(declaration & 0x1F),
+                    usage_index: ((declaration >> 16) & 0xF) as u8,
+                    register_index,
+                });
+            }
+        } else if opcode != 81 && opcode != 47 && opcode != 48 {
             out.instructions += 1;
             if matches!(opcode, 66 | 93 | 95) {
                 out.texture_loads += 1;
@@ -998,7 +1090,10 @@ mod towerheart_shader_names_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{ShaderStage, parse_constant_table, parse_shader_bytecode, sanitize_hlsl_for_fxc};
+    use super::{
+        InputUsage, SamplerKind, ShaderStage, parse_constant_table, parse_shader_bytecode,
+        sanitize_hlsl_for_fxc, sampler_kind_name,
+    };
 
     #[test]
     fn collapses_a_single_member_struct_array() {
@@ -1101,5 +1196,29 @@ mod tests {
         assert_eq!(code.instructions, 2);
         assert_eq!(code.texture_loads, 1);
         assert!(parse_shader_bytecode(&[0u8; 8]).is_err());
+    }
+
+    #[test]
+    fn parses_dcl_declarations() {
+        let mut tokens = Vec::new();
+        tokens.extend_from_slice(&0xFFFE0200u32.to_le_bytes());
+        tokens.extend_from_slice(&(31u32 | (2 << 24)).to_le_bytes()); // dcl, 2 params
+        tokens.extend_from_slice(&0u32.to_le_bytes()); // position, usage index 0
+        tokens.extend_from_slice(&(0x1000_0000u32 | 5).to_le_bytes()); // input v5
+        tokens.extend_from_slice(&(31u32 | (2 << 24)).to_le_bytes()); // dcl, 2 params
+        tokens.extend_from_slice(&(3u32 << 27).to_le_bytes()); // cube
+        let target = ((10u32 & 7) << 28) | (((10u32 >> 3) & 3) << 11) | 2;
+        tokens.extend_from_slice(&target.to_le_bytes()); // sampler s2
+        tokens.extend_from_slice(&0x0000_FFFFu32.to_le_bytes());
+        let code = parse_shader_bytecode(&tokens).unwrap();
+        assert_eq!(code.instructions, 0);
+        assert_eq!(code.inputs.len(), 1);
+        assert_eq!(code.inputs[0].usage, InputUsage::Position);
+        assert_eq!(code.inputs[0].register_index, 5);
+        assert!(code.declares_input(InputUsage::Position));
+        assert_eq!(code.samplers.len(), 1);
+        assert_eq!(code.samplers[0].kind, SamplerKind::Cube);
+        assert_eq!(code.samplers[0].register_index, 2);
+        assert_eq!(sampler_kind_name(SamplerKind::Cube), "cube");
     }
 }
