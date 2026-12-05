@@ -99,7 +99,7 @@ authoritative. "Meaning" is only asserted where a name/parser exists.
 | SPAWN 110 | 30 | string | spawn point |
 | SPAWN 110 | 31 | string | player group, `PLAYER1` on all 247 shipped spawn events |
 | SPAWN 110 | 33 | u8 | count |
-| SPAWN 110 | 34 | structure `{20..24}` | 247 events |
+| SPAWN 110 | 34 | structure `{20..24}` (inner slots typed as `u8` on the wire) | 247 events |
 | SPAWN 110 | 35 | u32 | 0, 1, 2 |
 | SPAWN 110 | 36 | string | target entity |
 | CENTER 113 | 50 | string | centre entity |

@@ -556,7 +556,7 @@ fn find_lua_source(payload: &[u8], depth: u8) -> Option<String> {
         .find_map(|(_, inner)| find_lua_source(inner, depth + 1))
 }
 
-fn typed_value(kind: CutsceneValueKind, raw: &[u8]) -> CutsceneValue {
+fn typed_value(kind: CutsceneValueKind, id: u32, raw: &[u8]) -> CutsceneValue {
     match kind {
         CutsceneValueKind::U8 => raw
             .first()
@@ -571,9 +571,17 @@ fn typed_value(kind: CutsceneValueKind, raw: &[u8]) -> CutsceneValue {
             CutsceneValue::Structure(
                 entries
                     .into_iter()
-                    .map(|(id, payload)| CutsceneField {
-                        id,
-                        value: CutsceneValue::Bytes,
+                    .map(|(inner_id, payload)| CutsceneField {
+                        id: inner_id,
+                        // SPAWN 34 carries five single-byte slots (20..24); their
+                        // wire type is u8. Their meaning is still unasserted.
+                        value: if id == 34 {
+                            payload
+                                .first()
+                                .map_or(CutsceneValue::Bytes, |value| CutsceneValue::U8(*value))
+                        } else {
+                            CutsceneValue::Bytes
+                        },
                         raw: payload,
                     })
                     .collect(),
@@ -596,7 +604,7 @@ fn extra_fields(
             let kind = kind(*id)?;
             Some(CutsceneField {
                 id: *id,
-                value: typed_value(kind, raw),
+                value: typed_value(kind, *id, raw),
                 raw: raw.clone(),
             })
         })
