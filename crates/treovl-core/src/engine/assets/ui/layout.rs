@@ -43,10 +43,35 @@ pub struct UiControl {
     pub place: usize,
     /// Walk from the window record, assigned by `assign_walks`.
     pub walk: String,
+    /// Reference fields `(field id, reference)` in file order.
+    pub references: Vec<(u32, UiReference)>,
     pub children: Vec<UiControl>,
 }
 
 impl UiControl {
+    /// The reference stored in field `id`, if any.
+    pub fn reference(&self, id: u32) -> Option<&UiReference> {
+        self.references.iter().find(|(field, _)| *field == id).map(|(_, r)| r)
+    }
+
+    /// Whether the game draws the picture this field names: the field is
+    /// `drawn` and the reference carries both chunk and name.
+    pub fn draws_picture(&self, id: u32) -> bool {
+        picture_standing(&self.kind, id) == "drawn"
+            && self.reference(id).is_some_and(|r| r.has_chunk && r.has_name)
+    }
+
+    /// `yes`, `not known`, or `no` — TowerHeart `pictureDrawnWord`.
+    pub fn picture_drawn_word(&self, id: u32) -> &'static str {
+        if self.draws_picture(id) {
+            "yes"
+        } else if picture_standing(&self.kind, id) == "not known" && self.reference(id).is_some() {
+            "not known"
+        } else {
+            "no"
+        }
+    }
+
     pub fn count(&self) -> usize {
         1 + self.children.iter().map(UiControl::count).sum::<usize>()
     }
@@ -444,8 +469,14 @@ pub fn parse_control(bytes: &[u8]) -> Result<UiControl> {
         parent_field: 0,
         place: 0,
         walk: String::new(),
+        references: Vec::new(),
         children: Vec::new(),
     };
+    for (id, payload) in &fields {
+        if let Ok(reference) = parse_reference(payload) {
+            control.references.push((*id, reference));
+        }
+    }
     for child_field in [20u32, 61, 68] {
         let Some(payload) = field(&fields, child_field) else {
             continue;
@@ -638,5 +669,31 @@ mod tests {
         assert_eq!(roots[2].walk, "1/30/#'Options\"Pnl'");
         assert_eq!(roots[0].children[0].walk, "1/30/#@0/20/#\"Child\"");
         assert_eq!(roots[0].children[1].walk, "1/30/#@0/61/#\"Child\"");
+    }
+
+    #[test]
+    fn draws_picture_needs_chunk_and_name() {
+        let full = UiReference {
+            chunk: "IMG\\1".into(), name: "Frame".into(), has_chunk: true, has_name: true,
+        };
+        let named = UiReference {
+            name: "Frame".into(), has_name: true, ..Default::default()
+        };
+        let panel = UiControl {
+            kind: "Panel".into(),
+            references: vec![(50, full.clone()), (51, named.clone()), (54, full.clone())],
+            ..Default::default()
+        };
+        assert!(panel.draws_picture(50));
+        assert!(!panel.draws_picture(51)); // name alone
+        assert!(!panel.draws_picture(54)); // the game draws 50 instead
+        assert_eq!(panel.picture_drawn_word(50), "yes");
+        assert_eq!(panel.picture_drawn_word(54), "no");
+        let gauge = UiControl {
+            kind: "Gauge".into(),
+            references: vec![(65, full)],
+            ..Default::default()
+        };
+        assert_eq!(gauge.picture_drawn_word(65), "not known");
     }
 }
