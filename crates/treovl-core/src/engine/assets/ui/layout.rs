@@ -171,6 +171,12 @@ fn number(fields: &[(u32, Vec<u8>)], id: u32) -> i32 {
         .unwrap_or(0)
 }
 
+/// Whether control text is a key of the string tables (`TAG@SCENE@ID`) rather
+/// than a literal. TowerHeart `ui::isTextKey`: at least two `@`.
+pub fn is_text_key(text: &str) -> bool {
+    text.bytes().filter(|byte| *byte == b'@').count() >= 2
+}
+
 fn kind_name(type_id: u32) -> &'static str {
     match type_id & 0xFF {
         4 => "Panel",
@@ -328,5 +334,12 @@ mod tests {
         walk(&dir, &mut parsed, &mut controls);
         println!("UI_LAYOUTS parsed={parsed} controls={controls}");
         assert!(parsed > 10);
+    }
+
+    #[test]
+    fn text_key_needs_two_at_signs() {
+        assert!(is_text_key("TAG@SCENE@ID"));
+        assert!(!is_text_key("TAG@SCENE"));
+        assert!(!is_text_key("Continue"));
     }
 }
