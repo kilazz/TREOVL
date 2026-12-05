@@ -31,8 +31,10 @@ modeling; not in-engine verified.
   hooks. The Map panel edits entity positions and writes them back byte-exactly
   (`pack_omp_with_positions`); renames repack the entity/spawner/master
   containers (`pack_omp_with_entity_edits`) with Undo/Redo; added entities are
-  fresh field-10/11/20/60/61 records with a template global id chosen in the
-  panel, and removed entities are dropped from the table. The panel shows template refs, resolves entity names to scene
+  fresh field-10/11/20/60/61 records with the record type, group and template
+  global id chosen in the panel; the template picker indexes
+  `build_template_records()` on demand, and removed entities are dropped from
+  the table. The panel shows template refs, resolves entity names to scene
   entities for viewport selection, and lists references including cutscene
   events/scripts. Cutscene `EventScript`/`Event`/`Body` references are
   ported as `CutsceneScript`/`CutsceneEvent`/`CutsceneBody` over parsed

@@ -428,10 +428,20 @@ pub(crate) struct MapEditorState {
     pub(crate) renamed: std::collections::HashMap<u32, String>,
     /// Entity ids added in this session.
     pub(crate) added: Vec<u32>,
-    /// Template global id chosen for each added entity (`u32::MAX` = none).
-    pub(crate) added_templates: std::collections::HashMap<u32, u32>,
+    /// Type, group and template global id for each added entity.
+    pub(crate) added_specs: std::collections::HashMap<u32, (u32, u32, u32)>,
     /// Field for the template global id of the next added entity.
     pub(crate) new_template_id: String,
+    /// Field for the entity group of the next added entity.
+    pub(crate) new_group: String,
+    /// Index into the entity type list of the next added entity.
+    pub(crate) new_type_index: usize,
+    /// Full template records by global id, indexed on demand.
+    pub(crate) templates: Option<
+        std::collections::HashMap<u32, treovl_core::engine::assets::map::TemplateRecord>,
+    >,
+    /// Filter for the template picker list.
+    pub(crate) template_filter: String,
     /// Entity ids removed in this session.
     pub(crate) removed: Vec<u32>,
     /// OMP bytes before each save, newest last.

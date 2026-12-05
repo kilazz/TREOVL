@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use anyhow::{Result, bail};
 
+use super::entities::build_entity_record;
 use super::package::find_omp_master_table_offset;
 use crate::engine::assets::parse_typed_container;
 use crate::engine::format::{extract_slices_from_table, parse_raw_container_table};
@@ -81,6 +82,20 @@ fn offset_in(slice: &[u8], whole: &[u8]) -> usize {
     slice.as_ptr() as usize - whole.as_ptr() as usize
 }
 
+/// A placed entity to append to the OMP entity table.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AddedEntity {
+    pub id: u32,
+    pub name: String,
+    pub position: [f32; 3],
+    /// Entity record type id (`0x0046xxxx`).
+    pub type_id: u32,
+    /// Group id written to fields 10 and 61.
+    pub group: u32,
+    /// Template global id for field 11; `u32::MAX` means none.
+    pub template_global_id: u32,
+}
+
 /// Rebuild an OMP with new entities, removed entities and renamed names.
 ///
 /// This repacks the entity, spawner and master containers because the
@@ -91,7 +106,7 @@ fn offset_in(slice: &[u8], whole: &[u8]) -> usize {
 pub fn pack_omp_with_entity_edits(
     data: &[u8],
     names: &HashMap<u32, String>,
-    added: &[(u32, String, [f32; 3], u32)],
+    added: &[AddedEntity],
     removed: &[u32],
 ) -> Result<Vec<u8>> {
     use std::collections::HashSet;
@@ -150,15 +165,15 @@ pub fn pack_omp_with_entity_edits(
         let rebuilt = treovl_base::build_typed_container_with_endian(type_id, &fields, entity_endian);
         new_entities.push((id, is_large, rebuilt));
     }
-    for (id, name, position, template_global_id) in added {
-        let rebuilt = crate::engine::assets::world::map::build_entity_record(
-            crate::engine::assets::world::map::ENTITY_TYPE_SPAWNER_NODE,
-            0,
-            *template_global_id,
-            name,
-            *position,
+    for entity in added {
+        let rebuilt = build_entity_record(
+            entity.type_id,
+            entity.group,
+            entity.template_global_id,
+            &entity.name,
+            entity.position,
         );
-        new_entities.push((*id, true, rebuilt));
+        new_entities.push((entity.id, true, rebuilt));
     }
     let elements: Vec<_> = new_entities
         .iter()
@@ -255,12 +270,14 @@ mod tests {
         };
         let new_id = before.iter().map(|s| s.id).max().unwrap_or(0) + 1;
         let global = 0x1234_5678u32;
-        let added = vec![(
-            new_id,
-            "ADDED_ENTITY".to_string(),
-            [4.0, 5.0, 6.0],
-            global,
-        )];
+        let added = vec![AddedEntity {
+            id: new_id,
+            name: "ADDED_ENTITY".to_string(),
+            position: [4.0, 5.0, 6.0],
+            type_id: crate::engine::assets::world::map::ENTITY_TYPE_SPAWNER_NODE,
+            group: 7,
+            template_global_id: global,
+        }];
         let packed = pack_omp_with_entity_edits(
             &data,
             &HashMap::new(),
@@ -281,6 +298,7 @@ mod tests {
             added.template_ref,
             Some((global >> 22, global & 0x003F_FFFF))
         );
+        assert_eq!(added.group_id, Some(7));
     }
 
     #[test]

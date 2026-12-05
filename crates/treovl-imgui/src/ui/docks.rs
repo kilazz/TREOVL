@@ -1138,7 +1138,7 @@ pub(crate) fn draw_docked_workspace(
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Map") {
-                    draw_map_panel(ui, loaded_level, map_editor, entities, actions);
+                    draw_map_panel(ui, loaded_level, map_editor, entities, actions, asset_library);
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Material Editor") {
@@ -2452,6 +2452,7 @@ fn draw_map_panel(
     state: &mut crate::state::MapEditorState,
     entities: &[SceneEntity],
     actions: &Rc<RefCell<Vec<GuiAction>>>,
+    library: &treovl_core::engine::project::AssetLibrary,
 ) {
     let Some(path) = loaded_level else {
         ui.text_disabled("No level loaded");
@@ -2596,7 +2597,7 @@ fn draw_map_panel(
                 state.dirty = true;
             }
             state.renamed.remove(&id);
-            state.added_templates.remove(&id);
+            state.added_specs.remove(&id);
             if let Some(pos) = state.added.iter().position(|a| *a == id) {
                 state.added.remove(pos);
             } else {
@@ -2628,13 +2629,92 @@ fn draw_map_panel(
     }
 
     ui.separator();
+    ui.text_colored(theme::accent::GOLD, "New entity");
+    let type_names: Vec<&str> = NEW_ENTITY_TYPES.iter().map(|(_, name)| *name).collect();
+    ui.combo(
+        "Type##map_new_type",
+        &mut state.new_type_index,
+        &type_names,
+        |t| std::borrow::Cow::Borrowed(*t),
+    );
+    let type_id = NEW_ENTITY_TYPES
+        .get(state.new_type_index)
+        .map(|(id, _)| *id)
+        .unwrap_or(treovl_core::engine::assets::map::ENTITY_TYPE_SPAWNER_NODE);
+    ui.input_text("Group##map_new_group", &mut state.new_group)
+        .build();
     ui.input_text(
-        "Template global id (empty or 0xFFFFFFFF = none)##map_new_template",
+        "Template global id##map_new_template",
         &mut state.new_template_id,
     )
     .build();
+
+    if state.templates.is_none() {
+        if ui.button("Index Templates") {
+            state.templates = Some(library.build_template_records());
+        }
+        ui.same_line();
+        ui.text_disabled("required for the template picker");
+    }
+    if let Some(templates) = state.templates.as_ref() {
+        {
+            ui.text(format!("Templates indexed: {}", templates.len()));
+            ui.same_line();
+            let refresh = ui.button("Refresh##map_templates");
+            ui.input_text("Filter##map_template_filter", &mut state.template_filter)
+                .build();
+            let needle = state.template_filter.to_lowercase();
+            let mut matches: Vec<&treovl_core::engine::assets::map::TemplateRecord> = templates
+                .values()
+                .filter(|r| {
+                    needle.is_empty()
+                        || r.name.to_lowercase().contains(&needle)
+                        || r.chunk.to_lowercase().contains(&needle)
+                        || format!("{:08X}", r.global_id).contains(&needle.to_uppercase())
+                })
+                .collect();
+            matches.sort_by(|a, b| a.name.cmp(&b.name));
+            let mut chosen = None;
+            ui.child_window("##map_template_matches")
+                .size([0.0, 130.0])
+                .build(ui, || {
+                    for record in matches.iter().take(60) {
+                        let label = format!(
+                            "{}  [{}]  {:#010X}",
+                            record.name, record.chunk, record.global_id
+                        );
+                        if ui
+                            .selectable_config(&label)
+                            .selected(false)
+                            .build()
+                        {
+                            chosen = Some(*record);
+                        }
+                    }
+                });
+            if let Some(record) = chosen {
+                state.new_template_id = format!("{:#010X}", record.global_id);
+            }
+            let current = parse_template_global_id(&state.new_template_id);
+            if current != u32::MAX
+                && let Some(record) = templates.get(&current)
+            {
+                ui.text_disabled(format!(
+                    "Selected: {} [{}], {} model refs",
+                    record.name,
+                    record.chunk,
+                    record.model_refs.len()
+                ));
+            }
+            if refresh {
+                state.templates = Some(library.build_template_records());
+            }
+        }
+    }
+
     if ui.button("Add Entity") {
         let template = parse_template_global_id(&state.new_template_id);
+        let group = parse_u32_field(&state.new_group).unwrap_or(0);
         let mut entity = treovl_core::engine::assets::map::Entity {
             display_name: "new_entity".into(),
             script_name: "new_entity".into(),
@@ -2646,7 +2726,7 @@ fn draw_map_panel(
         if let Some(map) = state.map.as_mut() {
             let id = map.insert_entity(entity);
             state.added.push(id);
-            state.added_templates.insert(id, template);
+            state.added_specs.insert(id, (type_id, group, template));
             state.selected = Some(id);
             state.name_buf = "new_entity".into();
             state.pos_buf = [0.0; 3];
@@ -2655,6 +2735,38 @@ fn draw_map_panel(
     }
 }
 
+/// Entity record types offered for a new placed entity.
+const NEW_ENTITY_TYPES: &[(u32, &str)] = &[
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_SPAWNER_NODE,
+        "Spawner node (0x0046500E)",
+    ),
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_PROP_OBJECTS[0],
+        "Prop object (0x0046200A)",
+    ),
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_PLACEMENT_OBJECTS[0],
+        "Placement object (0x00464620)",
+    ),
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_MECHANISMS[0],
+        "Mechanism (0x00463010)",
+    ),
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_LIGHT_MARKERS[0],
+        "Light marker (0x00462104)",
+    ),
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_ACTOR_NODE,
+        "Actor node (0x00464016)",
+    ),
+    (
+        treovl_core::engine::assets::map::ENTITY_TYPE_TRIGGER_ZONE,
+        "Trigger zone (0x0046501B)",
+    ),
+];
+
 fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     state.loaded_path = Some(path.clone());
     state.selected = None;
@@ -2662,7 +2774,7 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     state.error = None;
     state.renamed.clear();
     state.added.clear();
-    state.added_templates.clear();
+    state.added_specs.clear();
     state.removed.clear();
     let data = match std::fs::read(path) {
         Ok(data) => data,
@@ -2715,17 +2827,20 @@ fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) 
         let Some(map) = &state.map else {
             return;
         };
+        let added_specs = &state.added_specs;
         state
             .added
             .iter()
             .filter_map(|id| {
-                map.entity(*id).map(|e| {
-                    (
-                        *id,
-                        e.display_name.clone(),
-                        [e.position.x, e.position.y, e.position.z],
-                        *state.added_templates.get(id).unwrap_or(&u32::MAX),
-                    )
+                let (type_id, group, template_global_id) =
+                    *added_specs.get(id).unwrap_or(&(0, 0, u32::MAX));
+                map.entity(*id).map(|e| treovl_core::engine::assets::map::AddedEntity {
+                    id: *id,
+                    name: e.display_name.clone(),
+                    position: [e.position.x, e.position.y, e.position.z],
+                    type_id,
+                    group,
+                    template_global_id,
                 })
             })
             .collect::<Vec<_>>()
@@ -2812,5 +2927,18 @@ fn parse_template_global_id(text: &str) -> u32 {
     match parsed {
         Ok(0) | Err(_) => u32::MAX,
         Ok(value) => value,
+    }
+}
+
+/// Parse a decimal or `0x` hex u32.
+fn parse_u32_field(text: &str) -> Option<u32> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        u32::from_str_radix(hex, 16).ok()
+    } else {
+        text.parse::<u32>().ok()
     }
 }
