@@ -1070,9 +1070,74 @@ pub fn parse_shader_bytecode(tokens: &[u8]) -> Result<ShaderByteCode> {
     Ok(out)
 }
 
+/// Header of the big-endian console build of a shader. TowerHeart
+/// `shader::ConsoleHeader`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ConsoleHeader {
+    pub magic: u32,
+    pub first_part: u32,
+    pub second_part: u32,
+    pub reserved: u32,
+}
+
+impl ConsoleHeader {
+    pub const SIZE: usize = 16;
+    pub const VERTEX_MAGIC: u32 = 0x102A_1101;
+    pub const PIXEL_MAGIC: u32 = 0x102A_1100;
+
+    pub fn from_big_endian(data: &[u8]) -> Result<Self> {
+        if data.len() < Self::SIZE {
+            bail!("console shader header is shorter than 16 bytes");
+        }
+        let word = |index: usize| {
+            u32::from_be_bytes(
+                data[index * 4..index * 4 + 4]
+                    .try_into()
+                    .expect("checked length"),
+            )
+        };
+        Ok(Self {
+            magic: word(0),
+            first_part: word(1),
+            second_part: word(2),
+            reserved: word(3),
+        })
+    }
+
+    pub fn consistent(&self, stage: ShaderStage, blob_size: usize) -> bool {
+        let expected = match stage {
+            ShaderStage::Vertex => Self::VERTEX_MAGIC,
+            ShaderStage::Pixel => Self::PIXEL_MAGIC,
+        };
+        self.magic == expected
+            && self.reserved == 0
+            && self.first_part as usize + self.second_part as usize == blob_size
+            && blob_size >= Self::SIZE
+    }
+}
+
 #[cfg(test)]
 mod towerheart_shader_names_tests {
     use super::*;
+
+    #[test]
+    fn console_header_consistency() {
+        let mut blob = Vec::new();
+        for word in [
+            ConsoleHeader::VERTEX_MAGIC,
+            16, // first part
+            4,  // second part
+            0,  // reserved
+        ] {
+            blob.extend_from_slice(&word.to_be_bytes());
+        }
+        blob.extend_from_slice(&[0u8; 4]);
+        let header = ConsoleHeader::from_big_endian(&blob).unwrap();
+        assert!(header.consistent(ShaderStage::Vertex, blob.len()));
+        assert!(!header.consistent(ShaderStage::Pixel, blob.len()));
+        assert!(!header.consistent(ShaderStage::Vertex, 24));
+        assert!(ConsoleHeader::from_big_endian(&[0u8; 8]).is_err());
+    }
 
     #[test]
     fn record_classes_and_names_match_towerheart() {
