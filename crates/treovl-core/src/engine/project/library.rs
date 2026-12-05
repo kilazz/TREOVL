@@ -44,7 +44,7 @@ use crate::engine::assets::vpk::{
     VoiceCueMapping, VoicePackageJson, map_cues_to_samples, parse_voice_package,
     parse_voice_sample_records,
 };
-use crate::engine::assets::world::map::OmpDependency;
+use crate::engine::assets::world::map::{OmpDependency, TemplateRecord, parse_template_record};
 use crate::engine::container::identity::IdentityMap;
 use crate::engine::project::characters::CharacterInfo;
 
@@ -653,6 +653,28 @@ impl AssetLibrary {
                     })?
                 };
                 Some((global_id, mesh))
+            })
+            .collect()
+    }
+
+    /// Parse every object template record of the installation and index it by
+    /// global id. Unlike [`Self::build_global_template_index`], this keeps the
+    /// template fields (name, chunk, model refs, distances, scales and state
+    /// count) instead of only the resolved mesh path.
+    pub fn build_template_records(&self) -> HashMap<u32, TemplateRecord> {
+        self.assets
+            .par_iter()
+            .filter_map(|asset| {
+                let bytes = std::fs::read(&asset.chunk_path).ok()?;
+                let (type_id, fields) = parse_typed_container(&bytes).ok()?;
+                if (type_id >> 16) & 0xFF != 0x46 {
+                    return None;
+                }
+                let record = parse_template_record(&fields)?;
+                if record.global_id == 0 {
+                    return None;
+                }
+                Some((record.global_id, record))
             })
             .collect()
     }

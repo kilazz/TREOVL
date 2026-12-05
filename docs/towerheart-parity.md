@@ -32,8 +32,9 @@ modeling; not in-engine verified.
   (`pack_omp_with_positions`) with Undo/Redo; renames and added/removed entities
   are session-only. Cutscene `EventScript`/`Event`/`Body` references are
   ported as `CutsceneScript`/`CutsceneEvent`/`CutsceneBody` over parsed
-  cutscene bodies and shown in the panel. Full pack-driven `template_index`
-  remains a gap.
+  cutscene bodies and shown in the panel. `AssetLibrary::build_template_records`
+  indexes the full pack-driven template records (chunk, name, global id, model
+  refs, distances, scales, state count) by global id.
 - `save` (3): `slot.hpp`. TREOVL save slots; partial.
 - `script` (12): `lua50`, `compile`, `script_calls`, `script_index`,
   `template_index`. TREOVL Lua 5.0.3 compiler + structured decompiler + 

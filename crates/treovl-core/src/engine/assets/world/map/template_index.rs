@@ -178,6 +178,27 @@ mod tests {
     }
 
     #[test]
+    fn parses_template_fields() {
+        let fields = vec![
+            (20u32, b"MODELS\\CHEST".to_vec()),
+            (21, b"Chest".to_vec()),
+            (22, 7u32.to_le_bytes().to_vec()),
+            (33, 100f32.to_le_bytes().to_vec()),
+            (34, 200f32.to_le_bytes().to_vec()),
+            (36, 0.5f32.to_le_bytes().to_vec()),
+            (37, 2.0f32.to_le_bytes().to_vec()),
+        ];
+        let r = parse_template_record(&fields).expect("record");
+        assert_eq!(r.chunk, "MODELS\\CHEST");
+        assert_eq!(r.name, "Chest");
+        assert_eq!(r.global_id, 7);
+        assert_eq!(r.view_distance, 100.0);
+        assert_eq!(r.fade_distance, 200.0);
+        assert_eq!(r.scale_min, 0.5);
+        assert_eq!(r.scale_max, 2.0);
+    }
+
+    #[test]
     fn model_pack() {
         let pairs = vec![("chest".to_string(), "props.prp".to_string())];
         assert_eq!(model_pack_for(&pairs, "chest"), Some("props.prp"));
