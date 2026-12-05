@@ -308,6 +308,16 @@ pub fn raw_events_in_track(track: &[u8]) -> Vec<RawEvent> {
 /// Rebuild `track field 34` as `{30 -> events}`, the shipped wrapper.
 /// The inner chunk carries the event records directly at indices 0..n;
 /// there is no extra `{1 -> ...}` wrapper in shipped OMPs.
+/// Replace a field's payload where it already sits, appending only when the
+/// record does not carry it. Keeping the position preserves the shipped field
+/// order (and every unknown field around it) after a structural edit.
+fn replace_field(fields: &mut Vec<(u32, Vec<u8>)>, id: u32, payload: Vec<u8>) {
+    match fields.iter_mut().find(|(field_id, _)| *field_id == id) {
+        Some(field) => field.1 = payload,
+        None => fields.push((id, payload)),
+    }
+}
+
 pub fn rebuild_event_list(events: &[RawEvent]) -> Vec<u8> {
     let event_pairs: Vec<(u32, Vec<u8>)> = events
         .iter()
@@ -328,8 +338,7 @@ pub fn rebuild_track_events(track: &[u8], events: &[RawEvent]) -> Result<Vec<u8>
     if events == raw_events_in_track(track) {
         return Ok(track.to_vec());
     }
-    fields.retain(|(id, _)| *id != 34);
-    fields.push((34, rebuild_event_list(events)));
+    replace_field(&mut fields, 34, rebuild_event_list(events));
     Ok(build_typed_container(class, &fields))
 }
 
@@ -407,8 +416,7 @@ pub fn rebuild_body_tracks(body: &[u8], tracks: &[Vec<u8>]) -> Result<Vec<u8>> {
         .map(|(index, track)| (index as u32, track.clone()))
         .collect();
     let list = build_chunk_from_elements(true, &track_pairs);
-    fields.retain(|(id, _)| *id != 20);
-    fields.push((20, list));
+    replace_field(&mut fields, 20, list);
     Ok(build_typed_container(class, &fields))
 }
 
@@ -476,11 +484,11 @@ pub fn rename_body(body: &[u8], name: &str) -> Result<Vec<u8>> {
     if class != BODY_CLASS {
         bail!("not a cutscene body");
     }
-    fields.retain(|(id, _)| *id != 12);
-    fields.push((
+    replace_field(
+        &mut fields,
         12,
         crate::engine::format::write_length_prefixed_string(name),
-    ));
+    );
     Ok(build_typed_container(class, &fields))
 }
 
@@ -491,8 +499,7 @@ pub fn set_body_camera(body: &[u8], camera_id: u32) -> Result<Vec<u8>> {
         bail!("not a cutscene body");
     }
     let camera = build_chunk_from_elements(false, &[(10, camera_id.to_le_bytes().to_vec())]);
-    fields.retain(|(id, _)| *id != 47);
-    fields.push((47, camera));
+    replace_field(&mut fields, 47, camera);
     Ok(build_typed_container(class, &fields))
 }
 
@@ -532,8 +539,7 @@ pub fn set_cutscene_script(
     if class != EVENT_SCRIPT {
         bail!("event at index {event_index} is not a SCRIPT event");
     }
-    fields.retain(|(id, _)| *id != 30);
-    fields.push((30, build_script_block(source, bytecode)));
+    replace_field(&mut fields, 30, build_script_block(source, bytecode));
     let patched = RawEvent {
         class,
         bytes: build_typed_container(class, &fields),
@@ -719,6 +725,51 @@ mod tests {
         assert!(
             bd_fields.iter().any(|(id, _)| *id == 9997),
             "unknown body field lost"
+        );
+    }
+
+    #[test]
+    fn structural_edit_keeps_the_original_field_order() {
+        let event = RawEvent {
+            class: 0x0046_0661,
+            bytes: build_typed_container(
+                0x0046_0661,
+                &[
+                    (20, 1.0f32.to_le_bytes().to_vec()),
+                    (21, write_length_prefixed_string("Cam_1")),
+                ],
+            ),
+        };
+        let track = build_typed_container(
+            TRACK_CLASS,
+            &[
+                (20, write_length_prefixed_string("START")),
+                (34, rebuild_event_list(&[])),
+                (9998, vec![9, 9]),
+            ],
+        );
+        let with_event = add_raw_event(&track, &event).unwrap();
+        let (_, fields) = crate::engine::assets::parse_typed_container(&with_event).unwrap();
+        assert_eq!(
+            fields.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![20, 34, 9998],
+            "adding an event moved a field"
+        );
+
+        let body = build_typed_container(
+            BODY_CLASS,
+            &[
+                (12, write_length_prefixed_string("CS")),
+                (20, build_chunk_from_elements(true, &[])),
+                (9997, vec![7]),
+            ],
+        );
+        let with_track = add_track(&body, &track).unwrap();
+        let (_, fields) = crate::engine::assets::parse_typed_container(&with_track).unwrap();
+        assert_eq!(
+            fields.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![12, 20, 9997],
+            "adding a track moved a field"
         );
     }
 

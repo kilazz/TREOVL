@@ -56,7 +56,9 @@ modeling; not in-engine verified.
 - `map` (21): `map.hpp`, `map_file`, `texture_set`, `quests`, `references`,
   `reach`, `stage`, `slot`, `spreadsheet`, `material_class`. TREOVL OMP terrain
   `0x21`, `0x25`, B1..B4, side atlas, item 120 cutscenes + class49/59 item103,
-  quests; **unknown map fields raw-preserved**, not full parity. Ported: minimal
+  quests; **unknown map fields raw-preserved** (structural edits replace known
+fields in place, so their order survives), but those fields are not typed and
+not full parity. Ported: minimal
   `Map`/`Entity` model, placement, environment, texture sets, stage, script
   index, references (by id/script/map chunk), template records and script
   hooks. The Map panel edits entity positions and writes them back byte-exactly

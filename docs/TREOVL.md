@@ -4910,9 +4910,11 @@ the same (a negative order field means `2 * index`).
 No-op `rebuild_track_events` / `rebuild_body_tracks` / `rebuild_item120_preserving`
 short-circuit and return the original bytes; `replace_master_item` no-op is
 byte-exact; no-op equality holds for every original wrapper. Structural
-rebuild of every wrapper is now byte-exact on shipped data: `field 34`
+rebuild of every wrapper is byte-exact on shipped data: `field 34`
 717/717, body field 20 431/431, `item 120` 57/57; unknown raw event/track/body
-fields are retained. `field 34` is `{30 -> events}` with no `{1 -> ...}`
+fields are retained. Structural edits replace known fields where they sit
+(`replace_field`) instead of moving them to the end, so the shipped field order
+around unknown ids also survives add/remove edits; a unit test pins the order. `field 34` is `{30 -> events}` with no `{1 -> ...}`
 wrapper in shipped OMPs. Still not claimed: semantics of unknown field ids,
 or byte-identical constructors for every class (`RawEvent::*` constructable,
 not necessarily byte-identical to shipped layouts).
