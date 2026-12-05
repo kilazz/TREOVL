@@ -2,6 +2,109 @@ use super::{parse_chunk_elements, parse_typed_container};
 use crate::engine::format::read_length_prefixed_string;
 use anyhow::{Result, anyhow, bail};
 
+/// Record classes of the main asset list that hold shader resources.
+/// TowerHeart `shader::recordClass`.
+pub const VERTEX_SHADER_CLASS: u32 = 0x0041_0002; // (2,0,65,0)
+pub const PIXEL_SHADER_CLASS: u32 = 0x0041_0003; // (3,0,65,0)
+pub const SHADER_INCLUDE_CLASS: u32 = 0x0041_00BB; // (187,0,65,0)
+
+pub fn is_program(class: u32) -> bool {
+    matches!(class, VERTEX_SHADER_CLASS | PIXEL_SHADER_CLASS)
+}
+
+pub fn is_include(class: u32) -> bool {
+    class == SHADER_INCLUDE_CLASS
+}
+
+/// D3D9 shader stage. TowerHeart `shader::Stage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShaderStage { Vertex, Pixel }
+
+pub fn stage_name(stage: ShaderStage) -> &'static str {
+    match stage { ShaderStage::Vertex => "vertex", ShaderStage::Pixel => "pixel" }
+}
+
+/// Register file a constant lives in. TowerHeart `shader::RegisterSet`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegisterSet { Bool, Int4, Float4, Sampler }
+
+pub fn register_set_name(set: RegisterSet) -> &'static str {
+    match set {
+        RegisterSet::Bool => "bool",
+        RegisterSet::Int4 => "int4",
+        RegisterSet::Float4 => "float4",
+        RegisterSet::Sampler => "sampler",
+    }
+}
+
+/// Shape of a constant. TowerHeart `shader::ParameterClass`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParameterClass { Scalar, Vector, MatrixRows, MatrixColumns, Object, Struct }
+
+pub fn parameter_class_name(value: ParameterClass) -> &'static str {
+    match value {
+        ParameterClass::Scalar => "scalar",
+        ParameterClass::Vector => "vector",
+        ParameterClass::MatrixRows => "matrixRows",
+        ParameterClass::MatrixColumns => "matrixColumns",
+        ParameterClass::Object => "object",
+        ParameterClass::Struct => "struct",
+    }
+}
+
+/// Element type of a constant. TowerHeart `shader::ParameterType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParameterType {
+    Void, Bool, Int, Float, String, Texture, Texture1D, Texture2D, Texture3D,
+    TextureCube, Sampler, Sampler1D, Sampler2D, Sampler3D, SamplerCube,
+}
+
+pub fn parameter_type_name(value: ParameterType) -> &'static str {
+    match value {
+        ParameterType::Void => "void",
+        ParameterType::Bool => "bool",
+        ParameterType::Int => "int",
+        ParameterType::Float => "float",
+        ParameterType::String => "string",
+        ParameterType::Texture => "texture",
+        ParameterType::Texture1D => "texture1D",
+        ParameterType::Texture2D => "texture2D",
+        ParameterType::Texture3D => "texture3D",
+        ParameterType::TextureCube => "textureCUBE",
+        ParameterType::Sampler => "sampler",
+        ParameterType::Sampler1D => "sampler1D",
+        ParameterType::Sampler2D => "sampler2D",
+        ParameterType::Sampler3D => "sampler3D",
+        ParameterType::SamplerCube => "samplerCUBE",
+    }
+}
+
+/// Vertex input usage. TowerHeart `shader::InputUsage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputUsage {
+    Position, BlendWeight, BlendIndices, Normal, PointSize, TexCoord, Tangent,
+    Binormal, TessFactor, PositionT, Color, Fog, Depth, Sample,
+}
+
+pub fn input_usage_name(usage: InputUsage) -> &'static str {
+    match usage {
+        InputUsage::Position => "position",
+        InputUsage::BlendWeight => "blendweight",
+        InputUsage::BlendIndices => "blendindices",
+        InputUsage::Normal => "normal",
+        InputUsage::PointSize => "psize",
+        InputUsage::TexCoord => "texcoord",
+        InputUsage::Tangent => "tangent",
+        InputUsage::Binormal => "binormal",
+        InputUsage::TessFactor => "tessfactor",
+        InputUsage::PositionT => "positiont",
+        InputUsage::Color => "color",
+        InputUsage::Fog => "fog",
+        InputUsage::Depth => "depth",
+        InputUsage::Sample => "sample",
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum ShaderType {
     VertexDXBC,
@@ -655,6 +758,24 @@ pub fn shader_name_from_filename(file_name: &str) -> Option<String> {
         None
     } else {
         Some(inferred.to_string())
+    }
+}
+
+#[cfg(test)]
+mod towerheart_shader_names_tests {
+    use super::*;
+
+    #[test]
+    fn record_classes_and_names_match_towerheart() {
+        assert!(is_program(VERTEX_SHADER_CLASS));
+        assert!(is_program(PIXEL_SHADER_CLASS));
+        assert!(!is_program(SHADER_INCLUDE_CLASS));
+        assert!(is_include(SHADER_INCLUDE_CLASS));
+        assert_eq!(stage_name(ShaderStage::Vertex), "vertex");
+        assert_eq!(register_set_name(RegisterSet::Sampler), "sampler");
+        assert_eq!(parameter_class_name(ParameterClass::MatrixRows), "matrixRows");
+        assert_eq!(parameter_type_name(ParameterType::TextureCube), "textureCUBE");
+        assert_eq!(input_usage_name(InputUsage::PointSize), "psize");
     }
 }
 
