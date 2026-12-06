@@ -224,6 +224,15 @@ pub fn encode_wav(clip: &AudioClip) -> Result<Vec<u8>> {
 /// Record class of sound effects `(0,0,161,0)`. TowerHeart
 /// `audio::recordClass::kSoundEffect`.
 pub const SOUND_EFFECT_CLASS: u32 = 0x00A1_0000;
+/// Audio data starts at byte 9 of the payload. TowerHeart `soundField::kDataOffset`.
+pub const SOUND_DATA_OFFSET: usize = 9;
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    haystack.windows(needle.len()).position(|window| window == needle)
+}
 
 /// A sound effect record taken apart. TowerHeart `audio::SoundEffect`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -275,6 +284,15 @@ pub fn sound_effect_data(
     let inner_find = |id: u32| inner.iter().find(|(key, _)| *key == id).map(|(_, value)| value.as_slice());
     let size_entry = inner_find(30).ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
     let data_entry = inner_find(31).ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
+    // One layout holds for every sound record: audio data starts at byte 9
+    // of the payload (TowerHeart `soundField::kDataOffset`).
+    let data_offset = find_subslice(payload, data_entry)
+        .ok_or_else(|| anyhow::anyhow!("audio data of {chunk} is not inside the payload"))?;
+    if data_offset != SOUND_DATA_OFFSET {
+        bail!(
+            "audio data of {chunk} starts at byte {data_offset} of the payload, not {SOUND_DATA_OFFSET}"
+        );
+    }
     let declared = read_i32(size_entry).unwrap_or(-1);
     if declared < 0 || declared as usize != data_entry.len() {
         bail!(
