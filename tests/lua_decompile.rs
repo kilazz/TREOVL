@@ -51,6 +51,8 @@ fn round_trips_locals_and_assignments() {
         "local v = t.field",
         "local v = t[key]",
         "local count = t.nested.value",
+        "t:m()",
+        "t:m(1, x)",
         "t[k] = v",
         "t.field = 1",
         "t[k] = t[k] + 1",
@@ -191,7 +193,7 @@ fn keeps_a_block_on_the_lines_of_its_source() {
 #[test]
 fn refuses_the_constructs_the_game_never_uses() {
     let cases = [
-        ("t:m()", "SELF"),
+        ("do local x = 1 local function f() return x end end", "CLOSE"),
     ];
     for (source, expected) in cases {
         let bytes = compile(source, Numerals::Game).expect("the source compiles");

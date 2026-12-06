@@ -42,6 +42,7 @@ enum ExprKind {
     Local,
     Index,
     Call,
+    Method, // `table:name` before a call
     Binary,  // + - * /
     Compare, // == ~= < <= > >=
     Unary,   // - (arithmetic negation)
@@ -527,8 +528,7 @@ impl<'a> Decompiler<'a> {
                 bail!("unknown opcode {} at pc {}", in_.opcode, pc);
             }
             match in_.op() {
-                OpCode::Self_
-                | OpCode::SetListO
+                OpCode::SetListO
                 | OpCode::Close => {
                     bail!("opcode {} not used by the game (pc {})", in_.name(), pc)
                 }
@@ -1038,10 +1038,23 @@ impl<'a> Decompiler<'a> {
                 self.skip = n_upvalues as usize;
                 Ok(None)
             }
+            OpCode::Self_ => {
+                // SELF A B C: R(A) is the method, R(A+1) the receiver passed
+                // as the first argument of the CALL that follows.
+                let mut method = Self::leaf(ExprKind::Method, ln);
+                let table = self.take_register(in_.b as i32, pc)?;
+                let key = self.take_rk(in_.c, pc)?;
+                method.kids.push(table.clone());
+                method.kids.push(key);
+                self.set_register(in_.a as i32, method, 1)?;
+                self.set_register(in_.a as i32 + 1, table, 1)?;
+                Ok(None)
+            }
             OpCode::Call | OpCode::TailCall => {
                 // TAILCALL is CALL with `C = 0` followed by RETURN; putting the
                 // multret call into its register lets RETURN spell `return f()`.
                 let mut call = Expr::make(ExprKind::Call, ""); // filed under the line of `(`, not its last token
+                let is_method = self.reg_at(in_.a as i32)?.expr.kind == ExprKind::Method;
                 let function = self.take_register(in_.a as i32, pc)?;
                 call.kids.push(function);
                 if in_.b == 0 {
@@ -1057,6 +1070,10 @@ impl<'a> Decompiler<'a> {
                         let arg = self.take_register(reg, pc)?;
                         call.kids.push(arg);
                     }
+                }
+                // SELF put the receiver first; `t:m(args)` passes it implicitly.
+                if is_method && call.kids.len() > 1 {
+                    call.kids.remove(1);
                 }
                 if in_.c == 1 {
                     let mut s = Stmt::new(StmtKind::Call, ln);
@@ -2371,6 +2388,18 @@ impl<'a> Decompiler<'a> {
                     self.emit_expr(key, 0);
                     self.tok("]", last);
                 }
+            }
+            ExprKind::Method => {
+                let key = &e.kids[1];
+                self.emit_operand(&e.kids[0], K_PRIORITY_ATOM, 0);
+                self.w.glue();
+                self.tok(":", 0);
+                let text = if key.kind == ExprKind::String {
+                    key.text.clone()
+                } else {
+                    String::new()
+                };
+                self.tok(&text, last);
             }
             ExprKind::Call => {
                 self.emit_operand(&e.kids[0], K_PRIORITY_ATOM, 0);
