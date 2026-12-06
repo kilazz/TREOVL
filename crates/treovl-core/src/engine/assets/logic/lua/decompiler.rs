@@ -527,9 +527,7 @@ impl<'a> Decompiler<'a> {
                 bail!("unknown opcode {} at pc {}", in_.opcode, pc);
             }
             match in_.op() {
-                OpCode::SetTable
-                | OpCode::Self_
-                | OpCode::Pow
+                OpCode::Self_
                 | OpCode::TailCall
                 | OpCode::SetListO
                 | OpCode::Close => {
@@ -928,6 +926,18 @@ impl<'a> Decompiler<'a> {
                 e.line = 0; // the closing brace is placed by SETLIST, or follows the items
                 self.assign_local(in_.a as i32, e, pc, ln)
             }
+            OpCode::SetTable => {
+                let mut target = Self::leaf(ExprKind::Index, ln);
+                let table = self.take_register(in_.a as i32, pc)?;
+                let key = self.take_rk(in_.b, pc)?;
+                let value = self.take_rk(in_.c, pc)?;
+                target.kids.push(table);
+                target.kids.push(key);
+                let mut s = Stmt::new(StmtKind::Assign, ln);
+                s.targets.push(target);
+                s.values.push(value);
+                Ok(Some(s))
+            }
             OpCode::SetList => {
                 {
                     let table = self.reg_at(in_.a as i32)?;
@@ -949,6 +959,15 @@ impl<'a> Decompiler<'a> {
                 const OPS: [&str; 4] = ["+", "-", "*", "/"];
                 let mut e = Self::leaf(ExprKind::Binary, ln);
                 e.text = OPS[(in_.opcode - OpCode::Add as u8) as usize].to_string();
+                let left = self.take_rk(in_.b, pc)?;
+                let right = self.take_rk(in_.c, pc)?;
+                e.kids.push(left);
+                e.kids.push(right);
+                self.assign_local(in_.a as i32, e, pc, ln)
+            }
+            OpCode::Pow => {
+                let mut e = Self::leaf(ExprKind::Binary, ln);
+                e.text = "^".to_string();
                 let left = self.take_rk(in_.b, pc)?;
                 let right = self.take_rk(in_.c, pc)?;
                 e.kids.push(left);

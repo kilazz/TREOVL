@@ -86,10 +86,10 @@ Ported: minimal
   `lua-calls`; **not full source-level**. Structured roundtrips cover generic
   `for`/`TFORPREP`, closures and upvalues, vararg parameter lists (Lua 5.0
   reads the extra arguments through `arg`), and `and`/`or` including mixed and
-  parenthesised forms. The decompiler still refuses `SETTABLE`, `SELF`,
-  `POW`, `TAILCALL`, `CLOSE` and `SETLISTO`, which the shipped scripts do not
-  use. External `luadec50.exe`. `.luac` roundtrip on shipped 877 + synthetic
-  edges.
+  parenthesised forms. The decompiler now handles `SETTABLE` (`t[k] = v`) and
+  `POW` (`^`); it still refuses `SELF`, `TAILCALL`, `CLOSE` and `SETLISTO`,
+  which the shipped scripts do not use. External `luadec50.exe`. `.luac`
+  roundtrip on shipped 877 + synthetic edges.
 - `shader` (6): `shader.hpp`. TREOVL `.PSP`/PSP shader, no HLSL recompile;
   partial.
 - `text` (7): `localisation`, `spreadsheet`, `template_index`. TREOVL string

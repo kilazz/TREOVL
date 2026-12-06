@@ -42,6 +42,7 @@ fn round_trips_locals_and_assignments() {
         "local flag = true local other = false local nothing = nil",
         "local sum = 1 + 2 * 3",
         "local diff = 10 - 4 / 2",
+        "local x = a ^ 2",
         "local value = -1",
         "local value = not flag",
         "x = 1",
@@ -50,6 +51,9 @@ fn round_trips_locals_and_assignments() {
         "local v = t.field",
         "local v = t[key]",
         "local count = t.nested.value",
+        "t[k] = v",
+        "t.field = 1",
+        "t[k] = t[k] + 1",
     ] {
         round_trip(source);
     }
@@ -183,8 +187,6 @@ fn keeps_a_block_on_the_lines_of_its_source() {
 #[test]
 fn refuses_the_constructs_the_game_never_uses() {
     let cases = [
-        ("local x = a ^ 2", "POW"),
-        ("t[k] = v", "SETTABLE"),
         ("return f()", "TAILCALL"),
     ];
     for (source, expected) in cases {
