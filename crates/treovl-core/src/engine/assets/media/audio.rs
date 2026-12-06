@@ -1,3 +1,123 @@
+/// Container an audio blob is wrapped in. TowerHeart `audio::Container`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AudioContainer {
+    #[default]
+    Unknown,
+    Wave,
+    Mp3,
+}
+
+pub fn container_name(container: AudioContainer) -> &'static str {
+    match container {
+        AudioContainer::Wave => "wav",
+        AudioContainer::Mp3 => "mp3",
+        AudioContainer::Unknown => "unknown",
+    }
+}
+
+/// Codec of the samples. TowerHeart `audio::Codec`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AudioCodec {
+    #[default]
+    Unknown,
+    Pcm16,
+    ImaAdpcm4,
+    Mp3,
+}
+
+pub fn codec_name(codec: AudioCodec) -> &'static str {
+    match codec {
+        AudioCodec::Pcm16 => "PCM 16 bit",
+        AudioCodec::ImaAdpcm4 => "IMA ADPCM 4 bit",
+        AudioCodec::Mp3 => "MP3",
+        AudioCodec::Unknown => "unknown",
+    }
+}
+
+pub fn codec_of_wave(format_tag: u16, bits_per_sample: u16) -> AudioCodec {
+    if format_tag == 1 && bits_per_sample == 16 {
+        AudioCodec::Pcm16
+    } else if format_tag == 17 && bits_per_sample == 4 {
+        AudioCodec::ImaAdpcm4
+    } else {
+        AudioCodec::Unknown
+    }
+}
+
+/// Container of a blob by its magic. TowerHeart `audio::containerOf`.
+pub fn container_of(data: &[u8]) -> AudioContainer {
+    let tag_at = |offset: usize, tag: &[u8]| {
+        data.len() >= offset + tag.len() && &data[offset..offset + tag.len()] == tag
+    };
+    if tag_at(0, b"RIFF") && tag_at(8, b"WAVE") {
+        return AudioContainer::Wave;
+    }
+    if data.len() >= 3 && data.starts_with(b"ID3") {
+        return AudioContainer::Mp3;
+    }
+    if data.len() >= 2 && data[0] == 0xFF && (data[1] & 0xE0) == 0xE0 {
+        return AudioContainer::Mp3;
+    }
+    AudioContainer::Unknown
+}
+
+/// Description of an audio blob without decoding it. TowerHeart `audio::AudioInfo`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AudioInfo {
+    pub name: String,
+    pub container: AudioContainer,
+    pub codec: AudioCodec,
+    pub format_tag: u16,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub bits_per_sample: u16,
+    pub block_align: u16,
+    pub byte_size: u64,
+    pub has_loop: bool,
+}
+
+/// Probe a WAV/MP3 blob without decoding. A truncated header still reports
+/// the container and whatever was read. TowerHeart `audio::probe`.
+pub fn probe(data: &[u8], name: &str) -> Result<AudioInfo> {
+    let mut info = AudioInfo {
+        name: name.to_string(),
+        byte_size: data.len() as u64,
+        container: container_of(data),
+        ..Default::default()
+    };
+    if info.container == AudioContainer::Mp3 {
+        info.codec = AudioCodec::Mp3;
+        return Ok(info);
+    }
+    if info.container != AudioContainer::Wave {
+        return Ok(info);
+    }
+    let mut pos = 12usize;
+    while pos + 8 <= data.len() {
+        let tag = &data[pos..pos + 4];
+        let size = u32::from_le_bytes(data[pos + 4..pos + 8].try_into()?) as usize;
+        let next = pos + 8 + size + (size & 1);
+        if tag == b"fmt " {
+            let read_u16 = |at: usize| -> u16 {
+                data.get(at..at + 2).and_then(|s| s.try_into().ok()).map(u16::from_le_bytes).unwrap_or(0)
+            };
+            let read_u32 = |at: usize| -> u32 {
+                data.get(at..at + 4).and_then(|s| s.try_into().ok()).map(u32::from_le_bytes).unwrap_or(0)
+            };
+            info.format_tag = read_u16(pos + 8);
+            info.channels = read_u16(pos + 10);
+            info.sample_rate = read_u32(pos + 12);
+            info.block_align = read_u16(pos + 20);
+            info.bits_per_sample = read_u16(pos + 22);
+            info.codec = codec_of_wave(info.format_tag, info.bits_per_sample);
+        } else if tag == b"smpl" {
+            info.has_loop = true;
+        }
+        pos = next;
+    }
+    Ok(info)
+}
+
 use crate::engine::assets::{build_typed_container, parse_typed_container};
 use crate::engine::format::magic;
 use anyhow::{Result, bail};
@@ -136,4 +256,36 @@ pub fn replace_wav(chunk_data: &[u8], wav_data: &[u8]) -> Result<Vec<u8>> {
     }
 
     bail!("Failed to locate audio payload to replace in this chunk.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probes_pcm16_wave() {
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&36u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+        wav.extend_from_slice(&16u16.to_le_bytes()); // bits
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&0u32.to_le_bytes());
+        let info = probe(&wav, "test").unwrap();
+        assert_eq!(container_name(info.container), "wav");
+        assert_eq!(info.codec, AudioCodec::Pcm16);
+        assert_eq!(info.format_tag, 1);
+        assert_eq!(info.sample_rate, 8000);
+        assert_eq!(info.channels, 1);
+        assert_eq!(info.bits_per_sample, 16);
+        assert_eq!(container_of(b"ID3"), AudioContainer::Mp3);
+        assert_eq!(container_name(AudioContainer::Unknown), "unknown");
+    }
 }
