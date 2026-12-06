@@ -403,6 +403,16 @@ pub enum Commands {
         /// `.xml` SpreadsheetML workbook
         file: PathBuf,
     },
+    /// Probe a WAV/MP3 blob without decoding it (audio::probe)
+    ProbeAudio {
+        /// WAV or MP3 file
+        file: PathBuf,
+    },
+    /// List voice lines of a `.pvp` pack as JSON (audio::listVoicePack)
+    ListVoicePack {
+        /// `.pvp` voice pack
+        file: PathBuf,
+    },
     /// Probe a Bink video header without decoding frames
     InspectVideo {
         /// .bik file
@@ -1472,6 +1482,37 @@ pub fn handle_cli() -> Result<()> {
             } else {
                 println!("{code}");
             }
+        }
+        Commands::ProbeAudio { file } => {
+            let data = fs::read(&file)?;
+            let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let info = treovl_core::engine::assets::media::audio::probe(&data, &name)?;
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "name": info.name,
+                "container": treovl_core::engine::assets::media::audio::container_name(info.container),
+                "codec": treovl_core::engine::assets::media::audio::codec_name(info.codec),
+                "format_tag": info.format_tag,
+                "sample_rate": info.sample_rate,
+                "channels": info.channels,
+                "bits_per_sample": info.bits_per_sample,
+                "block_align": info.block_align,
+                "byte_size": info.byte_size,
+                "has_loop": info.has_loop,
+            }))?);
+        }
+        Commands::ListVoicePack { file } => {
+            let data = fs::read(&file)?;
+            let lines = treovl_core::engine::assets::media::audio::list_voice_pack(&data)?;
+            let json: Vec<_> = lines.iter().map(|sound| serde_json::json!({
+                "chunk": sound.chunk,
+                "name": sound.name,
+                "source_name": sound.source_name,
+                "format": sound.format,
+                "extra": sound.extra,
+                "container": treovl_core::engine::assets::media::audio::container_name(sound.container),
+                "data_len": sound.data.len(),
+            })).collect();
+            println!("{}", serde_json::to_string_pretty(&json)?);
         }
         Commands::InspectVideo { video } => {
             let mut head = [0u8; 44];
