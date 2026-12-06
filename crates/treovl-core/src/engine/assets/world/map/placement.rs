@@ -21,7 +21,14 @@ impl TerrainGrid {
 
 /// Scale one entity is placed at: `min + (max - min) * seed / 255` when a
 /// seed byte is present; otherwise the plain size clamped into `[min, max]`.
+///
+/// A template whose stored range is not a real range (missing fields read as
+/// zero, garbage bytes as denormals) places the entity at scale 1, exactly as
+/// TowerHeart's `instanceScale` does.
 pub fn instance_scale(min: f32, max: f32, seed: Option<u8>, size: f32) -> f32 {
+    if !(min.is_finite() && max.is_finite() && max > min) {
+        return 1.0;
+    }
     match seed {
         Some(s) => min + (max - min) * (s as f32 / 255.0),
         None => size.clamp(min, max),
@@ -145,6 +152,14 @@ mod tests {
     fn instance_scale_without_seed_clamps() {
         assert_eq!(instance_scale(1.0, 3.0, None, 5.0), 3.0);
         assert_eq!(instance_scale(1.0, 3.0, None, 0.5), 1.0);
+    }
+
+    #[test]
+    fn instance_scale_rejects_a_broken_range() {
+        // garbage template fields used to reach f32::clamp and panic
+        assert_eq!(instance_scale(3.6e-43, 0.0, None, 1.0), 1.0);
+        assert_eq!(instance_scale(f32::NAN, 0.0, None, 1.0), 1.0);
+        assert_eq!(instance_scale(2.0, 2.0, Some(10), 1.0), 1.0);
     }
 
     #[test]
