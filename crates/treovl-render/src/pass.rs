@@ -81,7 +81,7 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             shadow_pass.set_vertex_buffer(0, vb.slice(..));
             shadow_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            for dc in draw_calls {
+            for dc in draw_calls.iter().filter(|dc| !dc.blend) {
                 shadow_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
                     // Indices already carry the batch vertex offset in
@@ -102,9 +102,9 @@ impl WgpuRenderer {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.11,
-                            g: 0.11,
-                            b: 0.13,
+                            r: setup.background[0] as f64,
+                            g: setup.background[1] as f64,
+                            b: setup.background[2] as f64,
                             a: 1.0,
                         }),
                         store: wgpu::StoreOp::Store,
@@ -193,6 +193,32 @@ impl WgpuRenderer {
                 );
             }
         }
+        // Translucent level parts (water) after the opaque geometry: blended,
+        // no depth write, so they are not part of the shadow or pick passes.
+        if draw_calls.iter().any(|dc| dc.blend && dc.textured) {
+            let vb = self
+                .batch_vertex_buffer
+                .as_ref()
+                .expect("batched vertex buffer");
+            let ib = self
+                .batch_index_buffer
+                .as_ref()
+                .expect("batched index buffer");
+            render_pass.set_vertex_buffer(0, vb.slice(..));
+            render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+            render_pass.set_pipeline(&self.pipelines.mesh_blend_pipeline);
+            for dc in draw_calls.iter().filter(|dc| dc.blend && dc.textured) {
+                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+                render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+                render_pass.set_bind_group(1, &dc.bind_group, &[]);
+                render_pass.draw_indexed(
+                    dc.index_offset..(dc.index_offset + dc.index_count),
+                    0,
+                    0..1,
+                );
+            }
+        }
+
         if show_wire || surface_wire {
             if surface_wire {
                 render_pass.set_pipeline(&self.pipelines.surface_wire_pipeline);

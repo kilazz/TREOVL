@@ -38,6 +38,7 @@ impl SceneRenderer {
         let mut part_mats: Option<Vec<glam::Mat4>> = None;
         let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
+        let mut part_blends: Vec<bool> = Vec::new();
         if has_parts
             && self.skinning
             && let Some((matrices, remaps)) = self.geometry_palette()
@@ -52,6 +53,7 @@ impl SceneRenderer {
                 .filter(|part| part.enabled)
                 .map(|part| &part.mesh)
                 .collect();
+            part_blends = vec![false; part_meshes.len()];
         } else if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
             // A part whose bones are not named by any active clip would stay
@@ -92,6 +94,7 @@ impl SceneRenderer {
                 part_slots.push((slot_start, slot_end));
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
+                part_blends.push(false);
             }
             // Parts with no clip of their own (a face mesh while only the
             // body clip is active) copy each bone matrix from the same-named
@@ -133,16 +136,19 @@ impl SceneRenderer {
                 }
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
+                part_blends.push(part.blend);
             }
             part_mats = Some(mats);
         } else if has_parts {
             for part in self.parts.iter().filter(|p| p.enabled) {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
+                part_blends.push(false);
             }
             for part in &visible_level {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
+                part_blends.push(part.blend);
             }
         }
         // Build SubmeshDrawData from the character stack or the single mesh.
@@ -181,6 +187,7 @@ impl SceneRenderer {
                             height: t.1,
                             rgba: &t.2,
                         }),
+                    blend: part_blends.get(idx).copied().unwrap_or(false),
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -216,6 +223,7 @@ impl SceneRenderer {
                         height: t.height,
                         rgba: &t.rgba,
                     }),
+                blend: false,
             }]
         } else {
             Vec::new()

@@ -108,6 +108,7 @@ fn update_material_sphere(
         texture: tex(&mesh.texture),
         normal_texture: tex(&mesh.normal_texture),
         mask_texture: tex(&mesh.mask_texture),
+        blend: false,
     };
     let options = treovl_render::RenderOptions {
         lightmap_uv: [0.5, 1.0, 0.25, 0.0],
@@ -138,6 +139,7 @@ fn update_material_sphere(
         size: sphere.size,
         bounds_min: [-1.0, -1.0, -1.0],
         bounds_max: [1.0, 1.0, 1.0],
+        lighting: treovl_render::SceneLighting::default(),
     };
     let view = sphere.view.clone();
     sphere
@@ -631,6 +633,7 @@ impl AppHandler {
                 s.set_selected(vp.selected_object);
                 s.set_selected_level_part(app.selected_level_part);
                 s.set_hidden_marker_categories(&vp.hidden_marker_categories);
+                s.set_hidden_groups(&vp.hidden_groups);
                 s.set_lightmap_params(
                     [
                         vp.lightmap_scale[0],

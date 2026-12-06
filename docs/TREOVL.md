@@ -213,7 +213,7 @@ Three distinct concepts are easy to confuse:
 
 | Term | Meaning |
 |---|---|
-| container node | part of the archive tree; optional `01 01 00` magic + `(id, offset)` TOC |
+| container node | part of the archive tree; `(id, offset)` TOC. A leading `01 01 00` is not a magic signature: it is an ordinary one-entry list header (`type 1`, entry `(1, 0)`) and must be parsed as a level, not skipped |
 | chunk file | a **leaf** of that tree saved as `data/<leaf_path>/chunk_NNNN_id0xXX.bin`, e.g. `data/0/26/32/chunk_0657_id0x20.bin` (`NNNN` = 1-based traversal order, `XX` = the id in the parent TOC) |
 | typed container | a **payload format** inside a leaf: `u32 type_id` + another TOC, e.g. `0x00410002` VS / `0x00410003` PS shader with sub-element 61 = bytecode |
 

@@ -35,6 +35,13 @@ struct SceneUniform {
     mask_debug1: vec4<f32>, // rotation, flags, 0, 0
     tile_debug0: vec4<f32>, // TileIndex R/G/B scale
     tile_debug1: vec4<f32>, // TileIndex R/G/B offset
+    light0_dir: vec4<f32>,   // xyz: first light direction
+    light0_color: vec4<f32>, // rgb: first light colour
+    light1_dir: vec4<f32>,   // xyz: second light direction
+    light1_color: vec4<f32>, // rgb: second light colour
+    ambient: vec4<f32>,      // rgb: ambient colour
+    fog: vec4<f32>,          // rgb: fog colour, a: fog start
+    fog_params: vec4<f32>,   // x: fog end, y: fog enabled
 };
 
 struct BonesUniform {
@@ -141,12 +148,12 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     let t0 = textureSampleLevel(t_diffuse, s_diffuse, in.tex_coords, 0.0);
     let n = soil_normal(normalize(in.world_normal), in.tex_coords);
 
-    // DL[0] / DL[1] in the shipped pixel shader. The directions match the
-    // key/fill lights used by the mesh shader so terrain and objects agree.
-    let key_dir = normalize(vec3<f32>(0.5, 0.85, 0.65));
-    let fill_dir = normalize(vec3<f32>(-0.6, 0.35, -0.5));
-    let dl0 = saturate(dot(n, key_dir)) * vec3<f32>(1.0, 0.96, 0.88);
-    let dl1 = saturate(dot(n, fill_dir)) * vec3<f32>(0.45, 0.55, 0.7);
+    // DL[0] / DL[1] in the shipped pixel shader. The directions and colours
+    // come from the map environment preset, shared with the mesh shader.
+    let key_dir = normalize(scene.light0_dir.xyz);
+    let fill_dir = normalize(scene.light1_dir.xyz);
+    let dl0 = saturate(dot(n, key_dir)) * scene.light0_color.rgb;
+    let dl1 = saturate(dot(n, fill_dir)) * scene.light1_color.rgb;
 
     // Additive lightmap slot. The shipped shader projects Texels1 with TM
     // (mul(position, TM) + tex2Dproj); the OMP stores this map in field 0x25
@@ -265,7 +272,17 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     }
 
     var out: FragOut;
-    out.color = vec4<f32>(shaded, 1.0);
+    var color = shaded;
+    if (scene.fog_params.y > 0.5) {
+        let fog_dist = length(scene.camera_pos.xyz - in.world_pos);
+        let fog_t = clamp(
+            (fog_dist - scene.fog.w) / max(scene.fog_params.x - scene.fog.w, 1e-3),
+            0.0,
+            1.0
+        );
+        color = mix(color, scene.fog.rgb, fog_t);
+    }
+    out.color = vec4<f32>(color, 1.0);
     out.normal = vec4<f32>(n * 0.5 + vec3<f32>(0.5), 1.0);
     out.ssr_color = vec4<f32>(shaded, 1.0);
     return out;

@@ -386,6 +386,37 @@ pub(crate) fn draw_object_toolbar(
             vp.hidden_marker_categories.remove(category);
         }
     }
+    // ---- GRP: object group (layer) visibility of the loaded level ----------
+    ui.separator();
+    ui.text_colored(theme::accent::GOLD, "GRP");
+    ui.same_line();
+    if wide_button(ui, "Layers...") {
+        ui.open_popup("Level Groups");
+    }
+    if let Some(_popup) = ui.begin_popup("Level Groups") {
+        if vp.level_groups.is_empty() {
+            ui.text_disabled("no level loaded");
+        } else {
+            if ui.button("Show All") {
+                vp.hidden_groups.clear();
+            }
+            ui.same_line();
+            if ui.button("Hide All") {
+                vp.hidden_groups = vp.level_groups.iter().cloned().collect();
+            }
+            ui.separator();
+            for name in vp.level_groups.clone() {
+                let mut hidden = vp.hidden_groups.contains(&name);
+                if ui.checkbox(format!("{name}##grp"), &mut hidden) {
+                    if hidden {
+                        vp.hidden_groups.insert(name.clone());
+                    } else {
+                        vp.hidden_groups.remove(&name);
+                    }
+                }
+            }
+        }
+    }
     // ---- LIGHTMAP: live UV/tiling controls for the on-disk OMP map --------
     ui.separator();
     ui.text_colored(theme::accent::GOLD, "LM/MSK");

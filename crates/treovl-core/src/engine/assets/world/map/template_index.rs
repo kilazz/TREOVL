@@ -96,13 +96,30 @@ pub struct TemplateRecord {
 }
 
 use crate::engine::assets::parse_typed_container;
-use crate::engine::assets::world::map::texture_set::texture_ref_of;
 
 fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
     if off + 4 > bytes.len() {
         return 0.0;
     }
     f32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
+}
+
+/// Read a model link `{20 chunk, 21 name}` stored as a plain list in a field.
+fn model_link_of(field_data: &[u8]) -> (String, String) {
+    use treovl_base::format::list::{entry_string, parse_list};
+    let mut chunk = String::new();
+    let mut name = String::new();
+    if let Some(list) = parse_list(field_data, 0) {
+        for entry in &list.entries {
+            let data = entry.data(field_data);
+            match entry.id {
+                20 => chunk = entry_string(data).unwrap_or_default(),
+                21 => name = entry_string(data).unwrap_or_default(),
+                _ => {}
+            }
+        }
+    }
+    (chunk, name)
 }
 
 /// Parse a template record from a list of (field_id, data) pairs.
@@ -131,10 +148,10 @@ pub fn parse_template_record(fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord
             | template_field::MODEL
             | template_field::STRUCTURE_MODEL
             | template_field::SPAWNER_MODEL => {
-                let r = texture_ref_of(data);
-                if !r.name.is_empty() || !r.chunk.is_empty() {
+                let (chunk, name) = model_link_of(data);
+                if !chunk.is_empty() || !name.is_empty() {
                     tr.model_refs
-                        .push(if r.chunk.is_empty() { r.name } else { r.chunk });
+                        .push(if chunk.is_empty() { name } else { chunk });
                 }
             }
             template_field::STATES => {

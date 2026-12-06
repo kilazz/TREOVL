@@ -42,8 +42,15 @@ impl SceneRenderer {
         self.dirty = true;
     }
 
-    pub fn set_level_lights(&mut self, points: Vec<[f32; 3]>) {
-        self.level_lights = points;
+    pub fn set_level_lights(&mut self, lights: Vec<LevelLight>) {
+        self.level_lights = lights;
+        self.dirty = true;
+    }
+
+    /// Applies the environment preset of the loaded level (lights, fog,
+    /// background, water look).
+    pub fn set_level_environment(&mut self, environment: Option<LevelEnvironment>) {
+        self.level_environment = environment;
         self.dirty = true;
     }
 
@@ -82,11 +89,7 @@ impl SceneRenderer {
             // converts with (x, -z, y). The camera lives in Y-up, so convert
             // before framing.
             for corner in part.bounds {
-                let world = if part.bounds_are_world {
-                    corner
-                } else {
-                    [corner[0], -corner[2], corner[1]]
-                };
+                let world = [corner[0], -corner[2], corner[1]];
                 for axis in 0..3 {
                     min[axis] = min[axis].min(world[axis]);
                     max[axis] = max[axis].max(world[axis]);
@@ -130,6 +133,7 @@ impl SceneRenderer {
         self.level_parts.clear();
         self.level_waypoints.clear();
         self.level_lights.clear();
+        self.level_environment = None;
         self.dirty = true;
         self.renderer.invalidate_temporal();
     }
@@ -168,6 +172,9 @@ impl SceneRenderer {
 
     /// Conservative frustum test using the instance AABB in NDC.
     pub(crate) fn level_part_visible(&self, part: &super::LevelPart) -> bool {
+        if !part.group.is_empty() && self.hidden_groups.contains(&part.group) {
+            return false;
+        }
         let category = part.detail.split(" | ").next().unwrap_or_default();
         if self
             .hidden_marker_categories

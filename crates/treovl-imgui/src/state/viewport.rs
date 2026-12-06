@@ -117,6 +117,10 @@ pub struct ViewportSettings {
     /// OMP marker categories hidden by the editor checkboxes. No category is
     /// hidden unless the user checks it here.
     pub hidden_marker_categories: std::collections::BTreeSet<String>,
+    /// Object groups (layers) of the loaded level, in file order.
+    pub level_groups: Vec<String>,
+    /// Object groups hidden by the user. Empty shows every layer.
+    pub hidden_groups: std::collections::BTreeSet<String>,
     /// Terrain lightmap editor controls: scale U/V, offset U/V.
     pub lightmap_scale: [f32; 2],
     pub lightmap_offset: [f32; 2],
@@ -162,6 +166,8 @@ impl Default for ViewportSettings {
             character_preset_name: "NewCharacter".into(),
             character_part: None,
             hidden_marker_categories: std::collections::BTreeSet::new(),
+            level_groups: Vec::new(),
+            hidden_groups: std::collections::BTreeSet::new(),
             lightmap_scale: [0.5, 1.0],
             lightmap_offset: [0.25, 0.0],
             lightmap_tuning: [0.0, 0.0, 0.55, 0.0],

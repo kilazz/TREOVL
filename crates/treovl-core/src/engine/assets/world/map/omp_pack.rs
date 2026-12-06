@@ -1,20 +1,26 @@
 //! Byte-exact OMP write-back for placed-entity transforms.
 //!
-//! The original container tables, field order and padding are preserved: only
-//! the twelve bytes of field 20 (position) in selected entity records are
-//! overwritten. With an empty edit map the output is byte-identical to the
-//! input, which makes this a safe no-op pack for unmodified maps.
+//! Positions are patched in place: the original container tables, field order
+//! and padding are preserved, only the twelve bytes of field 20 in selected
+//! entity records are overwritten. With an empty edit map the output is
+//! byte-identical to the input, which makes this a safe no-op pack for
+//! unmodified maps.
+//!
+//! Renames, removals and additions change the size of length-prefixed fields,
+//! so those rebuild the entity lists of the affected object groups (and the
+//! group, object-groups and master containers around them). Every unrelated
+//! byte is kept as it was.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
+use treovl_base::format::list::{entry_u32, parse_list, parse_list_at, parse_record_at};
+use treovl_base::format::write_length_prefixed_string;
+use treovl_base::{build_chunk_from_elements, build_typed_container};
 
-use super::entities::build_entity_record;
 use super::package::find_omp_master_table_offset;
-use crate::engine::assets::parse_typed_container;
-use crate::engine::format::{extract_slices_from_table, parse_raw_container_table};
 
-/// Rebuild an OMP with new positions for the given entity indices.
+/// Rebuild an OMP with new positions for the given entity ids (field 10).
 ///
 /// Returns a byte-exact copy when `positions` is empty.
 pub fn pack_omp_with_positions(data: &[u8], positions: &HashMap<u32, [f32; 3]>) -> Result<Vec<u8>> {
@@ -22,201 +28,264 @@ pub fn pack_omp_with_positions(data: &[u8], positions: &HashMap<u32, [f32; 3]>) 
         return Ok(data.to_vec());
     }
     let master_offset = find_omp_master_table_offset(data);
-    let master_table = parse_raw_container_table(data, master_offset, true)?;
-    let master = extract_slices_from_table(data, &master_table);
-    let Some((_, _, spawner_blob)) = master.iter().find(|(id, _, _)| *id == 21) else {
-        bail!("OMP has no entity container (element 21)");
-    };
-    let spawner_abs = offset_in(spawner_blob, data);
+    let main = parse_list_at(data, master_offset, data.len())
+        .ok_or_else(|| anyhow::anyhow!("OMP main list does not parse"))?;
+    let groups = main
+        .find(21)
+        .map(|entry| entry.data(data))
+        .ok_or_else(|| anyhow::anyhow!("OMP has no entity container (element 21)"))?;
+    let groups_abs = groups.as_ptr() as usize - data.as_ptr() as usize;
 
-    let spawner_table = parse_raw_container_table(spawner_blob, 0, false)?;
-    let spawner = extract_slices_from_table(spawner_blob, &spawner_table);
-    let Some((_, _, entity_blob)) = spawner.iter().find(|(id, _, _)| *id == 20) else {
-        bail!("OMP entity container has no entity table");
-    };
-    let entity_abs = spawner_abs + offset_in(entity_blob, spawner_blob);
-
-    // The entity blob carries a small header before its real table.
-    let mut entity_table = None;
-    for offset in 0..entity_blob.len().min(256) {
-        if let Ok(table) = parse_raw_container_table(entity_blob, offset, true)
-            && (400..=1000).contains(&table.entries.len())
-        {
-            entity_table = Some(table);
-            break;
-        }
-    }
-    let Some(entity_table) = entity_table else {
-        bail!("cannot locate the OMP entity table");
-    };
-    let entities = extract_slices_from_table(entity_blob, &entity_table);
     let mut output = data.to_vec();
-
-    for (id, _, chunk) in entities {
-        let Some(position) = positions.get(&id) else {
-            continue;
-        };
-        let (_, fields) = parse_typed_container(chunk)?;
-        let Some(field) = fields
-            .iter()
-            .find(|(fid, bytes)| *fid == 20 && bytes.len() >= 12)
-            .map(|(_, bytes)| bytes.as_slice())
-        else {
-            bail!("entity {id} has no position field 20");
-        };
-        // `parse_typed_container` returns owned field bytes, so locate the
-        // field inside its entity chunk before converting to an absolute offset.
-        let rel_in_chunk = chunk
-            .windows(field.len())
-            .position(|window| window == field)
-            .ok_or_else(|| anyhow::anyhow!("entity {id}: field 20 not found in chunk"))?;
-        let start = entity_abs + offset_in(chunk, entity_blob) + rel_in_chunk;
-        for (axis, value) in position.iter().enumerate() {
-            output[start + axis * 4..start + axis * 4 + 4].copy_from_slice(&value.to_le_bytes());
-        }
+    let mut patched = 0usize;
+    super::entities::walk_object_groups(
+        groups,
+        |_, _| {},
+        |_, _, record, file| {
+            let Some(id) = record.list.find(10).and_then(|f| entry_u32(f.data(file))) else {
+                return;
+            };
+            let Some(position) = positions.get(&id) else {
+                return;
+            };
+            let Some(field) = record.list.find(20).filter(|f| f.size() >= 12) else {
+                return;
+            };
+            let start = groups_abs + field.offset;
+            for (axis, value) in position.iter().enumerate() {
+                let at = start + axis * 4;
+                if at + 4 <= output.len() {
+                    output[at..at + 4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+            patched += 1;
+        },
+    );
+    if patched == 0 && !positions.is_empty() {
+        bail!("no entity of the OMP carries the requested ids");
     }
     Ok(output)
 }
 
-fn offset_in(slice: &[u8], whole: &[u8]) -> usize {
-    slice.as_ptr() as usize - whole.as_ptr() as usize
-}
-
-/// A placed entity to append to the OMP entity table.
+/// A placed entity to append to an object group.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddedEntity {
+    /// New entity id (field 10); the caller keeps it unique.
     pub id: u32,
     pub name: String,
     pub position: [f32; 3],
-    /// Entity record type id (`0x0046xxxx`).
+    /// Entity record class (`0x0046xxxx`).
     pub type_id: u32,
-    /// Group id written to fields 10 and 61.
+    /// Index of the object group the entity is appended to (0 = BASE).
     pub group: u32,
     /// Template global id for field 11; `u32::MAX` means none.
     pub template_global_id: u32,
 }
 
-/// Rebuild an OMP with new entities, removed entities and renamed names.
+/// Rebuild an OMP with renamed, removed and added entities.
 ///
-/// This repacks the entity, spawner and master containers because the
-/// length-prefixed names and entity count change their sizes. All other
-/// fields, element ids and the OMP prefix are preserved. `names` only needs
-/// the entities whose name actually changed. Added entities are fresh records
-/// with fields 10/11/20/60/61.
+/// `names` only needs the entities whose name actually changed. Added
+/// entities are appended to the object group named by `AddedEntity::group`.
 pub fn pack_omp_with_entity_edits(
     data: &[u8],
     names: &HashMap<u32, String>,
     added: &[AddedEntity],
     removed: &[u32],
 ) -> Result<Vec<u8>> {
-    use std::collections::HashSet;
-    use treovl_base::build_chunk_from_elements_with_endian;
-    use treovl_base::format::write_length_prefixed_string;
-
     if names.is_empty() && added.is_empty() && removed.is_empty() {
         return Ok(data.to_vec());
     }
     let removed: HashSet<u32> = removed.iter().copied().collect();
     let master_offset = find_omp_master_table_offset(data);
-    let master_table = parse_raw_container_table(data, master_offset, true)?;
-    let master = extract_slices_from_table(data, &master_table);
-    let Some((_, _, spawner_blob)) = master.iter().find(|(id, _, _)| *id == 21) else {
-        bail!("OMP has no entity container (element 21)");
-    };
-    let spawner_table = parse_raw_container_table(spawner_blob, 0, false)?;
-    let spawner = extract_slices_from_table(spawner_blob, &spawner_table);
-    let Some((_, _, entity_blob)) = spawner.iter().find(|(id, _, _)| *id == 20) else {
-        bail!("OMP entity container has no entity table");
-    };
-    // The entity blob carries a small header before its real table.
-    let mut entity_table = None;
-    let mut entity_table_offset = 0usize;
-    for offset in 0..entity_blob.len().min(256) {
-        if let Ok(table) = parse_raw_container_table(entity_blob, offset, true)
-            && (400..=1000).contains(&table.entries.len())
-        {
-            entity_table_offset = offset;
-            entity_table = Some(table);
-            break;
-        }
-    }
-    let Some(entity_table) = entity_table else {
-        bail!("cannot locate the OMP entity table");
-    };
-    let header = &entity_blob[..entity_table_offset];
-    let entity_endian = entity_table.endian;
-    let entities = extract_slices_from_table(entity_blob, &entity_table);
+    let master_end = data.len();
+    let master = parse_list_at(data, master_offset, master_end)
+        .ok_or_else(|| anyhow::anyhow!("OMP main list does not parse"))?;
 
-    let mut new_entities: Vec<(u32, bool, Vec<u8>)> = Vec::with_capacity(entities.len());
-    for (id, is_large, chunk) in entities {
-        if removed.contains(&id) {
+    let mut new_master: Vec<(u32, Vec<u8>)> = Vec::with_capacity(master.entries.len());
+    for entry in &master.entries {
+        if entry.id != 21 {
+            new_master.push((entry.id, entry.data(data).to_vec()));
             continue;
         }
-        let Some(name) = names.get(&id) else {
-            new_entities.push((id, is_large, chunk.to_vec()));
-            continue;
-        };
-        let (type_id, mut fields) = parse_typed_container(chunk)?;
-        let encoded = write_length_prefixed_string(name);
-        match fields.iter_mut().find(|(fid, _)| *fid == 60) {
-            Some((_, bytes)) => *bytes = encoded,
-            None => fields.push((60, encoded)),
-        }
-        let rebuilt =
-            treovl_base::build_typed_container_with_endian(type_id, &fields, entity_endian);
-        new_entities.push((id, is_large, rebuilt));
+        let rebuilt = rebuild_groups(entry.data(data), names, added, &removed)
+            .ok_or_else(|| anyhow::anyhow!("OMP object groups do not parse"))?;
+        new_master.push((entry.id, rebuilt));
     }
-    for entity in added {
-        let rebuilt = build_entity_record(
-            entity.type_id,
-            entity.group,
-            entity.template_global_id,
-            &entity.name,
-            entity.position,
-        );
-        new_entities.push((entity.id, true, rebuilt));
-    }
-    let elements: Vec<_> = new_entities
-        .iter()
-        .map(|(id, _, data)| (*id, data.clone()))
-        .collect();
-    let new_entity_payload =
-        build_chunk_from_elements_with_endian(entity_table.has_magic, &elements, entity_endian);
-    let mut new_entity_blob = header.to_vec();
-    new_entity_blob.extend_from_slice(&new_entity_payload);
 
-    let mut new_spawner: Vec<(u32, Vec<u8>)> = Vec::with_capacity(spawner.len());
-    for (id, _, chunk) in &spawner {
-        if *id == 20 {
-            new_spawner.push((*id, new_entity_blob.clone()));
-        } else {
-            new_spawner.push((*id, chunk.to_vec()));
-        }
-    }
-    let new_spawner_blob = build_chunk_from_elements_with_endian(
-        spawner_table.has_magic,
-        &new_spawner,
-        spawner_table.endian,
-    );
-
-    let mut new_master: Vec<(u32, Vec<u8>)> = Vec::with_capacity(master.len());
-    for (id, _, chunk) in &master {
-        if *id == 21 {
-            new_master.push((*id, new_spawner_blob.clone()));
-        } else {
-            new_master.push((*id, chunk.to_vec()));
-        }
-    }
-    let new_master_payload = build_chunk_from_elements_with_endian(
-        master_table.has_magic,
-        &new_master,
-        master_table.endian,
-    );
-
-    let mut output = Vec::with_capacity(master_offset + new_master_payload.len());
+    let mut output = Vec::with_capacity(data.len());
     output.extend_from_slice(&data[..master_offset]);
-    output.extend_from_slice(&new_master_payload);
+    output.extend_from_slice(&build_chunk_from_elements(false, &new_master));
     Ok(output)
+}
+
+/// Rebuilds the item-21 object groups chunk with entity edits applied.
+fn rebuild_groups(
+    chunk: &[u8],
+    names: &HashMap<u32, String>,
+    added: &[AddedEntity],
+    removed: &HashSet<u32>,
+) -> Option<Vec<u8>> {
+    let outer = parse_list(chunk, 0)?;
+    let mut out_outer: Vec<(u32, Vec<u8>)> = Vec::new();
+    for entry in &outer.entries {
+        if entry.id != 20 {
+            out_outer.push((entry.id, entry.data(chunk).to_vec()));
+            continue;
+        }
+        let wrapper = parse_list_at(chunk, entry.offset, entry.end)?;
+        let mut wrapper_entries: Vec<(u32, Vec<u8>)> = Vec::new();
+        for w in &wrapper.entries {
+            let records = parse_list_at(chunk, w.offset, w.end)?;
+            let mut group_entries: Vec<(u32, Vec<u8>)> = Vec::new();
+            for (group_index, g) in records.entries.iter().enumerate() {
+                let record = parse_record_at(chunk, g.offset, g.end)?;
+                let mut fields: Vec<(u32, Vec<u8>)> = Vec::new();
+                let mut wrote_members = false;
+                for f in &record.list.entries {
+                    if f.id != 32 {
+                        fields.push((f.id, f.data(chunk).to_vec()));
+                        continue;
+                    }
+                    wrote_members = true;
+                    fields.push((
+                        32,
+                        rebuild_members(
+                            chunk,
+                            f.offset,
+                            f.end,
+                            group_index as u32,
+                            names,
+                            added,
+                            removed,
+                        )?,
+                    ));
+                }
+                if !wrote_members {
+                    let additions = additions_for_group(group_index as u32, added);
+                    if !additions.is_empty() {
+                        fields.push((32, build_members(&additions)));
+                    }
+                }
+                group_entries.push((g.id, build_typed_container(record.type_id(), &fields)));
+            }
+            wrapper_entries.push((w.id, build_chunk_from_elements(false, &group_entries)));
+        }
+        out_outer.push((entry.id, build_chunk_from_elements(false, &wrapper_entries)));
+    }
+    Some(build_chunk_from_elements(false, &out_outer))
+}
+
+/// Rebuilds one field-32 member wrapper: one list of entity records per
+/// wrapper entry, with renames/removals applied and additions appended to the
+/// first list.
+fn rebuild_members(
+    chunk: &[u8],
+    members_offset: usize,
+    members_end: usize,
+    group_index: u32,
+    names: &HashMap<u32, String>,
+    added: &[AddedEntity],
+    removed: &HashSet<u32>,
+) -> Option<Vec<u8>> {
+    let members = parse_list_at(chunk, members_offset, members_end)?;
+    let mut out_members: Vec<(u32, Vec<u8>)> = Vec::new();
+    let additions = additions_for_group(group_index, added);
+    let mut appended = false;
+    for m in &members.entries {
+        let entities = parse_list_at(chunk, m.offset, m.end)?;
+        let mut out_entities: Vec<(u32, Vec<u8>)> = Vec::new();
+        for e in &entities.entries {
+            let entity = parse_record_at(chunk, e.offset, e.end)?;
+            let id = entity
+                .list
+                .find(10)
+                .and_then(|f| entry_u32(f.data(chunk)))
+                .unwrap_or(0);
+            if removed.contains(&id) {
+                continue;
+            }
+            let mut bytes = e.data(chunk).to_vec();
+            if let Some(name) = names.get(&id) {
+                let (type_id, mut fields) =
+                    crate::engine::assets::parse_typed_container(&bytes).ok()?;
+                let encoded = write_length_prefixed_string(name);
+                match fields.iter_mut().find(|(fid, _)| *fid == 60) {
+                    Some((_, data)) => *data = encoded,
+                    None => fields.push((60, encoded)),
+                }
+                bytes = build_typed_container(type_id, &fields);
+            }
+            out_entities.push((e.id, bytes));
+        }
+        if !appended && !additions.is_empty() {
+            for entity in &additions {
+                out_entities.push((
+                    out_entities.len() as u32,
+                    build_entity_record(
+                        entity.type_id,
+                        entity.group,
+                        entity.template_global_id,
+                        entity.id,
+                        &entity.name,
+                        entity.position,
+                    ),
+                ));
+            }
+            appended = true;
+        }
+        out_members.push((m.id, build_chunk_from_elements(false, &out_entities)));
+    }
+    Some(build_chunk_from_elements(false, &out_members))
+}
+
+/// Wraps added entity records in a fresh field-32 member list.
+fn build_members(additions: &[&AddedEntity]) -> Vec<u8> {
+    let entities: Vec<(u32, Vec<u8>)> = additions
+        .iter()
+        .enumerate()
+        .map(|(place, entity)| {
+            (
+                place as u32,
+                build_entity_record(
+                    entity.type_id,
+                    entity.group,
+                    entity.template_global_id,
+                    entity.id,
+                    &entity.name,
+                    entity.position,
+                ),
+            )
+        })
+        .collect();
+    let entity_list = build_chunk_from_elements(false, &entities);
+    build_chunk_from_elements(false, &[(0u32, entity_list)])
+}
+
+fn additions_for_group(group_index: u32, added: &[AddedEntity]) -> Vec<&AddedEntity> {
+    added
+        .iter()
+        .filter(|entity| entity.group == group_index)
+        .collect()
+}
+
+/// Builds one placed-entity record: field 10 id, 11 template, 20 position and
+/// 60 name.
+pub fn build_entity_record(
+    type_id: u32,
+    _group: u32,
+    template_global_id: u32,
+    id: u32,
+    name: &str,
+    position: [f32; 3],
+) -> Vec<u8> {
+    let pos: Vec<u8> = position.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let fields = vec![
+        (10, id.to_le_bytes().to_vec()),
+        (11, template_global_id.to_le_bytes().to_vec()),
+        (20, pos),
+        (60, write_length_prefixed_string(name)),
+    ];
+    build_typed_container(type_id, &fields)
 }
 
 /// Rename entities without adding or removing any.
@@ -229,10 +298,14 @@ mod tests {
     use super::*;
     use crate::engine::assets::world::map::parse_omp_spawners;
 
+    fn player_map() -> Option<Vec<u8>> {
+        let root = treovl_base::data::test_game_root();
+        std::fs::read(root.join("Maps/PlayerMap.omp")).ok()
+    }
+
     #[test]
     fn empty_edit_map_is_byte_exact() {
-        let root = treovl_base::data::test_game_root();
-        let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        let Some(data) = player_map() else {
             return;
         };
         let packed = pack_omp_with_positions(&data, &HashMap::new()).expect("no-op pack");
@@ -241,12 +314,14 @@ mod tests {
 
     #[test]
     fn name_edit_repacks_and_parses() {
-        let root = treovl_base::data::test_game_root();
-        let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        let Some(data) = player_map() else {
             return;
         };
         let before = parse_omp_spawners(&data);
-        let Some(target) = before.iter().find(|s| !s.name.is_empty()) else {
+        let Some(target) = before
+            .iter()
+            .find(|s| !s.name.is_empty() && s.group_id.is_some())
+        else {
             return;
         };
         let mut edits = HashMap::new();
@@ -264,8 +339,7 @@ mod tests {
 
     #[test]
     fn added_entity_is_created_and_removed_entity_disappears() {
-        let root = treovl_base::data::test_game_root();
-        let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        let Some(data) = player_map() else {
             return;
         };
         let before = parse_omp_spawners(&data);
@@ -279,7 +353,7 @@ mod tests {
             name: "ADDED_ENTITY".to_string(),
             position: [4.0, 5.0, 6.0],
             type_id: crate::engine::assets::world::map::ENTITY_TYPE_SPAWNER_NODE,
-            group: 7,
+            group: 0,
             template_global_id: global,
         }];
         let packed = pack_omp_with_entity_edits(
@@ -299,23 +373,20 @@ mod tests {
             added.template_ref,
             Some((global >> 22, global & 0x003F_FFFF))
         );
-        assert_eq!(added.group_id, Some(7));
+        assert_eq!(added.group_id, Some(0));
     }
 
     #[test]
     fn position_edit_preserves_every_other_byte() {
-        let root = treovl_base::data::test_game_root();
-        let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        let Some(data) = player_map() else {
             return;
         };
         let before = parse_omp_spawners(&data);
-        let id = before
-            .iter()
-            .find(|s| s.position != [0.0; 3])
-            .map(|s| s.id)
-            .unwrap_or_default();
+        let Some(target) = before.iter().find(|s| s.position != [0.0; 3]).map(|s| s.id) else {
+            return;
+        };
         let mut edits = HashMap::new();
-        edits.insert(id, [1.0, 2.0, 3.0]);
+        edits.insert(target, [1.0, 2.0, 3.0]);
         let packed = pack_omp_with_positions(&data, &edits).expect("position pack");
         assert_eq!(packed.len(), data.len());
         let differences = packed
@@ -323,12 +394,15 @@ mod tests {
             .zip(data.iter())
             .filter(|(a, b)| a != b)
             .count();
-        assert!(differences > 0 && differences <= 12);
+        assert!(
+            differences > 0 && differences <= 12,
+            "{differences} bytes differ"
+        );
         let after = parse_omp_spawners(&packed);
         assert!(
             after
                 .iter()
-                .any(|s| s.id == id && s.position == [1.0, 2.0, 3.0])
+                .any(|s| s.id == target && s.position == [1.0, 2.0, 3.0])
         );
     }
 }

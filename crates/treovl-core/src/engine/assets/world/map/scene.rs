@@ -165,7 +165,8 @@ pub fn assemble_level_scene_glb(omp_data: &[u8], assets_dir: &Path) -> Result<Ve
         }
     }
 
-    for (i, ent) in map_info.entities.iter().enumerate() {
+    let instances = extract_map_instances(omp_data)?;
+    for (i, ent) in instances.iter().enumerate() {
         let mut model_name = format!("{}_{}", ent.name, i + 1);
         let lower_ent = ent.name.to_lowercase();
         let mut node_mesh_idx = None;
@@ -243,7 +244,7 @@ pub fn assemble_level_scene_glb(omp_data: &[u8], assets_dir: &Path) -> Result<Ve
 
         let mut node_data = json!({
             "name": model_name,
-            "translation": [0.0, 5.0 + (i as f32 * 2.0), 0.0]
+            "translation": ent.position
         });
         if let Some(m_idx) = node_mesh_idx {
             node_data["mesh"] = json!(m_idx);

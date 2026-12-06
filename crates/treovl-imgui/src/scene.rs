@@ -44,6 +44,85 @@ pub struct VfxEmitterData {
     pub lifetime: f32,
 }
 
+/// A point light of a level entity: position, colour, range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelLight {
+    pub position: [f32; 3],
+    pub color: [f32; 3],
+    pub radius: f32,
+    pub intensity: f32,
+}
+
+/// Water colour, opacity and highlight of a level environment preset.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelWaterLook {
+    pub color: [f32; 4],
+    pub specular_color: [f32; 3],
+    pub specular_power: f32,
+}
+
+/// The environment preset of a loaded level, applied to the viewport.
+#[derive(Debug, Clone, Default)]
+pub struct LevelEnvironment {
+    /// Directional lights, ambient, fog and clear colour.
+    pub lighting: treovl_render::SceneLighting,
+    pub water: Option<LevelWaterLook>,
+}
+
+fn srgb_to_linear(value: f32) -> f32 {
+    let value = value.clamp(0.0, 1.0);
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The game multiplies preset colours into its textures at twice the stored
+/// gamma value (TowerHeart `kEnvironmentLightScale`), then works in linear.
+fn environment_light_colour(colour: [f32; 3]) -> [f32; 3] {
+    colour.map(|channel| srgb_to_linear((channel * 2.0).min(1.0)))
+}
+
+fn direction_or(direction: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
+    if direction.iter().map(|v| v * v).sum::<f32>() > 1e-6 {
+        direction
+    } else {
+        fallback
+    }
+}
+
+impl LevelEnvironment {
+    /// Builds the viewport environment from a parsed preset.
+    pub fn from_preset(
+        preset: &treovl_core::engine::assets::world::map::EnvironmentPreset,
+    ) -> Self {
+        let defaults = treovl_render::SceneLighting::default();
+        let lighting = treovl_render::SceneLighting {
+            light0_dir: direction_or(preset.light0_dir, defaults.light0_dir),
+            light0_color: environment_light_colour(preset.light0_colour),
+            light1_dir: direction_or(preset.light1_dir, defaults.light1_dir),
+            light1_color: environment_light_colour(preset.light1_colour),
+            ambient: environment_light_colour(preset.ambient),
+            // Fog is mixed before the sRGB encode, so it is decoded once.
+            fog_color: preset.fog_colour.map(srgb_to_linear),
+            fog_start: preset.fog_start,
+            fog_end: preset.fog_end,
+            // The clear colour goes to the frame raw (no encode happens).
+            background: preset.fog_colour,
+        };
+        let water = preset.has_water.then(|| LevelWaterLook {
+            color: {
+                let [r, g, b] = environment_light_colour(preset.water_colour);
+                [r, g, b, preset.water_alpha.clamp(0.0, 1.0)]
+            },
+            specular_color: environment_light_colour(preset.water_specular_colour),
+            specular_power: preset.water_specular_power,
+        });
+        Self { lighting, water }
+    }
+}
+
 /// A placed level instance with its geometry already baked into world space.
 #[allow(dead_code)] // name/material_id feed the future material table
 pub struct LevelPart {
@@ -63,10 +142,13 @@ pub struct LevelPart {
     pub instance: glam::Mat4,
     /// World-space skin matrices regenerated every frame from the clips.
     pub world_matrices: Vec<glam::Mat4>,
+    /// Object group (layer) of the entity this part came from, empty for
+    /// terrain and other whole-map parts.
+    pub group: String,
+    /// Draw after the opaque pass with alpha blending (water).
+    pub blend: bool,
     /// VFX emitters are animated by the renderer's particle pass.
     pub vfx: Option<VfxEmitterData>,
-    /// True when `bounds` are already in renderer Y-up space (terrain).
-    pub bounds_are_world: bool,
 }
 
 impl LevelPart {
@@ -88,7 +170,8 @@ impl LevelPart {
             instance: glam::Mat4::IDENTITY,
             world_matrices: Vec::new(),
             vfx: None,
-            bounds_are_world: false,
+            group: String::new(),
+            blend: false,
         }
     }
 }
@@ -147,6 +230,8 @@ pub struct SceneRenderer {
     // Viewport options
     /// Marker categories hidden by the viewport checkboxes.
     hidden_marker_categories: std::collections::BTreeSet<String>,
+    /// Object groups (layers) hidden by the viewport.
+    hidden_groups: std::collections::BTreeSet<String>,
     lightmap_uv: [f32; 4],
     lightmap_extra: [f32; 4],
     mask_debug: [f32; 6],
@@ -179,7 +264,9 @@ pub struct SceneRenderer {
     /// Level waypoints parsed from the loaded `.omp`.
     level_waypoints: Vec<[f32; 3]>,
     /// LightMarker positions from the loaded `.omp`.
-    level_lights: Vec<[f32; 3]>,
+    level_lights: Vec<LevelLight>,
+    /// Environment preset of the loaded `.omp`, when one resolves.
+    level_environment: Option<LevelEnvironment>,
     show_collision: bool,
     selected: bool,
     /// True when GPU framebuffer must be regenerated (the renderer does a
@@ -257,6 +344,7 @@ impl SceneRenderer {
             width: width.max(1),
             height: height.max(1),
             hidden_marker_categories: std::collections::BTreeSet::new(),
+            hidden_groups: std::collections::BTreeSet::new(),
             lightmap_uv: [0.5, 1.0, 0.25, 0.0],
             lightmap_extra: [0.0, 0.0, 0.55, 0.0],
             mask_debug: [0.5, 1.0, 0.25, 0.0, 0.0, 0.0],
@@ -285,6 +373,7 @@ impl SceneRenderer {
             collision_boxes: Vec::new(),
             level_waypoints: Vec::new(),
             level_lights: Vec::new(),
+            level_environment: None,
             show_collision: false,
             selected: false,
             dirty: true,
@@ -335,6 +424,14 @@ impl SceneRenderer {
     ) {
         if &self.hidden_marker_categories != categories {
             self.hidden_marker_categories = categories.clone();
+            self.dirty = true;
+        }
+    }
+
+    /// Hides every level part of the given object groups (layers).
+    pub fn set_hidden_groups(&mut self, groups: &std::collections::BTreeSet<String>) {
+        if &self.hidden_groups != groups {
+            self.hidden_groups = groups.clone();
             self.dirty = true;
         }
     }

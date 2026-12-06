@@ -196,6 +196,33 @@ pub fn find_environment_preset(data: &[u8], id: u32) -> Option<EnvironmentPreset
     environment_presets(data).into_iter().find(|p| p.id == id)
 }
 
+/// Loads an environment preset asset from the whole-game library.
+///
+/// `name` is the preset name a map stores in its main list (item 27/28) and
+/// `id` its global id, used when the record itself carries none. The asset is
+/// a single record `(131,0,0,4)` (`ENV_PRESET_CLASS`) whose fields are the
+/// preset.
+pub fn load_environment_preset(
+    library: &crate::engine::project::AssetLibrary,
+    name: &str,
+    id: Option<u32>,
+) -> Option<EnvironmentPreset> {
+    let asset = library.resolve(name, None)?;
+    let bytes = std::fs::read(&asset.chunk_path).ok()?;
+    let (type_id, fields) = parse_typed_container(&bytes).ok()?;
+    if type_id != ENV_PRESET_CLASS {
+        return None;
+    }
+    let mut preset = preset_of(&fields);
+    preset.id = find_field(&fields, env_field::GLOBAL_ID)
+        .and_then(read_u32_field)
+        .or(id)
+        .unwrap_or(0);
+    preset.name = asset.display_name.clone();
+    preset.chunk = asset.key.clone();
+    Some(preset)
+}
+
 /// Influencer flag (class dword) for environment influencer records.
 pub const ENV_INFLUENCER_CLASS: u32 = 0x0046_2103;
 

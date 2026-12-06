@@ -104,13 +104,9 @@ impl SceneRenderer {
                             part.bounds[1][2]
                         },
                     ];
-                    if part.bounds_are_world {
-                        raw
-                    } else {
-                        // Baked bounds are Z-up; the vertex shader converts
-                        // them to the Y-up camera space with (x, -z, y).
-                        [raw[0], -raw[2], raw[1]]
-                    }
+                    // Baked bounds are Z-up; the vertex shader converts them
+                    // to the Y-up camera space with (x, -z, y).
+                    [raw[0], -raw[2], raw[1]]
                 })
                 .collect();
             for (a, b) in EDGES {
@@ -128,8 +124,8 @@ impl SceneRenderer {
         const LD: f32 = 0.6;
         for p in &self.level_lights {
             for axis in 0..3 {
-                let mut a = *p;
-                let mut b = *p;
+                let mut a = p.position;
+                let mut b = p.position;
                 a[axis] -= LD;
                 b[axis] += LD;
                 lines.push(GridVertex {
@@ -230,12 +226,22 @@ impl SceneRenderer {
             light_set: self.light_set,
             point_lights: {
                 let mut lights = [treovl_render::PointLight::default(); 8];
-                for (slot, p) in self.level_lights.iter().take(8).enumerate() {
+                // The level can hold thousands of lights; the game lights the
+                // terrain with the ones nearest the view, so sort by distance
+                // to the camera target and upload the eight closest.
+                let eye = self.camera_target();
+                let mut sorted: Vec<&crate::scene::LevelLight> = self.level_lights.iter().collect();
+                sorted.sort_by(|a, b| {
+                    let da: f32 = (0..3).map(|k| (a.position[k] - eye[k]).powi(2)).sum();
+                    let db: f32 = (0..3).map(|k| (b.position[k] - eye[k]).powi(2)).sum();
+                    da.total_cmp(&db)
+                });
+                for (slot, p) in sorted.into_iter().take(8).enumerate() {
                     lights[slot] = treovl_render::PointLight {
-                        position: *p,
-                        color: [1.0, 0.82, 0.55],
-                        radius: 25.0,
-                        intensity: 1.4,
+                        position: p.position,
+                        color: p.color,
+                        radius: p.radius,
+                        intensity: p.intensity,
                     };
                 }
                 lights
@@ -271,6 +277,11 @@ impl SceneRenderer {
                 self.tile_debug[5],
                 0.0,
             ],
+            lighting: self
+                .level_environment
+                .as_ref()
+                .map(|environment| environment.lighting)
+                .unwrap_or_default(),
         }
     }
 }

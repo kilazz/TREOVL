@@ -193,7 +193,118 @@ fn vfx_graphs_export_emitters() {
 }
 
 #[test]
-fn omp_tags_22_23_use_small_pool_bytes_across_maps() {
+fn omp_environment_preset_resolves_from_library() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
+    if !root.join("Extract").is_dir() {
+        return;
+    }
+    let Ok(data) = std::fs::read(root.join("Maps/PlayerMap.omp")) else {
+        return;
+    };
+    let Ok(lib) = TREOVL::engine::project::AssetLibrary::scan(&root) else {
+        return;
+    };
+    let pkg = TREOVL::engine::assets::world::map::parse_omp_package(&data).expect("parse OMP");
+    let name = pkg
+        .environment
+        .night_preset
+        .as_deref()
+        .or(pkg.environment.day_preset.as_deref())
+        .expect("map names an environment preset");
+    let id = pkg
+        .environment
+        .night_preset_id
+        .or(pkg.environment.day_preset_id);
+    let preset = TREOVL::engine::assets::world::map::load_environment_preset(&lib, name, id)
+        .unwrap_or_else(|| panic!("preset {name:?} ({id:?}) did not resolve"));
+    assert!(
+        preset.light0_dir.iter().any(|v| v.abs() > 1e-6),
+        "preset {name} carries no first light direction"
+    );
+    if let Some(id) = id {
+        assert_eq!(preset.id, id, "resolved preset id differs");
+    }
+}
+
+#[test]
+fn water_basins_stay_below_stored_water_levels() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
+    let maps_dir = root.join("Maps");
+    if !maps_dir.is_dir() {
+        return;
+    }
+    let mut files = Vec::new();
+    let mut scan = vec![maps_dir];
+    while let Some(dir) = scan.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("omp"))
+            {
+                files.push(path);
+            }
+        }
+    }
+    assert!(!files.is_empty(), "no shipped maps found");
+    let mut with_level = 0usize;
+    let mut with_basins = 0usize;
+    for path in files {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let offset = TREOVL::engine::assets::world::map::find_omp_master_table_offset(&bytes);
+        let Ok((_, elements)) = TREOVL::engine::assets::parse_chunk_elements(&bytes[offset..])
+        else {
+            continue;
+        };
+        let Some((_, terrain)) = elements.iter().find(|(id, _)| *id == 20) else {
+            continue;
+        };
+        let Ok(geometry) = TREOVL::engine::assets::world::terrain::parse_terrain_geometry(terrain)
+        else {
+            continue;
+        };
+        if geometry.has_water_level {
+            with_level += 1;
+            for basin in geometry.water_basins() {
+                assert!(
+                    basin.level <= geometry.water_level + 1e-4,
+                    "{}: basin at {} above stored water level {}",
+                    path.display(),
+                    basin.level,
+                    geometry.water_level
+                );
+            }
+        } else {
+            let basins = geometry.water_basins();
+            if !basins.is_empty() {
+                with_basins += 1;
+            }
+        }
+    }
+    assert!(
+        with_level > 5,
+        "only {with_level} shipped maps carry a water level"
+    );
+    println!("maps with water level: {with_level}; without level but with basins: {with_basins}");
+}
+
+#[test]
+fn omp_navigation_fields_are_plausible_across_maps() {
     let root = std::env::var("TREOVL_TEST_GAME")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| {
@@ -212,14 +323,16 @@ fn omp_tags_22_23_use_small_pool_bytes_across_maps() {
             continue;
         };
         for spawner in parse_omp_spawners(&data) {
+            // fields 22/23 are the navigation coordinates (i32) of the entity
             for tag in [spawner.tag22, spawner.tag23].into_iter().flatten() {
+                let value = tag as i32;
                 assert!(
-                    tag >> 8 <= 3,
-                    "{rel}: tag {tag:#x} has an unexpected high byte"
+                    (-1..100_000).contains(&value),
+                    "{rel}: navigation coordinate {value} out of range"
                 );
                 seen += 1;
             }
         }
     }
-    assert!(seen > 100, "only {seen} tag observations");
+    assert!(seen > 100, "only {seen} navigation coordinate observations");
 }

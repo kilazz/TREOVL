@@ -14,6 +14,17 @@ struct SceneUniform {
     inv_view_proj: mat4x4<f32>,
     lightmap_uv: vec4<f32>,
     lightmap_extra: vec4<f32>,
+    mask_debug0: vec4<f32>,
+    mask_debug1: vec4<f32>,
+    tile_debug0: vec4<f32>,
+    tile_debug1: vec4<f32>,
+    light0_dir: vec4<f32>,   // xyz: first light direction
+    light0_color: vec4<f32>, // rgb: first light colour
+    light1_dir: vec4<f32>,   // xyz: second light direction
+    light1_color: vec4<f32>, // rgb: second light colour
+    ambient: vec4<f32>,      // rgb: ambient colour
+    fog: vec4<f32>,          // rgb: fog colour, a: fog start
+    fog_params: vec4<f32>,   // x: fog end, y: fog enabled
 };
 
 struct BonesUniform {
@@ -295,13 +306,13 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let local_normal = normalize(norm_map_raw * 2.0 - vec3<f32>(1.0));
     let norm = normalize(TBN * local_normal);
 
-    // 3-Point Studio Lighting
-    let key_dir = normalize(vec3<f32>(0.5, 0.85, 0.65));
-    let fill_dir = normalize(vec3<f32>(-0.6, 0.35, -0.5));
+    // 3-Point Studio Lighting, driven by the scene's environment preset.
+    let key_dir = normalize(scene.light0_dir.xyz);
+    let fill_dir = normalize(scene.light1_dir.xyz);
     let back_dir = normalize(vec3<f32>(0.0, -0.8, -0.6));
 
     let key_diff = max(dot(norm, key_dir), 0.0) * 0.85;
-    let fill_diff = max(dot(norm, fill_dir), 0.0) * 0.45;
+    let fill_diff = max(dot(norm, fill_dir), 0.0) * scene.light1_color.rgb;
     let back_diff = max(dot(norm, back_dir), 0.0) * 0.15;
 
     // Specular: Overlord mask texture stores gloss in R.
@@ -326,22 +337,22 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let ao_data = textureLoad(ao_map, ao_px, 0);
     let ao_raw = select(1.0, clamp(ao_data.r, 0.0, 1.0), scene.flags.y > 0.5);
     let ao = mix(1.0, ao_raw, 0.65) * 0.5 + 0.5;
-    var ambient = 0.5 * ao;
+    var ambient = scene.ambient.rgb * ao;
     if (mode == 1u) {
-        ambient = 0.65 * ao;
+        ambient = scene.ambient.rgb * 1.3 * ao;
     } else if (mode == 3u) {
         // Scene preset: rely more on the environment than on the key light.
-        ambient = 0.65 * ao;
+        ambient = scene.ambient.rgb * 1.3 * ao;
     }
     // Lighting set tints the key light (Ground / Underground / Town / Sky).
-    var key_tint = vec3<f32>(1.0, 1.0, 1.0);
+    var key_tint = scene.light0_color.rgb;
     let light_set = u32(scene.extras.y);
     if (light_set == 1u) {
-        key_tint = vec3<f32>(1.0, 0.78, 0.62);
+        key_tint = key_tint * vec3<f32>(1.0, 0.78, 0.62);
     } else if (light_set == 2u) {
-        key_tint = vec3<f32>(0.82, 0.9, 1.0);
+        key_tint = key_tint * vec3<f32>(0.82, 0.9, 1.0);
     } else if (light_set == 3u) {
-        key_tint = vec3<f32>(0.72, 1.0, 0.78);
+        key_tint = key_tint * vec3<f32>(0.72, 1.0, 0.78);
     }
 
     // Two cascades: normal-offset position, slope-scaled bias, 3x3 PCF.
@@ -500,7 +511,17 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         return mesh_out_src(vec4<f32>(bent, 1.0), norm, vec4<f32>(src_color, 1.0));
     }
 
-    return mesh_out_src(vec4<f32>(final_color, 1.0), norm, vec4<f32>(src_color, 1.0));
+    var fogged = final_color;
+    if (scene.fog_params.y > 0.5) {
+        let fog_dist = length(scene.camera_pos.xyz - in.world_pos);
+        let fog_t = clamp(
+            (fog_dist - scene.fog.w) / max(scene.fog_params.x - scene.fog.w, 1e-3),
+            0.0,
+            1.0
+        );
+        fogged = mix(fogged, scene.fog.rgb, fog_t);
+    }
+    return mesh_out_src(vec4<f32>(fogged, tex_color.a), norm, vec4<f32>(src_color, 1.0));
 }
 
 // =========================================================================

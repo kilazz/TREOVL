@@ -2,33 +2,50 @@
 use crate::state::*;
 use std::path::{Path, PathBuf};
 
-/// Bake an OMP instance transform into a submesh so the renderer can draw it
-/// without a per-instance matrix slot.
-pub(crate) fn bake_level_transform(
-    mesh: &mut treovl_core::engine::project::types::RenderSubmesh,
+/// The world matrix of an OMP instance in the editor's column-vector
+/// convention, including the fixed -90 degree X display correction.
+///
+/// The game stores row-vector transforms (`p' = p * R * S + t`); glam works
+/// with column vectors, so the instance matrix is transposed on the way in.
+pub(crate) fn instance_glam(
     inst: &treovl_core::engine::assets::world::map::MapInstance,
-) {
-    let [qx, qy, qz, qw] = inst.rotation;
-    let rotation = glam::Quat::from_xyzw(qx, qy, qz, qw);
-    let translation = glam::Vec3::from_array(inst.position);
-    // OMP instances and terrain are already Y-up (terrain y = 12..27 is the
-    // elevation). No basis conversion is needed for placed objects.
-    let matrix = glam::Mat4::from_rotation_translation(rotation, translation);
+    scale: f32,
+) -> glam::Mat4 {
+    let m = treovl_core::engine::assets::world::map::placement::instance_matrix(
+        inst.position,
+        inst.rotation,
+        scale,
+    );
+    let instance = glam::Mat4::from_cols_array_2d(&[
+        [m[0][0], m[1][0], m[2][0], m[3][0]],
+        [m[0][1], m[1][1], m[2][1], m[3][1]],
+        [m[0][2], m[1][2], m[2][2], m[3][2]],
+        [m[0][3], m[1][3], m[2][3], m[3][3]],
+    ]);
     // Shipped OMP levels need a fixed -90 degree X correction. It is baked in
     // here (not exposed as UI) so every opened level starts correctly oriented.
     let correction = glam::Mat4::from_rotation_x((-90.0f32).to_radians());
+    correction * instance
+}
+
+/// Bake a level transform into a submesh so the renderer can draw it without
+/// a per-instance matrix slot.
+pub(crate) fn bake_level_transform(
+    mesh: &mut treovl_core::engine::project::types::RenderSubmesh,
+    matrix: &glam::Mat4,
+) {
     for p in &mut mesh.rest_positions {
         let world = matrix.transform_point3(glam::Vec3::new(p.x, p.y, p.z));
-        let v = correction.transform_point3(world);
         *p = treovl_core::engine::math::Vector3 {
-            x: v.x,
-            y: v.y,
-            z: v.z,
+            x: world.x,
+            y: world.y,
+            z: world.z,
         };
     }
     for n in &mut mesh.rest_normals {
-        let world = matrix.transform_vector3(glam::Vec3::new(n.x, n.y, n.z));
-        let v = correction.transform_vector3(world);
+        let v = matrix
+            .transform_vector3(glam::Vec3::new(n.x, n.y, n.z))
+            .normalize_or_zero();
         *n = treovl_core::engine::math::Vector3 {
             x: v.x,
             y: v.y,
@@ -188,13 +205,7 @@ pub(crate) fn assemble_actor_parts(
 
     let binding = bindings.get(&normalize_asset_tag(&character.name));
     let (body, face) = actor_clips(&app.asset_library, character, binding);
-    let instance = {
-        let [qx, qy, qz, qw] = inst.rotation;
-        glam::Mat4::from_rotation_translation(
-            glam::Quat::from_xyzw(qx, qy, qz, qw),
-            glam::Vec3::from_array(inst.position),
-        )
-    };
+    let instance = instance_glam(inst, 1.0);
     let mut parts = Vec::with_capacity(character.mesh_parts.len());
     for binding in &character.mesh_parts {
         let Some(asset) = app.asset_library.resolve(&binding.part_name, None) else {
@@ -219,7 +230,7 @@ pub(crate) fn assemble_actor_parts(
         ) else {
             continue;
         };
-        bake_level_transform(&mut mesh, inst);
+        bake_level_transform(&mut mesh, &instance);
         if body.is_some() || face.is_some() {
             *animated += 1;
         }
@@ -241,6 +252,7 @@ pub(crate) fn assemble_actor_parts(
         );
         part.detail = format!("Actor | {}", binding.part_name);
         part.position = inst.position;
+        part.group = inst.group_name.clone().unwrap_or_default();
         part.clip = body.clone();
         part.face_clip = face.clone();
         part.instance = instance;

@@ -71,6 +71,8 @@ impl Entity {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EntityGroup {
+    /// Object group (layer) name of the map, "BASE" for the static level.
+    pub name: String,
     pub entities: Vec<Entity>,
 }
 
@@ -149,6 +151,7 @@ impl Map {
             g.entities.push(entity);
         } else {
             self.groups.push(EntityGroup {
+                name: String::new(),
                 entities: vec![entity],
             });
         }
@@ -163,6 +166,7 @@ mod tests {
     fn sample_map() -> Map {
         let mut m = Map::default();
         m.groups.push(EntityGroup {
+            name: String::new(),
             entities: vec![
                 Entity {
                     id: 1,
@@ -210,6 +214,7 @@ mod tests {
     fn highest_id() {
         let mut m = Map::default();
         m.groups.push(EntityGroup {
+            name: String::new(),
             entities: vec![Entity {
                 id: 5,
                 ..Default::default()

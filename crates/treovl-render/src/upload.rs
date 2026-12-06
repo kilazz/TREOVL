@@ -427,6 +427,7 @@ impl WgpuRenderer {
                 submesh_idx: sm_idx,
                 textured: sm.texture.is_some() || sm.is_terrain,
                 terrain: sm.is_terrain,
+                blend: sm.blend,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,

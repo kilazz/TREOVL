@@ -118,7 +118,68 @@ Ported: minimal
 - `testapp.exe`/`Overlord.exe.unpacked.exe` read-only runtime checks confirmed
   layout + class names, not cutscene semantics.
 
-## Not ported
+## Ported from TowerHeart in this pass
+
+- **Nested container model.** `treovl_base::format::list` now has the strict
+  `List`/`Record` tree (`parse_list`, `parse_record`, span-based entry data,
+  ascending-offset validation) of TowerHeart's `container::parseList`.
+  The old helpers treated a leading `01 01 00` as a magic signature; in the
+  engine's format those bytes are an ordinary one-entry list header
+  (`type 1`, entry `(1, 0)`), so skipping them merged two nesting levels and
+  the object-group walk landed on the group table instead of the entities.
+- **Map object groups and entities** (`world/map/entities.rs`): the full
+  `21 -> 20 -> [1] -> groups -> 32 -> [n] -> entities` walk, with field 10
+  entity id, 11 template global id, 12 script name, 20 position, 21
+  quaternion, 22/23 navigation coordinates, 41 seed, 60 display name, 61
+  quarter turns of structure pieces, 70 link id, 3080 point-light block and
+  class/family bytes from the record flag. Verified over the 36 installed
+  maps: 88 728 entities (HalflingMain 7 389 instead of 174), 3 653 lights
+  (TowerHeart counts 3 704 over the whole game, the rest in the expansion).
+- **Terrain cell spacing.** One cell is one world unit on both horizontal
+  axes (`terrain.rs`); over 2 361 positioned entities of HalflingMain the
+  median distance to the terrain surface is 0.005 units with spacing 1 and
+  6.1 with the old spacing 2.
+- **Template catalogue** (`AssetLibrary::build_object_template_catalog`):
+  one pass over the installation builds the mesh, label, kind, asset-path
+  and parsed-template-record indices (TowerHeart `TemplateIndex`), keyed by
+  global id `(pack << 22) | index`. Model links are read as `{20 chunk, 21
+  name}` lists. On SlaveCamp and ElfMain every entity with a template id
+  resolves to a mesh; PlayerMap resolves 497 of 630 (the rest point at
+  runtime-only templates).
+- **Placement math.** The instance matrix is the game's row-vector
+  `T * R * S` transposed for glam (the old code used the conjugate
+  quaternion), the template scale range with the placement seed is applied,
+  and water/normal transforms share one matrix helper.
+- **Environment preset in the viewport.** The active preset of item 28 (with
+  item 27 as fallback) resolves by name/id through the asset library
+  (`load_environment_preset`) and drives the scene's first/second light
+  direction and colour, ambient, fog and clear colour. Colours follow the
+  game rule (double the stored gamma value, then linearise).
+- **Water surface.** Maps with a stored water level (field 36) and at least
+  one submerged cell get a translucent quad at that level in the preset's
+  water colour, drawn by a new alpha-blended mesh pipeline without depth
+  write (shadow and pick passes skip it).
+- **Layer visibility.** Every level part keeps its object group; the
+  viewport GRP popup toggles groups and the scene filters them like the
+  marker categories.
+- **Terrain texture density.** The bake repeats a ground atlas tile every 4
+  world units and a side texture every 8 (TowerHeart spans) instead of the
+  old stretched mapping, and samples a CPU-built mip chain of the atlas so
+  the denser repeat does not alias.
+
+## Still not ported
+
+- Sky dome from the preset's 5x8 sky grid: the viewport uses the preset's
+  fog colour as clear colour, there is no sky pass.
+- Water-basin heuristics for maps without a stored water level (field 36):
+  only the stored-level plane is drawn.
+- Map states / stage switching in the UI (`stage.rs` is ported but dormant),
+  structure states (template field 70 entries 40..47) and environment
+  influencer zones (parsed in core, not shown).
+- Viewport picking of level parts: selection stays list-only.
+- Cutscene camera / map camera navigation.
+
+## Not ported (historical)
 
 - TowerHeart C++ apps (`app`,`cli`,`core`,`export`,`lab`,`project`,`render`,
   `container`) not copied; `THIRD_PARTY` extras not vendored.

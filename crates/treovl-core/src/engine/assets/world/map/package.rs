@@ -180,15 +180,31 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
     for (id, chunk) in &elements {
         match *id {
             26 | 27 | 28 | 31 => {
-                if let Ok((_, subs)) = parse_chunk_elements(chunk)
-                    && let Some((_, data)) = subs.iter().find(|(fid, _)| *fid == 20)
-                    && let Some(value) = read_length_prefixed_string(data)
-                {
+                if let Ok((_, subs)) = parse_chunk_elements(chunk) {
+                    let name = subs
+                        .iter()
+                        .find(|(fid, _)| *fid == 20)
+                        .and_then(|(_, data)| read_length_prefixed_string(data));
+                    let preset_id = subs
+                        .iter()
+                        .find(|(fid, _)| *fid == 19)
+                        .and_then(|(_, data)| data.get(0..4))
+                        .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                        .filter(|preset| *preset != u32::MAX && *preset != 0);
                     match *id {
-                        26 => environment.terrain_textures = Some(value),
-                        27 => environment.day_preset = Some(value),
-                        28 => environment.night_preset = Some(value),
-                        _ => environment.global_preset = Some(value),
+                        26 => environment.terrain_textures = name,
+                        27 => {
+                            environment.day_preset = name;
+                            environment.day_preset_id = preset_id;
+                        }
+                        28 => {
+                            environment.night_preset = name;
+                            environment.night_preset_id = preset_id;
+                        }
+                        _ => {
+                            environment.global_preset = name;
+                            environment.global_preset_id = preset_id;
+                        }
                     }
                 }
             }
@@ -302,9 +318,18 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             radius: s.radius,
             mesh_ref_ids: s.mesh_ref_ids,
             group_name: s.group_name,
+            group_index: s.group_id,
             template_ref: s.template_ref,
+            template_id: s.template_id,
             tag22: s.tag22,
             tag23: s.tag23,
+            flag: s.flag,
+            display_name: s.display_name,
+            seed: s.seed,
+            quarter_turns: s.quarter_turns,
+            link_id: s.link_id,
+            light: s.light,
+            scale: 1.0,
         })
         .collect())
 }
@@ -358,27 +383,34 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps
 }
 
-/// Convert an OMP package's placed instances into the minimal `Map` model.
+/// Convert an OMP package's placed instances into the minimal `Map` model,
+/// keeping the object groups (layers) of the file.
 pub fn parse_omp_map_model(chunk_data: &[u8]) -> Result<Map> {
-    let instances = extract_map_instances(chunk_data)?;
-    let mut group = EntityGroup::default();
-    for inst in &instances {
-        let entity = Entity {
-            id: inst.id,
-            template_ref: inst.template_ref,
-            script_name: inst.name.clone(),
-            display_name: inst.name.clone(),
-            position: Vector3 {
-                x: inst.position[0],
-                y: inst.position[1],
-                z: inst.position[2],
-            },
-            ..Default::default()
-        };
-        group.entities.push(entity);
-    }
+    let omp_groups = parse_omp_groups(chunk_data);
     let mut map = Map::default();
-    if !group.entities.is_empty() {
+    for omp_group in omp_groups {
+        let mut group = EntityGroup {
+            name: omp_group.name,
+            entities: Vec::with_capacity(omp_group.entities.len()),
+        };
+        for inst in &omp_group.entities {
+            group.entities.push(Entity {
+                id: inst.id,
+                template_ref: inst.template_ref,
+                script_name: inst.name.clone(),
+                display_name: inst
+                    .display_name
+                    .clone()
+                    .unwrap_or_else(|| inst.name.clone()),
+                family: inst.family(),
+                position: Vector3 {
+                    x: inst.position[0],
+                    y: inst.position[1],
+                    z: inst.position[2],
+                },
+                ..Default::default()
+            });
+        }
         map.groups.push(group);
     }
     Ok(map)

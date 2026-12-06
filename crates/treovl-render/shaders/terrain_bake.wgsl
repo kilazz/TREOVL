@@ -16,6 +16,8 @@ struct Params {
     lm_uv: vec4<f32>,
     lm_extra: vec4<f32>,
     use_mask: u32,
+    /// Mip level of the atlas that matches one output texel (f32 bits).
+    lod_bits: u32,
     // Packed into the pad u32s of the 80-byte uniform: side atlas width,
     // height and whether a real B1..B4 atlas was supplied.
     // (declared below via the original _pad fields)
@@ -46,20 +48,20 @@ fn tile_pixel(world: vec2<f32>, index: u32) -> vec3<f32> {
     let tile = clamp(index, 0u, 15u);
     let tx = f32(tile % 4u);
     let ty = f32(tile / 4u);
-    let cell = 64.0;
+    // One ground atlas tile covers four world units: half a period per cell.
+    let cell = 2.0;
     let u = (tx + 0.004 + mirror(world.x, cell) * 0.992) / 4.0;
     let v = (ty + 0.004 + mirror(world.y, cell) * 0.992) / 4.0;
-    let x = min(u32(u * f32(params.atlas_w)), params.atlas_w - 1u);
-    let y = min(u32(v * f32(params.atlas_h)), params.atlas_h - 1u);
-    // No fallback: an empty/black atlas cell stays black, as authored.
-    return textureLoad(atlas, vec2<i32>(i32(x), i32(y)), 0).rgb;
+    let lod = bitcast<f32>(params.lod_bits);
+    return textureSampleLevel(atlas, soil_sampler, vec2<f32>(u, v), lod).rgb;
 }
 
 fn side_pixel(index: u32, world: vec2<f32>) -> vec3<f32> {
     // The four B1..B4 diffuse textures are composed into a 2x2 atlas.
     let tile = max(params._pad0 / 2u, 1u);
-    let u = fract(world.x / 64.0);
-    let v = fract(world.y / 64.0);
+    // Cliff faces repeat every eight world units (TowerHeart side span).
+    let u = fract(world.x / 8.0);
+    let v = fract(world.y / 8.0);
     let sx = min(u32(u * f32(tile)), tile - 1u);
     let sy = min(u32(v * f32(tile)), tile - 1u);
     let ox = (index % 2u) * tile + sx;
@@ -107,7 +109,7 @@ fn bake(@builtin(global_invocation_id) gid: vec3<u32>) {
     let col = mix(top, bottom, vec3<f32>(fy));
     let main = u32(round(col.r * 15.0));
     let cliff = u32(round(col.b * 15.0));
-    let world = vec2<f32>(f32(gx) + fx, f32(gy) + fy) * 2.0;
+    let world = vec2<f32>(f32(gx) + fx, f32(gy) + fy);
     let authored_ground = is_ground(tiles[i00]);
     var blend = clamp(col.g, 0.0, 1.0);
     if !authored_ground {

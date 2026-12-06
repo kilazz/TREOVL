@@ -23,6 +23,8 @@ pub(super) struct FrameSetup {
     pub show_xray: bool,
     pub surface_wire: bool,
     pub gizmo_count: u32,
+    /// Viewport clear colour.
+    pub background: [f32; 3],
     /// First point light position, used for the cube shadow pass.
     #[allow(dead_code)]
     pub point_light: Option<[f32; 3]>,
@@ -453,6 +455,52 @@ impl WgpuRenderer {
                 }
                 values
             },
+            light0_dir: [
+                options.lighting.light0_dir[0],
+                options.lighting.light0_dir[1],
+                options.lighting.light0_dir[2],
+                0.0,
+            ],
+            light0_color: [
+                options.lighting.light0_color[0],
+                options.lighting.light0_color[1],
+                options.lighting.light0_color[2],
+                0.0,
+            ],
+            light1_dir: [
+                options.lighting.light1_dir[0],
+                options.lighting.light1_dir[1],
+                options.lighting.light1_dir[2],
+                0.0,
+            ],
+            light1_color: [
+                options.lighting.light1_color[0],
+                options.lighting.light1_color[1],
+                options.lighting.light1_color[2],
+                0.0,
+            ],
+            ambient: [
+                options.lighting.ambient[0],
+                options.lighting.ambient[1],
+                options.lighting.ambient[2],
+                0.0,
+            ],
+            fog: [
+                options.lighting.fog_color[0],
+                options.lighting.fog_color[1],
+                options.lighting.fog_color[2],
+                options.lighting.fog_start,
+            ],
+            fog_params: [
+                options.lighting.fog_end,
+                if options.lighting.fog_enabled() {
+                    1.0
+                } else {
+                    0.0
+                },
+                0.0,
+                0.0,
+            ],
         };
         self.last_shadow_uniform = Some(scene_uniform);
         let shadow_uniform = SceneUniform {
@@ -565,6 +613,7 @@ impl WgpuRenderer {
             show_xray: options.show_xray,
             surface_wire: options.surface_wire,
             gizmo_count: gizmo_vertices.len() as u32,
+            background: options.lighting.background,
             point_light: if options.point_light_count > 0 {
                 options.point_lights.first().map(|l| l.position)
             } else {

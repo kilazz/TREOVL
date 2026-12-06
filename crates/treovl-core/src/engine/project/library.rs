@@ -137,6 +137,24 @@ pub struct LibraryAsset {
     pub chunk_id: Option<u32>,
 }
 
+/// Every template-derived index of an installation, built in one pass over
+/// the asset library. See [`AssetLibrary::build_object_template_catalog`].
+#[derive(Debug, Clone, Default)]
+pub struct ObjectTemplateCatalog {
+    /// `(dependency index or table position, object index)` -> mesh chunk.
+    pub meshes: HashMap<(u32, u32), PathBuf>,
+    /// Template global id -> resolved mesh chunk of its model link.
+    pub global_meshes: HashMap<u32, PathBuf>,
+    /// `(dependency, object)` -> display name of the template asset.
+    pub labels: HashMap<(u32, u32), String>,
+    /// `(dependency, object)` -> asset kind name.
+    pub kinds: HashMap<(u32, u32), String>,
+    /// `(dependency, object)` -> chunk path of the template asset.
+    pub asset_paths: HashMap<(u32, u32), PathBuf>,
+    /// Template global id -> parsed template fields.
+    pub records: HashMap<u32, TemplateRecord>,
+}
+
 /// Typed index built from the whole game installation.
 #[derive(Debug, Clone, Default)]
 pub struct AssetLibrary {
@@ -631,66 +649,24 @@ impl AssetLibrary {
     /// the same index TowerHeart builds from all packs; it resolves markers
     /// whose creator pack differs from the OMP dependency slot.
     pub fn build_global_template_index(&self) -> HashMap<u32, PathBuf> {
-        self.assets
-            .par_iter()
-            .filter_map(|asset| {
-                let bytes = std::fs::read(&asset.chunk_path).ok()?;
-                let (type_id, fields) = parse_typed_container(&bytes).ok()?;
-                if (type_id >> 16) & 0xFF != 0x46 {
-                    return None;
-                }
-                let (_, id_bytes) = fields
-                    .iter()
-                    .find(|(id, data)| *id == 22 && data.len() >= 4)?;
-                let global_id = u32::from_le_bytes(id_bytes[..4].try_into().ok()?);
-                let mesh = if asset.kind == LibraryKind::Mesh && asset.key.contains("MESH\\") {
-                    asset.chunk_path.clone()
-                } else {
-                    mesh_identity_keys(&bytes).iter().find_map(|key| {
-                        self.resolve_identity(key)
-                            .filter(|found| found.kind == LibraryKind::Mesh)
-                            .map(|found| found.chunk_path.clone())
-                    })?
-                };
-                Some((global_id, mesh))
-            })
-            .collect()
+        self.build_object_template_catalog(&[]).global_meshes
     }
 
-    /// Parse every object template record of the installation and index it by
-    /// global id. Unlike [`Self::build_global_template_index`], this keeps the
-    /// template fields (name, chunk, model refs, distances, scales and state
-    /// count) instead of only the resolved mesh path.
-    pub fn build_template_records(&self) -> HashMap<u32, TemplateRecord> {
-        self.assets
-            .par_iter()
-            .filter_map(|asset| {
-                let bytes = std::fs::read(&asset.chunk_path).ok()?;
-                let (type_id, fields) = parse_typed_container(&bytes).ok()?;
-                if (type_id >> 16) & 0xFF != 0x46 {
-                    return None;
-                }
-                let record = parse_template_record(&fields)?;
-                if record.global_id == 0 {
-                    return None;
-                }
-                Some((record.global_id, record))
-            })
-            .collect()
-    }
-
-    /// Follow OMP marker template references to real mesh chunks.
+    /// Everything an OMP marker can reach through its field-11 template id,
+    /// built in a single pass over the library:
     ///
-    /// A marker stores `(dependency index, object index)` in field 11. The
-    /// object index selects an `OBJ` asset in that dependency project; the OBJ
-    /// chunk embeds `[CATEGORY]MESH\N` identity keys which resolve here to the
-    /// actual mesh. This is data-driven: no per-map hardcoding.
-    pub fn build_object_template_index(
+    /// * `meshes`, `labels`, `kinds`, `asset_paths`: the template asset keyed
+    ///   by `(dependency index, object index)` (both the OMP dependency index
+    ///   and the table position are accepted);
+    /// * `global_meshes`: the same mesh keyed by the template global id;
+    /// * `records`: the template fields (model links, scales, states) by
+    ///   global id.
+    ///
+    /// One pass reads every asset file once instead of once per index.
+    pub fn build_object_template_catalog(
         &self,
         dependencies: &[OmpDependency],
-    ) -> HashMap<(u32, u32), PathBuf> {
-        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
-        // but some markers carry a table position. Index both spellings.
+    ) -> ObjectTemplateCatalog {
         let projects: HashMap<String, Vec<u32>> = dependencies
             .iter()
             .enumerate()
@@ -703,7 +679,7 @@ impl AssetLibrary {
                 })
             })
             .collect();
-        let mut index = HashMap::new();
+        let mut catalog = ObjectTemplateCatalog::default();
         // Some field-11 references point straight at a MESH entry instead of
         // going through an OBJ asset (e.g. dep 61 object 40 = MESH\40). Seed
         // those first; OBJ-derived identities below take precedence.
@@ -717,15 +693,27 @@ impl AssetLibrary {
             let Some((_, mesh_id)) = asset.key.rsplit_once("MESH\\") else {
                 continue;
             };
-            if let Ok(mesh_id) = mesh_id.parse::<u32>() {
-                for dep in deps {
-                    index
-                        .entry((*dep, mesh_id))
-                        .or_insert_with(|| asset.chunk_path.clone());
-                }
+            let Ok(mesh_id) = mesh_id.parse::<u32>() else {
+                continue;
+            };
+            for dep in deps {
+                catalog
+                    .meshes
+                    .entry((*dep, mesh_id))
+                    .or_insert_with(|| asset.chunk_path.clone());
             }
         }
         for asset in &self.assets {
+            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+                continue;
+            };
+            if let Ok((type_id, fields)) = parse_typed_container(&bytes)
+                && (type_id >> 16) & 0xFF == 0x46
+                && let Some(record) = parse_template_record(&fields)
+                && record.global_id != 0
+            {
+                catalog.records.entry(record.global_id).or_insert(record);
+            }
             let Some(deps) = projects.get(&asset.project) else {
                 continue;
             };
@@ -735,40 +723,83 @@ impl AssetLibrary {
             let Ok(object) = object.parse::<u32>() else {
                 continue;
             };
-            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
-                continue;
-            };
             for key in mesh_identity_keys(&bytes) {
-                if let Some(mesh) = self.resolve_identity(&key)
-                    && mesh.kind == LibraryKind::Mesh
-                {
+                if let Some(resolved) = self.resolve_identity(&key) {
                     for dep in deps {
-                        index.insert((*dep, object), mesh.chunk_path.clone());
+                        if resolved.kind == LibraryKind::Mesh {
+                            catalog
+                                .meshes
+                                .insert((*dep, object), resolved.chunk_path.clone());
+                        }
+                        catalog
+                            .labels
+                            .insert((*dep, object), resolved.display_name.clone());
+                        catalog
+                            .kinds
+                            .insert((*dep, object), format!("{:?}", resolved.kind));
+                        catalog
+                            .asset_paths
+                            .insert((*dep, object), resolved.chunk_path.clone());
                     }
                     break;
                 }
             }
         }
         // Global-id fallback: the marker's field-11 value already is the
-        // template id. Match its creator pack (high 10 bits) against both the
-        // dependency id and the dependency table position.
-        let global = self.build_global_template_index();
-        for (pos, dep) in dependencies.iter().enumerate() {
-            for (global_id, mesh) in &global {
+        // template id. The template's own model link resolves through the
+        // identity map, and the result is also filed under the dependency id
+        // and table position the creator pack matches.
+        for (global_id, record) in &catalog.records {
+            let mesh = record.model_refs.iter().find_map(|chunk| {
+                self.resolve_identity(chunk)
+                    .filter(|asset| asset.kind == LibraryKind::Mesh)
+                    .map(|asset| asset.chunk_path.clone())
+            });
+            let Some(mesh) = mesh else {
+                continue;
+            };
+            catalog
+                .global_meshes
+                .entry(*global_id)
+                .or_insert_with(|| mesh.clone());
+            for (pos, dep) in dependencies.iter().enumerate() {
                 let creator = global_id >> 22;
                 if creator != dep.index && creator != pos as u32 {
                     continue;
                 }
                 let object = global_id & 0x003F_FFFF;
-                index
+                catalog
+                    .meshes
                     .entry((dep.index, object))
                     .or_insert_with(|| mesh.clone());
-                index
+                catalog
+                    .meshes
                     .entry((pos as u32, object))
                     .or_insert_with(|| mesh.clone());
             }
         }
-        index
+        catalog
+    }
+
+    /// Parse every object template record of the installation and index it by
+    /// global id. Unlike [`Self::build_global_template_index`], this keeps the
+    /// template fields (name, chunk, model refs, distances, scales and state
+    /// count) instead of only the resolved mesh path.
+    pub fn build_template_records(&self) -> HashMap<u32, TemplateRecord> {
+        self.build_object_template_catalog(&[]).records
+    }
+
+    /// Follow OMP marker template references to real mesh chunks.
+    ///
+    /// A marker stores a template global id in field 11. The template record
+    /// names its model chunk, which resolves through the identity map; the
+    /// result is also filed under `(dependency index, object index)` for the
+    /// older spelling. This is data-driven: no per-map hardcoding.
+    pub fn build_object_template_index(
+        &self,
+        dependencies: &[OmpDependency],
+    ) -> HashMap<(u32, u32), PathBuf> {
+        self.build_object_template_catalog(dependencies).meshes
     }
 
     /// Names of template assets (mesh, VFX, light, parameter, ...) reachable
@@ -778,44 +809,7 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), String> {
-        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
-        // but some markers carry a table position. Index both spellings.
-        let projects: HashMap<String, Vec<u32>> = dependencies
-            .iter()
-            .enumerate()
-            .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
-                    (
-                        stem.to_string_lossy().into_owned(),
-                        vec![dep.index, pos as u32],
-                    )
-                })
-            })
-            .collect();
-        let mut labels = HashMap::new();
-        for asset in &self.assets {
-            let Some(deps) = projects.get(&asset.project) else {
-                continue;
-            };
-            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
-                continue;
-            };
-            let Ok(object) = object.parse::<u32>() else {
-                continue;
-            };
-            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
-                continue;
-            };
-            for key in mesh_identity_keys(&bytes) {
-                if let Some(resolved) = self.resolve_identity(&key) {
-                    for dep in deps {
-                        labels.insert((*dep, object), resolved.display_name.clone());
-                    }
-                    break;
-                }
-            }
-        }
-        labels
+        self.build_object_template_catalog(dependencies).labels
     }
 
     /// Chunk paths of template assets of any kind, keyed by marker reference.
@@ -823,44 +817,7 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), PathBuf> {
-        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
-        // but some markers carry a table position. Index both spellings.
-        let projects: HashMap<String, Vec<u32>> = dependencies
-            .iter()
-            .enumerate()
-            .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
-                    (
-                        stem.to_string_lossy().into_owned(),
-                        vec![dep.index, pos as u32],
-                    )
-                })
-            })
-            .collect();
-        let mut paths = HashMap::new();
-        for asset in &self.assets {
-            let Some(deps) = projects.get(&asset.project) else {
-                continue;
-            };
-            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
-                continue;
-            };
-            let Ok(object) = object.parse::<u32>() else {
-                continue;
-            };
-            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
-                continue;
-            };
-            for key in mesh_identity_keys(&bytes) {
-                if let Some(resolved) = self.resolve_identity(&key) {
-                    for dep in deps {
-                        paths.insert((*dep, object), resolved.chunk_path.clone());
-                    }
-                    break;
-                }
-            }
-        }
-        paths
+        self.build_object_template_catalog(dependencies).asset_paths
     }
 
     /// Kind name of the template asset reachable from an OMP marker.
@@ -869,44 +826,7 @@ impl AssetLibrary {
         &self,
         dependencies: &[OmpDependency],
     ) -> HashMap<(u32, u32), String> {
-        // Field 11 uses the dependency index for actor markers (e.g. 41, 61),
-        // but some markers carry a table position. Index both spellings.
-        let projects: HashMap<String, Vec<u32>> = dependencies
-            .iter()
-            .enumerate()
-            .filter_map(|(pos, dep)| {
-                Path::new(&dep.rpk_filename).file_stem().map(|stem| {
-                    (
-                        stem.to_string_lossy().into_owned(),
-                        vec![dep.index, pos as u32],
-                    )
-                })
-            })
-            .collect();
-        let mut kinds = HashMap::new();
-        for asset in &self.assets {
-            let Some(deps) = projects.get(&asset.project) else {
-                continue;
-            };
-            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
-                continue;
-            };
-            let Ok(object) = object.parse::<u32>() else {
-                continue;
-            };
-            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
-                continue;
-            };
-            for key in mesh_identity_keys(&bytes) {
-                if let Some(resolved) = self.resolve_identity(&key) {
-                    for dep in deps {
-                        kinds.insert((*dep, object), format!("{:?}", resolved.kind));
-                    }
-                    break;
-                }
-            }
-        }
-        kinds
+        self.build_object_template_catalog(dependencies).kinds
     }
 
     /// Assets of one class, in scan order.

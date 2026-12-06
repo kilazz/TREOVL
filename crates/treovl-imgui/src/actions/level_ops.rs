@@ -264,7 +264,7 @@ fn marker_placeholder(
         auxiliary_matrix_count: 0,
         deform_centers: Vec::new(),
     };
-    bake_level_transform(&mut mesh, inst);
+    bake_level_transform(&mut mesh, &instance_glam(inst, 1.0));
     let bounds = submesh_bounds(&mesh);
     let mut part = crate::scene::LevelPart::new(
         format!("locator:{} [{display}]", inst.name),
@@ -274,6 +274,7 @@ fn marker_placeholder(
     );
     part.detail = format!("{} | no mesh", inst.category);
     part.position = inst.position;
+    part.group = inst.group_name.clone().unwrap_or_default();
     part
 }
 
@@ -389,6 +390,7 @@ fn vfx_parts(
             crate::scene::LevelPart::new(format!("vfx:{label}/emitter{index}"), mesh, bounds, 0);
         part.detail = format!("VFX {label} emitter {index}");
         part.position = center;
+        part.group = inst.group_name.clone().unwrap_or_default();
         part.vfx = Some(crate::scene::VfxEmitterData {
             center,
             color: [
@@ -645,7 +647,12 @@ fn terrain_part(
     library: &treovl_core::engine::project::AssetLibrary,
     game_root: Option<&std::path::Path>,
     palette_name: Option<&str>,
-) -> Option<(crate::scene::LevelPart, crate::state::TerrainSource)> {
+    environment: Option<&crate::scene::LevelEnvironment>,
+) -> Option<(
+    crate::scene::LevelPart,
+    crate::state::TerrainSource,
+    Vec<crate::scene::LevelPart>,
+)> {
     use treovl_core::engine::assets::parse_chunk_elements;
     use treovl_core::engine::assets::world::map::find_omp_master_table_offset;
     use treovl_core::engine::assets::world::terrain::parse_terrain_geometry;
@@ -871,6 +878,11 @@ fn terrain_part(
     }
     let rest_positions = positions;
     let rest_normals = norm_out;
+    let basins = if geom.has_water_level {
+        Vec::new()
+    } else {
+        geom.water_basins()
+    };
     let mesh = RenderSubmesh {
         name: "Terrain".into(),
         rest_positions,
@@ -907,8 +919,131 @@ fn terrain_part(
         Some((file, _)) => format!("Heightfield | ground: {file}"),
         None => "Heightfield | no ground texture".into(),
     };
-    part.bounds_are_world = true;
-    Some((part, source))
+
+    // Water surfaces, drawn with the blended mesh pipeline in the
+    // environment's water colour: the stored water level when the map has one,
+    // otherwise the basins read out of the grid (a documented heuristic).
+    let water_colour = environment
+        .and_then(|environment| environment.water)
+        .map(|water| water.color)
+        .unwrap_or([0.18, 0.32, 0.42, 0.55]);
+    let mut waters = Vec::new();
+    if geom.has_water_level {
+        if geom.positions.iter().any(|p| p[1] < geom.water_level) {
+            waters.push(water_part(
+                0.0,
+                0.0,
+                geom.width.saturating_sub(1) as f32,
+                geom.height.saturating_sub(1) as f32,
+                geom.water_level,
+                water_colour,
+            ));
+        }
+    } else {
+        for basin in basins.into_iter().take(8) {
+            waters.push(water_part(
+                basin.min_x as f32,
+                basin.min_z as f32,
+                basin.max_x as f32,
+                basin.max_z as f32,
+                // the surface sits one grid step above the bed
+                basin.level + 1.0 / 32.0,
+                water_colour,
+            ));
+        }
+    }
+    Some((part, source, waters))
+}
+
+/// A flat, translucent water quad over `x0..x1` by `z0..z1` at `level`, in the
+/// raw Y-up OMP basis with the editor's display correction applied.
+fn water_part(
+    x0: f32,
+    z0: f32,
+    x1: f32,
+    z1: f32,
+    level: f32,
+    colour: [f32; 4],
+) -> crate::scene::LevelPart {
+    use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+    use treovl_core::engine::project::types::RenderSubmesh;
+
+    let corners = [
+        [x0, level, z0],
+        [x1, level, z0],
+        [x0, level, z1],
+        [x1, level, z1],
+    ];
+    let correction = glam::Mat4::from_rotation_x((-90.0f32).to_radians());
+    let positions: Vec<Vector3> = corners
+        .iter()
+        .map(|corner| {
+            let v = correction.transform_point3(glam::Vec3::from_array(*corner));
+            Vector3 {
+                x: v.x,
+                y: v.y,
+                z: v.z,
+            }
+        })
+        .collect();
+    let n = correction.transform_vector3(glam::Vec3::Y);
+    let normal = Vector3 {
+        x: n.x,
+        y: n.y,
+        z: n.z,
+    };
+    let rgba: Vec<u8> = colour
+        .iter()
+        .map(|channel| (channel.clamp(0.0, 1.0) * 255.0) as u8)
+        .collect();
+    let mesh = RenderSubmesh {
+        name: "Water".into(),
+        rest_positions: positions,
+        rest_normals: vec![normal; 4],
+        rest_tangents: vec![
+            Vector4 {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            };
+            4
+        ],
+        joints: vec![[0; 4]; 4],
+        weights: vec![
+            Vector4 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                w: 0.0,
+            };
+            4
+        ],
+        bones: Vec::new(),
+        indices: vec![0, 1, 2, 1, 3, 2],
+        uvs: vec![
+            Vector2 { x: 0.0, y: 0.0 },
+            Vector2 { x: 1.0, y: 0.0 },
+            Vector2 { x: 0.0, y: 1.0 },
+            Vector2 { x: 1.0, y: 1.0 },
+        ],
+        texture: Some(std::sync::Arc::new((1, 1, rgba))),
+        normal_texture: None,
+        mask_texture: None,
+        has_skin_data: false,
+        is_terrain: false,
+        stride: 32,
+        attribute_names: vec!["Position".into(), "Normal".into(), "Uv".into()],
+        palette_names: Vec::new(),
+        aux_block_ids: Vec::new(),
+        auxiliary_matrix_count: 0,
+        deform_centers: Vec::new(),
+    };
+    let bounds = submesh_bounds(&mesh);
+    let mut water = crate::scene::LevelPart::new("Water".into(), mesh, bounds, 0);
+    water.detail = format!("Water | level {level:.2}");
+    water.blend = true;
+    water
 }
 
 pub(crate) fn level_log(text: &str) {
@@ -997,13 +1132,31 @@ impl App {
                         return;
                     }
                 };
-                let mut lights: Vec<[f32; 3]> = instances
+                // Layers of the map in file order (contiguous), for the GRP
+                // visibility toggles. A freshly opened level shows every layer.
+                {
+                    let mut group_names: Vec<String> = Vec::new();
+                    for inst in &instances {
+                        if let Some(name) = &inst.group_name
+                            && group_names.last() != Some(name)
+                        {
+                            group_names.push(name.clone());
+                        }
+                    }
+                    self.viewport.level_groups = group_names;
+                    self.viewport.hidden_groups.clear();
+                }
+                let mut lights: Vec<crate::scene::LevelLight> = instances
                     .iter()
-                    .filter(|i| {
-                        let s = format!("{} {}", i.name, i.category).to_ascii_lowercase();
-                        s.contains("lightmarker") || s.contains("light")
+                    .filter_map(|inst| {
+                        let light = inst.light.as_ref()?;
+                        Some(crate::scene::LevelLight {
+                            position: light.position(inst.position),
+                            color: [light.red(), light.green(), light.blue()],
+                            radius: light.radius,
+                            intensity: 1.0,
+                        })
                     })
-                    .map(|i| i.position)
                     .collect();
                 let light_count = lights.len();
                 level_log(&format!(
@@ -1070,26 +1223,30 @@ impl App {
                 // an object index in that dependency RPK. The core follows the
                 // OBJ template to its MESH identity key.
                 let dependencies = parse_omp_dependencies(&bytes);
-                let template_lookup = self
+                // One pass over the library builds every template index at
+                // once (meshes, labels, kinds, asset paths and the parsed
+                // template records with their scales and states).
+                let template_catalog = self
                     .asset_library
-                    .build_object_template_index(&dependencies);
-                let template_labels = self
-                    .asset_library
-                    .build_object_template_labels(&dependencies);
-                let template_kinds = self
-                    .asset_library
-                    .build_object_template_kinds(&dependencies);
-                let template_asset_paths = self
-                    .asset_library
-                    .build_object_template_asset_paths(&dependencies);
+                    .build_object_template_catalog(&dependencies);
+                let template_records = &template_catalog.records;
+                let template_lookup = &template_catalog.meshes;
+                let template_labels = &template_catalog.labels;
+                let template_kinds = &template_catalog.kinds;
+                let template_asset_paths = &template_catalog.asset_paths;
                 for inst in &instances {
                     if inst
                         .template_ref
                         .and_then(|key| template_kinds.get(&key))
                         .is_some_and(|kind| kind == "Light")
-                        && lights.len() < 8
+                        && lights.len() < 4096
                     {
-                        lights.push(inst.position);
+                        lights.push(crate::scene::LevelLight {
+                            position: inst.position,
+                            color: [1.0, 0.82, 0.55],
+                            radius: 25.0,
+                            intensity: 1.4,
+                        });
                     }
                 }
                 level_log(&format!(
@@ -1101,20 +1258,66 @@ impl App {
                 ));
                 level_log(&format!("BUILD parts from {} instances", instances.len()));
                 let mut parts = Vec::new();
-                let palette_name =
-                    treovl_core::engine::assets::world::map::parse_omp_package(&bytes)
-                        .ok()
-                        .and_then(|pkg| pkg.environment.terrain_textures);
+                let omp_pkg =
+                    treovl_core::engine::assets::world::map::parse_omp_package(&bytes).ok();
+                let palette_name = omp_pkg
+                    .as_ref()
+                    .and_then(|pkg| pkg.environment.terrain_textures.clone());
+                let level_environment = omp_pkg
+                    .as_ref()
+                    .and_then(|pkg| {
+                        // Item 28 is the map's own preset; item 27 is the
+                        // editor selection and only a fallback.
+                        let name = pkg
+                            .environment
+                            .night_preset
+                            .as_deref()
+                            .or(pkg.environment.day_preset.as_deref())
+                            .unwrap_or_default();
+                        let id = pkg
+                            .environment
+                            .night_preset_id
+                            .or(pkg.environment.day_preset_id);
+                        treovl_core::engine::assets::world::map::load_environment_preset(
+                            &self.asset_library,
+                            name,
+                            id,
+                        )
+                    })
+                    .map(|preset| {
+                        level_log(&format!(
+                            "ENV_PRESET name={} id={} light0={:?} dir={:?} light1={:?} ambient={:?} fog={}..{} sky={} water={}",
+                            preset.name,
+                            preset.id,
+                            preset.light0_colour,
+                            preset.light0_dir,
+                            preset.light1_colour,
+                            preset.ambient,
+                            preset.fog_start,
+                            preset.fog_end,
+                            preset.sky.len(),
+                            preset.has_water
+                        ));
+                        crate::scene::LevelEnvironment::from_preset(&preset)
+                    });
+                if level_environment.is_none() {
+                    level_log("ENV_PRESET_MISS");
+                }
                 let terrain_loaded = terrain_part(
                     &bytes,
                     &self.asset_library,
                     self.game_root.as_deref(),
                     palette_name.as_deref(),
+                    level_environment.as_ref(),
                 )
-                .is_some_and(|(part, source)| {
+                .is_some_and(|(part, source, waters)| {
                     level_log(&format!("TERRAIN_GROUND {}", part.detail));
                     self.terrain_source = Some(source);
                     parts.push(part);
+                    for water in waters {
+                        level_log(&format!("WATER {}", water.detail));
+                        parts.push(water);
+                    }
                     true
                 });
                 level_log(&format!("TERRAIN {terrain_loaded}"));
@@ -1140,6 +1343,29 @@ impl App {
                         .template_ref
                         .and_then(|key| template_kinds.get(&key))
                         .map(String::as_str);
+                    // The template record is the authoritative description of
+                    // the placed object: its model link and its scale range.
+                    let template_record = inst.template_id.and_then(|id| template_records.get(&id));
+                    let template_model = template_record.and_then(|record| {
+                        record.model_refs.iter().find_map(|chunk| {
+                            self.asset_library
+                                .resolve_identity(chunk)
+                                .filter(|asset| {
+                                    asset.kind == treovl_core::engine::project::LibraryKind::Mesh
+                                })
+                                .map(|asset| asset.chunk_path.clone())
+                        })
+                    });
+                    let scale = template_record
+                        .map(|record| {
+                            treovl_core::engine::assets::world::map::placement::instance_scale(
+                                record.scale_min,
+                                record.scale_max,
+                                inst.seed,
+                                1.0,
+                            )
+                        })
+                        .unwrap_or(1.0);
                     if processed.is_multiple_of(50) {
                         level_log(&format!(
                             "PROGRESS {processed}/{} parts={}",
@@ -1186,9 +1412,12 @@ impl App {
                     // only dependency-scoped identity available. Raw ids from
                     // field 60 are global chunk indices/ids and collide across
                     // archives, so they must not outrank the template lookup.
-                    let mut resolved_path: Option<PathBuf> = inst
-                        .template_ref
-                        .and_then(|(dep, object)| template_lookup.get(&(dep, object)).cloned());
+                    let mut resolved_path: Option<PathBuf> = template_model.clone();
+                    if resolved_path.is_none() {
+                        resolved_path = inst
+                            .template_ref
+                            .and_then(|(dep, object)| template_lookup.get(&(dep, object)).cloned());
+                    }
                     if resolved_path.is_none() {
                         resolved_path = self
                             .asset_library
@@ -1343,7 +1572,7 @@ impl App {
                         untextured_details
                             .push(format!("{} [{}] stem={}", inst.name, inst.mesh_ref, stem));
                     }
-                    bake_level_transform(&mut mesh, inst);
+                    bake_level_transform(&mut mesh, &instance_glam(inst, scale));
                     let material_key =
                         treovl_core::engine::project::normalize_asset_tag(&inst.mesh_ref);
                     let material_id = self
@@ -1363,6 +1592,7 @@ impl App {
                         format!("{} | {}", inst.category, inst.mesh_ref)
                     };
                     part.position = inst.position;
+                    part.group = inst.group_name.clone().unwrap_or_default();
                     parts.push(part);
                 }
                 let count = parts.len();
@@ -1416,6 +1646,7 @@ impl App {
                     s.set_level_parts(parts);
                     s.set_level_waypoints(waypoints);
                     s.set_level_lights(lights);
+                    s.set_level_environment(level_environment);
                 }
                 self.log(format!(
                     "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes, {vfx_parts_count} VFX quads), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",

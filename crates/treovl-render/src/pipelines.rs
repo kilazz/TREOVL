@@ -49,6 +49,20 @@ pub struct SceneUniform {
     pub mask_debug1: [f32; 4],
     pub tile_debug0: [f32; 4],
     pub tile_debug1: [f32; 4],
+    /// xyz: first light direction.
+    pub light0_dir: [f32; 4],
+    /// rgb: first light colour.
+    pub light0_color: [f32; 4],
+    /// xyz: second light direction.
+    pub light1_dir: [f32; 4],
+    /// rgb: second light colour.
+    pub light1_color: [f32; 4],
+    /// rgb: ambient colour.
+    pub ambient: [f32; 4],
+    /// rgb: fog colour, a: fog start.
+    pub fog: [f32; 4],
+    /// x: fog end, y: fog enabled.
+    pub fog_params: [f32; 4],
 }
 
 #[repr(C)]
@@ -69,6 +83,8 @@ pub struct ParticleVertex {
 
 pub struct Pipelines {
     pub mesh_pipeline: wgpu::RenderPipeline,
+    /// Alpha-blended mesh pipeline without depth write (water).
+    pub mesh_blend_pipeline: wgpu::RenderPipeline,
     /// Heightfield splat: two atlas tiles blended per pixel.
     pub terrain_pipeline: wgpu::RenderPipeline,
     /// GPU tile bake from vertex colours + atlas into a diffuse texture.
@@ -128,6 +144,75 @@ pub struct Pipelines {
     pub reflection_view: Option<wgpu::TextureView>,
     pub shadow_bind_group_layout: wgpu::BindGroupLayout,
     pub shadow_pipeline: wgpu::RenderPipeline,
+}
+
+/// The mesh pipeline, once opaque and once alpha-blended.
+fn create_mesh_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    label: &str,
+    blend: wgpu::BlendState,
+    depth_write: bool,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x3, // position
+                    1 => Float32x3, // normal
+                    2 => Float32x4, // tangent
+                    3 => Float32x2, // tex_coords
+                    4 => Uint32x4,  // joints
+                    5 => Float32x4,  // weights
+                ],
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(blend),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: Some(blend),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(blend),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+            ],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(depth_write),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pipelines> {
@@ -849,64 +934,24 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         cache: None,
     });
 
-    let mesh_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("TREOVL Mesh Render Pipeline"),
-        layout: Some(&mesh_pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![
-                    0 => Float32x3, // position
-                    1 => Float32x3, // normal
-                    2 => Float32x4, // tangent
-                    3 => Float32x2, // tex_coords
-                    4 => Uint32x4,  // joints
-                    5 => Float32x4,  // weights
-                ],
-            })],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[
-                Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                    blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
-                }),
-                Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
-                }),
-                Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                    blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
-                }),
-            ],
-        }),
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleList,
-            cull_mode: None,
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth32Float,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: wgpu::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let mesh_pipeline = create_mesh_pipeline(
+        device,
+        &mesh_pipeline_layout,
+        &shader,
+        "TREOVL Mesh Render Pipeline",
+        wgpu::BlendState::REPLACE,
+        true,
+    );
+    // Alpha-blended variant for water and other translucent level parts: drawn
+    // after the opaque pass, no depth write so overlapping surfaces add up.
+    let mesh_blend_pipeline = create_mesh_pipeline(
+        device,
+        &mesh_pipeline_layout,
+        &shader,
+        "TREOVL Mesh Blend Pipeline",
+        wgpu::BlendState::ALPHA_BLENDING,
+        false,
+    );
 
     let terrain_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("TREOVL Terrain Shader"),
@@ -982,7 +1027,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                 binding: 0,
                 visibility: wgpu::ShaderStages::COMPUTE,
                 ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
                     view_dimension: wgpu::TextureViewDimension::D2,
                     multisampled: false,
                 },
@@ -1534,6 +1579,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
 
     Ok(Pipelines {
         mesh_pipeline,
+        mesh_blend_pipeline,
         terrain_pipeline,
         terrain_bake_pipeline,
         terrain_bake_layout,
@@ -1879,12 +1925,14 @@ mod shader_tests {
 
     /// WGSL structs must declare `inv_view_proj` between point colors and the
     /// lightmap controls, otherwise the sliders write into the wrong bytes.
+    /// The environment tail (lights, ambient, fog) follows the tile controls.
     #[test]
     fn scene_uniform_lightmap_layout() {
         assert_eq!(std::mem::offset_of!(SceneUniform, inv_view_proj), 544);
         assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_uv), 608);
         assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_extra), 624);
-        assert_eq!(std::mem::size_of::<SceneUniform>(), 704);
+        assert_eq!(std::mem::offset_of!(SceneUniform, light0_dir), 704);
+        assert_eq!(std::mem::size_of::<SceneUniform>(), 816);
     }
 
     #[test]

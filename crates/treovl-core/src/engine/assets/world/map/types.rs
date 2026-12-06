@@ -36,6 +36,74 @@ pub const FIELD_GROUP_61: u32 = 61;
 pub const FIELD_NAME_60: u32 = 60;
 pub const FIELD_NAME_62: u32 = 62;
 
+/// Second class byte of an entity record: the family (TowerHeart
+/// `EntityFamily`). 70 is the generic object family, 80 a structure piece.
+pub const ENTITY_FAMILY_STRUCTURE: u8 = 80;
+
+/// A point light stored in field 3080 of an entity (or field 70 of a light
+/// template). Colour is packed `0x00BBGGRR` like every colour of the game.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct MapPointLight {
+    /// Field 3020: 0 none, 1 flicker, 2 fade.
+    pub effect: u8,
+    /// Field 3021.
+    pub effect_speed: f32,
+    /// Field 3022.
+    pub effect_value: f32,
+    /// Field 3023: quadratic falloff when true.
+    pub quadratic: bool,
+    /// Field 3024.
+    pub color: u32,
+    /// Field 3025: offset from the entity position.
+    pub offset: [f32; 3],
+    /// Field 3027.
+    pub radius: f32,
+}
+
+impl Default for MapPointLight {
+    fn default() -> Self {
+        Self {
+            effect: 0,
+            effect_speed: 1.0,
+            effect_value: 0.5,
+            quadratic: true,
+            color: 0xFF_FFFF,
+            offset: [0.0; 3],
+            radius: 10.0,
+        }
+    }
+}
+
+impl MapPointLight {
+    pub fn red(&self) -> f32 {
+        (self.color & 0xFF) as f32 / 255.0
+    }
+
+    pub fn green(&self) -> f32 {
+        ((self.color >> 8) & 0xFF) as f32 / 255.0
+    }
+
+    pub fn blue(&self) -> f32 {
+        ((self.color >> 16) & 0xFF) as f32 / 255.0
+    }
+
+    pub fn position(&self, base: [f32; 3]) -> [f32; 3] {
+        [
+            base[0] + self.offset[0],
+            base[1] + self.offset[1],
+            base[2] + self.offset[2],
+        ]
+    }
+}
+
+/// One object group (a map layer) with its entities, in file order.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct OmpEntityGroup {
+    pub index: u32,
+    pub name: String,
+    pub entities: Vec<OmpSpawner>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct OmpHeaderJson {
     pub magic: String,
@@ -56,8 +124,10 @@ pub struct OmpDependency {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct OmpSpawner {
+    /// Entity id (field 10), or the running index of a record without one.
     pub id: u32,
     pub name: String,
+    /// Object group (layer) the entity belongs to.
     pub category: String,
     pub position: [f32; 3],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,16 +139,47 @@ pub struct OmpSpawner {
     /// Raw resource id triple from field 60 when it is not a name string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mesh_ref_ids: Option<[u32; 3]>,
-    /// Name of the spawner group (when the OMP declares one).
+    /// Name of the object group (layer) of the entity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_name: Option<String>,
-    /// Template reference encoded in field 11: (dependency index, object index).
+    /// Template reference derived from field 11: (global id high bits, index).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template_ref: Option<(u32, u32)>,
+    /// Field 11: the global template id `(creator pack << 22) | index`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag22: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag23: Option<u32>,
+    /// The four class bytes of the record (first = class, second = family).
+    #[serde(default)]
+    pub flag: [u8; 4],
+    /// Field 60 when it is a length-prefixed string.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    /// Field 41: the placement seed that picks a scale in the template range.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u8>,
+    /// Field 61 of a structure piece: quarter turns about y.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quarter_turns: Option<i32>,
+    /// Field 70: id of another entity (a spawn point links its group).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<u32>,
+    /// Field 3080: the point light block.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<MapPointLight>,
+}
+
+impl OmpSpawner {
+    pub fn family(&self) -> u8 {
+        self.flag[1]
+    }
+
+    pub fn entity_class(&self) -> u8 {
+        self.flag[0]
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -102,18 +203,60 @@ pub struct MapInstance {
     /// Raw resource id triple stored in field 60 for placed entities.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mesh_ref_ids: Option<[u32; 3]>,
-    /// Name of the spawner group, used to pick an actor character.
+    /// Name of the object group (layer) of the entity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_name: Option<String>,
-    /// Field 11 template reference: (dependency index, object index).
+    /// Object group index in file order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_index: Option<u32>,
+    /// Field 11 template reference: (global id high bits, object index).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template_ref: Option<(u32, u32)>,
-    /// Raw fields 22/23. The engine registers 0x16/0x17/0x18 as three links
-    /// of the same type (default -1), so these are link IDs, not a pool table.
+    /// Field 11: the global template id `(creator pack << 22) | index`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<u32>,
+    /// Raw fields 22/23: navigation coordinates of the entity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag22: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag23: Option<u32>,
+    /// The four class bytes of the record (first = class, second = family).
+    #[serde(default)]
+    pub flag: [u8; 4],
+    /// Field 60 when it is a length-prefixed string.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    /// Field 41: the placement seed that picks a scale in the template range.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u8>,
+    /// Field 61 of a structure piece: quarter turns about y.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quarter_turns: Option<i32>,
+    /// Field 70: id of another entity (a spawn point links its group).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<u32>,
+    /// Field 3080: the point light block.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<MapPointLight>,
+    /// Uniform scale from the template range and the placement seed.
+    #[serde(default = "unit_scale")]
+    pub scale: f32,
+}
+
+fn unit_scale() -> f32 {
+    1.0
+}
+
+impl MapInstance {
+    /// Second class byte: the family (TowerHeart `EntityFamily`).
+    pub fn family(&self) -> u8 {
+        self.flag[1]
+    }
+
+    /// First class byte.
+    pub fn entity_class(&self) -> u8 {
+        self.flag[0]
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -197,12 +340,19 @@ pub struct OmpLevelManifest {
 pub struct OmpEnvironment {
     /// Element 26: terrain texture set name, e.g. `Terrain.Textures.Dwarf`.
     pub terrain_textures: Option<String>,
-    /// Element 27: day lighting preset, e.g. `Default.Day`.
+    /// Element 27: lighting preset the editor had selected.
     pub day_preset: Option<String>,
-    /// Element 28: night lighting preset.
+    /// Global id of the element 27 preset.
+    pub day_preset_id: Option<u32>,
+    /// Element 28: the preset the map itself starts with (the authoritative
+    /// one; TowerHeart `kActiveEnvironmentRef`).
     pub night_preset: Option<String>,
+    /// Global id of the element 28 preset.
+    pub night_preset_id: Option<u32>,
     /// Element 31: weather/global preset (`DEFAULT` on the shipped map).
     pub global_preset: Option<String>,
+    /// Global id of the element 31 preset.
+    pub global_preset_id: Option<u32>,
     /// Element 32: structured dependency records (index, display name, RPK).
     pub dependency_table: Vec<OmpDependency>,
 }

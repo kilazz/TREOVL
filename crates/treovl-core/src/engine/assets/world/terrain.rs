@@ -72,6 +72,11 @@ impl TerrainPoint {
         }
     }
 
+    /// The 12-bit fixed-point height as stored (1/32 world unit steps).
+    pub fn raw_height(&self) -> u16 {
+        (self.height * 32.0).round().clamp(0.0, 4095.0) as u16
+    }
+
     /// Packs point values into Triumph's 32-bit bitfield format
     pub fn to_u32(&self) -> u32 {
         let packed_height = ((self.height * 32.0).round() as i32).clamp(0, 4095) as u32;
@@ -102,6 +107,193 @@ pub struct TerrainGeometry {
     pub indices: Vec<u32>,
     pub min_pos: [f32; 3],
     pub max_pos: [f32; 3],
+    /// Field 36: the water surface height. 17 of the 37 maps store no field at
+    /// all, and a stored zero is not the same as none.
+    pub water_level: f32,
+    pub has_water_level: bool,
+}
+
+impl TerrainGeometry {
+    /// Water bodies read out of the height grid, for maps without a stored
+    /// water level. See [`water_basins`].
+    pub fn water_basins(&self) -> Vec<WaterBasin> {
+        if self.width < 3
+            || self.height < 3
+            || self.positions.len() < self.width * self.height
+            || self.colors.len() < self.width * self.height
+        {
+            return Vec::new();
+        }
+        let heights: Vec<u16> = self.positions[..self.width * self.height]
+            .iter()
+            .map(|p| (p[1] * 32.0).round().clamp(0.0, 4095.0) as u16)
+            .collect();
+        let palette: Vec<u8> = self.colors[..self.width * self.height]
+            .iter()
+            .map(|c| (c[0] * 15.0).round().clamp(0.0, 15.0) as u8)
+            .collect();
+        water_basins(&heights, &palette, self.width, self.height)
+    }
+}
+
+/// A water body read out of the shape of the grid. This is a **heuristic, not
+/// a fact of the format**: the height of the water of a map without field 36
+/// is not stored in the file at all, so the flat bed a pond was carved as is
+/// taken for its surface.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaterBasin {
+    /// World height of the bed, taken as the surface.
+    pub level: f32,
+    pub min_x: usize,
+    pub min_z: usize,
+    pub max_x: usize,
+    pub max_z: usize,
+    /// Cells of the bed.
+    pub cells: u32,
+    /// Of them, the share painted with a bank tile.
+    pub bank_share: f32,
+    /// Cells the water covers once it settles in the bed.
+    pub drained_cells: u32,
+}
+
+/// Rows of the terrain palette that paint a river bank ("River bank" and
+/// "river bank to dirt"); rows 8 and 9 in every shipped set that names one.
+pub const BANK_TILES: [u8; 2] = [8, 9];
+/// A bed has to be large and mostly painted as bank to be taken for water;
+/// thresholds picked by TowerHeart over all shipped maps.
+pub const WATER_BASIN_MIN_CELLS: u32 = 384;
+pub const WATER_BASIN_BANK_SHARE: f32 = 0.5;
+
+/// Water bodies of a map that stores no water level, largest bed first.
+///
+/// A bed is a connected run of cells of one raw height. It is taken for water
+/// when it is large enough, painted with bank tiles over `WATER_BASIN_BANK_SHARE`
+/// of itself, and does not drain: water poured on it must not reach the border
+/// of the grid, which is what tells a pond from the floor of a cave or quarry.
+pub fn water_basins(
+    heights: &[u16],
+    palette: &[u8],
+    width: usize,
+    height: usize,
+) -> Vec<WaterBasin> {
+    let mut found = Vec::new();
+    let count = width * height;
+    if width < 3 || height < 3 || heights.len() < count || palette.len() < count {
+        return found;
+    }
+    let is_bank = |tile: u8| BANK_TILES.contains(&tile);
+
+    let mut seen = vec![false; count];
+    let mut bed: Vec<u32> = Vec::new();
+    let mut stack: Vec<u32> = Vec::new();
+    // Generation stamp instead of clearing a visited array per candidate bed.
+    let mut flooded = vec![0u32; count];
+    let mut generation = 0u32;
+    for first in 0..count {
+        if seen[first] {
+            continue;
+        }
+        let level = heights[first];
+        bed.clear();
+        stack.push(first as u32);
+        seen[first] = true;
+        while let Some(index) = stack.pop() {
+            bed.push(index);
+            let x = index as usize % width;
+            let z = index as usize / width;
+            let mut visit = |neighbour: usize| {
+                if !seen[neighbour] && heights[neighbour] == level {
+                    seen[neighbour] = true;
+                    stack.push(neighbour as u32);
+                }
+            };
+            if x + 1 < width {
+                visit(index as usize + 1);
+            }
+            if x > 0 {
+                visit(index as usize - 1);
+            }
+            if z + 1 < height {
+                visit(index as usize + width);
+            }
+            if z > 0 {
+                visit(index as usize - width);
+            }
+        }
+        if bed.len() < WATER_BASIN_MIN_CELLS as usize {
+            continue;
+        }
+        let bank = bed
+            .iter()
+            .filter(|index| is_bank(palette[**index as usize]))
+            .count();
+        let share = bank as f32 / bed.len() as f32;
+        if share < WATER_BASIN_BANK_SHARE {
+            continue;
+        }
+
+        // water poured on the bed spreads over every cell at or below it; a
+        // spread that reaches the border of the grid runs off the map, which
+        // is the floor of a cave or a quarry rather than a pond
+        generation += 1;
+        for index in &bed {
+            flooded[*index as usize] = generation;
+        }
+        stack.clear();
+        stack.extend_from_slice(&bed);
+        let mut drained = 0u32;
+        let mut leaks = false;
+        while let Some(index) = stack.pop() {
+            drained += 1;
+            let x = index as usize % width;
+            let z = index as usize / width;
+            if x == 0 || z == 0 || x + 1 == width || z + 1 == height {
+                leaks = true;
+                break;
+            }
+            for neighbour in [
+                index as usize + 1,
+                index as usize - 1,
+                index as usize + width,
+                index as usize - width,
+            ] {
+                if flooded[neighbour] != generation && heights[neighbour] <= level {
+                    flooded[neighbour] = generation;
+                    stack.push(neighbour as u32);
+                }
+            }
+        }
+        if leaks {
+            continue;
+        }
+
+        let mut basin = WaterBasin {
+            level: level as f32 / 32.0,
+            min_x: bed[0] as usize % width,
+            max_x: bed[0] as usize % width,
+            min_z: bed[0] as usize / width,
+            max_z: bed[0] as usize / width,
+            cells: bed.len() as u32,
+            bank_share: share,
+            drained_cells: drained,
+        };
+        for index in &bed {
+            let x = *index as usize % width;
+            let z = *index as usize / width;
+            basin.min_x = basin.min_x.min(x);
+            basin.max_x = basin.max_x.max(x);
+            basin.min_z = basin.min_z.min(z);
+            basin.max_z = basin.max_z.max(z);
+        }
+        found.push(basin);
+    }
+    found.sort_by(|a, b| {
+        b.cells
+            .cmp(&a.cells)
+            .then(a.min_z.cmp(&b.min_z))
+            .then(a.min_x.cmp(&b.min_x))
+    });
+    found
 }
 
 pub fn parse_terrain_geometry(chunk_data: &[u8]) -> Result<TerrainGeometry> {
@@ -160,7 +352,10 @@ pub fn parse_terrain_geometry_with_endian(
     }
 
     let vertex_count = expected_points;
-    let spacing = 2.0f32;
+    // One cell is one world unit on both horizontal axes: entity positions of
+    // the shipped maps sit on the terrain height sampled with this spacing
+    // (median |dy| 0.005 over 2361 entities of HalflingMain.omp, 6.1 with 2.0).
+    let spacing = 1.0f32;
 
     let mut min_pos = [f32::INFINITY, f32::INFINITY, f32::INFINITY];
     let mut max_pos = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
@@ -223,6 +418,14 @@ pub fn parse_terrain_geometry_with_endian(
     }
 
     let triangle_count = indices.len() / 3;
+    let water_level = elements
+        .iter()
+        .find(|(id, _)| *id == 36)
+        .and_then(|(_, d)| d.get(0..4))
+        .map(|b| endian.f32_from_bytes(b.try_into().unwrap()))
+        .filter(|level| level.is_finite())
+        .unwrap_or(0.0);
+    let has_water_level = elements.iter().any(|(id, _)| *id == 36);
 
     Ok(TerrainGeometry {
         width,
@@ -236,6 +439,8 @@ pub fn parse_terrain_geometry_with_endian(
         indices,
         min_pos,
         max_pos,
+        water_level,
+        has_water_level,
     })
 }
 
@@ -487,6 +692,39 @@ mod cell_layout_tests {
         let point = TerrainPoint::from_u32(weights << 24);
         assert!(!point.ground());
         assert_eq!(point.side_index(), 3);
+    }
+
+    #[test]
+    fn water_level_comes_from_field_36_and_grid_uses_unit_spacing() {
+        use crate::engine::assets::build_chunk_from_elements;
+        let points: Vec<u8> = [0x0300223f_u32; 4]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        let chunk = build_chunk_from_elements(
+            false,
+            &[
+                (30, 2u32.to_le_bytes().to_vec()),
+                (31, 2u32.to_le_bytes().to_vec()),
+                (33, points.clone()),
+                (36, 5.0f32.to_le_bytes().to_vec()),
+            ],
+        );
+        let geometry = super::parse_terrain_geometry(&chunk).expect("terrain");
+        assert!(geometry.has_water_level);
+        assert!((geometry.water_level - 5.0).abs() < 1e-6);
+        assert!((geometry.max_pos[0] - 1.0).abs() < 1e-6);
+
+        let without = build_chunk_from_elements(
+            false,
+            &[
+                (30, 2u32.to_le_bytes().to_vec()),
+                (31, 2u32.to_le_bytes().to_vec()),
+                (33, points),
+            ],
+        );
+        let geometry = super::parse_terrain_geometry(&without).expect("terrain");
+        assert!(!geometry.has_water_level);
     }
 }
 

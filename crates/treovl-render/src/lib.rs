@@ -59,6 +59,42 @@ pub fn geometry_skin_palette(
 }
 
 #[cfg(test)]
+mod mip_chain_tests {
+    use super::build_mip_chain;
+
+    #[test]
+    fn mip_chain_halves_and_averages() {
+        // 4x4 checker of black and white pixels.
+        let mut rgba = vec![0u8; 4 * 4 * 4];
+        for y in 0..4usize {
+            for x in 0..4usize {
+                let v = if (x + y) % 2 == 0 { 255 } else { 0 };
+                let i = (y * 4 + x) * 4;
+                rgba[i..i + 3].fill(v);
+                rgba[i + 3] = 255;
+            }
+        }
+        let mips = build_mip_chain(&rgba, 4, 4);
+        assert_eq!(mips.len(), 3);
+        assert_eq!((mips[1].0, mips[1].1), (2, 2));
+        assert_eq!((mips[2].0, mips[2].1), (1, 1));
+        // two black and two white texels average to 127 in every channel
+        assert!(
+            mips[1]
+                .2
+                .chunks(4)
+                .all(|texel| texel[..3].iter().all(|c| *c == 127))
+        );
+    }
+
+    #[test]
+    fn mip_chain_rejects_short_data() {
+        assert!(build_mip_chain(&[0; 4], 4, 4).is_empty());
+        assert!(build_mip_chain(&[], 0, 0).is_empty());
+    }
+}
+
+#[cfg(test)]
 mod geometry_palette_tests {
     use super::geometry_skin_palette;
     use treovl_core::engine::assets::geometry::Mat4 as GeometryMatrix;
@@ -122,14 +158,13 @@ mod geometry_palette_tests {
             mask_debug1: [0.0; 4],
             tile_debug0: [0.0; 4],
             tile_debug1: [0.0; 4],
+            lighting: crate::SceneLighting::default(),
         }
     }
 
-    #[test]
-    fn renders_a_gpu_frame_with_a_geometry_skin_palette() {
-        use treovl_core::engine::assets::geometry::Mat4 as GeometryMatrix;
-        use treovl_core::engine::math::{Vector3, Vector4};
-
+    /// A device with the limits the application requests, or None when the
+    /// environment has no adapter.
+    fn test_device() -> Option<(wgpu::Device, wgpu::Queue)> {
         // Match the application's device limits; the CORTAO prepass needs
         // eight storage textures per compute stage.
         let instance = wgpu::Instance::default();
@@ -141,24 +176,31 @@ mod geometry_palette_tests {
                 apply_limit_buckets: false,
             })) {
                 Ok(adapter) => adapter,
-                Err(_) => return, // No GPU adapter in this environment.
+                Err(_) => return None, // No GPU adapter in this environment.
             };
         if !adapter
             .features()
             .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM)
         {
-            return;
+            return None;
         }
-        let Ok((device, queue)) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
-                required_limits: wgpu::Limits {
-                    max_storage_textures_per_shader_stage: 8,
-                    ..wgpu::Limits::default()
-                },
-                ..Default::default()
-            }))
-        else {
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+            required_limits: wgpu::Limits {
+                max_storage_textures_per_shader_stage: 8,
+                ..wgpu::Limits::default()
+            },
+            ..Default::default()
+        }))
+        .ok()?;
+        Some((device, queue))
+    }
+
+    #[test]
+    fn renders_a_gpu_frame_with_a_geometry_skin_palette() {
+        use treovl_core::engine::math::{Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
             return;
         };
         let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
@@ -210,6 +252,7 @@ mod geometry_palette_tests {
             texture: None,
             normal_texture: None,
             mask_texture: None,
+            blend: false,
         };
         let camera = crate::ViewportCamera {
             lighting_mode: 2, // Unlit: the palette result is visible directly.
@@ -299,6 +342,30 @@ mod geometry_palette_tests {
             "a geometry skin-matrix translation did not change the GPU frame"
         );
     }
+
+    #[test]
+    fn terrain_bake_runs_with_the_mipmapped_atlas() {
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+        // 4x4 grid, 64x64 atlas (a 4x4 sheet of 16-texel tiles), 2x2 tiles.
+        let atlas = vec![128u8; 64 * 64 * 4];
+        let tiles = vec![0u32, 1, 2, 3];
+        let epoch = renderer.terrain_epoch;
+        renderer.bake_terrain(crate::TerrainBakeInput {
+            grid_w: 4,
+            grid_h: 4,
+            tiles: &tiles,
+            atlas_rgba: &atlas,
+            atlas_w: 64,
+            atlas_h: 64,
+            side: None,
+        });
+        assert_eq!(renderer.terrain_epoch, epoch.wrapping_add(1));
+    }
 }
 
 use pipelines::{ParticleVertex, Pipelines, create_pipelines};
@@ -348,6 +415,8 @@ pub struct RenderOptions {
     pub mask_debug1: [f32; 4],
     pub tile_debug0: [f32; 4],
     pub tile_debug1: [f32; 4],
+    /// Directional lights, ambient, fog and background of the scene.
+    pub lighting: SceneLighting,
 }
 
 /// One point light from a level marker.
@@ -357,6 +426,109 @@ pub struct PointLight {
     pub color: [f32; 3],
     pub radius: f32,
     pub intensity: f32,
+}
+
+/// Directional lighting, ambient, fog and background of the scene.
+///
+/// The defaults are the fixed studio lighting the shaders used before a map
+/// environment could drive them, so a scene without a preset is unchanged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneLighting {
+    /// First (key) light direction, pointing from the surface to the light.
+    pub light0_dir: [f32; 3],
+    pub light0_color: [f32; 3],
+    /// Second (fill) light direction.
+    pub light1_dir: [f32; 3],
+    pub light1_color: [f32; 3],
+    /// Ambient colour (grey 0.5 is the neutral default).
+    pub ambient: [f32; 3],
+    /// Fog colour; fog is off while `fog_end <= fog_start`.
+    pub fog_color: [f32; 3],
+    pub fog_start: f32,
+    pub fog_end: f32,
+    /// Viewport clear colour.
+    pub background: [f32; 3],
+}
+
+impl Default for SceneLighting {
+    fn default() -> Self {
+        Self {
+            light0_dir: normalized([0.5, 0.85, 0.65]),
+            light0_color: [1.0, 0.96, 0.88],
+            light1_dir: normalized([-0.6, 0.35, -0.5]),
+            light1_color: [0.45, 0.55, 0.7],
+            ambient: [0.5, 0.5, 0.5],
+            fog_color: [0.0; 3],
+            fog_start: 0.0,
+            fog_end: 0.0,
+            background: [0.11, 0.11, 0.13],
+        }
+    }
+}
+
+impl SceneLighting {
+    pub fn fog_enabled(&self) -> bool {
+        self.fog_end > self.fog_start
+    }
+}
+
+fn normalized(v: [f32; 3]) -> [f32; 3] {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if len > 1e-6 {
+        [v[0] / len, v[1] / len, v[2] / len]
+    } else {
+        [0.0, 1.0, 0.0]
+    }
+}
+
+/// Full mip chain of an RGBA8 image (level 0 first), each level the box filter
+/// of the previous one. Used for the terrain atlas so the dense tile repeat in
+/// the bake is sampled at a mip instead of point-sampled.
+pub fn build_mip_chain(rgba: &[u8], width: u32, height: u32) -> Vec<(u32, u32, Vec<u8>)> {
+    let mut out = Vec::new();
+    if width == 0 || height == 0 || rgba.len() < (width as usize * height as usize * 4) {
+        return out;
+    }
+    out.push((
+        width,
+        height,
+        rgba[..width as usize * height as usize * 4].to_vec(),
+    ));
+    let (mut w, mut h) = (width, height);
+    while w > 1 || h > 1 {
+        let nw = (w / 2).max(1);
+        let nh = (h / 2).max(1);
+        let (pw, ph, previous) = &out[out.len() - 1];
+        let mut next = vec![0u8; nw as usize * nh as usize * 4];
+        for y in 0..nh {
+            for x in 0..nw {
+                let mut sum = [0u32; 4];
+                let mut count = 0u32;
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        let sx = x * 2 + dx;
+                        let sy = y * 2 + dy;
+                        if sx >= *pw || sy >= *ph {
+                            continue;
+                        }
+                        let i = (sy * pw + sx) as usize * 4;
+                        for channel in 0..4 {
+                            sum[channel] += previous[i + channel] as u32;
+                        }
+                        count += 1;
+                    }
+                }
+                let o = (y * nw + x) as usize * 4;
+                for channel in 0..4 {
+                    next[o + channel] = (sum[channel] / count.max(1)) as u8;
+                }
+            }
+        }
+        out.push((nw, nh, next));
+        w = nw;
+        h = nh;
+    }
+    out
 }
 
 /// One animated billboard particle, uploaded as six vertices by `set_particles`.
@@ -391,6 +563,8 @@ pub struct SubmeshDrawData<'a> {
     pub normal_texture: Option<TextureData<'a>>,
     /// Specular/mask texture (R = gloss).
     pub mask_texture: Option<TextureData<'a>>,
+    /// Draw with alpha blending after the opaque pass (water, decals).
+    pub blend: bool,
 }
 
 struct CachedSubmeshBuffers {
@@ -469,6 +643,8 @@ struct PreparedDrawCall {
     /// false selects the flat pipeline without a texture bind group.
     textured: bool,
     terrain: bool,
+    /// Draw after the opaque pass with alpha blending and no depth write.
+    blend: bool,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,
@@ -558,6 +734,16 @@ impl WgpuRenderer {
         let bake_scale = 8u32;
         let out_w = grid_w * bake_scale;
         let out_h = grid_h * bake_scale;
+        // A ground atlas tile covers four world units (TowerHeart
+        // kTerrainTileSpan), so one output texel covers
+        // (4 / tile_texels) / bake_scale of the atlas: sample that mip.
+        let tile_texels = (atlas_w / 4) as f32;
+        let ground_span = 4.0f32;
+        let atlas_lod = (tile_texels / (ground_span * bake_scale as f32))
+            .log2()
+            .max(0.0);
+        // Full mip chain of the atlas, so the dense tile repeat does not alias.
+        let mips = build_mip_chain(atlas_rgba, atlas_w, atlas_h);
         let atlas = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Terrain Atlas"),
             size: wgpu::Extent3d {
@@ -565,32 +751,34 @@ impl WgpuRenderer {
                 height: atlas_h,
                 depth_or_array_layers: 1,
             },
-            mip_level_count: 1,
+            mip_level_count: mips.len() as u32,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &atlas,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            atlas_rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(atlas_w * 4),
-                rows_per_image: Some(atlas_h),
-            },
-            wgpu::Extent3d {
-                width: atlas_w,
-                height: atlas_h,
-                depth_or_array_layers: 1,
-            },
-        );
+        for (level, (width, height, rgba)) in mips.iter().enumerate() {
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &atlas,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(*width * 4),
+                    rows_per_image: Some(*height),
+                },
+                wgpu::Extent3d {
+                    width: *width,
+                    height: *height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         // Neutral 1x1 side atlas: a missing palette still renders terrain in
         // its authored atlas tiles rather than sampling uninitialised memory.
         let neutral_side = vec![128u8, 128, 128, 255];
@@ -698,6 +886,8 @@ impl WgpuRenderer {
         }
         let use_mask = u32::from(self.terrain_lightmap_view.is_some());
         params.extend_from_slice(&use_mask.to_le_bytes());
+        // Mip level of the atlas that matches one output texel.
+        params.extend_from_slice(&atlas_lod.to_bits().to_le_bytes());
         params.resize(80, 0);
         self.queue.write_buffer(&param_buffer, 0, &params);
         let output = self.device.create_texture(&wgpu::TextureDescriptor {

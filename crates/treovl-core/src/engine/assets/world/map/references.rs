@@ -299,6 +299,7 @@ mod tests {
             ..Default::default()
         };
         map.groups.push(EntityGroup {
+            name: String::new(),
             entities: vec![e1, e2, e3],
         });
         let index = MapScriptIndex::build(&map);
@@ -315,7 +316,10 @@ mod tests {
             id: 7,
             ..Default::default()
         };
-        map.groups.push(EntityGroup { entities: vec![e] });
+        map.groups.push(EntityGroup {
+            name: String::new(),
+            entities: vec![e],
+        });
         assert!(carries_id(&map, 7));
         assert!(!carries_id(&map, 99));
     }
@@ -329,7 +333,10 @@ mod tests {
             members: vec![5],
             ..Default::default()
         };
-        map.groups.push(EntityGroup { entities: vec![e] });
+        map.groups.push(EntityGroup {
+            name: String::new(),
+            entities: vec![e],
+        });
         let index = MapScriptIndex::build(&map);
         assert!(references_to(&map, &index, 5).is_empty());
     }
@@ -345,7 +352,10 @@ mod tests {
             script_name: "CHEST".to_string(),
             ..Default::default()
         };
-        map.groups.push(EntityGroup { entities: vec![e] });
+        map.groups.push(EntityGroup {
+            name: String::new(),
+            entities: vec![e],
+        });
         let index = MapScriptIndex::build(&map);
         let body = CutsceneBody {
             id: 4,
@@ -392,7 +402,10 @@ mod tests {
             script_name: "CHEST".to_string(),
             ..Default::default()
         };
-        map.groups.push(EntityGroup { entities: vec![e] });
+        map.groups.push(EntityGroup {
+            name: String::new(),
+            entities: vec![e],
+        });
         map.map_chunks = vec!["chest".to_string()];
         let index = MapScriptIndex::build(&map);
         let refs = references_to(&map, &index, 9);
