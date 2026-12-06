@@ -49,6 +49,20 @@ static TOOLS: &[Tool] = &[
         path_argument: false,
     },
     Tool {
+        name: "parse_sheet",
+        description: "Read a SpreadsheetML workbook and print rows as JSON.",
+        command: "parse-sheet",
+        argument: Some("file"),
+        path_argument: true,
+    },
+    Tool {
+        name: "rewrite_cell",
+        description: "Rewrite one cell of a SpreadsheetML workbook, byte-exact for the rest.",
+        command: "rewrite-cell",
+        argument: None,
+        path_argument: false,
+    },
+    Tool {
         name: "list_commands",
         description: "List every TREOVL CLI command.",
         command: "--help",
@@ -129,6 +143,23 @@ impl Server {
             .find(|tool| tool.name == name)
             .ok_or_else(|| anyhow::anyhow!("unknown tool: {name}"))?;
         let mut args = vec![tool.command.to_string()];
+        if tool.name == "rewrite_cell" {
+            let file = arguments.get("file").and_then(Value::as_str)
+                .ok_or_else(|| anyhow::anyhow!("missing argument: file"))?;
+            if !self.allows(file) {
+                bail!("path is outside the fenced folders: {file}");
+            }
+            args.push(file.to_string());
+            let row = arguments.get("row").and_then(Value::as_u64)
+                .ok_or_else(|| anyhow::anyhow!("missing argument: row"))?;
+            let column = arguments.get("column").and_then(Value::as_u64)
+                .ok_or_else(|| anyhow::anyhow!("missing argument: column"))?;
+            let text = arguments.get("text").and_then(Value::as_str)
+                .ok_or_else(|| anyhow::anyhow!("missing argument: text"))?;
+            args.push(row.to_string());
+            args.push(column.to_string());
+            args.push(text.to_string());
+        }
         if let Some(argument) = tool.argument {
             let value = arguments
                 .get(argument)
