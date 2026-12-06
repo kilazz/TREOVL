@@ -26,7 +26,15 @@ unsafe extern "C" {
         sample_rate: *mut i32,
         samples: *mut i32,
     ) -> i32;
-    fn th_mp3_free(buffer: *mut i16);
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
+/// Free a C-allocated minimp3 output buffer.
+///
+/// Ported from `minimp3/shim.c` `th_mp3_free`; ABI unchanged.
+#[unsafe(no_mangle)]
+pub extern "C" fn th_mp3_free(buffer: *mut i16) {
+    unsafe { free(buffer.cast::<core::ffi::c_void>()) }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -269,7 +277,7 @@ pub fn decode_mp3_to_pcm(data: &[u8]) -> Result<Vec<u8>> {
         bail!("mp3 stream cannot be decoded (status {status})");
     }
     let samples = unsafe { std::slice::from_raw_parts(raw, count as usize) }.to_vec();
-    unsafe { th_mp3_free(raw as *mut i16) };
+    th_mp3_free(raw as *mut i16);
     let fmt = Fmt {
         tag: 1,
         channels: channels as u16,

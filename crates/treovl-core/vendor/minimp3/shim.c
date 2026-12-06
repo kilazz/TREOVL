@@ -26,4 +26,4 @@ int th_mp3_decode(const unsigned char* data, size_t len, short** out,
     return 0;
 }
 
-void th_mp3_free(void* buffer) { free(buffer); }
+/* `th_mp3_free` is provided by Rust; buffer is C-allocated `malloc`. */
