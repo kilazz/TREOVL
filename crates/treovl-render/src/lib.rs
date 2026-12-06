@@ -158,7 +158,18 @@ mod geometry_palette_tests {
             mask_debug1: [0.0; 4],
             tile_debug0: [0.0; 4],
             tile_debug1: [0.0; 4],
-            lighting: crate::SceneLighting::default(),
+            lighting: crate::SceneLighting {
+                // Exercise the sky pass in every render test: it draws before
+                // the geometry with the pass's three colour attachments.
+                sky_enabled: true,
+                sky: {
+                    let mut sky = [[0.0f32; 4]; 40];
+                    sky[0] = [0.2, 0.4, 0.8, 1.0];
+                    sky[39] = [0.05, 0.1, 0.3, 1.0];
+                    sky
+                },
+                ..Default::default()
+            },
             time: 0.0,
         }
     }

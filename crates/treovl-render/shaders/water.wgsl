@@ -74,8 +74,14 @@ fn vs_water(model: VertexInput) -> VertexOutput {
     return out;
 }
 
+struct WaterFrag {
+    @location(0) color: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+    @location(2) ssr_color: vec4<f32>,
+};
+
 @fragment
-fn fs_water(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_water(in: VertexOutput) -> WaterFrag {
     let clock = scene.time.x;
     let p = in.world_pos.xz;
     // Two crossing wave trains; their gradient tilts the surface normal.
@@ -98,7 +104,8 @@ fn fs_water(in: VertexOutput) -> @location(0) vec4<f32> {
     colour += scene.light1_color.rgb * max(dot(normal, normalize(scene.light1_dir.xyz)), 0.0) * 0.2;
     let alpha = clamp(base.a + fresnel * 0.35, 0.05, 1.0);
 
-    var out = vec4<f32>(colour, alpha);
+    var out: WaterFrag;
+    var surface = vec4<f32>(colour, alpha);
     if (scene.fog_params.y > 0.5) {
         let distance = length(scene.camera_pos.xyz - in.world_pos);
         let fog = clamp(
@@ -106,7 +113,10 @@ fn fs_water(in: VertexOutput) -> @location(0) vec4<f32> {
             0.0,
             1.0
         );
-        out = vec4<f32>(mix(out.rgb, scene.fog.rgb, fog), out.a);
+        surface = vec4<f32>(mix(surface.rgb, scene.fog.rgb, fog), surface.a);
     }
+    out.color = surface;
+    out.normal = vec4<f32>(normal * 0.5 + vec3<f32>(0.5), 1.0);
+    out.ssr_color = vec4<f32>(colour, 1.0);
     return out;
 }

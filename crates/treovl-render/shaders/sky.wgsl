@@ -131,9 +131,20 @@ fn sky_colour(direction: vec3<f32>) -> vec3<f32> {
     return colour;
 }
 
+struct SkyFrag {
+    @location(0) color: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+    @location(2) ssr_color: vec4<f32>,
+};
+
 @fragment
-fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
+fn fs_sky(in: SkyOut) -> SkyFrag {
     let far = scene.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
     let direction = normalize(far.xyz / far.w - scene.camera_pos.xyz);
-    return vec4<f32>(sky_colour(direction), 1.0);
+    var out: SkyFrag;
+    out.color = vec4<f32>(sky_colour(direction), 1.0);
+    // The pass clears the normal target to this same flat value.
+    out.normal = vec4<f32>(0.5, 0.5, 1.0, 1.0);
+    out.ssr_color = out.color;
+    return out;
 }
