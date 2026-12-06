@@ -385,6 +385,24 @@ pub enum Commands {
         /// Optional output file
         out: Option<PathBuf>,
     },
+    /// Rewrite one cell of a SpreadsheetML workbook, byte-exact for the rest
+    RewriteCell {
+        /// `.xml` SpreadsheetML workbook
+        file: PathBuf,
+        /// Row in the order written, 0-based
+        row: usize,
+        /// Column, 0-based
+        column: usize,
+        /// New cell text
+        text: String,
+        /// Optional output file; prints to stdout when omitted
+        out: Option<PathBuf>,
+    },
+    /// Print the rows of a SpreadsheetML workbook as JSON
+    ParseSheet {
+        /// `.xml` SpreadsheetML workbook
+        file: PathBuf,
+    },
     /// Probe a Bink video header without decoding frames
     InspectVideo {
         /// .bik file
@@ -1424,6 +1442,27 @@ pub fn handle_cli() -> Result<()> {
             for call in &calls {
                 println!("  {:5}  {}", call.line, call_text(call));
             }
+        }
+        Commands::RewriteCell { file, row, column, text, out } => {
+            let xml = fs::read_to_string(&file)?;
+            let rewritten = treovl_core::engine::assets::logic::spreadsheet_edit::rewrite_cell(
+                &xml,
+                treovl_core::engine::assets::logic::spreadsheet_edit::CellPosition { row, column },
+                &text,
+            )?;
+            if let Some(path) = out {
+                fs::write(path, &rewritten.xml)?;
+            } else {
+                println!("{}", rewritten.xml);
+            }
+        }
+        Commands::ParseSheet { file } => {
+            let xml = fs::read_to_string(&file)?;
+            let sheet = treovl_core::engine::assets::logic::spreadsheet_edit::parse_sheet(&xml)?;
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "name": sheet.name,
+                "rows": sheet.rows,
+            }))?);
         }
         Commands::DecompileLua { script, out } => {
             let bytes = fs::read(&script)?;
