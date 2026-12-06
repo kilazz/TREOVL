@@ -512,5 +512,4 @@ mod tests {
         // samples preserved
         let data_at = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
         assert_eq!(i16::from_le_bytes(wav[data_at..data_at + 2].try_into().unwrap()), 0);
-    }
-}
+    }}
