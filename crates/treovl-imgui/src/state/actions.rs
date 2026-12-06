@@ -167,6 +167,13 @@ pub(crate) enum GuiAction {
     DumpTagTree,
     ResetVanilla,
     LoadAnim(PathBuf),
+    /// Rewrite one cell of a SpreadsheetML workbook, byte-exact for the rest.
+    RewriteCell {
+        file: PathBuf,
+        row: usize,
+        column: usize,
+        text: String,
+    },
     LoadFaceFx {
         index: usize,
         name: String,

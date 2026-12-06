@@ -331,6 +331,10 @@ pub(crate) struct CutsceneEditorState {
     pub undo_stack: Vec<Vec<u8>>,
     /// Snapshots restored by Redo.
     pub redo_stack: Vec<Vec<u8>>,
+    // rewriteCell editor
+    pub rewrite_cell_row: i32,
+    pub rewrite_cell_column: i32,
+    pub rewrite_cell_text: String,
 }
 
 impl Default for CutsceneEditorState {
@@ -347,6 +351,9 @@ impl Default for CutsceneEditorState {
             track_title: String::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            rewrite_cell_row: 0,
+            rewrite_cell_column: 0,
+            rewrite_cell_text: String::new(),
         }
     }
 }

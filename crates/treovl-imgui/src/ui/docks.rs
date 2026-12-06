@@ -1412,6 +1412,22 @@ pub(crate) fn draw_docked_workspace(
                             }
                             ui.text_disabled("Saves back to the loaded .omp");
                         }
+                        // rewriteCell on a SpreadsheetML workbook (formats/text)
+                        ui.separator();
+                        ui.text_colored(theme::accent::GOLD, "rewriteCell");
+                        ui.input_int("row##rewrite_cell_row", &mut cutscene_editor.rewrite_cell_row);
+                        ui.input_int("col##rewrite_cell_col", &mut cutscene_editor.rewrite_cell_column);
+                        ui.input_text("text##rewrite_cell_text", &mut cutscene_editor.rewrite_cell_text).build();
+                        if wide_button(ui, "Rewrite cell")
+                            && let Some(file) = crate::dialogs::pick_file("workbook", &["xml"])
+                        {
+                            actions.borrow_mut().push(crate::state::GuiAction::RewriteCell {
+                                file,
+                                row: cutscene_editor.rewrite_cell_row.max(0) as usize,
+                                column: cutscene_editor.rewrite_cell_column.max(0) as usize,
+                                text: cutscene_editor.rewrite_cell_text.clone(),
+                            });
+                        }
                     } else {
                         ui.text_disabled("Load an .omp to inspect its logic");
                     }
