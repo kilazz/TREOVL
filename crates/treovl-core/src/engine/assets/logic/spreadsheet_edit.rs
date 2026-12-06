@@ -8,6 +8,39 @@ use super::text_tables::escape_cell_text;
 
 const DECLARATION: &[u8] = b"<?xml version=\"1.0\"?>\r\n";
 
+/// The one table of a workbook; a cell left out is empty.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sheet {
+    pub name: String,
+    pub rows: Vec<Vec<String>>,
+}
+
+impl Sheet {
+    /// Text of the cell at that position, empty past the end of either axis.
+    pub fn cell(&self, row: usize, column: usize) -> &str {
+        self.rows
+            .get(row)
+            .and_then(|cells| cells.get(column))
+            .map(String::as_str)
+            .unwrap_or("")
+    }
+}
+
+/// Reads the one table of a workbook (TowerHeart `parseSheet`).
+pub fn parse_sheet(xml: &str) -> Result<Sheet> {
+    let (_, values) = read_layout(xml.as_bytes())?;
+    let name = worksheet_name(xml).unwrap_or_default();
+    Ok(Sheet { name, rows: values })
+}
+
+fn worksheet_name(xml: &str) -> Option<String> {
+    let needle = b"ss:Name=\"";
+    let bytes = xml.as_bytes();
+    let at = find_bytes(bytes, needle, 0)? + needle.len();
+    let close = bytes[at..].iter().position(|byte| *byte == b'"')?;
+    text_of(&bytes[at..at + close]).ok()
+}
+
 /// What `rewriteCell` changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellChange {
@@ -720,5 +753,13 @@ mod tests {
         let formula = WB.replace("<Cell ss:Index=\"1\">", "<Cell ss:Index=\"1\" ss:Formula=\"=1+1\">");
         assert!(rewrite_cell(&formula, CellPosition { row: 0, column: 0 }, "x").is_err());
         assert!(rewrite_cell(WB, CellPosition { row: 0, column: 0 }, "a\rb").is_err());
+    }
+
+    #[test]
+    fn parses_sheet() {
+        let sheet = parse_sheet(WB).unwrap();
+        assert_eq!(sheet.name, "S");
+        assert_eq!(sheet.cell(0, 0), "Old");
+        assert_eq!(sheet.cell(9, 9), "");
     }
 }
