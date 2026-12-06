@@ -18,15 +18,95 @@ const STEP_TABLE: [i32; 89] = [
 const INDEX_TABLE: [i8; 16] = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
 
 unsafe extern "C" {
-    fn th_mp3_decode(
-        data: *const u8,
-        len: usize,
-        out: *mut *const i16,
-        channels: *mut i32,
-        sample_rate: *mut i32,
-        samples: *mut i32,
-    ) -> i32;
     fn free(ptr: *mut core::ffi::c_void);
+    fn mp3dec_load_buf(
+        decoder: *mut Mp3Dec,
+        buf: *const u8,
+        buf_size: usize,
+        info: *mut Mp3DecFileInfo,
+        progress_cb: *const core::ffi::c_void,
+        user_data: *mut core::ffi::c_void,
+    ) -> core::ffi::c_int;
+}
+
+/// `mp3dec_t` (C struct layout).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Mp3Dec {
+    pub mdct_overlap: [f32; 2 * 9 * 32],
+    pub qmf_state: [f32; 15 * 2 * 32],
+    pub reserv: core::ffi::c_int,
+    pub free_format_bytes: core::ffi::c_int,
+    pub header: [u8; 4],
+    pub reserv_buf: [u8; 511],
+}
+
+impl Default for Mp3Dec {
+    fn default() -> Self {
+        Self {
+            mdct_overlap: [0.0; 2 * 9 * 32],
+            qmf_state: [0.0; 15 * 2 * 32],
+            reserv: 0,
+            free_format_bytes: 0,
+            header: [0; 4],
+            reserv_buf: [0; 511],
+        }
+    }
+}
+
+/// `mp3dec_file_info_t`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Mp3DecFileInfo {
+    pub buffer: *mut i16,
+    pub samples: usize,
+    pub channels: core::ffi::c_int,
+    pub hz: core::ffi::c_int,
+    pub layer: core::ffi::c_int,
+    pub avg_bitrate_kbps: core::ffi::c_int,
+}
+
+/// Decode a whole MP3 buffer to interleaved s16.
+///
+/// Ported from `minimp3/shim.c` `th_mp3_decode`; ABI unchanged.
+///
+/// # Safety
+/// `data`/`len` must be a valid buffer; output pointers must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn th_mp3_decode(
+    data: *const u8,
+    len: usize,
+    out: *mut *const i16,
+    channels: *mut core::ffi::c_int,
+    sample_rate: *mut core::ffi::c_int,
+    samples: *mut core::ffi::c_int,
+) -> core::ffi::c_int {
+    let mut decoder = Mp3Dec::default();
+    let mut info = Mp3DecFileInfo::default();
+    let status = unsafe {
+        mp3dec_load_buf(
+            &mut decoder,
+            data,
+            len,
+            &mut info,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+        )
+    };
+    if status != 0 {
+        return 1;
+    }
+    if info.buffer.is_null() || info.samples == 0 || info.channels <= 0 || info.hz <= 0 {
+        unsafe { free(info.buffer.cast::<core::ffi::c_void>()) };
+        return 2;
+    }
+    unsafe {
+        *out = info.buffer;
+        *channels = info.channels;
+        *sample_rate = info.hz;
+        *samples = info.samples as core::ffi::c_int;
+    }
+    0
 }
 
 /// Free a C-allocated minimp3 output buffer.
