@@ -48,4 +48,31 @@ fn main() {
     }
     build.compile("treovl_lua50");
     println!("cargo:rerun-if-changed=vendor");
+
+    // Generate FFI bindings for Lua object layouts (no manual `Proto` reimplementation).
+    let bindings = bindgen::Builder::default()
+        .header(out.join("src/lobject.h").to_string_lossy())
+        .clang_arg(format!("-I{}", out.join("src").display()))
+        .clang_arg(format!("-I{}", out.join("include").display()))
+        .clang_arg("-Ivendor")
+        .clang_arg("-DLUA_USER_H=\"lua_game_config.h\"")
+        .allowlist_type("Proto")
+        .allowlist_type("TString")
+        .allowlist_type("TObject")
+        .allowlist_type("Closure")
+        .allowlist_type("LClosure")
+        .allowlist_type("CClosure")
+        .allowlist_type("LocVar")
+        .allowlist_type("Value")
+        .allowlist_type("GCObject")
+        .allowlist_type("lua_Number")
+        .derive_default(true)
+        .derive_copy(true)
+        .layout_tests(false)
+        .generate()
+        .expect("generate Lua object bindings");
+    let out_dir = std::env::var("OUT_DIR").unwrap();
+    bindings
+        .write_to_file(std::path::Path::new(&out_dir).join("lua_objects.rs"))
+        .expect("write Lua object bindings");
 }

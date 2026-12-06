@@ -5,6 +5,7 @@ edition = "2024"
 description = "Lua 5.0.3 game-format script compiler for Overlord I"
 
 [build-dependencies]
+bindgen = "0.73.2"
 cc = "1"
 
 [dependencies]
