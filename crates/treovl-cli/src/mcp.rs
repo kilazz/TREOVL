@@ -115,13 +115,31 @@ impl Server {
         let tools: Vec<Value> = TOOLS
             .iter()
             .map(|tool| {
-                let properties = match tool.argument {
-                    Some(name) => json!({ name: { "type": "string" } }),
-                    None => json!({}),
-                };
-                let required = match tool.argument {
-                    Some(name) => vec![Value::String(name.to_string())],
-                    None => vec![],
+                let (properties, required) = if tool.name == "rewrite_cell" {
+                    (
+                        json!({
+                            "file": { "type": "string" },
+                            "row": { "type": "integer", "minimum": 0 },
+                            "column": { "type": "integer", "minimum": 0 },
+                            "text": { "type": "string" },
+                        }),
+                        vec![
+                            Value::String("file".into()),
+                            Value::String("row".into()),
+                            Value::String("column".into()),
+                            Value::String("text".into()),
+                        ],
+                    )
+                } else {
+                    let properties = match tool.argument {
+                        Some(name) => json!({ name: { "type": "string" } }),
+                        None => json!({}),
+                    };
+                    let required = match tool.argument {
+                        Some(name) => vec![Value::String(name.to_string())],
+                        None => vec![],
+                    };
+                    (properties, required)
                 };
                 json!({
                     "name": tool.name,
