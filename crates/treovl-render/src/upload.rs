@@ -428,6 +428,7 @@ impl WgpuRenderer {
                 textured: sm.texture.is_some() || sm.is_terrain,
                 terrain: sm.is_terrain,
                 blend: sm.blend,
+                water: sm.water,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,

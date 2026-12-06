@@ -2594,6 +2594,50 @@ fn draw_map_panel(
                 .push(GuiAction::ApplyMapState { layers });
         }
     }
+    if !state.stages.is_empty() {
+        ui.separator();
+        if let Some(_stage_node) = ui.tree_node("Stage scripts") {
+            let stages = state.stages.clone();
+            for stage in &stages {
+                let mut checked = state.checked_stages.contains(&stage.name);
+                if ui.checkbox(
+                    format!("{} ({} pieces)", stage.name, stage.pieces.len()),
+                    &mut checked,
+                ) {
+                    if checked {
+                        state.checked_stages.push(stage.name.clone());
+                    } else {
+                        state.checked_stages.retain(|name| name != &stage.name);
+                    }
+                }
+            }
+            if wide_button(ui, "Apply stage") {
+                let checked = state.checked_stages.clone();
+                let laid = state.map.as_ref().map(|map| {
+                    treovl_core::engine::assets::map::stage_states(
+                        map,
+                        &checked,
+                        &Default::default(),
+                    )
+                });
+                match laid {
+                    Some(Ok(states)) => {
+                        state.stage_pieces = states
+                            .pieces
+                            .iter()
+                            .map(|(id, piece)| (*id, piece.state))
+                            .collect();
+                        // Switch the preloaded state models live.
+                        actions.borrow_mut().push(GuiAction::SetStagePieces {
+                            pieces: state.stage_pieces.clone(),
+                        });
+                    }
+                    Some(Err(err)) => state.error = Some(err),
+                    None => {}
+                }
+            }
+        }
+    }
     ui.text_disabled("Names, positions, added and removed entities are written to the OMP; a new entity is a fresh field-10/11/20/60/61 record.");
 
     let Some(map) = &state.map else {
@@ -2873,6 +2917,11 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
             state.bodies = treovl_core::engine::assets::map::parse_cutscene_bodies(&data);
             state.states = treovl_core::engine::assets::map::parse_map_states(&data);
             state.state_index = 0;
+            state.stages =
+                treovl_core::engine::assets::map::stage_scripts(&map, &Default::default());
+            state
+                .checked_stages
+                .retain(|name| state.stages.iter().any(|stage| &stage.name == name));
             state.selected = map.entities().next().map(|e| e.id);
             if let Some(e) = state.selected.and_then(|id| map.entity(id)) {
                 state.name_buf = e.display_name.clone();

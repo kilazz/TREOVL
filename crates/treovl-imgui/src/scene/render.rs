@@ -13,6 +13,9 @@ impl SceneRenderer {
         if !self.dirty {
             return;
         }
+        // The water clock advances with every redrawn frame, so the surface
+        // moves while the view changes and costs nothing while it is idle.
+        self.water_time += delta.max(0.0);
         self.dirty = false;
         let (w, h) = (self.width, self.height);
         self.ensure_texture();
@@ -39,6 +42,7 @@ impl SceneRenderer {
         let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
         let mut part_blends: Vec<bool> = Vec::new();
+        let mut part_waters: Vec<bool> = Vec::new();
         if has_parts
             && self.skinning
             && let Some((matrices, remaps)) = self.geometry_palette()
@@ -54,6 +58,7 @@ impl SceneRenderer {
                 .map(|part| &part.mesh)
                 .collect();
             part_blends = vec![false; part_meshes.len()];
+            part_waters = vec![false; part_meshes.len()];
         } else if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
             // A part whose bones are not named by any active clip would stay
@@ -95,6 +100,7 @@ impl SceneRenderer {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
                 part_blends.push(false);
+                part_waters.push(false);
             }
             // Parts with no clip of their own (a face mesh while only the
             // body clip is active) copy each bone matrix from the same-named
@@ -137,6 +143,7 @@ impl SceneRenderer {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, offset));
                 part_meshes.push(&part.mesh);
                 part_blends.push(part.blend);
+                part_waters.push(part.water);
             }
             part_mats = Some(mats);
         } else if has_parts {
@@ -144,11 +151,13 @@ impl SceneRenderer {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
                 part_blends.push(false);
+                part_waters.push(false);
             }
             for part in &visible_level {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
                 part_blends.push(part.blend);
+                part_waters.push(part.water);
             }
         }
         // Build SubmeshDrawData from the character stack or the single mesh.
@@ -188,6 +197,7 @@ impl SceneRenderer {
                             rgba: &t.2,
                         }),
                     blend: part_blends.get(idx).copied().unwrap_or(false),
+                    water: part_waters.get(idx).copied().unwrap_or(false),
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -224,6 +234,7 @@ impl SceneRenderer {
                         rgba: &t.rgba,
                     }),
                 blend: false,
+                water: false,
             }]
         } else {
             Vec::new()

@@ -504,6 +504,13 @@ impl WgpuRenderer {
                 0.0,
             ],
             sky: options.lighting.sky,
+            sun: [
+                options.lighting.sun_color[0],
+                options.lighting.sun_color[1],
+                options.lighting.sun_color[2],
+                options.lighting.glare,
+            ],
+            time: [options.time, 0.0, 0.0, 0.0],
         };
         self.last_shadow_uniform = Some(scene_uniform);
         let shadow_uniform = SceneUniform {

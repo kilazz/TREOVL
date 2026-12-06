@@ -183,11 +183,25 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
     let half_vec = normalize(2.0 * dot(n, key_dir) * -n + key_dir);
     let spec = pow(saturate(dot(half_vec, view_dir)), 16.0) * t0.a * 0.954929650;
 
+    // Point lights from the level entities, the same falloff the mesh shader
+    // uses so objects and terrain agree (the uploader keeps the nearest 8).
+    var point_light = vec3<f32>(0.0);
+    for (var li = 0u; li < u32(scene.point_meta.x); li = li + 1u) {
+        let light = scene.point_positions[li];
+        let color = scene.point_colors[li];
+        let delta = light.xyz - in.world_pos;
+        let dist = length(delta);
+        let radius = max(light.w, 0.5);
+        let attenuation = 1.0 / (1.0 + (dist / radius) * (dist / radius));
+        let ndl = max(dot(n, delta / max(dist, 1e-4)), 0.0);
+        point_light += ndl * color.rgb * color.a * attenuation;
+    }
+
     // COLOR.w is a per-vertex light attenuation authored in the game's
     // terrain stream; the OMP chunk stores splat indices there instead.
     // 0.14 keeps the previous overall exposure (4 * 0.14 ~ 0.56).
     let color_w = 0.14;
-    let shaded = 4.0 * color_w * (dl0 + dl1 + t13 + vec3<f32>(spec))
+    let shaded = 4.0 * color_w * (dl0 + dl1 + t13 + vec3<f32>(spec) + point_light)
         * t0.rgb * scene.extras.x;
 
     // Debug view 13: show the soil/cliff mask (field 0x25) in grayscale with

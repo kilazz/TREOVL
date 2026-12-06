@@ -109,6 +109,7 @@ fn update_material_sphere(
         normal_texture: tex(&mesh.normal_texture),
         mask_texture: tex(&mesh.mask_texture),
         blend: false,
+        water: false,
     };
     let options = treovl_render::RenderOptions {
         lightmap_uv: [0.5, 1.0, 0.25, 0.0],
@@ -140,6 +141,7 @@ fn update_material_sphere(
         bounds_min: [-1.0, -1.0, -1.0],
         bounds_max: [1.0, 1.0, 1.0],
         lighting: treovl_render::SceneLighting::default(),
+        time: 0.0,
     };
     let view = sphere.view.clone();
     sphere

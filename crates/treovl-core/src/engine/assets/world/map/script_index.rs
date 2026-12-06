@@ -2,9 +2,41 @@
 
 use std::collections::HashMap;
 
+use treovl_base::format::list::{entry_string, parse_list_at};
+
 use crate::engine::assets::logic::lua::model::parse_lua_chunk;
 use crate::engine::assets::logic::lua::script_index::chunk_names;
-use crate::engine::assets::world::map::model::{Entity, Map};
+use crate::engine::assets::world::map::model::{Entity, Map, ScriptEntry};
+
+/// Scripts of an OMP: main list item 25. Each record keeps the script id in
+/// field 10 and a `{20 name, 21 source lines, 22 size, 23 byte code}` block in
+/// field 30.
+pub fn parse_map_scripts(data: &[u8]) -> Vec<ScriptEntry> {
+    let Some(chunk) = super::package::omp_item_chunk(data, 25) else {
+        return Vec::new();
+    };
+    let mut scripts = Vec::new();
+    super::entities::for_each_wrapped_record(&chunk, |record, file| {
+        let Some(body) = record.list.find(30) else {
+            return;
+        };
+        let Some(fields) = parse_list_at(file, body.offset, body.end) else {
+            return;
+        };
+        let name = fields
+            .find(20)
+            .and_then(|entry| entry_string(entry.data(file)))
+            .unwrap_or_default();
+        let bytecode = fields
+            .find(23)
+            .map(|entry| entry.data(file).to_vec())
+            .unwrap_or_default();
+        if !bytecode.is_empty() || !name.is_empty() {
+            scripts.push(ScriptEntry { name, bytecode });
+        }
+    });
+    scripts
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Mention {

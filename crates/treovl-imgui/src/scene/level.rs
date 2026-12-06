@@ -67,6 +67,67 @@ impl SceneRenderer {
         self.dirty = true;
     }
 
+    /// Applies the environment influencer zones of the loaded level.
+    pub fn set_level_zones(&mut self, zones: Vec<LevelZone>) {
+        self.level_zones = zones;
+        self.dirty = true;
+    }
+
+    /// Eye position of the orbit camera in world space.
+    pub(crate) fn camera_eye(&self) -> [f32; 3] {
+        let center = glam::Vec3::new(
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        );
+        let (yaw, pitch, distance) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
+        let eye = center
+            + glam::Vec3::new(
+                yaw.sin() * pitch.cos() * distance,
+                pitch.sin() * distance,
+                yaw.cos() * pitch.cos() * distance,
+            );
+        [eye.x, eye.y, eye.z]
+    }
+
+    /// The environment active at the camera: the innermost influencer zone it
+    /// stands in, else the map's own preset.
+    pub(crate) fn active_environment(&self) -> Option<&LevelEnvironment> {
+        let eye = self.camera_eye();
+        let mut best: Option<(f32, &LevelEnvironment)> = None;
+        for zone in &self.level_zones {
+            let Some(environment) = &zone.environment else {
+                continue;
+            };
+            if zone.range_end <= 0.0 {
+                continue;
+            }
+            let distance = ((eye[0] - zone.position[0]).powi(2)
+                + (eye[1] - zone.position[1]).powi(2)
+                + (eye[2] - zone.position[2]).powi(2))
+            .sqrt();
+            if distance <= zone.range_end && best.is_none_or(|(best, _)| distance < best) {
+                best = Some((distance, environment));
+            }
+        }
+        best.map(|(_, environment)| environment)
+            .or(self.level_environment.as_ref())
+    }
+
+    /// Registers the (entity, state) pairs a state part exists for, so a
+    /// stage switch never hides an entity whose state model could not load.
+    pub fn set_stage_available(&mut self, available: std::collections::HashSet<(u32, i32)>) {
+        self.stage_available = available;
+    }
+
+    /// Switches the shown structure states live (no level reload).
+    pub fn set_stage_pieces(&mut self, pieces: std::collections::HashMap<u32, i32>) {
+        if self.stage_pieces != pieces {
+            self.stage_pieces = pieces;
+            self.dirty = true;
+        }
+    }
+
     /// Applies the environment preset of the loaded level (lights, fog,
     /// background, water look).
     pub fn set_level_environment(&mut self, environment: Option<LevelEnvironment>) {
@@ -143,6 +204,8 @@ impl SceneRenderer {
             ),
         );
         self.level_parts = parts;
+        self.stage_pieces.clear();
+        self.stage_available.clear();
         // A freshly opened level starts its NLA timeline at 0 with a stable
         // duration; previous scrub position and stale duration are discarded.
         self.time = 0.0;
@@ -158,6 +221,7 @@ impl SceneRenderer {
         self.level_waypoints.clear();
         self.level_lights.clear();
         self.level_environment = None;
+        self.level_zones.clear();
         self.dirty = true;
         self.renderer.invalidate_temporal();
     }
@@ -196,6 +260,24 @@ impl SceneRenderer {
 
     /// Conservative frustum test using the instance AABB in NDC.
     pub(crate) fn level_part_visible(&self, part: &super::LevelPart) -> bool {
+        // Stage-driven state parts: show exactly the state the stage picked.
+        if let Some(entity) = part.entity_id {
+            let shown = self.stage_pieces.get(&entity).copied();
+            match part.stage_state {
+                Some(state) => {
+                    if shown != Some(state) {
+                        return false;
+                    }
+                }
+                None => {
+                    if let Some(state) = shown
+                        && self.stage_available.contains(&(entity, state))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
         if !part.group.is_empty() && self.hidden_groups.contains(&part.group) {
             return false;
         }
@@ -230,18 +312,12 @@ impl SceneRenderer {
 
     /// Eye position and forward ray of one NDC point of the current camera.
     pub(crate) fn view_ray(&self, ndc: [f32; 2]) -> (glam::Vec3, glam::Vec3) {
+        let eye = glam::Vec3::from_array(self.camera_eye());
         let center = glam::Vec3::new(
             self.camera.target.x,
             self.camera.target.y,
             self.camera.target.z,
         );
-        let (yaw, pitch, distance) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
-        let eye = center
-            + glam::Vec3::new(
-                yaw.sin() * pitch.cos() * distance,
-                pitch.sin() * distance,
-                yaw.cos() * pitch.cos() * distance,
-            );
         let forward = (center - eye).normalize_or_zero();
         let right = forward.cross(glam::Vec3::Y).normalize_or_zero();
         let up = right.cross(forward);

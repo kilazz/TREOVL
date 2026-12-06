@@ -249,8 +249,8 @@ fn omp_environment_preset_resolves_from_library() {
         }
     }
     let (mut resolved, mut with_sky, mut with_fog) = (0usize, 0usize, 0usize);
-    for path in maps {
-        let Ok(bytes) = std::fs::read(&path) else {
+    for path in &maps {
+        let Ok(bytes) = std::fs::read(path) else {
             continue;
         };
         let Ok(pkg) = TREOVL::engine::assets::world::map::parse_omp_package(&bytes) else {
@@ -283,6 +283,34 @@ fn omp_environment_preset_resolves_from_library() {
         "environment presets resolved: {resolved}, with sky: {with_sky}, with fog: {with_fog}"
     );
     assert!(with_sky > 0, "no shipped preset carries a sky grid");
+
+    // Influencer zones: entities whose template is an environment influencer.
+    let catalog = lib.build_object_template_catalog(&[]);
+    let (mut zones, mut zones_with_preset) = (0usize, 0usize);
+    for path in &maps {
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let Ok(instances) = TREOVL::engine::assets::world::map::extract_map_instances(&bytes)
+        else {
+            continue;
+        };
+        for inst in instances {
+            let Some(template) = inst.template_id else {
+                continue;
+            };
+            let Some(&preset) = catalog.environment_influencers.get(&template) else {
+                continue;
+            };
+            zones += 1;
+            if preset != 0 && catalog.environment_presets.contains_key(&preset) {
+                zones_with_preset += 1;
+            }
+        }
+    }
+    println!("environment zones: {zones} ({zones_with_preset} with a resolved preset)");
+    assert!(zones > 0, "no environment influencer entity in the maps");
+    assert!(zones_with_preset > 0, "no zone preset resolved");
 }
 
 #[test]
@@ -444,10 +472,21 @@ fn cutscene_camera_references_resolve_to_map_cameras() {
     }
     let mut cameras = 0usize;
     let mut checked = 0usize;
+    let mut map_shots = 0usize;
     for path in files {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
+        if let Ok(pkg) = TREOVL::engine::assets::world::map::parse_omp_package(&bytes)
+            && let Some(shot) = &pkg.camera_shot
+        {
+            assert!(
+                shot.forward.iter().any(|v| v.abs() > 1e-6),
+                "{}: map camera has no forward vector",
+                path.display()
+            );
+            map_shots += 1;
+        }
         let map_cameras = TREOVL::engine::assets::world::map::parse_map_cameras(&bytes);
         cameras += map_cameras.len();
         let cutscenes = TREOVL::engine::assets::world::map::extract_all_cutscenes(&bytes);
@@ -466,12 +505,56 @@ fn cutscene_camera_references_resolve_to_map_cameras() {
             }
         }
     }
-    println!("map cameras: {cameras}, cutscene camera references checked: {checked}");
+    println!(
+        "map cameras: {cameras}, map camera shots: {map_shots}, cutscene camera references checked: {checked}"
+    );
     assert!(
         cameras > 100,
         "only {cameras} map cameras over the installation"
     );
+    assert!(map_shots > 30, "only {map_shots} maps carry a camera shot");
     assert!(checked > 0, "no cutscene camera reference was checked");
+}
+
+#[test]
+fn map_scripts_and_stage_scripts_parse() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
+    let mut scripts = 0usize;
+    let mut with_bytecode = 0usize;
+    let mut stages = 0usize;
+    let mut stage_pieces = 0usize;
+    for rel in [
+        "Maps/PlayerMap.omp",
+        "Maps/domain_01/Main Domain/HalflingMain.omp",
+        "Maps/domain_01/Sub 01 - Slave Camp/SlaveCamp.omp",
+        "Maps/Tower/Tower.omp",
+    ] {
+        let Ok(bytes) = std::fs::read(root.join(rel)) else {
+            continue;
+        };
+        let parsed = TREOVL::engine::assets::world::map::parse_map_scripts(&bytes);
+        scripts += parsed.len();
+        with_bytecode += parsed
+            .iter()
+            .filter(|script| !script.bytecode.is_empty())
+            .count();
+        let Ok(map) = TREOVL::engine::assets::world::map::parse_omp_map_model(&bytes) else {
+            continue;
+        };
+        let laid = TREOVL::engine::assets::world::map::stage_scripts(&map, &Default::default());
+        stages += laid.len();
+        stage_pieces += laid.iter().map(|stage| stage.pieces.len()).sum::<usize>();
+    }
+    println!(
+        "scripts: {scripts} ({with_bytecode} with bytecode), stage scripts: {stages} ({stage_pieces} pieces)"
+    );
+    assert!(scripts > 0, "no map script parsed");
+    assert!(with_bytecode > 0, "no script carried Lua byte code");
+    assert!(stages > 0, "no stage script found in the sampled maps");
 }
 
 #[test]

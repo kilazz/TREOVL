@@ -996,6 +996,8 @@ fn water_part(
         .iter()
         .map(|channel| (channel.clamp(0.0, 1.0) * 255.0) as u8)
         .collect();
+    // One ripple repeat every four world units, like the terrain ground span.
+    let repeats = ((x1 - x0).max(1.0) / 4.0, (z1 - z0).max(1.0) / 4.0);
     let mesh = RenderSubmesh {
         name: "Water".into(),
         rest_positions: positions,
@@ -1023,9 +1025,18 @@ fn water_part(
         indices: vec![0, 1, 2, 1, 3, 2],
         uvs: vec![
             Vector2 { x: 0.0, y: 0.0 },
-            Vector2 { x: 1.0, y: 0.0 },
-            Vector2 { x: 0.0, y: 1.0 },
-            Vector2 { x: 1.0, y: 1.0 },
+            Vector2 {
+                x: repeats.0,
+                y: 0.0,
+            },
+            Vector2 {
+                x: 0.0,
+                y: repeats.1,
+            },
+            Vector2 {
+                x: repeats.0,
+                y: repeats.1,
+            },
         ],
         texture: Some(std::sync::Arc::new((1, 1, rgba))),
         normal_texture: None,
@@ -1043,6 +1054,7 @@ fn water_part(
     let mut water = crate::scene::LevelPart::new("Water".into(), mesh, bounds, 0);
     water.detail = format!("Water | level {level:.2}");
     water.blend = true;
+    water.water = true;
     water
 }
 
@@ -1138,7 +1150,8 @@ impl App {
                     }
                 };
                 // Layers of the map in file order (contiguous), for the GRP
-                // visibility toggles. A freshly opened level shows every layer.
+                // visibility toggles. A freshly opened level shows every layer
+                // except those the map's DEFAULT state switches off.
                 {
                     let mut group_names: Vec<String> = Vec::new();
                     for inst in &instances {
@@ -1150,6 +1163,33 @@ impl App {
                     }
                     self.viewport.level_groups = group_names;
                     self.viewport.hidden_groups.clear();
+                    let states = treovl_core::engine::assets::world::map::parse_map_states(&bytes);
+                    if let Some(default) = states
+                        .iter()
+                        .find(|state| state.name.eq_ignore_ascii_case("default"))
+                    {
+                        for layer in &default.layers {
+                            if layer.group_name().eq_ignore_ascii_case("BASE") {
+                                continue;
+                            }
+                            match layer.value {
+                                0 => {
+                                    self.viewport
+                                        .hidden_groups
+                                        .insert(layer.group_name().to_string());
+                                }
+                                1 => {
+                                    self.viewport.hidden_groups.remove(layer.group_name());
+                                }
+                                _ => {}
+                            }
+                        }
+                        level_log(&format!(
+                            "MAP_STATE_DEFAULT layers={} hidden={}",
+                            default.layers.len(),
+                            self.viewport.hidden_groups.len()
+                        ));
+                    }
                 }
                 let mut lights: Vec<crate::scene::LevelLight> = instances
                     .iter()
@@ -1239,6 +1279,64 @@ impl App {
                 let template_labels = &template_catalog.labels;
                 let template_kinds = &template_catalog.kinds;
                 let template_asset_paths = &template_catalog.asset_paths;
+                // Environment influencer zones: entities whose template is an
+                // influencer, with the preset each one switches to.
+                let mut zones: Vec<crate::scene::LevelZone> = Vec::new();
+                if !template_catalog.environment_influencers.is_empty() {
+                    let mut preset_cache: std::collections::HashMap<
+                        u32,
+                        Option<crate::scene::LevelEnvironment>,
+                    > = std::collections::HashMap::new();
+                    for inst in &instances {
+                        let Some(template_id) = inst.template_id else {
+                            continue;
+                        };
+                        let Some(&environment_id) =
+                            template_catalog.environment_influencers.get(&template_id)
+                        else {
+                            continue;
+                        };
+                        let mut zone = crate::scene::LevelZone {
+                            position: inst.position,
+                            range_start: inst.zone_range.map(|r| r[0]).unwrap_or(0.0),
+                            range_end: inst.zone_range.map(|r| r[1]).unwrap_or(0.0),
+                            environment: None,
+                        };
+                        if environment_id != 0 {
+                            let cached = preset_cache.entry(environment_id).or_insert_with(|| {
+                                let path =
+                                    template_catalog.environment_presets.get(&environment_id)?;
+                                let bytes = std::fs::read(path).ok()?;
+                                let (type_id, fields) =
+                                    treovl_core::engine::assets::parse_typed_container(&bytes)
+                                        .ok()?;
+                                if type_id != 0x0400_0083 {
+                                    return None;
+                                }
+                                Some(crate::scene::LevelEnvironment::from_preset(
+                                    &treovl_core::engine::assets::world::map::preset_of(&fields),
+                                ))
+                            });
+                            zone.environment = cached.clone();
+                        }
+                        if let Some(environment) = &zone.environment
+                            && zone.range_start == 0.0
+                            && zone.range_end == 0.0
+                        {
+                            zone.range_start = environment.range[0];
+                            zone.range_end = environment.range[1];
+                        }
+                        zones.push(zone);
+                    }
+                    level_log(&format!(
+                        "ENV_ZONES zones={} with_preset={}",
+                        zones.len(),
+                        zones
+                            .iter()
+                            .filter(|zone| zone.environment.is_some())
+                            .count()
+                    ));
+                }
                 for inst in &instances {
                     if inst
                         .template_ref
@@ -1268,7 +1366,7 @@ impl App {
                 let palette_name = omp_pkg
                     .as_ref()
                     .and_then(|pkg| pkg.environment.terrain_textures.clone());
-                let level_environment = omp_pkg
+                let mut level_environment = omp_pkg
                     .as_ref()
                     .and_then(|pkg| {
                         // Item 28 is the map's own preset; item 27 is the
@@ -1308,6 +1406,39 @@ impl App {
                 if level_environment.is_none() {
                     level_log("ENV_PRESET_MISS");
                 }
+                // Stored water surface of the map (field 36), for the
+                // underwater fog of the viewport.
+                let stored_water_level = omp_pkg.as_ref().and_then(|pkg| {
+                    let (_, elements) =
+                        treovl_core::engine::assets::parse_chunk_elements(&pkg.raw_payload).ok()?;
+                    let (_, terrain) = elements.iter().find(|(id, _)| *id == 20)?;
+                    let (_, inner) =
+                        treovl_core::engine::assets::parse_chunk_elements(terrain).ok()?;
+                    let (_, data) = inner.iter().find(|(id, _)| *id == 36)?;
+                    data.get(0..4)
+                        .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                });
+                if let Some(environment) = level_environment.as_mut() {
+                    environment.water_level = stored_water_level;
+                }
+                // The preset's avatar light shines on the player start.
+                if let Some((colour, radius)) =
+                    level_environment.as_ref().and_then(|env| env.avatar_light)
+                {
+                    let at = instances
+                        .iter()
+                        .find(|inst| inst.name.to_ascii_uppercase().contains("PLAYER"))
+                        .map(|inst| inst.position)
+                        .or_else(|| omp_pkg.as_ref().and_then(|pkg| pkg.manifest.player_spawn));
+                    if let Some(at) = at {
+                        lights.push(crate::scene::LevelLight {
+                            position: at,
+                            color: colour,
+                            radius,
+                            intensity: 1.0,
+                        });
+                    }
+                }
                 let terrain_loaded = terrain_part(
                     &bytes,
                     &self.asset_library,
@@ -1338,6 +1469,35 @@ impl App {
                 let mut actor_parts = 0usize;
                 let mut animated_parts = 0usize;
                 let mut missing_details: Vec<String> = Vec::new();
+                // Structure states a stage script can show: their models are
+                // preloaded so a stage switch only toggles visibility.
+                let stage_states: std::collections::HashMap<u32, std::collections::BTreeSet<i32>> = {
+                    let mut out: std::collections::HashMap<u32, std::collections::BTreeSet<i32>> =
+                        std::collections::HashMap::new();
+                    if let Ok(map) =
+                        treovl_core::engine::assets::world::map::parse_omp_map_model(&bytes)
+                    {
+                        let ints = Default::default();
+                        for stage in
+                            treovl_core::engine::assets::world::map::stage_scripts(&map, &ints)
+                        {
+                            if let Ok(states) =
+                                treovl_core::engine::assets::world::map::stage_states(
+                                    &map,
+                                    std::slice::from_ref(&stage.name),
+                                    &ints,
+                                )
+                            {
+                                for (id, piece) in states.pieces {
+                                    out.entry(id).or_default().insert(piece.state);
+                                }
+                            }
+                        }
+                    }
+                    out
+                };
+                let mut stage_available: std::collections::HashSet<(u32, i32)> =
+                    std::collections::HashSet::new();
                 for inst in &instances {
                     processed += 1;
                     let template_label = inst
@@ -1351,16 +1511,20 @@ impl App {
                     // The template record is the authoritative description of
                     // the placed object: its model link and its scale range.
                     let template_record = inst.template_id.and_then(|id| template_records.get(&id));
-                    let template_model = template_record.and_then(|record| {
-                        record.model_refs.iter().find_map(|chunk| {
+                    // A stage script may show a structure in another state,
+                    // whose model link replaces the template's default model.
+                    // The default part always shows the template model; the
+                    // state parts are preloaded below and toggled live.
+                    let template_model = template_record
+                        .and_then(|record| record.model_of_state(None))
+                        .and_then(|chunk| {
                             self.asset_library
                                 .resolve_identity(chunk)
                                 .filter(|asset| {
                                     asset.kind == treovl_core::engine::project::LibraryKind::Mesh
                                 })
                                 .map(|asset| asset.chunk_path.clone())
-                        })
-                    });
+                        });
                     let scale = template_record
                         .map(|record| {
                             treovl_core::engine::assets::world::map::placement::instance_scale(
@@ -1598,7 +1762,57 @@ impl App {
                     };
                     part.position = inst.position;
                     part.group = inst.group_name.clone().unwrap_or_default();
+                    part.entity_id = Some(inst.id);
                     parts.push(part);
+                    // Preload the state models a stage can show for this
+                    // entity, hidden until the stage selects them.
+                    if let Some(states) = stage_states.get(&inst.id) {
+                        for state in states {
+                            let Some(model) = template_record
+                                .and_then(|record| record.model_of_state(Some(*state)))
+                            else {
+                                continue;
+                            };
+                            let Some(asset) =
+                                self.asset_library.resolve_identity(model).filter(|asset| {
+                                    asset.kind == treovl_core::engine::project::LibraryKind::Mesh
+                                })
+                            else {
+                                continue;
+                            };
+                            let Ok(state_bytes) = std::fs::read(&asset.chunk_path) else {
+                                continue;
+                            };
+                            let state_stem = stem_for_path(&asset.chunk_path);
+                            let state_project = asset
+                                .chunk_path
+                                .ancestors()
+                                .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
+                                .map(|dir| dir.to_path_buf());
+                            let Some(mut state_mesh) = load_mesh_with_smart_texture(
+                                &state_bytes,
+                                &state_stem,
+                                state_project.as_deref(),
+                            ) else {
+                                continue;
+                            };
+                            bake_level_transform(&mut state_mesh, &instance_glam(inst, scale));
+                            let state_bounds = submesh_bounds(&state_mesh);
+                            let mut state_part = crate::scene::LevelPart::new(
+                                format!("{} [state {state}]", inst.name),
+                                state_mesh,
+                                state_bounds,
+                                material_id,
+                            );
+                            state_part.detail = format!("{} | state {state}", inst.category);
+                            state_part.position = inst.position;
+                            state_part.group = inst.group_name.clone().unwrap_or_default();
+                            state_part.entity_id = Some(inst.id);
+                            state_part.stage_state = Some(*state);
+                            stage_available.insert((inst.id, *state));
+                            parts.push(state_part);
+                        }
+                    }
                 }
                 let count = parts.len();
                 level_log(&format!(
@@ -1649,9 +1863,17 @@ impl App {
                 self.selected_level_part = None;
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
+                    s.set_stage_available(stage_available);
                     s.set_level_waypoints(waypoints);
                     s.set_level_lights(lights);
                     s.set_level_environment(level_environment);
+                    s.set_level_zones(zones);
+                    // The map's own camera shot (items 22..24) is the view the
+                    // maker picked; framing by bounds stays the fallback.
+                    if let Some(camera) = omp_pkg.as_ref().and_then(|pkg| pkg.camera_shot.as_ref())
+                    {
+                        s.look_through_camera(camera.position, camera.forward);
+                    }
                 }
                 self.log(format!(
                     "[+] Level instances: {count} parts ({actors_assembled} actors / {actor_parts} parts, {animated_parts} posed, {templates} template meshes, {vfx_parts_count} VFX quads), {missing} meshes unresolved ({placeholders} locators shown), {waypoint_count} waypoints, {light_count} lights, {} cutscenes, {} quests",
@@ -1703,6 +1925,13 @@ impl App {
                     }
                 }
                 self.log(format!("[*] Map state applied ({count} layers)"));
+            }
+            GuiAction::SetStagePieces { pieces } => {
+                let count = pieces.len();
+                if let Some(s) = self.scene.as_mut() {
+                    s.set_stage_pieces(pieces);
+                }
+                self.log(format!("[*] Stage applied live ({count} pieces)"));
             }
             GuiAction::LookThroughCamera { position, forward } => {
                 if let Some(s) = self.scene.as_mut() {

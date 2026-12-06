@@ -272,6 +272,10 @@ pub(crate) enum GuiAction {
     ApplyMapState {
         layers: Vec<(String, i32)>,
     },
+    /// Switch the shown structure states live (no level reload).
+    SetStagePieces {
+        pieces: std::collections::HashMap<u32, i32>,
+    },
     /// Stand the viewport camera in a cutscene camera.
     LookThroughCamera {
         position: [f32; 3],

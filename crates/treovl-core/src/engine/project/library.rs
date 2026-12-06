@@ -153,6 +153,10 @@ pub struct ObjectTemplateCatalog {
     pub asset_paths: HashMap<(u32, u32), PathBuf>,
     /// Template global id -> parsed template fields.
     pub records: HashMap<u32, TemplateRecord>,
+    /// Environment influencer template id -> environment preset global id.
+    pub environment_influencers: HashMap<u32, u32>,
+    /// Environment preset global id -> chunk path.
+    pub environment_presets: HashMap<u32, PathBuf>,
 }
 
 /// Typed index built from the whole game installation.
@@ -707,12 +711,60 @@ impl AssetLibrary {
             let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
                 continue;
             };
-            if let Ok((type_id, fields)) = parse_typed_container(&bytes)
-                && (type_id >> 16) & 0xFF == 0x46
-                && let Some(record) = parse_template_record(&fields)
-                && record.global_id != 0
-            {
-                catalog.records.entry(record.global_id).or_insert(record);
+            if let Ok((type_id, fields)) = parse_typed_container(&bytes) {
+                match type_id {
+                    // environment preset: the global id names it
+                    0x0400_0083 => {
+                        if let Some(id) = fields
+                            .iter()
+                            .find(|(id, _)| *id == 22)
+                            .and_then(|(_, data)| data.get(0..4))
+                            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                            .filter(|id| *id != 0 && *id != u32::MAX)
+                        {
+                            catalog
+                                .environment_presets
+                                .entry(id)
+                                .or_insert_with(|| asset.chunk_path.clone());
+                        }
+                    }
+                    // environment influencer: template id 22, preset id in
+                    // the link 50 -> { 19 -> id }
+                    0x0046_2103 => {
+                        let template_id = fields
+                            .iter()
+                            .find(|(id, _)| *id == 22)
+                            .and_then(|(_, data)| data.get(0..4))
+                            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                            .unwrap_or(0);
+                        let environment_id = fields
+                            .iter()
+                            .find(|(id, _)| *id == 50)
+                            .and_then(|(_, data)| {
+                                let list = treovl_base::format::list::parse_list(data, 0)?;
+                                let entry = list.find(19)?;
+                                let value = entry.data(data);
+                                value
+                                    .get(0..4)
+                                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                            })
+                            .filter(|id| *id != u32::MAX && *id != 0)
+                            .unwrap_or(0);
+                        if template_id != 0 {
+                            catalog
+                                .environment_influencers
+                                .insert(template_id, environment_id);
+                        }
+                    }
+                    _ if (type_id >> 16) & 0xFF == 0x46 => {
+                        if let Some(record) = parse_template_record(&fields)
+                            && record.global_id != 0
+                        {
+                            catalog.records.entry(record.global_id).or_insert(record);
+                        }
+                    }
+                    _ => {}
+                }
             }
             let Some(deps) = projects.get(&asset.project) else {
                 continue;

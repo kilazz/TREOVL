@@ -64,9 +64,25 @@ pub struct LevelWaterLook {
 /// The environment preset of a loaded level, applied to the viewport.
 #[derive(Debug, Clone, Default)]
 pub struct LevelEnvironment {
-    /// Directional lights, ambient, fog and clear colour.
+    /// Directional lights, ambient, fog, sky and clear colour.
     pub lighting: treovl_render::SceneLighting,
     pub water: Option<LevelWaterLook>,
+    /// Range Start / Range End of the preset, the fallback of a zone.
+    pub range: [f32; 2],
+    /// Stored water surface of the map (field 36), for the underwater fog.
+    pub water_level: Option<f32>,
+    /// Avatar light of the preset: colour and radius, placed at the player.
+    pub avatar_light: Option<([f32; 3], f32)>,
+}
+
+/// An environment influencer zone placed on a map.
+#[derive(Debug, Clone, Default)]
+pub struct LevelZone {
+    pub position: [f32; 3],
+    pub range_start: f32,
+    pub range_end: f32,
+    /// Environment preset the zone switches to, when it resolves.
+    pub environment: Option<LevelEnvironment>,
 }
 
 fn srgb_to_linear(value: f32) -> f32 {
@@ -126,6 +142,8 @@ impl LevelEnvironment {
                 1.0,
             ];
         }
+        lighting.sun_color = environment_light_colour(preset.sun_colour);
+        lighting.glare = preset.glare_additive.max(0.0);
         let water = preset.has_water.then(|| LevelWaterLook {
             color: {
                 let [r, g, b] = environment_light_colour(preset.water_colour);
@@ -134,7 +152,20 @@ impl LevelEnvironment {
             specular_color: environment_light_colour(preset.water_specular_colour),
             specular_power: preset.water_specular_power,
         });
-        Self { lighting, water }
+        Self {
+            lighting,
+            water,
+            range: [preset.range_start, preset.range_end],
+            water_level: None,
+            avatar_light: (preset.avatar_light_radius > 0.0
+                && preset.avatar_light_colour.iter().any(|v| *v > 0.0))
+            .then(|| {
+                (
+                    environment_light_colour(preset.avatar_light_colour),
+                    preset.avatar_light_radius,
+                )
+            }),
+        }
     }
 }
 
@@ -162,6 +193,12 @@ pub struct LevelPart {
     pub group: String,
     /// Draw after the opaque pass with alpha blending (water).
     pub blend: bool,
+    /// Draw with the animated water shader.
+    pub water: bool,
+    /// Entity this part was built from, for stage-driven state parts.
+    pub entity_id: Option<u32>,
+    /// Structure state this part shows; None is the template's default model.
+    pub stage_state: Option<i32>,
     /// VFX emitters are animated by the renderer's particle pass.
     pub vfx: Option<VfxEmitterData>,
 }
@@ -187,6 +224,9 @@ impl LevelPart {
             vfx: None,
             group: String::new(),
             blend: false,
+            water: false,
+            entity_id: None,
+            stage_state: None,
         }
     }
 }
@@ -282,6 +322,14 @@ pub struct SceneRenderer {
     level_lights: Vec<LevelLight>,
     /// Environment preset of the loaded `.omp`, when one resolves.
     level_environment: Option<LevelEnvironment>,
+    /// Environment influencer zones of the loaded `.omp`.
+    level_zones: Vec<LevelZone>,
+    /// Seconds accumulated while the viewport redrew, for animated water.
+    water_time: f32,
+    /// Stage state per entity id, switched live from the Map panel.
+    stage_pieces: std::collections::HashMap<u32, i32>,
+    /// (entity, state) pairs a loaded state part exists for.
+    stage_available: std::collections::HashSet<(u32, i32)>,
     show_collision: bool,
     selected: bool,
     /// True when GPU framebuffer must be regenerated (the renderer does a
@@ -389,6 +437,10 @@ impl SceneRenderer {
             level_waypoints: Vec::new(),
             level_lights: Vec::new(),
             level_environment: None,
+            level_zones: Vec::new(),
+            water_time: 0.0,
+            stage_pieces: std::collections::HashMap::new(),
+            stage_available: std::collections::HashSet::new(),
             show_collision: false,
             selected: false,
             dirty: true,

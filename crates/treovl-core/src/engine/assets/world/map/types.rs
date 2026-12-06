@@ -170,6 +170,9 @@ pub struct OmpSpawner {
     /// Field 3080: the point light block.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<MapPointLight>,
+    /// Fields 63/64 of an environment zone: inner and outer radius.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone_range: Option<[f32; 2]>,
 }
 
 impl OmpSpawner {
@@ -238,6 +241,9 @@ pub struct MapInstance {
     /// Field 3080: the point light block.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<MapPointLight>,
+    /// Fields 63/64 of an environment zone: inner and outer radius.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone_range: Option<[f32; 2]>,
     /// Uniform scale from the template range and the placement seed.
     #[serde(default = "unit_scale")]
     pub scale: f32,
@@ -324,6 +330,15 @@ pub struct QuestConditionJson {
     pub event_tag: Option<String>,
 }
 
+/// One camera shot of a map: main list items 22 (position), 23 (forward) and
+/// 24 (up), the view the map maker picked in the editor.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct MapCameraShot {
+    pub position: [f32; 3],
+    pub forward: [f32; 3],
+    pub up: [f32; 3],
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct OmpLevelManifest {
     pub map_name: String,
@@ -367,4 +382,6 @@ pub struct ParsedOmpPackage {
     pub quests: Vec<QuestConditionJson>,
     pub environment: OmpEnvironment,
     pub raw_payload: Vec<u8>,
+    /// Main items 22..24: the map's own camera shot.
+    pub camera_shot: Option<MapCameraShot>,
 }

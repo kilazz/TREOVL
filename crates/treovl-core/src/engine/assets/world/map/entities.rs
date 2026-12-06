@@ -303,6 +303,7 @@ fn parse_entity_record(
         quarter_turns,
         link_id,
         light,
+        zone_range: zone_range.map(|(start, end)| [start, end]),
     }
 }
 

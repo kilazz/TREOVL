@@ -213,8 +213,12 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            render_pass.set_pipeline(&self.pipelines.mesh_blend_pipeline);
             for dc in draw_calls.iter().filter(|dc| dc.blend && dc.textured) {
+                if dc.water {
+                    render_pass.set_pipeline(&self.pipelines.water_pipeline);
+                } else {
+                    render_pass.set_pipeline(&self.pipelines.mesh_blend_pipeline);
+                }
                 render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
                 render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
                 render_pass.set_bind_group(1, &dc.bind_group, &[]);

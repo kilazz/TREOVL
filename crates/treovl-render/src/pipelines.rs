@@ -9,6 +9,7 @@ const TERRAIN_BAKE_SRC: &str = include_str!("../shaders/terrain_bake.wgsl");
 const PARTICLE_SHADER_SRC: &str = include_str!("../shaders/particles.wgsl");
 const FLAT_SHADER_SRC: &str = include_str!("../shaders/mesh_flat.wgsl");
 const SKY_SHADER_SRC: &str = include_str!("../shaders/sky.wgsl");
+const WATER_SHADER_SRC: &str = include_str!("../shaders/water.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -66,6 +67,10 @@ pub struct SceneUniform {
     pub fog_params: [f32; 4],
     /// Sky dome: five rows of eight azimuth sectors, row 0 the horizon.
     pub sky: [[f32; 4]; 40],
+    /// rgb: sun colour, a: glare strength.
+    pub sun: [f32; 4],
+    /// x: seconds since the viewport started redrawing.
+    pub time: [f32; 4],
 }
 
 #[repr(C)]
@@ -90,6 +95,8 @@ pub struct Pipelines {
     pub mesh_blend_pipeline: wgpu::RenderPipeline,
     /// Fullscreen sky dome drawn before the geometry.
     pub sky_pipeline: wgpu::RenderPipeline,
+    /// Animated, alpha-blended water surface.
+    pub water_pipeline: wgpu::RenderPipeline,
     /// Heightfield splat: two atlas tiles blended per pixel.
     pub terrain_pipeline: wgpu::RenderPipeline,
     /// GPU tile bake from vertex colours + atlas into a diffuse texture.
@@ -958,6 +965,62 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         false,
     );
 
+    // Water: animated ripples and fresnel, alpha blended, no depth write.
+    let water_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Water Shader"),
+        source: wgpu::ShaderSource::Wgsl(WATER_SHADER_SRC.into()),
+    });
+    let water_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Water Pipeline"),
+        layout: Some(&mesh_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &water_shader,
+            entry_point: Some("vs_water"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x3,
+                    1 => Float32x3,
+                    2 => Float32x4,
+                    3 => Float32x2,
+                    4 => Uint32x4,
+                    5 => Float32x4,
+                ],
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &water_shader,
+            entry_point: Some("fs_water"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                None,
+                None,
+            ],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+
     let sky_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("TREOVL Sky Shader"),
         source: wgpu::ShaderSource::Wgsl(SKY_SHADER_SRC.into()),
@@ -1630,6 +1693,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         mesh_pipeline,
         mesh_blend_pipeline,
         sky_pipeline,
+        water_pipeline,
         terrain_pipeline,
         terrain_bake_pipeline,
         terrain_bake_layout,
@@ -1962,7 +2026,7 @@ impl Pipelines {
 mod shader_tests {
     use super::{
         FLAT_SHADER_SRC, SHADER_SRC, SKY_SHADER_SRC, SceneUniform, TERRAIN_BAKE_SRC,
-        TERRAIN_SHADER_SRC,
+        TERRAIN_SHADER_SRC, WATER_SHADER_SRC,
     };
     fn validate(src: &str, name: &str) {
         let module = wgpu::naga::front::wgsl::parse_str(src)
@@ -1985,7 +2049,8 @@ mod shader_tests {
         assert_eq!(std::mem::offset_of!(SceneUniform, lightmap_extra), 624);
         assert_eq!(std::mem::offset_of!(SceneUniform, light0_dir), 704);
         assert_eq!(std::mem::offset_of!(SceneUniform, sky), 816);
-        assert_eq!(std::mem::size_of::<SceneUniform>(), 1456);
+        assert_eq!(std::mem::offset_of!(SceneUniform, sun), 1456);
+        assert_eq!(std::mem::size_of::<SceneUniform>(), 1488);
     }
 
     #[test]
@@ -1995,5 +2060,6 @@ mod shader_tests {
         validate(TERRAIN_SHADER_SRC, "terrain.wgsl");
         validate(TERRAIN_BAKE_SRC, "terrain_bake.wgsl");
         validate(SKY_SHADER_SRC, "sky.wgsl");
+        validate(WATER_SHADER_SRC, "water.wgsl");
     }
 }

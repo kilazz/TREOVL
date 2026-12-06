@@ -181,16 +181,50 @@ Ported: minimal
 - **Cutscene cameras.** Item 102 cameras parse (id, name, position, forward,
   up) and a camera event in the Logic tab has a *Look* button that stands the
   viewport camera in it.
+- **Map camera and scripts.** Main items 22..24 are the map's own camera shot
+  (the old reader took item 24 for a waypoint list and got one bogus waypoint
+  per map), applied when a level opens. Item 25 scripts parse (732 over four
+  sampled maps, 724 with byte code) into the `Map` model.
+- **Structure states and stages.** Template field 70 entries 40..47 parse as
+  the model link of each state; the Map panel detects stage scripts (24 over
+  the same maps, 404 pieces), and applying one reloads the level with each
+  piece in its stage state.
+- **Environment zones.** Influencer templates and preset chunks are indexed
+  in the template catalogue (128 shipped zone entities, every one with a
+  resolved preset); zones draw as rings and the innermost zone containing the
+  camera overrides the map's lighting.
+- **Terrain point lights.** The terrain shader sums the level point lights
+  with the same falloff as the mesh shader.
+- **Water detail.** Below the stored water level the scene fogs to the water
+  colour, and water spans a four-unit texture repeat.
+- **Animated water pass.** Water parts draw with their own shader: crossing
+  wave trains over the world position advance with the viewport clock, with
+  fresnel opacity, a sun highlight and the scene fog.
+- **Sky sun, clouds and stars.** The sun disc and halo use the preset's sun
+  colour and glare around the first light direction; clouds are a projected
+  fbm and stars a hashed sparkle faded in on a dark sky.
+- **Live structure states.** Stage-referenced state models are preloaded at
+  level load; applying a stage in the Map panel now toggles their visibility
+  instead of reloading the level.
+- **DEFAULT map state** is applied to the layer switches when a level opens.
+- **Avatar light and glare.** The preset's avatar light becomes a point light
+  on the player start, glare drives the sun halo.
 
 ## Still not ported
 
-- Structure states (template field 70 entries 40..47) and the stage scripts
-  that switch them; `stage.rs` is ported but dormant.
-- Environment influencer zones (parsed in core, not shown or activated).
-- The map's own camera (main items 22..24) as the opening view: a level is
-  framed from its bounds instead.
-- Water-basin quads use the stored bed level; the game's runtime water
-  surface is not recovered beyond that heuristic.
+- Continuous water animation: the water clock only advances while the
+  viewport redraws (camera moves, timeline plays); an idle viewport stays
+  still, as before.
+- Sky extras are approximations: the sun is a disc around the first light
+  direction, clouds are procedural noise and stars a hashed sparkle - not
+  the game's cloud layers.
+- Structure state parts are preloaded only for states a stage script names;
+  a state no stage sets has no loaded model.
+- The avatar light sits on the player start instead of a moving avatar, and
+  environment zones switch by camera proximity rather than the game's runtime
+  logic.
+- The DEFAULT map state is applied when a level opens, but other map states
+  only through the Map panel.
 
 ## Not ported (historical)
 

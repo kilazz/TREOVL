@@ -138,6 +138,45 @@ impl SceneRenderer {
                 });
             }
         }
+        // Environment influencer zones: a ring at the outer radius and a
+        // fainter one at the inner radius.
+        const RING_SEGMENTS: usize = 48;
+        let mut ring = |centre: [f32; 3], radius: f32, color: [f32; 4]| {
+            if radius <= 0.0 {
+                return;
+            }
+            for segment in 0..RING_SEGMENTS {
+                let a0 = segment as f32 / RING_SEGMENTS as f32 * std::f32::consts::TAU;
+                let a1 = (segment + 1) as f32 / RING_SEGMENTS as f32 * std::f32::consts::TAU;
+                let p0 = [
+                    centre[0] + a0.cos() * radius,
+                    centre[1],
+                    centre[2] + a0.sin() * radius,
+                ];
+                let p1 = [
+                    centre[0] + a1.cos() * radius,
+                    centre[1],
+                    centre[2] + a1.sin() * radius,
+                ];
+                lines.push(GridVertex {
+                    position: p0,
+                    color,
+                });
+                lines.push(GridVertex {
+                    position: p1,
+                    color,
+                });
+            }
+        };
+        for zone in &self.level_zones {
+            let color = if zone.environment.is_some() {
+                [0.35, 0.8, 1.0, 0.85]
+            } else {
+                [0.7, 0.6, 0.3, 0.6]
+            };
+            ring(zone.position, zone.range_end, color);
+            ring(zone.position, zone.range_start, [0.25, 0.5, 0.7, 0.45]);
+        }
         lines
     }
 
@@ -228,8 +267,8 @@ impl SceneRenderer {
                 let mut lights = [treovl_render::PointLight::default(); 8];
                 // The level can hold thousands of lights; the game lights the
                 // terrain with the ones nearest the view, so sort by distance
-                // to the camera target and upload the eight closest.
-                let eye = self.camera_target();
+                // to the camera eye and upload the eight closest.
+                let eye = self.camera_eye();
                 let mut sorted: Vec<&crate::scene::LevelLight> = self.level_lights.iter().collect();
                 sorted.sort_by(|a, b| {
                     let da: f32 = (0..3).map(|k| (a.position[k] - eye[k]).powi(2)).sum();
@@ -277,11 +316,28 @@ impl SceneRenderer {
                 self.tile_debug[5],
                 0.0,
             ],
-            lighting: self
-                .level_environment
-                .as_ref()
-                .map(|environment| environment.lighting)
-                .unwrap_or_default(),
+            lighting: {
+                let active = self.active_environment();
+                let mut lighting = active
+                    .map(|environment| environment.lighting)
+                    .unwrap_or_default();
+                // Underwater: below the stored surface the scene fogs to the
+                // water colour instead of the preset's open-air fog.
+                if let Some(level) = active.and_then(|environment| environment.water_level)
+                    && self.camera_eye()[1] < level
+                {
+                    let water = active
+                        .and_then(|environment| environment.water)
+                        .map(|water| water.color)
+                        .unwrap_or([0.2, 0.4, 0.5, 1.0]);
+                    lighting.fog_color = [water[0], water[1], water[2]];
+                    lighting.fog_start = 0.0;
+                    lighting.fog_end = 60.0;
+                    lighting.background = [water[0], water[1], water[2]];
+                }
+                lighting
+            },
+            time: self.water_time,
         }
     }
 }

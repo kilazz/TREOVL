@@ -460,6 +460,12 @@ pub(crate) struct MapEditorState {
     pub(crate) states: Vec<treovl_core::engine::assets::map::MapState>,
     /// Selected entry of `states`, applied to the viewport layer switches.
     pub(crate) state_index: usize,
+    /// Stage scripts of the map's Lua (scripts that set pieces to constants).
+    pub(crate) stages: Vec<treovl_core::engine::assets::map::ScriptStates>,
+    /// Stage scripts checked in the panel.
+    pub(crate) checked_stages: Vec<String>,
+    /// Laid stage state per entity id, applied when the level loads.
+    pub(crate) stage_pieces: std::collections::HashMap<u32, i32>,
 }
 
 /// Editor state for the CE-style Material Editor panel.

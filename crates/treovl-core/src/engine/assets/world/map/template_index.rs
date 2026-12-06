@@ -88,6 +88,8 @@ pub struct TemplateRecord {
     pub name: String,
     pub global_id: u32,
     pub model_refs: Vec<String>,
+    /// Field 70 entries 40..47: the model link of each structure/prop state.
+    pub states: Vec<(String, String)>,
     pub view_distance: f32,
     pub fade_distance: f32,
     pub scale_min: f32,
@@ -95,7 +97,19 @@ pub struct TemplateRecord {
     pub state_count: usize,
 }
 
-use crate::engine::assets::parse_typed_container;
+impl TemplateRecord {
+    /// The model chunk a piece shows in `state`: the state's own link when it
+    /// has one, else the template model.
+    pub fn model_of_state(&self, state: Option<i32>) -> Option<&str> {
+        if let Some(state) = state
+            && let Some((chunk, _)) = self.states.get(state.max(0) as usize)
+            && !chunk.is_empty()
+        {
+            return Some(chunk);
+        }
+        self.model_refs.first().map(String::as_str)
+    }
+}
 
 fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
     if off + 4 > bytes.len() {
@@ -155,8 +169,41 @@ pub fn parse_template_record(fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord
                 }
             }
             template_field::STATES => {
-                if let Ok((_, sf)) = parse_typed_container(data) {
-                    tr.state_count = sf.len();
+                // 40..47: one model link {20 chunk, 21 name} per state. A
+                // light template keeps its light block here instead, which
+                // has none of those entry ids and leaves the list empty.
+                if let Some(list) = treovl_base::format::list::parse_list(data, 0) {
+                    for index in 0..8u32 {
+                        let state = list
+                            .find(template_field::FIRST_STATE + index)
+                            .and_then(|entry| {
+                                let link = treovl_base::format::list::parse_list_at(
+                                    data,
+                                    entry.offset,
+                                    entry.end,
+                                )?;
+                                let chunk = link
+                                    .find(20)
+                                    .and_then(|e| {
+                                        treovl_base::format::list::entry_string(e.data(data))
+                                    })
+                                    .unwrap_or_default();
+                                let name = link
+                                    .find(21)
+                                    .and_then(|e| {
+                                        treovl_base::format::list::entry_string(e.data(data))
+                                    })
+                                    .unwrap_or_default();
+                                Some((chunk, name))
+                            })
+                            .unwrap_or_default();
+                        tr.states.push(state);
+                    }
+                    tr.state_count = tr
+                        .states
+                        .iter()
+                        .filter(|(chunk, name)| !chunk.is_empty() || !name.is_empty())
+                        .count();
                 }
             }
             _ => {}
@@ -213,6 +260,34 @@ mod tests {
         assert_eq!(r.fade_distance, 200.0);
         assert_eq!(r.scale_min, 0.5);
         assert_eq!(r.scale_max, 2.0);
+    }
+
+    #[test]
+    fn parses_state_model_links() {
+        use crate::engine::assets::build_chunk_from_elements;
+        let link = |name: &str| {
+            let mut chunk = (name.len() as u32).to_le_bytes().to_vec();
+            chunk.extend_from_slice(name.as_bytes());
+            build_chunk_from_elements(false, &[(20, chunk.clone()), (21, chunk)])
+        };
+        let states = build_chunk_from_elements(
+            false,
+            &[
+                (40, link("STATE0")),
+                (41, link("STATE1")),
+                (42, link("STATE2")),
+            ],
+        );
+        let fields = vec![
+            (20u32, b"MODELS\\WALL".to_vec()),
+            (22, 5u32.to_le_bytes().to_vec()),
+            (70, states),
+        ];
+        let record = parse_template_record(&fields).expect("record");
+        assert_eq!(record.states.len(), 8);
+        assert_eq!(record.state_count, 3);
+        assert_eq!(record.model_of_state(Some(1)), Some("STATE1"));
+        assert_eq!(record.model_of_state(Some(7)), None);
     }
 
     #[test]

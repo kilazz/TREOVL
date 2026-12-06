@@ -159,6 +159,7 @@ mod geometry_palette_tests {
             tile_debug0: [0.0; 4],
             tile_debug1: [0.0; 4],
             lighting: crate::SceneLighting::default(),
+            time: 0.0,
         }
     }
 
@@ -253,6 +254,7 @@ mod geometry_palette_tests {
             normal_texture: None,
             mask_texture: None,
             blend: false,
+            water: false,
         };
         let camera = crate::ViewportCamera {
             lighting_mode: 2, // Unlit: the palette result is visible directly.
@@ -417,6 +419,8 @@ pub struct RenderOptions {
     pub tile_debug1: [f32; 4],
     /// Directional lights, ambient, fog and background of the scene.
     pub lighting: SceneLighting,
+    /// Seconds since the viewport started redrawing, for animated surfaces.
+    pub time: f32,
 }
 
 /// One point light from a level marker.
@@ -453,6 +457,10 @@ pub struct SceneLighting {
     pub sky: [[f32; 4]; 40],
     /// Draw the sky dome behind the geometry.
     pub sky_enabled: bool,
+    /// Sun disc colour of the sky.
+    pub sun_color: [f32; 3],
+    /// Additive glare strength; zero draws no sun.
+    pub glare: f32,
 }
 
 impl Default for SceneLighting {
@@ -469,6 +477,8 @@ impl Default for SceneLighting {
             background: [0.11, 0.11, 0.13],
             sky: [[0.0; 4]; 40],
             sky_enabled: false,
+            sun_color: [1.0, 0.95, 0.8],
+            glare: 0.0,
         }
     }
 }
@@ -572,6 +582,8 @@ pub struct SubmeshDrawData<'a> {
     pub mask_texture: Option<TextureData<'a>>,
     /// Draw with alpha blending after the opaque pass (water, decals).
     pub blend: bool,
+    /// Draw with the animated water shader instead of the mesh shader.
+    pub water: bool,
 }
 
 struct CachedSubmeshBuffers {
@@ -652,6 +664,8 @@ struct PreparedDrawCall {
     terrain: bool,
     /// Draw after the opaque pass with alpha blending and no depth write.
     blend: bool,
+    /// Use the animated water shader for this call.
+    water: bool,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,

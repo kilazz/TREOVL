@@ -910,6 +910,7 @@ impl App {
             GuiAction::LoadLevel { .. }
             | GuiAction::UnpackLevelDependencies { .. }
             | GuiAction::ApplyMapState { .. }
+            | GuiAction::SetStagePieces { .. }
             | GuiAction::LookThroughCamera { .. }
             | GuiAction::ClearLevel => self.handle_level_action(action),
             GuiAction::LoadCollision { .. }

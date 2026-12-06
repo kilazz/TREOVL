@@ -6,6 +6,7 @@ use super::cutscenes::*;
 use super::entities::*;
 use super::model::*;
 use super::quests::*;
+use super::script_index::parse_map_scripts;
 use super::types::*;
 use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
 use crate::engine::format::{parse_raw_container_table, read_length_prefixed_string};
@@ -89,7 +90,10 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
     let mut map_name = String::new();
     let mut player_spawn = None;
     let mut spawners = Vec::new();
-    let mut waypoints = Vec::new();
+    let waypoints = Vec::new();
+    let mut camera_position = None;
+    let mut camera_forward = None;
+    let mut camera_up = None;
 
     if let Some(pos) = payload.windows(4).position(|w| w == b"The ")
         && let Some(title) = read_length_prefixed_string(&payload[pos - 4..])
@@ -110,46 +114,30 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
                     p_cur.read_f32::<LittleEndian>(),
                 ) {
                     player_spawn = Some([x, y, z]);
+                    camera_position = Some([x, y, z]);
                 }
             }
-            24 => {
-                if let Ok((_, wp_table)) = parse_chunk_elements(chunk) {
-                    for (wid, wchunk) in wp_table {
-                        if wchunk.len() >= 12 {
-                            let mut w_cur = Cursor::new(&wchunk[0..12]);
-                            if let (Ok(x), Ok(y), Ok(z)) = (
-                                w_cur.read_f32::<LittleEndian>(),
-                                w_cur.read_f32::<LittleEndian>(),
-                                w_cur.read_f32::<LittleEndian>(),
-                            ) && x.is_finite()
-                                && y.is_finite()
-                                && z.is_finite()
-                            {
-                                waypoints.push(MapWaypoint {
-                                    name: format!("Waypoint_{}", wid),
-                                    position: Vector3 { x, y, z },
-                                });
-                            }
-                        }
-                    }
-                } else if chunk.len() >= 12 {
-                    let mut w_cur = Cursor::new(chunk);
-                    let count = chunk.len() / 12;
-                    for wid in 0..count {
-                        if let (Ok(x), Ok(y), Ok(z)) = (
-                            w_cur.read_f32::<LittleEndian>(),
-                            w_cur.read_f32::<LittleEndian>(),
-                            w_cur.read_f32::<LittleEndian>(),
-                        ) && x.is_finite()
-                            && y.is_finite()
-                            && z.is_finite()
-                        {
-                            waypoints.push(MapWaypoint {
-                                name: format!("Waypoint_{}", wid),
-                                position: Vector3 { x, y, z },
-                            });
-                        }
-                    }
+            23 if chunk.len() >= 12 => {
+                let mut p_cur = Cursor::new(&chunk[0..12]);
+                if let (Ok(x), Ok(y), Ok(z)) = (
+                    p_cur.read_f32::<LittleEndian>(),
+                    p_cur.read_f32::<LittleEndian>(),
+                    p_cur.read_f32::<LittleEndian>(),
+                ) {
+                    camera_forward = Some([x, y, z]);
+                }
+            }
+            24 if chunk.len() >= 12 => {
+                // Main item 24 is the camera up vector (TowerHeart
+                // kCameraUp), not a waypoint list: the old reader treated its
+                // twelve bytes as one waypoint on every map.
+                let mut p_cur = Cursor::new(&chunk[0..12]);
+                if let (Ok(x), Ok(y), Ok(z)) = (
+                    p_cur.read_f32::<LittleEndian>(),
+                    p_cur.read_f32::<LittleEndian>(),
+                    p_cur.read_f32::<LittleEndian>(),
+                ) {
+                    camera_up = Some([x, y, z]);
                 }
             }
             34 if map_name.is_empty() => {
@@ -170,6 +158,15 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
     {
         player_spawn = Some(p1.position);
     }
+
+    let camera_shot = match (camera_position, camera_forward) {
+        (Some(position), Some(forward)) => Some(MapCameraShot {
+            position,
+            forward,
+            up: camera_up.unwrap_or([0.0, 1.0, 0.0]),
+        }),
+        _ => None,
+    };
 
     let cutscenes = extract_all_cutscenes(payload);
     let quests = extract_quest_logic(payload);
@@ -274,6 +271,7 @@ pub fn parse_omp_package(data: &[u8]) -> Result<ParsedOmpPackage> {
         quests,
         environment,
         raw_payload: payload.to_vec(),
+        camera_shot,
     })
 }
 
@@ -329,6 +327,7 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             quarter_turns: s.quarter_turns,
             link_id: s.link_id,
             light: s.light,
+            zone_range: s.zone_range,
             scale: 1.0,
         })
         .collect())
@@ -402,7 +401,10 @@ pub fn omp_item_chunk(data: &[u8], item: u32) -> Option<Vec<u8>> {
 /// keeping the object groups (layers) of the file.
 pub fn parse_omp_map_model(chunk_data: &[u8]) -> Result<Map> {
     let omp_groups = parse_omp_groups(chunk_data);
-    let mut map = Map::default();
+    let mut map = Map {
+        scripts: parse_map_scripts(chunk_data),
+        ..Default::default()
+    };
     for omp_group in omp_groups {
         let mut group = EntityGroup {
             name: omp_group.name,
