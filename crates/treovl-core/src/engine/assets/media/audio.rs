@@ -221,6 +221,87 @@ pub fn encode_wav(clip: &AudioClip) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Record class of sound effects `(0,0,161,0)`. TowerHeart
+/// `audio::recordClass::kSoundEffect`.
+pub const SOUND_EFFECT_CLASS: u32 = 0x00A1_0000;
+
+/// A sound effect record taken apart. TowerHeart `audio::SoundEffect`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SoundEffect {
+    pub chunk: String,
+    pub name: String,
+    pub source_name: String,
+    pub format: Option<i32>,
+    pub extra: Option<i32>,
+    pub container: AudioContainer,
+    /// The audio file stored in field 1 / field 31.
+    pub data: Vec<u8>,
+}
+
+fn read_i32(data: &[u8]) -> Option<i32> {
+    data.get(..4).and_then(|s| s.try_into().ok()).map(i32::from_le_bytes)
+}
+
+/// Read a sound effect record `(0,0,161,0)`. `pack_data` is the pack buffer
+/// used for reference checks; `chunk`/`name` come from the pack index.
+/// TowerHeart `audio::soundEffectData`.
+pub fn sound_effect_data(
+    _pack_data: &[u8],
+    record: &crate::engine::assets::logic::effect::PackRecord,
+    chunk: &str,
+) -> Result<SoundEffect> {
+    use crate::engine::assets::parse_chunk_elements;
+    use crate::engine::format::read_length_prefixed_string;
+    if record.class != SOUND_EFFECT_CLASS {
+        bail!("not a sound effect record: {chunk}");
+    }
+    let (class, fields) = parse_typed_container(&record.blob)?;
+    if class != SOUND_EFFECT_CLASS {
+        bail!("not a sound effect record: {chunk}");
+    }
+    let find = |id: u32| fields.iter().find(|(key, _)| *key == id).map(|(_, value)| value.as_slice());
+    let mut sound = SoundEffect {
+        chunk: chunk.to_string(),
+        name: record.name.clone(),
+        ..Default::default()
+    };
+    if let Some(entry) = find(100) {
+        sound.source_name = read_length_prefixed_string(entry).unwrap_or_default();
+    }
+    sound.format = find(101).and_then(read_i32);
+    sound.extra = find(104).and_then(read_i32);
+    let payload = find(1).ok_or_else(|| anyhow::anyhow!("sound effect record without the payload field: {chunk}"))?;
+    let (_, inner) = parse_chunk_elements(payload)?;
+    let inner_find = |id: u32| inner.iter().find(|(key, _)| *key == id).map(|(_, value)| value.as_slice());
+    let size_entry = inner_find(30).ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
+    let data_entry = inner_find(31).ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
+    let declared = read_i32(size_entry).unwrap_or(-1);
+    if declared < 0 || declared as usize != data_entry.len() {
+        bail!(
+            "audio data of {chunk} is {} bytes, the record declares {declared}",
+            data_entry.len()
+        );
+    }
+    sound.data = data_entry.to_vec();
+    sound.container = container_of(&sound.data);
+    Ok(sound)
+}
+
+/// Voice lines of a minion voice pack: sound effect records, one per line.
+/// TowerHeart `audio::listVoicePack`.
+pub fn list_voice_pack(pack_data: &[u8]) -> Result<Vec<SoundEffect>> {
+    let records = crate::engine::assets::logic::effect::records_of_pack(pack_data)?;
+    let mut lines = Vec::new();
+    for record in records.iter().filter(|record| record.class == SOUND_EFFECT_CLASS) {
+        let chunk = record.name.clone();
+        lines.push(sound_effect_data(pack_data, record, &chunk)?);
+    }
+    if lines.is_empty() {
+        bail!("no sound records in pack");
+    }
+    Ok(lines)
+}
+
 fn named(name: &str) -> &str {
     if name.is_empty() { "<unnamed>" } else { name }
 }
