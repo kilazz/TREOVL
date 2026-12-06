@@ -151,6 +151,8 @@ fn round_trips_calls_tables_and_strings() {
         "local n = 0.2",
         "local n = 1000000",
         "return 1, 2",
+        "return f()",
+        "return f(1, g())",
         "return",
     ] {
         round_trip(source);
@@ -187,7 +189,7 @@ fn keeps_a_block_on_the_lines_of_its_source() {
 #[test]
 fn refuses_the_constructs_the_game_never_uses() {
     let cases = [
-        ("return f()", "TAILCALL"),
+        ("t:m()", "SELF"),
     ];
     for (source, expected) in cases {
         let bytes = compile(source, Numerals::Game).expect("the source compiles");

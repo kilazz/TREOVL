@@ -528,7 +528,6 @@ impl<'a> Decompiler<'a> {
             }
             match in_.op() {
                 OpCode::Self_
-                | OpCode::TailCall
                 | OpCode::SetListO
                 | OpCode::Close => {
                     bail!("opcode {} not used by the game (pc {})", in_.name(), pc)
@@ -1039,7 +1038,9 @@ impl<'a> Decompiler<'a> {
                 self.skip = n_upvalues as usize;
                 Ok(None)
             }
-            OpCode::Call => {
+            OpCode::Call | OpCode::TailCall => {
+                // TAILCALL is CALL with `C = 0` followed by RETURN; putting the
+                // multret call into its register lets RETURN spell `return f()`.
                 let mut call = Expr::make(ExprKind::Call, ""); // filed under the line of `(`, not its last token
                 let function = self.take_register(in_.a as i32, pc)?;
                 call.kids.push(function);
