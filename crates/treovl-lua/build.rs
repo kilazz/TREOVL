@@ -36,8 +36,11 @@ fn main() {
     if build.get_compiler().is_like_msvc() {
         // Lua 5.0.3's computesizes() is miscompiled by MSVC 19.51 at /O2:
         // (n == -1) ? 0 : (1 << n) becomes 1 << 31. Keep the vendor at /O1.
+        // Setting the opt level (instead of appending "/O1" as a custom flag)
+        // stops cc from also emitting the profile's /O2 or /Od, which MSVC
+        // reports as D9025 "overriding ...".
         build
-            .flag("/O1")
+            .opt_level(1)
             .flag("/wd4244")
             .flag("/wd4267")
             .flag("/wd4311")
