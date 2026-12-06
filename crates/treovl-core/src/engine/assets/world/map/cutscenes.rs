@@ -13,6 +13,7 @@ use super::package::find_omp_master_table_offset;
 use super::types::*;
 use crate::engine::assets::{parse_chunk_elements, parse_typed_container};
 use crate::engine::format::read_length_prefixed_string;
+use crate::engine::math::Vector3;
 
 /// Main list item holding the cutscene bodies of a map.
 pub const MAP_ITEM_CUTSCENE_BODIES: u32 = 120;
@@ -998,6 +999,70 @@ pub fn extract_all_cutscenes(data: &[u8]) -> Vec<CutsceneSequenceJson> {
                 .collect(),
         })
         .collect()
+}
+
+/// A camera of main list item 102, the ones cutscenes cut between.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MapCamera {
+    /// Field 10, referenced by cutscene events and rails.
+    pub id: u32,
+    /// Field 12.
+    pub name: String,
+    /// Field 20.
+    pub position: Vector3,
+    /// Field 21.
+    pub forward: Vector3,
+    /// Field 22.
+    pub up: Vector3,
+    /// A few shipped cameras carry no vectors.
+    pub has_transform: bool,
+}
+
+fn vec3_field(fields: &[(u32, &[u8])], id: u32) -> Option<Vector3> {
+    let data = fields.iter().find(|(fid, _)| *fid == id)?.1;
+    if data.len() < 12 {
+        return None;
+    }
+    Some(Vector3 {
+        x: f32::from_le_bytes(data[0..4].try_into().ok()?),
+        y: f32::from_le_bytes(data[4..8].try_into().ok()?),
+        z: f32::from_le_bytes(data[8..12].try_into().ok()?),
+    })
+}
+
+/// Parses main list item 102 of an OMP: the cameras of the map.
+pub fn parse_map_cameras(data: &[u8]) -> Vec<MapCamera> {
+    let Some(chunk) = super::package::omp_item_chunk(data, 102) else {
+        return Vec::new();
+    };
+    let mut cameras = Vec::new();
+    super::entities::for_each_wrapped_record(&chunk, |record, file| {
+        let fields: Vec<(u32, &[u8])> = record
+            .list
+            .entries
+            .iter()
+            .map(|entry| (entry.id, entry.data(file)))
+            .collect();
+        let mut camera = MapCamera::default();
+        for (fid, field) in &fields {
+            match *fid {
+                10 if field.len() >= 4 => {
+                    camera.id = u32::from_le_bytes(field[..4].try_into().unwrap());
+                }
+                12 => {
+                    camera.name = read_length_prefixed_string(field).unwrap_or_default();
+                }
+                _ => {}
+            }
+        }
+        camera.position = vec3_field(&fields, 20).unwrap_or_default();
+        camera.forward = vec3_field(&fields, 21).unwrap_or_default();
+        camera.up = vec3_field(&fields, 22).unwrap_or_default();
+        camera.has_transform =
+            fields.iter().any(|(fid, _)| *fid == 20) && fields.iter().any(|(fid, _)| *fid == 21);
+        cameras.push(camera);
+    });
+    cameras
 }
 
 #[cfg(test)]

@@ -268,6 +268,15 @@ pub(crate) enum GuiAction {
         omp_path: PathBuf,
     },
     ClearLevel,
+    /// Switch the layer visibility to a map state: (group name, state number).
+    ApplyMapState {
+        layers: Vec<(String, i32)>,
+    },
+    /// Stand the viewport camera in a cutscene camera.
+    LookThroughCamera {
+        position: [f32; 3],
+        forward: [f32; 3],
+    },
     ScanAssetLibrary {
         root: std::path::PathBuf,
     },

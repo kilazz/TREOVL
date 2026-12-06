@@ -266,6 +266,8 @@ pub(crate) enum WorkerMsg {
 pub(crate) struct LevelLogic {
     pub(crate) cutscenes: Vec<treovl_core::engine::assets::world::map::CutsceneSequenceJson>,
     pub(crate) quests: Vec<treovl_core::engine::assets::world::map::QuestConditionJson>,
+    /// Cameras of main list item 102 the cutscenes cut between.
+    pub(crate) cameras: Vec<treovl_core::engine::assets::world::map::MapCamera>,
 }
 
 /// Editable fields of the in-level cutscene editor.
@@ -454,6 +456,10 @@ pub(crate) struct MapEditorState {
     pub(crate) undo_stack: Vec<Vec<u8>>,
     /// OMP bytes restored by redo, newest last.
     pub(crate) redo_stack: Vec<Vec<u8>>,
+    /// Map states of the loaded OMP (item 35), in file order.
+    pub(crate) states: Vec<treovl_core::engine::assets::map::MapState>,
+    /// Selected entry of `states`, applied to the viewport layer switches.
+    pub(crate) state_index: usize,
 }
 
 /// Editor state for the CE-style Material Editor panel.

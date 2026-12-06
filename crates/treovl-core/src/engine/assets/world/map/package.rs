@@ -383,7 +383,22 @@ pub fn parse_omp_dependencies(data: &[u8]) -> Vec<OmpDependency> {
     deps
 }
 
-/// Convert an OMP package's placed instances into the minimal `Map` model,
+/// The chunk of one main-list item of an OMP file (or of an already extracted
+/// payload), e.g. item 21 (object groups) or item 102 (cameras).
+pub fn omp_item_chunk(data: &[u8], item: u32) -> Option<Vec<u8>> {
+    if data.starts_with(OMP_MAGIC) {
+        let offset = find_omp_master_table_offset(data);
+        let (_, elements) = crate::engine::assets::parse_chunk_elements(&data[offset..]).ok()?;
+        elements
+            .into_iter()
+            .find(|(id, _)| *id == item)
+            .map(|(_, chunk)| chunk)
+    } else {
+        Some(data.to_vec())
+    }
+}
+
+/// Converts an OMP package's placed instances into the minimal `Map` model,
 /// keeping the object groups (layers) of the file.
 pub fn parse_omp_map_model(chunk_data: &[u8]) -> Result<Map> {
     let omp_groups = parse_omp_groups(chunk_data);

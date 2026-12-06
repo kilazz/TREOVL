@@ -25,6 +25,8 @@ pub(super) struct FrameSetup {
     pub gizmo_count: u32,
     /// Viewport clear colour.
     pub background: [f32; 3],
+    /// Draw the preset's sky dome before the geometry.
+    pub sky_enabled: bool,
     /// First point light position, used for the cube shadow pass.
     #[allow(dead_code)]
     pub point_light: Option<[f32; 3]>,
@@ -501,6 +503,7 @@ impl WgpuRenderer {
                 0.0,
                 0.0,
             ],
+            sky: options.lighting.sky,
         };
         self.last_shadow_uniform = Some(scene_uniform);
         let shadow_uniform = SceneUniform {
@@ -614,6 +617,7 @@ impl WgpuRenderer {
             surface_wire: options.surface_wire,
             gizmo_count: gizmo_vertices.len() as u32,
             background: options.lighting.background,
+            sky_enabled: options.lighting.sky_enabled,
             point_light: if options.point_light_count > 0 {
                 options.point_lights.first().map(|l| l.position)
             } else {

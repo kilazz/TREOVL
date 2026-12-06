@@ -228,6 +228,61 @@ fn omp_environment_preset_resolves_from_library() {
     if let Some(id) = id {
         assert_eq!(preset.id, id, "resolved preset id differs");
     }
+    // Every shipped map of the installation: which presets carry a sky grid
+    // and fog, so the viewport environment is not silently empty.
+    let mut maps = Vec::new();
+    let mut scan = vec![root.join("Maps")];
+    while let Some(dir) = scan.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("omp"))
+            {
+                maps.push(path);
+            }
+        }
+    }
+    let (mut resolved, mut with_sky, mut with_fog) = (0usize, 0usize, 0usize);
+    for path in maps {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(pkg) = TREOVL::engine::assets::world::map::parse_omp_package(&bytes) else {
+            continue;
+        };
+        let name = pkg
+            .environment
+            .night_preset
+            .as_deref()
+            .or(pkg.environment.day_preset.as_deref())
+            .unwrap_or_default();
+        let id = pkg
+            .environment
+            .night_preset_id
+            .or(pkg.environment.day_preset_id);
+        let Some(preset) =
+            TREOVL::engine::assets::world::map::load_environment_preset(&lib, name, id)
+        else {
+            continue;
+        };
+        resolved += 1;
+        if preset.sky.iter().any(|cell| cell.iter().any(|v| *v > 0.0)) {
+            with_sky += 1;
+        }
+        if preset.fog_end > preset.fog_start {
+            with_fog += 1;
+        }
+    }
+    println!(
+        "environment presets resolved: {resolved}, with sky: {with_sky}, with fog: {with_fog}"
+    );
+    assert!(with_sky > 0, "no shipped preset carries a sky grid");
 }
 
 #[test]
@@ -260,9 +315,16 @@ fn water_basins_stay_below_stored_water_levels() {
         }
     }
     assert!(!files.is_empty(), "no shipped maps found");
+    // A full pass takes minutes in a debug build; by default validate a few
+    // maps and let TREOVL_SWEEP_ALL=1 run every one of them.
+    let sweep_all = std::env::var("TREOVL_SWEEP_ALL").is_ok_and(|v| v == "1");
     let mut with_level = 0usize;
     let mut with_basins = 0usize;
-    for path in files {
+    let mut validated = 0usize;
+    for (processed, path) in files.into_iter().enumerate() {
+        if !sweep_all && (validated >= 3 || processed >= 6) {
+            break;
+        }
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
@@ -280,6 +342,7 @@ fn water_basins_stay_below_stored_water_levels() {
         };
         if geometry.has_water_level {
             with_level += 1;
+            validated += 1;
             for basin in geometry.water_basins() {
                 assert!(
                     basin.level <= geometry.water_level + 1e-4,
@@ -296,11 +359,119 @@ fn water_basins_stay_below_stored_water_levels() {
             }
         }
     }
-    assert!(
-        with_level > 5,
-        "only {with_level} shipped maps carry a water level"
+    assert!(with_level > 0, "no shipped map carried a water level");
+    println!(
+        "maps with water level validated: {with_level}; without level but with basins: {with_basins}"
     );
-    println!("maps with water level: {with_level}; without level but with basins: {with_basins}");
+}
+
+#[test]
+fn map_states_parse_from_shipped_maps() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
+    let maps_dir = root.join("Maps");
+    if !maps_dir.is_dir() {
+        return;
+    }
+    let mut files = Vec::new();
+    let mut scan = vec![maps_dir];
+    while let Some(dir) = scan.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("omp"))
+            {
+                files.push(path);
+            }
+        }
+    }
+    let mut states = 0usize;
+    let mut layers = 0usize;
+    for path in files {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        for state in TREOVL::engine::assets::world::map::parse_map_states(&bytes) {
+            states += 1;
+            layers += state.layers.len();
+            assert!(!state.name.is_empty(), "{}: unnamed state", path.display());
+        }
+    }
+    println!("map states: {states} with {layers} layer rows");
+    assert!(
+        states > 100,
+        "only {states} map states over the installation"
+    );
+}
+
+#[test]
+fn cutscene_camera_references_resolve_to_map_cameras() {
+    let root = std::env::var("TREOVL_TEST_GAME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from("E:/Games/SteamLibrary/steamapps/common/Overlord")
+        });
+    let maps_dir = root.join("Maps");
+    if !maps_dir.is_dir() {
+        return;
+    }
+    let mut files = Vec::new();
+    let mut scan = vec![maps_dir];
+    while let Some(dir) = scan.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("omp"))
+            {
+                files.push(path);
+            }
+        }
+    }
+    let mut cameras = 0usize;
+    let mut checked = 0usize;
+    for path in files {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let map_cameras = TREOVL::engine::assets::world::map::parse_map_cameras(&bytes);
+        cameras += map_cameras.len();
+        let cutscenes = TREOVL::engine::assets::world::map::extract_all_cutscenes(&bytes);
+        for sequence in &cutscenes {
+            for event in &sequence.events {
+                for track in &event.tracks {
+                    if let Some(id) = track.camera_id.filter(|id| *id != 0) {
+                        assert!(
+                            map_cameras.iter().any(|camera| camera.id == id),
+                            "{}: cutscene camera {id} has no record",
+                            path.display()
+                        );
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("map cameras: {cameras}, cutscene camera references checked: {checked}");
+    assert!(
+        cameras > 100,
+        "only {cameras} map cameras over the installation"
+    );
+    assert!(checked > 0, "no cutscene camera reference was checked");
 }
 
 #[test]

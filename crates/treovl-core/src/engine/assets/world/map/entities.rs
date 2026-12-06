@@ -91,6 +91,26 @@ where
     true
 }
 
+/// Visits every record of a `list -> [n] -> list of records` block, the shape
+/// most OMP items share (TowerHeart `forEachWrappedRecord`). Returns false
+/// when the block is not such a list.
+pub fn for_each_wrapped_record(data: &[u8], mut visit: impl FnMut(&Record, &[u8])) -> bool {
+    let Some(outer) = parse_list(data, 0) else {
+        return false;
+    };
+    for wrapper in &outer.entries {
+        let Some(records) = parse_list_at(data, wrapper.offset, wrapper.end) else {
+            continue;
+        };
+        for entry in &records.entries {
+            if let Some(record) = parse_record_at(data, entry.offset, entry.end) {
+                visit(&record, data);
+            }
+        }
+    }
+    true
+}
+
 fn field<'a>(record: &Record, file: &'a [u8], id: u32) -> Option<&'a [u8]> {
     record.list.find(id).map(|entry| entry.data(file))
 }

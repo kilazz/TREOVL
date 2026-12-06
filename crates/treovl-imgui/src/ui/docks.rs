@@ -1028,6 +1028,7 @@ pub(crate) fn draw_docked_workspace(
             resources,
             scene,
             viewport_settings,
+            selected_level_part,
             on_orbit,
             on_zoom,
             on_pan,
@@ -1203,6 +1204,31 @@ pub(crate) fn draw_docked_workspace(
                                             line += &format!("  anim={animation}");
                                         }
                                         ui.text_colored(theme::accent::MINT, line);
+                                        if let Some(camera_id) = track.camera_id
+                                            && let Some(camera) = logic
+                                                .cameras
+                                                .iter()
+                                                .find(|c| c.id == camera_id && c.has_transform)
+                                        {
+                                            if wide_button(ui, "Look") {
+                                                actions.borrow_mut().push(
+                                                    GuiAction::LookThroughCamera {
+                                                        position: [
+                                                            camera.position.x,
+                                                            camera.position.y,
+                                                            camera.position.z,
+                                                        ],
+                                                        forward: [
+                                                            camera.forward.x,
+                                                            camera.forward.y,
+                                                            camera.forward.z,
+                                                        ],
+                                                    },
+                                                );
+                                            }
+                                            ui.same_line();
+                                            ui.text_disabled(&camera.name);
+                                        }
                                         if let Some(script) = &track.script_code {
                                             ui.text_wrapped(script);
                                         }
@@ -2547,6 +2573,27 @@ fn draw_map_panel(
     if let Some(err) = &state.error {
         ui.text_colored([0.9, 0.35, 0.35, 1.0], err);
     }
+    if !state.states.is_empty() {
+        ui.separator();
+        ui.text("Map state");
+        ui.same_line();
+        let labels: Vec<&str> = state.states.iter().map(|s| s.name.as_str()).collect();
+        let mut index = state.state_index;
+        ui.combo("##map_state", &mut index, &labels, |label| {
+            std::borrow::Cow::Borrowed(*label)
+        });
+        if index != state.state_index {
+            state.state_index = index;
+            let layers: Vec<(String, i32)> = state.states[index]
+                .layers
+                .iter()
+                .map(|layer| (layer.group_name().to_string(), layer.value))
+                .collect();
+            actions
+                .borrow_mut()
+                .push(GuiAction::ApplyMapState { layers });
+        }
+    }
     ui.text_disabled("Names, positions, added and removed entities are written to the OMP; a new entity is a fresh field-10/11/20/60/61 record.");
 
     let Some(map) = &state.map else {
@@ -2824,6 +2871,8 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     match treovl_core::engine::assets::map::package::parse_omp_map_model(&data) {
         Ok(map) => {
             state.bodies = treovl_core::engine::assets::map::parse_cutscene_bodies(&data);
+            state.states = treovl_core::engine::assets::map::parse_map_states(&data);
+            state.state_index = 0;
             state.selected = map.entities().next().map(|e| e.id);
             if let Some(e) = state.selected.and_then(|id| map.entity(id)) {
                 state.name_buf = e.display_name.clone();

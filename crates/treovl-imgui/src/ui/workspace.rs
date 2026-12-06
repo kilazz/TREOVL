@@ -173,6 +173,7 @@ pub(crate) fn draw_viewport_content(
     resources: &[ResourceEntry],
     scene: Option<&scene::SceneRenderer>,
     viewport_settings: &mut ViewportSettings,
+    selected_level_part: &mut Option<usize>,
     on_orbit: &dyn Fn(f32, f32),
     on_zoom: &dyn Fn(f32),
     on_pan: &dyn Fn(f32, f32, f32),
@@ -227,6 +228,14 @@ pub(crate) fn draw_viewport_content(
                     (mp[0] - view_pos[0]) / view_size[0].max(1.0) * 2.0 - 1.0,
                     1.0 - (mp[1] - view_pos[1]) / view_size[1].max(1.0) * 2.0,
                 ];
+                // A loaded level comes first: the nearest non-terrain part
+                // under the cursor. A click that hits no part clears it.
+                if inside && s.level_part_count() > 0 {
+                    *selected_level_part = s.pick_level_part(ndc);
+                    if selected_level_part.is_some() {
+                        viewport_settings.selected_object = false;
+                    }
+                }
                 let hit = if s.screen_bounds().is_some() {
                     s.pick_mesh(ndc)
                 } else if inside {

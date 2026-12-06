@@ -47,6 +47,26 @@ impl SceneRenderer {
         self.dirty = true;
     }
 
+    /// Stands the orbit camera in a cutscene camera: the eye at `position`
+    /// looking along `forward` (the orbit centre stays `distance` ahead).
+    pub fn look_through_camera(&mut self, position: [f32; 3], forward: [f32; 3]) {
+        let f = glam::Vec3::from_array(forward);
+        if f.length_squared() < 1e-8 {
+            return;
+        }
+        let f = f.normalize();
+        let distance = self.camera.distance.clamp(1.0, 200.0);
+        self.camera.target = treovl_core::engine::math::Vector3 {
+            x: position[0] + f.x * distance,
+            y: position[1] + f.y * distance,
+            z: position[2] + f.z * distance,
+        };
+        self.camera.pitch = (-f.y).clamp(-1.0, 1.0).asin();
+        self.camera.yaw = (-f.x).atan2(-f.z);
+        self.camera.distance = distance;
+        self.dirty = true;
+    }
+
     /// Applies the environment preset of the loaded level (lights, fog,
     /// background, water look).
     pub fn set_level_environment(&mut self, environment: Option<LevelEnvironment>) {
@@ -97,6 +117,10 @@ impl SceneRenderer {
             }
         }
         if min.iter().all(|v| v.is_finite()) && max.iter().all(|v| v.is_finite()) {
+            // Keep the NDC helpers (overlays, picking, culling) on the same
+            // centre the camera orbits and the renderer uses.
+            self.bounds_min = min;
+            self.bounds_max = max;
             let center = [
                 (min[0] + max[0]) * 0.5,
                 (min[1] + max[1]) * 0.5,
@@ -202,5 +226,117 @@ impl SceneRenderer {
         }
         // Reject only when the whole AABB is outside one frustum plane.
         !(max[0] < -1.0 || min[0] > 1.0 || max[1] < -1.0 || min[1] > 1.0)
+    }
+
+    /// Eye position and forward ray of one NDC point of the current camera.
+    pub(crate) fn view_ray(&self, ndc: [f32; 2]) -> (glam::Vec3, glam::Vec3) {
+        let center = glam::Vec3::new(
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        );
+        let (yaw, pitch, distance) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
+        let eye = center
+            + glam::Vec3::new(
+                yaw.sin() * pitch.cos() * distance,
+                pitch.sin() * distance,
+                yaw.cos() * pitch.cos() * distance,
+            );
+        let forward = (center - eye).normalize_or_zero();
+        let right = forward.cross(glam::Vec3::Y).normalize_or_zero();
+        let up = right.cross(forward);
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let tan_half = (self.camera.fov_degrees.to_radians() * 0.5).tan();
+        let direction = (forward + right * ndc[0] * aspect * tan_half + up * ndc[1] * tan_half)
+            .normalize_or_zero();
+        (eye, direction)
+    }
+
+    /// Nearest visible, non-blended level part under one NDC point.
+    pub(crate) fn pick_level_part(&self, ndc: [f32; 2]) -> Option<usize> {
+        let (eye, direction) = self.view_ray(ndc);
+        let mut best: Option<(f32, usize)> = None;
+        for (index, part) in self.level_parts.iter().enumerate() {
+            if part.blend || !self.level_part_visible(part) {
+                continue;
+            }
+            let category = part.detail.split(" | ").next().unwrap_or_default();
+            // Terrain is a surface, not an object: it never takes the pick.
+            if category.eq_ignore_ascii_case("Heightfield") {
+                continue;
+            }
+            // Bounds are baked Z-up; the camera lives in Y-up.
+            let mut min = glam::Vec3::splat(f32::INFINITY);
+            let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
+            for x in [part.bounds[0][0], part.bounds[1][0]] {
+                for y in [part.bounds[0][1], part.bounds[1][1]] {
+                    for z in [part.bounds[0][2], part.bounds[1][2]] {
+                        let corner = glam::Vec3::new(x, -z, y);
+                        min = min.min(corner);
+                        max = max.max(corner);
+                    }
+                }
+            }
+            let Some((entry, _)) = ray_aabb(eye, direction, min, max) else {
+                continue;
+            };
+            let distance = entry.max(0.0);
+            if best.is_none_or(|(best_distance, _)| distance < best_distance) {
+                best = Some((distance, index));
+            }
+        }
+        best.map(|(_, index)| index)
+    }
+}
+
+/// Slab test of a ray against an axis-aligned box; returns the entry/exit
+/// parameters when the ray hits it in front of or around the origin.
+fn ray_aabb(
+    origin: glam::Vec3,
+    direction: glam::Vec3,
+    min: glam::Vec3,
+    max: glam::Vec3,
+) -> Option<(f32, f32)> {
+    let mut entry = f32::NEG_INFINITY;
+    let mut exit = f32::INFINITY;
+    for axis in 0..3 {
+        let o = origin[axis];
+        let d = direction[axis];
+        if d.abs() < 1e-9 {
+            if o < min[axis] || o > max[axis] {
+                return None;
+            }
+            continue;
+        }
+        let inv = 1.0 / d;
+        let mut t0 = (min[axis] - o) * inv;
+        let mut t1 = (max[axis] - o) * inv;
+        if t0 > t1 {
+            std::mem::swap(&mut t0, &mut t1);
+        }
+        entry = entry.max(t0);
+        exit = exit.min(t1);
+        if entry > exit {
+            return None;
+        }
+    }
+    (exit >= 0.0).then_some((entry, exit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ray_aabb;
+
+    #[test]
+    fn ray_hits_and_misses_a_box() {
+        let min = glam::Vec3::new(-1.0, -1.0, -1.0);
+        let max = glam::Vec3::new(1.0, 1.0, 1.0);
+        let hit = ray_aabb(glam::Vec3::new(0.0, 0.0, -5.0), glam::Vec3::Z, min, max);
+        assert!(hit.is_some_and(|(entry, _)| (entry - 4.0).abs() < 1e-5));
+        let miss = ray_aabb(glam::Vec3::new(0.0, 3.0, -5.0), glam::Vec3::Z, min, max);
+        assert!(miss.is_none());
+        // pointing away from the box
+        let behind = ray_aabb(glam::Vec3::new(0.0, 0.0, -5.0), -glam::Vec3::Z, min, max);
+        assert!(behind.is_none());
     }
 }

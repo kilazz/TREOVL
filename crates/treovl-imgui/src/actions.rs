@@ -560,6 +560,7 @@ impl App {
                     self.level_logic = Some(crate::state::LevelLogic {
                         cutscenes: m::extract_all_cutscenes(&patched),
                         quests: m::extract_quest_logic(&patched),
+                        cameras: m::parse_map_cameras(&patched),
                     });
                     self.log(format!("[+] Cutscene saved: {}", path.display()));
                 }
@@ -588,6 +589,7 @@ impl App {
                         self.level_logic = Some(crate::state::LevelLogic {
                             cutscenes: m::extract_all_cutscenes(&data),
                             quests: m::extract_quest_logic(&data),
+                            cameras: m::parse_map_cameras(&data),
                         });
                     }
                     self.log(format!("[+] Undo cutscene edit in {}", path.display()));
@@ -615,6 +617,7 @@ impl App {
                         self.level_logic = Some(crate::state::LevelLogic {
                             cutscenes: m::extract_all_cutscenes(&data),
                             quests: m::extract_quest_logic(&data),
+                            cameras: m::parse_map_cameras(&data),
                         });
                     }
                     self.log(format!("[+] Redo cutscene edit in {}", path.display()));
@@ -906,6 +909,8 @@ impl App {
             | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),
             GuiAction::LoadLevel { .. }
             | GuiAction::UnpackLevelDependencies { .. }
+            | GuiAction::ApplyMapState { .. }
+            | GuiAction::LookThroughCamera { .. }
             | GuiAction::ClearLevel => self.handle_level_action(action),
             GuiAction::LoadCollision { .. }
             | GuiAction::ToggleCollision

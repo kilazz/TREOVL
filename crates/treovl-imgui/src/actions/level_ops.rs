@@ -1118,12 +1118,17 @@ impl App {
                     };
                     (extract_all_cutscenes(&bytes), extract_quest_logic(&bytes))
                 };
+                let cameras = treovl_core::engine::assets::world::map::parse_map_cameras(&bytes);
                 let logic_counts = (cutscenes.len(), quests.len());
                 let clip_bindings =
                     treovl_core::engine::assets::world::map::collect_actor_clip_bindings(
                         &cutscenes,
                     );
-                self.level_logic = Some(crate::state::LevelLogic { cutscenes, quests });
+                self.level_logic = Some(crate::state::LevelLogic {
+                    cutscenes,
+                    quests,
+                    cameras,
+                });
                 let waypoint_count = waypoints.len();
                 let instances = match extract_map_instances(&bytes) {
                     Ok(v) => v,
@@ -1679,6 +1684,34 @@ impl App {
                 self.level_logic = None;
                 self.terrain_source = None;
                 self.log("[*] Level instances cleared");
+            }
+            GuiAction::ApplyMapState { layers } => {
+                let count = layers.len();
+                for (group, value) in layers {
+                    // The static layer is never switched off.
+                    if group.eq_ignore_ascii_case("BASE") {
+                        continue;
+                    }
+                    match value {
+                        0 => {
+                            self.viewport.hidden_groups.insert(group);
+                        }
+                        1 => {
+                            self.viewport.hidden_groups.remove(&group);
+                        }
+                        _ => {}
+                    }
+                }
+                self.log(format!("[*] Map state applied ({count} layers)"));
+            }
+            GuiAction::LookThroughCamera { position, forward } => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.look_through_camera(position, forward);
+                }
+                self.log(format!(
+                    "[*] Camera at ({:.1}, {:.1}, {:.1})",
+                    position[0], position[1], position[2]
+                ));
             }
             _ => {}
         }

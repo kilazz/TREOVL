@@ -166,18 +166,31 @@ Ported: minimal
   world units and a side texture every 8 (TowerHeart spans) instead of the
   old stretched mapping, and samples a CPU-built mip chain of the atlas so
   the denser repeat does not alias.
+- **Sky dome.** A fullscreen sky pass samples the preset's 5x8 grid (five
+  elevation rows, eight azimuth sectors, bilinear) by view direction; below
+  the horizon it falls back to the fog colour.
+- **Water basins.** When a map stores no water level, the TowerHeart bed
+  heuristic runs on the height grid (equal-height connected beds, bank-tile
+  share, a pour that must not reach the grid border) and the largest basins
+  are drawn as water quads.
+- **Map states.** Item 35 records parse (name, qualified layer names, state
+  numbers, order, flag) and the Map panel lists them; picking one applies its
+  0/1 layer switches to the group visibility.
+- **Viewport picking.** A click casts the camera ray against the visible,
+  non-terrain level part boxes and selects the nearest one.
+- **Cutscene cameras.** Item 102 cameras parse (id, name, position, forward,
+  up) and a camera event in the Logic tab has a *Look* button that stands the
+  viewport camera in it.
 
 ## Still not ported
 
-- Sky dome from the preset's 5x8 sky grid: the viewport uses the preset's
-  fog colour as clear colour, there is no sky pass.
-- Water-basin heuristics for maps without a stored water level (field 36):
-  only the stored-level plane is drawn.
-- Map states / stage switching in the UI (`stage.rs` is ported but dormant),
-  structure states (template field 70 entries 40..47) and environment
-  influencer zones (parsed in core, not shown).
-- Viewport picking of level parts: selection stays list-only.
-- Cutscene camera / map camera navigation.
+- Structure states (template field 70 entries 40..47) and the stage scripts
+  that switch them; `stage.rs` is ported but dormant.
+- Environment influencer zones (parsed in core, not shown or activated).
+- The map's own camera (main items 22..24) as the opening view: a level is
+  framed from its bounds instead.
+- Water-basin quads use the stored bed level; the game's runtime water
+  surface is not recovered beyond that heuristic.
 
 ## Not ported (historical)
 

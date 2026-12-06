@@ -98,7 +98,7 @@ impl LevelEnvironment {
         preset: &treovl_core::engine::assets::world::map::EnvironmentPreset,
     ) -> Self {
         let defaults = treovl_render::SceneLighting::default();
-        let lighting = treovl_render::SceneLighting {
+        let mut lighting = treovl_render::SceneLighting {
             light0_dir: direction_or(preset.light0_dir, defaults.light0_dir),
             light0_color: environment_light_colour(preset.light0_colour),
             light1_dir: direction_or(preset.light1_dir, defaults.light1_dir),
@@ -110,7 +110,22 @@ impl LevelEnvironment {
             fog_end: preset.fog_end,
             // The clear colour goes to the frame raw (no encode happens).
             background: preset.fog_colour,
+            ..defaults
         };
+        // The sky grid is stored as gamma bytes; the sRGB target encodes the
+        // fragment output again, so the cells are decoded once here.
+        lighting.sky_enabled = preset
+            .sky
+            .iter()
+            .any(|cell| cell.iter().any(|channel| *channel > 0.0));
+        for (cell, colour) in preset.sky.iter().take(40).enumerate() {
+            lighting.sky[cell] = [
+                srgb_to_linear(colour[0]),
+                srgb_to_linear(colour[1]),
+                srgb_to_linear(colour[2]),
+                1.0,
+            ];
+        }
         let water = preset.has_water.then(|| LevelWaterLook {
             color: {
                 let [r, g, b] = environment_light_colour(preset.water_colour);

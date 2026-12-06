@@ -448,6 +448,11 @@ pub struct SceneLighting {
     pub fog_end: f32,
     /// Viewport clear colour.
     pub background: [f32; 3],
+    /// Sky dome: five rows of eight azimuth sectors (row 0 the horizon),
+    /// linear RGB.
+    pub sky: [[f32; 4]; 40],
+    /// Draw the sky dome behind the geometry.
+    pub sky_enabled: bool,
 }
 
 impl Default for SceneLighting {
@@ -462,6 +467,8 @@ impl Default for SceneLighting {
             fog_start: 0.0,
             fog_end: 0.0,
             background: [0.11, 0.11, 0.13],
+            sky: [[0.0; 4]; 40],
+            sky_enabled: false,
         }
     }
 }

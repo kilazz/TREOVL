@@ -148,6 +148,13 @@ impl WgpuRenderer {
             multiview_mask: None,
         });
 
+        // Sky dome of the environment preset, behind everything.
+        if setup.sky_enabled {
+            render_pass.set_pipeline(&self.pipelines.sky_pipeline);
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            render_pass.draw(0..3, 0..1);
+        }
+
         let surface_wire = setup.surface_wire;
         if (!show_wire || surface_wire) && !draw_calls.is_empty() {
             let vb = self
