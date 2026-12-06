@@ -18,7 +18,16 @@ unsafe extern "C" {
         error: *mut c_char,
         error_cap: usize,
     ) -> c_int;
-    fn th_lua_free(ptr: *mut u8);
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
+/// Free a C-allocated output buffer returned by `th_lua_compile`.
+///
+/// Ported from the C shim `th_lua_free`; ABI unchanged.
+#[unsafe(no_mangle)]
+pub extern "C" fn th_lua_free(ptr: *mut u8) {
+    // The buffer was allocated with C `malloc`/`realloc` in `compile_shim.c`.
+    unsafe { free(ptr.cast::<core::ffi::c_void>()) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +181,7 @@ pub fn compile(source: &str, numerals: Numerals) -> Result<Vec<u8>, CompileError
         return Err(parse_error(&text));
     }
     let bytes = unsafe { std::slice::from_raw_parts(out, out_len) }.to_vec();
-    unsafe { th_lua_free(out) };
+    th_lua_free(out);
     Ok(bytes)
 }
 

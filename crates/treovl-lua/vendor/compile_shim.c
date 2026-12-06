@@ -160,4 +160,4 @@ int th_lua_compile(const char* source, size_t len, int float_numerals,
     return 0;
 }
 
-void th_lua_free(unsigned char* p) { free(p); }
+/* th_lua_free is provided by Rust; output buffer is C-allocated `malloc`. */
