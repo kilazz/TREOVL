@@ -44,6 +44,42 @@ pub fn codec_of_wave(format_tag: u16, bits_per_sample: u16) -> AudioCodec {
     }
 }
 
+/// Loop of a wave file in frames, as the `smpl` chunk stores it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioLoop {
+    pub start: u64,
+    pub end: u64,
+}
+
+/// Decoded PCM audio, interleaved 16-bit samples. TowerHeart `audio::AudioClip`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AudioClip {
+    pub name: String,
+    pub codec: AudioCodec,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub samples: Vec<i16>,
+    pub r#loop: Option<AudioLoop>,
+}
+
+impl AudioClip {
+    pub fn frame_count(&self) -> u64 {
+        if self.channels == 0 {
+            0
+        } else {
+            self.samples.len() as u64 / self.channels as u64
+        }
+    }
+
+    pub fn duration_seconds(&self) -> f64 {
+        if self.sample_rate != 0 && self.channels != 0 {
+            self.frame_count() as f64 / self.sample_rate as f64
+        } else {
+            0.0
+        }
+    }
+}
+
 /// Container of a blob by its magic. TowerHeart `audio::containerOf`.
 pub fn container_of(data: &[u8]) -> AudioContainer {
     let tag_at = |offset: usize, tag: &[u8]| {
@@ -116,6 +152,77 @@ pub fn probe(data: &[u8], name: &str) -> Result<AudioInfo> {
         pos = next;
     }
     Ok(info)
+}
+
+/// Encode a clip as RIFF/WAVE 16-bit PCM, `smpl` loop preserved.
+/// TowerHeart `audio::encodeWav`.
+pub fn encode_wav(clip: &AudioClip) -> Result<Vec<u8>> {
+    if clip.channels == 0 || clip.sample_rate == 0 {
+        bail!("a wave file needs channels and a sample rate: {}", named(&clip.name));
+    }
+    if !clip.samples.len().is_multiple_of(clip.channels as usize) {
+        bail!(
+            "the clip holds {} samples, which is not a whole {} channel frame: {}",
+            clip.samples.len(), clip.channels, named(&clip.name)
+        );
+    }
+    let data_size = (clip.samples.len() * 2) as u64;
+    let loop_size: u64 = if clip.r#loop.is_some() { 36 + 24 + 8 } else { 0 };
+    if data_size + loop_size + 36 > u32::MAX as u64 {
+        bail!("the clip is too long for a wave file: {}", named(&clip.name));
+    }
+    let block_align = clip.channels * 2;
+    let mut out: Vec<u8> = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(4 + 8 + 16 + loop_size as u32 + 8 + data_size as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    // fmt
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&clip.channels.to_le_bytes());
+    out.extend_from_slice(&clip.sample_rate.to_le_bytes());
+    out.extend_from_slice(&(clip.sample_rate * block_align as u32).to_le_bytes());
+    out.extend_from_slice(&block_align.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    // smpl loop
+    if let Some(loop_) = clip.r#loop {
+        let frames = clip.frame_count();
+        if loop_.start > loop_.end || loop_.end >= frames {
+            bail!(
+                "the loop {}..{} does not fit {} frames: {}",
+                loop_.start, loop_.end, frames, named(&clip.name)
+            );
+        }
+        out.extend_from_slice(b"smpl");
+        out.extend_from_slice(&(36u32 + 24u32).to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes()); // manufacturer
+        out.extend_from_slice(&0u32.to_le_bytes()); // product
+        out.extend_from_slice(&(1_000_000_000u32 / clip.sample_rate).to_le_bytes()); // sample period
+        out.extend_from_slice(&60u32.to_le_bytes()); // MIDI unity note
+        out.extend_from_slice(&0u32.to_le_bytes()); // pitch fraction
+        out.extend_from_slice(&0u32.to_le_bytes()); // SMPTE format
+        out.extend_from_slice(&0u32.to_le_bytes()); // SMPTE offset
+        out.extend_from_slice(&1u32.to_le_bytes()); // loops
+        out.extend_from_slice(&0u32.to_le_bytes()); // sampler specific
+        out.extend_from_slice(&0u32.to_le_bytes()); // cue point id
+        out.extend_from_slice(&0u32.to_le_bytes()); // forward loop
+        out.extend_from_slice(&(loop_.start as u32).to_le_bytes());
+        out.extend_from_slice(&(loop_.end as u32).to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes()); // fraction
+        out.extend_from_slice(&0u32.to_le_bytes()); // play count, 0 = forever
+    }
+    // data
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data_size as u32).to_le_bytes());
+    for sample in &clip.samples {
+        out.extend_from_slice(&sample.to_le_bytes());
+    }
+    Ok(out)
+}
+
+fn named(name: &str) -> &str {
+    if name.is_empty() { "<unnamed>" } else { name }
 }
 
 use crate::engine::assets::{build_typed_container, parse_typed_container};
@@ -287,5 +394,24 @@ mod tests {
         assert_eq!(info.bits_per_sample, 16);
         assert_eq!(container_of(b"ID3"), AudioContainer::Mp3);
         assert_eq!(container_name(AudioContainer::Unknown), "unknown");
+    }
+
+    #[test]
+    fn encodes_pcm16_wave() {
+        let clip = AudioClip {
+            name: "t".into(),
+            codec: AudioCodec::Pcm16,
+            sample_rate: 8000,
+            channels: 1,
+            samples: vec![0, 1, -1, 2],
+            r#loop: None,
+        };
+        let wav = encode_wav(&clip).unwrap();
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(&wav[8..12], b"WAVE");
+        assert!(probe(&wav, "t").unwrap().codec == AudioCodec::Pcm16);
+        // samples preserved
+        let data_at = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
+        assert_eq!(i16::from_le_bytes(wav[data_at..data_at + 2].try_into().unwrap()), 0);
     }
 }
