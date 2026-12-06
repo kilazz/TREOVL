@@ -21,6 +21,12 @@ unsafe extern "C" {
     fn free(ptr: *mut core::ffi::c_void);
 }
 
+/// Read by `llex.c` on every numeral; set by `th_lua_compile`.
+///
+/// Ported from the C shim `th_lua_float_numerals`; symbol name unchanged.
+#[unsafe(no_mangle)]
+pub static mut th_lua_float_numerals: c_int = 1;
+
 /// Free a C-allocated output buffer returned by `th_lua_compile`.
 ///
 /// Ported from the C shim `th_lua_free`; ABI unchanged.

@@ -12,8 +12,7 @@
 #include "lua.h"
 #include "lundump.h"
 
-/* Read by lua_game_config.h on every numeral parsed by llex.c. */
-int th_lua_float_numerals = 1;
+/* `th_lua_float_numerals` is a Rust `#[no_mangle]` static read by llex.c. */
 
 typedef struct {
     unsigned char* data;
