@@ -54,6 +54,8 @@ fn round_trips_locals_and_assignments() {
         "t[k] = v",
         "t.field = 1",
         "t[k] = t[k] + 1",
+        "t[k] = f()",
+        "t[k], x = 1, 2",
     ] {
         round_trip(source);
     }

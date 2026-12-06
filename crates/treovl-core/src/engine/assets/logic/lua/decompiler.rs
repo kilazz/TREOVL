@@ -1261,6 +1261,18 @@ impl<'a> Decompiler<'a> {
     fn gather_assignment(&mut self, stmt: &mut Stmt, mut pc: i32, end: i32) -> Result<i32> {
         while self.lowest_pending() >= 0 && pc < end {
             let in_ = *self.at(pc)?;
+            if in_.op() == OpCode::SetTable {
+                let mut target = Self::leaf(ExprKind::Index, self.line(pc));
+                let table = self.take_register(in_.a as i32, pc)?;
+                let key = self.take_rk(in_.b, pc)?;
+                target.kids.push(table);
+                target.kids.push(key);
+                let value = self.take_rk(in_.c, pc)?;
+                stmt.values.insert(0, value);
+                stmt.targets.insert(0, target);
+                pc += 1;
+                continue;
+            }
             let (target, value_reg) = if in_.op() == OpCode::SetGlobal {
                 (
                     Expr::make(ExprKind::Global, self.global_name(in_.bx as usize, pc)?),
