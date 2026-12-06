@@ -1070,6 +1070,403 @@ pub fn parse_shader_bytecode(tokens: &[u8]) -> Result<ShaderByteCode> {
     Ok(out)
 }
 
+/// What a source operand does to the value it reads. TowerHeart
+/// `shader::SourceModifier`.
+pub mod source_modifier {
+    pub const NONE: u32 = 0;
+    pub const NEGATE: u32 = 1;
+    pub const BIAS: u32 = 2;
+    pub const BIAS_NEGATE: u32 = 3;
+    pub const SIGN: u32 = 4;
+    pub const SIGN_NEGATE: u32 = 5;
+    pub const COMPLEMENT: u32 = 6;
+    pub const X2: u32 = 7;
+    pub const X2_NEGATE: u32 = 8;
+    pub const DIVIDE_BY_Z: u32 = 9;
+    pub const DIVIDE_BY_W: u32 = 10;
+    pub const ABS: u32 = 11;
+    pub const ABS_NEGATE: u32 = 12;
+    pub const NOT: u32 = 13;
+
+    pub fn name(value: u32) -> &'static str {
+        match value {
+            NONE => "none", NEGATE => "negate", BIAS => "bias", BIAS_NEGATE => "biasNegate",
+            SIGN => "bx2", SIGN_NEGATE => "bx2Negate", COMPLEMENT => "complement",
+            X2 => "x2", X2_NEGATE => "x2Negate", DIVIDE_BY_Z => "divideByZ",
+            DIVIDE_BY_W => "divideByW", ABS => "abs", ABS_NEGATE => "absNegate",
+            NOT => "not", _ => "?",
+        }
+    }
+
+    pub fn prefix(value: u32) -> &'static str {
+        match value {
+            NEGATE | BIAS_NEGATE | SIGN_NEGATE | X2_NEGATE | ABS_NEGATE => "-",
+            COMPLEMENT => "1-", NOT => "!", _ => "",
+        }
+    }
+
+    pub fn suffix(value: u32) -> &'static str {
+        match value {
+            BIAS | BIAS_NEGATE => "_bias",
+            SIGN | SIGN_NEGATE => "_bx2",
+            X2 | X2_NEGATE => "_x2",
+            DIVIDE_BY_Z => "_dz",
+            DIVIDE_BY_W => "_dw",
+            ABS | ABS_NEGATE => "_abs",
+            _ => "",
+        }
+    }
+}
+
+pub fn comparison_name(value: u32) -> &'static str {
+    match value {
+        0 => "", 1 => "_gt", 2 => "_eq", 3 => "_ge", 4 => "_lt", 5 => "_ne", 6 => "_le",
+        _ => "",
+    }
+}
+
+/// Nine significant digits with an exponent of at least three, as DirectX
+/// assembly spells a constant.
+pub fn float_text(value: f32) -> String {
+    if value == 0.0 {
+        return "0".into();
+    }
+    let exp10 = value.abs().log10().floor() as i32;
+    if (-4..9).contains(&exp10) {
+        let decimals = (8 - exp10).max(0) as usize;
+        let text = format!("{:.*}", decimals, value as f64);
+        return text.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    let raw = format!("{:.8e}", value as f64);
+    let (mantissa, exponent) = raw.split_once('e').unwrap_or((&raw, "0"));
+    let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+    let exp: i32 = exponent.parse().unwrap_or(0);
+    format!("{}e{}{:02}", mantissa, if exp < 0 { '-' } else { '+' }, exp.abs())
+}
+
+/// One operand of a disassembled instruction.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Operand {
+    pub register_type: u32,
+    pub index: u16,
+    pub stage: ShaderStage,
+    pub destination: bool,
+    pub write_mask: u8,
+    pub swizzle: [u8; 4],
+    pub modifier: u32,
+    pub relative: bool,
+    pub relative_type: u32,
+    pub relative_index: u16,
+    pub relative_component: u8,
+}
+
+impl Default for Operand {
+    fn default() -> Self {
+        Self {
+            register_type: 0,
+            index: 0,
+            stage: ShaderStage::Vertex,
+            destination: false,
+            write_mask: 0xF,
+            swizzle: [0, 1, 2, 3],
+            modifier: 0,
+            relative: false,
+            relative_type: 3,
+            relative_index: 0,
+            relative_component: 0,
+        }
+    }
+}
+
+impl Operand {
+    pub fn text(&self) -> String {
+        let mut out = String::from(if self.destination {
+            ""
+        } else {
+            source_modifier::prefix(self.modifier)
+        });
+        out.push_str(&register_name(self.register_type, self.index, self.stage));
+        if self.relative {
+            out.push('[');
+            if self.relative_type == 15 {
+                out.push_str("aL");
+            } else {
+                out.push_str(&format!(
+                    "a{}.{}",
+                    self.relative_index,
+                    component_name(self.relative_component)
+                ));
+            }
+            out.push(']');
+        }
+        if !self.destination {
+            out.push_str(source_modifier::suffix(self.modifier));
+            if self.swizzle != [0, 1, 2, 3] {
+                out.push('.');
+                if self.swizzle[0] == self.swizzle[1]
+                    && self.swizzle[1] == self.swizzle[2]
+                    && self.swizzle[2] == self.swizzle[3]
+                {
+                    out.push_str(component_name(self.swizzle[0]));
+                } else {
+                    for component in self.swizzle {
+                        out.push_str(component_name(component));
+                    }
+                }
+            }
+        } else if self.write_mask != 0xF && self.write_mask != 0 {
+            out.push('.');
+            for index in 0..4 {
+                if self.write_mask & (1 << index) != 0 {
+                    out.push_str(component_name(index));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// One disassembled instruction.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Instruction {
+    pub opcode: u16,
+    pub name: String,
+    pub saturate: bool,
+    pub partial_precision: bool,
+    pub centroid: bool,
+    pub comparison: u32,
+    pub operands: Vec<Operand>,
+    pub constants: Vec<f32>,
+    pub integers: Vec<i32>,
+    pub input: Option<InputDeclaration>,
+    pub sampler: Option<SamplerKind>,
+    pub predicate: Option<Operand>,
+}
+
+impl Instruction {
+    pub fn text(&self) -> String {
+        let mut out = String::new();
+        if let Some(predicate) = &self.predicate {
+            out.push_str(&format!("({}) ", predicate.text()));
+        }
+        out.push_str(&self.name);
+        let mut first = true;
+        let mut separate = |out: &mut String| {
+            out.push_str(if first { " " } else { ", " });
+            first = false;
+        };
+        for operand in &self.operands {
+            separate(&mut out);
+            out.push_str(&operand.text());
+        }
+        for value in &self.constants {
+            separate(&mut out);
+            out.push_str(&float_text(*value));
+        }
+        for value in &self.integers {
+            separate(&mut out);
+            if self.opcode == 47 {
+                out.push_str(if *value != 0 { "true" } else { "false" });
+            } else {
+                out.push_str(&value.to_string());
+            }
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Disassembly {
+    pub stage: ShaderStage,
+    pub major: u8,
+    pub minor: u8,
+    pub instructions: Vec<Instruction>,
+}
+
+impl Disassembly {
+    pub fn profile(&self) -> String {
+        let prefix = match self.stage { ShaderStage::Vertex => "vs", ShaderStage::Pixel => "ps" };
+        format!("{}_{}_{}", prefix, self.major, self.minor)
+    }
+
+    pub fn text(&self) -> String {
+        let mut out = format!("{}\n", self.profile());
+        for instruction in &self.instructions {
+            out.push_str(&instruction.text());
+            out.push('\n');
+        }
+        out
+    }
+}
+
+fn read_operand(tokens: &[u8], at: &mut usize, destination: bool, major: u8, stage: ShaderStage, modifiers: Option<&mut u8>) -> Result<Operand> {
+    let token = u32_at(tokens, *at)?;
+    *at += 4;
+    let mut operand = Operand {
+        register_type: register_type_of(token),
+        index: (token & 0x7FF) as u16,
+        stage,
+        destination,
+        ..Default::default()
+    };
+    operand.relative = (token >> 13) & 1 != 0;
+    if destination {
+        operand.write_mask = ((token >> 16) & 0xF) as u8;
+        if let Some(modifiers) = modifiers {
+            *modifiers = ((token >> 20) & 0xF) as u8;
+        }
+    } else {
+        for (index, component) in operand.swizzle.iter_mut().enumerate() {
+            *component = ((token >> (16 + index * 2)) & 3) as u8;
+        }
+        operand.modifier = (token >> 24) & 0xF;
+    }
+    if operand.relative && major >= 2 {
+        let address = u32_at(tokens, *at)?;
+        *at += 4;
+        operand.relative_type = register_type_of(address);
+        operand.relative_index = (address & 0x7FF) as u16;
+        operand.relative_component = ((address >> 16) & 3) as u8;
+    }
+    Ok(operand)
+}
+
+fn f32_at(data: &[u8], at: usize) -> Result<f32> {
+    let bytes = data
+        .get(at..at + 4)
+        .ok_or_else(|| anyhow!("token stream ends inside a token"))?;
+    Ok(f32::from_le_bytes(bytes.try_into()?))
+}
+
+/// Read every instruction of a token stream. Comments (including CTAB) are
+/// skipped. TowerHeart `shader::disassemble`.
+pub fn disassemble(tokens: &[u8]) -> Result<Disassembly> {
+    if tokens.len() < 8 || !tokens.len().is_multiple_of(4) {
+        bail!("a token stream holds whole tokens and at least a version and an end");
+    }
+    let version = u32_at(tokens, 0)?;
+    let kind = (version >> 16) as u16;
+    if kind != 0xFFFE && kind != 0xFFFF {
+        bail!("not a shader token stream: no version token in front");
+    }
+    let mut out = Disassembly {
+        stage: if kind == 0xFFFE { ShaderStage::Vertex } else { ShaderStage::Pixel },
+        major: ((version >> 8) & 0xFF) as u8,
+        minor: (version & 0xFF) as u8,
+        instructions: Vec::new(),
+    };
+    let mut at = 4usize;
+    let mut ended = false;
+    while at + 4 <= tokens.len() {
+        let token = u32_at(tokens, at)?;
+        at += 4;
+        if token == 0x0000_FFFF {
+            ended = true;
+            break;
+        }
+        let opcode = (token & 0xFFFF) as u16;
+        if opcode == 0xFFFE {
+            let length = ((token >> 16) & 0x7FFF) as usize * 4;
+            if at + length > tokens.len() {
+                bail!("comment block runs past the end of the token stream");
+            }
+            at += length;
+            continue;
+        }
+        let mut parameters = ((token >> 24) & 0xF) as usize;
+        if out.major < 2 {
+            parameters = 0;
+            while at + parameters * 4 + 4 <= tokens.len()
+                && (u32_at(tokens, at + parameters * 4)? & 0x8000_0000) != 0
+            {
+                parameters += 1;
+            }
+        }
+        let end = at + parameters * 4;
+        if end > tokens.len() {
+            bail!("instruction runs past the end of the token stream");
+        }
+        let mut instruction = Instruction {
+            opcode,
+            name: opcode_name(opcode).to_string(),
+            comparison: (token >> 16) & 7,
+            ..Default::default()
+        };
+        if matches!(opcode, 41 | 45 | 94) {
+            instruction.name.push_str(comparison_name(instruction.comparison));
+        } else if opcode == 66 {
+            instruction.name.push_str(texture_load_suffix(token));
+        }
+        let predicated = (token >> 28) & 1 != 0;
+        let mut modifiers = 0u8;
+        if opcode == 31 && parameters >= 2 {
+            let usage = u32_at(tokens, at)?;
+            at += 4;
+            let destination = read_operand(tokens, &mut at, true, out.major, out.stage, Some(&mut modifiers))?;
+            if destination.register_type == 10 {
+                instruction.sampler = Some(sampler_kind_from((usage >> 27) & 0xF));
+                instruction.name.push_str(&format!("_{}", sampler_kind_word(instruction.sampler.unwrap())));
+            } else if out.stage == ShaderStage::Vertex || out.major >= 3 {
+                let input = InputDeclaration {
+                    usage: input_usage_from(usage & 0x1F),
+                    usage_index: ((usage >> 16) & 0xF) as u8,
+                    register_index: destination.index,
+                };
+                instruction.name.push_str(&format!("_{}", input_usage_name(input.usage)));
+                if input.usage_index != 0 {
+                    instruction.name.push_str(&input.usage_index.to_string());
+                }
+                instruction.input = Some(input);
+            }
+            instruction.operands.push(destination);
+        } else if matches!(opcode, 81 | 48 | 47) {
+            let mut destination = read_operand(tokens, &mut at, true, out.major, out.stage, Some(&mut modifiers))?;
+            destination.write_mask = 0xF;
+            instruction.operands.push(destination);
+            while at < end {
+                let value = u32_at(tokens, at)?;
+                at += 4;
+                if opcode == 81 {
+                    instruction.constants.push(f32_at(tokens, at - 4)?);
+                } else {
+                    instruction.integers.push(value as i32);
+                }
+            }
+        } else if parameters > 0 {
+            if writes_result(opcode) {
+                instruction.operands.push(read_operand(tokens, &mut at, true, out.major, out.stage, Some(&mut modifiers))?);
+            }
+            if predicated && at < end {
+                instruction.predicate = Some(read_operand(tokens, &mut at, false, out.major, out.stage, None)?);
+            }
+            while at < end {
+                instruction.operands.push(read_operand(tokens, &mut at, false, out.major, out.stage, None)?);
+            }
+        }
+        instruction.saturate = modifiers & 1 != 0;
+        instruction.partial_precision = modifiers & 2 != 0;
+        instruction.centroid = modifiers & 4 != 0;
+        if instruction.saturate { instruction.name.push_str("_sat"); }
+        if instruction.partial_precision { instruction.name.push_str("_pp"); }
+        if instruction.centroid { instruction.name.push_str("_centroid"); }
+        at = end;
+        out.instructions.push(instruction);
+    }
+    if !ended {
+        bail!("token stream has no end token");
+    }
+    Ok(out)
+}
+
+fn sampler_kind_word(kind: SamplerKind) -> &'static str {
+    match kind {
+        SamplerKind::Plane => "2d",
+        SamplerKind::Cube => "cube",
+        SamplerKind::Volume => "volume",
+        SamplerKind::Unknown => "unknown",
+    }
+}
+
 /// Header of the big-endian console build of a shader. TowerHeart
 /// `shader::ConsoleHeader`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1256,8 +1653,8 @@ mod towerheart_shader_names_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        InputUsage, SamplerKind, ShaderStage, parse_constant_table, parse_shader_bytecode,
-        sanitize_hlsl_for_fxc, sampler_kind_name,
+        InputUsage, SamplerKind, ShaderStage, disassemble, parse_constant_table,
+        parse_shader_bytecode, sanitize_hlsl_for_fxc, sampler_kind_name,
     };
 
     #[test]
@@ -1385,5 +1782,27 @@ mod tests {
         assert_eq!(code.samplers[0].kind, SamplerKind::Cube);
         assert_eq!(code.samplers[0].register_index, 2);
         assert_eq!(sampler_kind_name(SamplerKind::Cube), "cube");
+    }
+
+    #[test]
+    fn disassembles_instructions_to_assembly_text() {
+        let mut tokens = Vec::new();
+        tokens.extend_from_slice(&0xFFFE0200u32.to_le_bytes()); // vs_2_0
+        tokens.extend_from_slice(&(1u32 | (2 << 24)).to_le_bytes()); // mov, dest + source
+        tokens.extend_from_slice(&(0xFu32 << 16).to_le_bytes()); // destination r0, full mask
+        let source = (1u32 << 28) | 1 | (1 << 18) | (2 << 20) | (3 << 22); // v1, xyz swizzle identity
+        tokens.extend_from_slice(&source.to_le_bytes());
+        tokens.extend_from_slice(&(81u32 | (5 << 24)).to_le_bytes()); // def, 4 constants
+        tokens.extend_from_slice(&((2u32 << 28) | (0xF << 16)).to_le_bytes()); // c0
+        for value in [1.0f32, 2.0, 3.0, 4.0] {
+            tokens.extend_from_slice(&value.to_le_bytes());
+        }
+        tokens.extend_from_slice(&0x0000_FFFFu32.to_le_bytes());
+        let listing = disassemble(&tokens).unwrap();
+        assert_eq!(listing.profile(), "vs_2_0");
+        assert_eq!(listing.instructions.len(), 2);
+        assert_eq!(listing.instructions[0].text(), "mov r0, v1");
+        assert_eq!(listing.instructions[1].text(), "def c0, 1, 2, 3, 4");
+        assert!(listing.text().contains("vs_2_0\nmov r0, v1\n"));
     }
 }
