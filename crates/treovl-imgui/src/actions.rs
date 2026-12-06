@@ -764,6 +764,19 @@ impl App {
                     self.active_entity = Some(index);
                 }
             }
+            GuiAction::DisassembleShader { file } => {
+                let result = (|| -> anyhow::Result<()> {
+                    let tokens = std::fs::read(&file)?;
+                    let listing = treovl_core::engine::assets::shader::disassemble(&tokens)?;
+                    let out = file.with_extension("asm");
+                    std::fs::write(&out, listing.text())?;
+                    self.log(format!("[+] disassembled -> {}", out.display()));
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    self.log(format!("[!] disassemble failed: {error}"));
+                }
+            }
             GuiAction::RewriteCell { file, row, column, text } => {
                 let saved = (|| -> anyhow::Result<()> {
                     let xml = std::fs::read_to_string(&file)?;

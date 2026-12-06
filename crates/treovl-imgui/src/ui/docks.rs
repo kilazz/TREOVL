@@ -1412,6 +1412,12 @@ pub(crate) fn draw_docked_workspace(
                             }
                             ui.text_disabled("Saves back to the loaded .omp");
                         }
+                        // Disassemble a raw D3D9 token-stream shader
+                        if wide_button(ui, "Disassemble shader")
+                            && let Some(file) = crate::dialogs::pick_file("shader", &["bin", "dxbc", "psp", "fx"])
+                        {
+                            actions.borrow_mut().push(crate::state::GuiAction::DisassembleShader { file });
+                        }
                         // rewriteCell on a SpreadsheetML workbook (formats/text)
                         ui.separator();
                         ui.text_colored(theme::accent::GOLD, "rewriteCell");

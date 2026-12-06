@@ -167,6 +167,8 @@ pub(crate) enum GuiAction {
     DumpTagTree,
     ResetVanilla,
     LoadAnim(PathBuf),
+    /// Disassemble a D3D9 token-stream shader to assembly text.
+    DisassembleShader { file: PathBuf },
     /// Rewrite one cell of a SpreadsheetML workbook, byte-exact for the rest.
     RewriteCell {
         file: PathBuf,
