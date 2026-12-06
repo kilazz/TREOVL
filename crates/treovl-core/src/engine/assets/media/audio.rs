@@ -308,9 +308,13 @@ pub fn sound_effect_data(
 /// Voice lines of a minion voice pack: sound effect records, one per line.
 /// TowerHeart `audio::listVoicePack`.
 pub fn list_voice_pack(pack_data: &[u8]) -> Result<Vec<SoundEffect>> {
-    let records = crate::engine::assets::logic::effect::records_of_pack(pack_data)?;
+    let mut records = crate::engine::assets::logic::effect::records_of_pack(pack_data)?;
+    records.retain(|record| record.class == SOUND_EFFECT_CLASS);
+    if records.is_empty() {
+        records = scan_sound_records(pack_data);
+    }
     let mut lines = Vec::new();
-    for record in records.iter().filter(|record| record.class == SOUND_EFFECT_CLASS) {
+    for record in &records {
         let chunk = record.name.clone();
         lines.push(sound_effect_data(pack_data, record, &chunk)?);
     }
@@ -318,6 +322,47 @@ pub fn list_voice_pack(pack_data: &[u8]) -> Result<Vec<SoundEffect>> {
         bail!("no sound records in pack");
     }
     Ok(lines)
+}
+
+fn scan_sound_records(pack_data: &[u8]) -> Vec<crate::engine::assets::logic::effect::PackRecord> {
+    use crate::engine::assets::parse_chunk_elements;
+    use crate::engine::format::read_length_prefixed_string;
+    fn collect(blob: &[u8], depth: u8, out: &mut Vec<crate::engine::assets::logic::effect::PackRecord>) {
+        if depth > 6 {
+            return;
+        }
+        if let Ok((class, fields)) = parse_typed_container(blob) {
+            if class == SOUND_EFFECT_CLASS {
+                let name = fields
+                    .iter()
+                    .find(|(id, _)| *id == 21)
+                    .and_then(|(_, value)| read_length_prefixed_string(value))
+                    .unwrap_or_default();
+                out.push(crate::engine::assets::logic::effect::PackRecord {
+                    class,
+                    name,
+                    blob: blob.to_vec(),
+                });
+                return;
+            }
+            for (_, inner) in fields {
+                collect(&inner, depth + 1, out);
+            }
+        }
+        if let Ok((_, entries)) = parse_chunk_elements(blob) {
+            for (_, inner) in entries {
+                collect(&inner, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Ok(items) = crate::engine::assets::logic::text_tables::pack_items(pack_data) {
+        for (_, payload) in items {
+            collect(&payload, 0, &mut out);
+        }
+    }
+    collect(pack_data, 0, &mut out);
+    out
 }
 
 fn named(name: &str) -> &str {
@@ -512,4 +557,14 @@ mod tests {
         // samples preserved
         let data_at = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
         assert_eq!(i16::from_le_bytes(wav[data_at..data_at + 2].try_into().unwrap()), 0);
-    }}
+    }
+
+    #[test]
+    #[ignore = "set TREOVL_TEST_PVP to a shipped .pvp file"]
+    fn shipped_voice_pack_is_parsed() {
+        let path = std::env::var_os("TREOVL_TEST_PVP").expect("TREOVL_TEST_PVP is not set");
+        let data = std::fs::read(std::path::Path::new(&path)).unwrap();
+        let lines = list_voice_pack(&data).unwrap();
+        assert!(!lines.is_empty());
+    }
+}
