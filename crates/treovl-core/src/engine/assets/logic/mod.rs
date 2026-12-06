@@ -7,5 +7,6 @@ pub mod lua;
 pub mod m8ld;
 pub mod parameter;
 pub mod spf;
+pub mod spreadsheet_edit;
 pub mod text_tables;
 pub mod vfx;

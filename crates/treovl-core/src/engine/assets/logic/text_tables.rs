@@ -728,29 +728,7 @@ pub fn escape_cell_text(text: &str) -> String {
     out
 }
 
-/// What a cell rewrite did. TowerHeart `text::CellChange`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CellChange {
-    Unchanged,
-    Replaced,
-    Written,
-    Inserted,
-    Plain,
-    Emptied,
-    Removed,
-}
-
-pub fn cell_change_name(change: CellChange) -> &'static str {
-    match change {
-        CellChange::Unchanged => "unchanged",
-        CellChange::Replaced => "replaced",
-        CellChange::Written => "written into an empty cell",
-        CellChange::Inserted => "inserted",
-        CellChange::Plain => "made a plain String cell",
-        CellChange::Emptied => "Data element removed",
-        CellChange::Removed => "cell removed",
-    }
-}
+pub use super::spreadsheet_edit::{CellChange, cell_change_name};
 
 #[cfg(test)]
 mod tests {
@@ -900,6 +878,6 @@ mod tests {
         assert_eq!(escape_cell_text("a\nb"), "a&#10;b");
         assert_eq!(escape_cell_text("single-hyphen double--dash"), "single-hyphen double&#45;-dash");
         assert_eq!(escape_cell_text("no\u{00A0}break"), "no&#160;break");
-        assert_eq!(cell_change_name(CellChange::Emptied), "Data element removed");
+        assert_eq!(cell_change_name(CellChange::Emptied), "emptied");
     }
 }
