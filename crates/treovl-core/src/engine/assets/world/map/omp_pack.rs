@@ -162,7 +162,8 @@ pub fn pack_omp_with_entity_edits(
             Some((_, bytes)) => *bytes = encoded,
             None => fields.push((60, encoded)),
         }
-        let rebuilt = treovl_base::build_typed_container_with_endian(type_id, &fields, entity_endian);
+        let rebuilt =
+            treovl_base::build_typed_container_with_endian(type_id, &fields, entity_endian);
         new_entities.push((id, is_large, rebuilt));
     }
     for entity in added {
@@ -206,8 +207,11 @@ pub fn pack_omp_with_entity_edits(
             new_master.push((*id, chunk.to_vec()));
         }
     }
-    let new_master_payload =
-        build_chunk_from_elements_with_endian(master_table.has_magic, &new_master, master_table.endian);
+    let new_master_payload = build_chunk_from_elements_with_endian(
+        master_table.has_magic,
+        &new_master,
+        master_table.endian,
+    );
 
     let mut output = Vec::with_capacity(master_offset + new_master_payload.len());
     output.extend_from_slice(&data[..master_offset]);
@@ -288,10 +292,7 @@ mod tests {
         let after = parse_omp_spawners(&packed);
         assert_eq!(after.len(), before.len());
         assert!(!after.iter().any(|s| s.id == victim));
-        let added = after
-            .iter()
-            .find(|s| s.id == new_id)
-            .expect("added entity");
+        let added = after.iter().find(|s| s.id == new_id).expect("added entity");
         assert_eq!(added.name, "ADDED_ENTITY");
         assert_eq!(added.position, [4.0, 5.0, 6.0]);
         assert_eq!(

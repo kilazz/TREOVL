@@ -618,7 +618,6 @@ pub fn call_text(site: &CallSite) -> String {
     text
 }
 
-
 /// The globals a function and its nested ones write (SETGLOBAL) with anything
 /// but a function they make (CLOSURE).
 pub fn rewritten_globals(function: &LuaFunction) -> std::collections::HashSet<String> {
@@ -649,7 +648,11 @@ pub fn global_value_reads(function: &LuaFunction, name: &str) -> Vec<i32> {
     out
 }
 
-fn collect_rewritten(function: &LuaFunction, writes: &std::collections::HashMap<String, u32>, out: &mut std::collections::HashSet<String>) {
+fn collect_rewritten(
+    function: &LuaFunction,
+    writes: &std::collections::HashMap<String, u32>,
+    out: &mut std::collections::HashSet<String>,
+) {
     let mut pass = Pass::new(function, writes);
     let mut flow = CallFlow::default();
     pass.run(&mut flow);
@@ -660,7 +663,11 @@ fn collect_rewritten(function: &LuaFunction, writes: &std::collections::HashMap<
     }
 }
 
-fn collect_written(function: &LuaFunction, writes: &std::collections::HashMap<String, u32>, out: &mut std::collections::HashSet<String>) {
+fn collect_written(
+    function: &LuaFunction,
+    writes: &std::collections::HashMap<String, u32>,
+    out: &mut std::collections::HashSet<String>,
+) {
     let mut pass = Pass::new(function, writes);
     let mut flow = CallFlow::default();
     pass.run(&mut flow);
@@ -671,7 +678,12 @@ fn collect_written(function: &LuaFunction, writes: &std::collections::HashMap<St
     }
 }
 
-fn collect_value_reads(function: &LuaFunction, writes: &std::collections::HashMap<String, u32>, name: &str, out: &mut Vec<i32>) {
+fn collect_value_reads(
+    function: &LuaFunction,
+    writes: &std::collections::HashMap<String, u32>,
+    name: &str,
+    out: &mut Vec<i32>,
+) {
     let mut pass = Pass::new(function, writes);
     let mut flow = CallFlow::default();
     pass.run(&mut flow);
@@ -687,7 +699,6 @@ fn collect_value_reads(function: &LuaFunction, writes: &std::collections::HashMa
         collect_value_reads(child, writes, name, out);
     }
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -874,9 +874,15 @@ mod tests {
 
     #[test]
     fn escapes_cell_text_like_the_sheets() {
-        assert_eq!(escape_cell_text("A&B <C> \"D\""), "A&amp;B &lt;C&gt; &quot;D&quot;");
+        assert_eq!(
+            escape_cell_text("A&B <C> \"D\""),
+            "A&amp;B &lt;C&gt; &quot;D&quot;"
+        );
         assert_eq!(escape_cell_text("a\nb"), "a&#10;b");
-        assert_eq!(escape_cell_text("single-hyphen double--dash"), "single-hyphen double&#45;-dash");
+        assert_eq!(
+            escape_cell_text("single-hyphen double--dash"),
+            "single-hyphen double&#45;-dash"
+        );
         assert_eq!(escape_cell_text("no\u{00A0}break"), "no&#160;break");
         assert_eq!(cell_change_name(CellChange::Emptied), "emptied");
     }

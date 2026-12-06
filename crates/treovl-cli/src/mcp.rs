@@ -162,17 +162,25 @@ impl Server {
             .ok_or_else(|| anyhow::anyhow!("unknown tool: {name}"))?;
         let mut args = vec![tool.command.to_string()];
         if tool.name == "rewrite_cell" {
-            let file = arguments.get("file").and_then(Value::as_str)
+            let file = arguments
+                .get("file")
+                .and_then(Value::as_str)
                 .ok_or_else(|| anyhow::anyhow!("missing argument: file"))?;
             if !self.allows(file) {
                 bail!("path is outside the fenced folders: {file}");
             }
             args.push(file.to_string());
-            let row = arguments.get("row").and_then(Value::as_u64)
+            let row = arguments
+                .get("row")
+                .and_then(Value::as_u64)
                 .ok_or_else(|| anyhow::anyhow!("missing argument: row"))?;
-            let column = arguments.get("column").and_then(Value::as_u64)
+            let column = arguments
+                .get("column")
+                .and_then(Value::as_u64)
                 .ok_or_else(|| anyhow::anyhow!("missing argument: column"))?;
-            let text = arguments.get("text").and_then(Value::as_str)
+            let text = arguments
+                .get("text")
+                .and_then(Value::as_str)
                 .ok_or_else(|| anyhow::anyhow!("missing argument: text"))?;
             args.push(row.to_string());
             args.push(column.to_string());

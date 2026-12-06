@@ -135,10 +135,16 @@ pub fn probe(data: &[u8], name: &str) -> Result<AudioInfo> {
         let next = pos + 8 + size + (size & 1);
         if tag == b"fmt " {
             let read_u16 = |at: usize| -> u16 {
-                data.get(at..at + 2).and_then(|s| s.try_into().ok()).map(u16::from_le_bytes).unwrap_or(0)
+                data.get(at..at + 2)
+                    .and_then(|s| s.try_into().ok())
+                    .map(u16::from_le_bytes)
+                    .unwrap_or(0)
             };
             let read_u32 = |at: usize| -> u32 {
-                data.get(at..at + 4).and_then(|s| s.try_into().ok()).map(u32::from_le_bytes).unwrap_or(0)
+                data.get(at..at + 4)
+                    .and_then(|s| s.try_into().ok())
+                    .map(u32::from_le_bytes)
+                    .unwrap_or(0)
             };
             info.format_tag = read_u16(pos + 8);
             info.channels = read_u16(pos + 10);
@@ -158,18 +164,30 @@ pub fn probe(data: &[u8], name: &str) -> Result<AudioInfo> {
 /// TowerHeart `audio::encodeWav`.
 pub fn encode_wav(clip: &AudioClip) -> Result<Vec<u8>> {
     if clip.channels == 0 || clip.sample_rate == 0 {
-        bail!("a wave file needs channels and a sample rate: {}", named(&clip.name));
+        bail!(
+            "a wave file needs channels and a sample rate: {}",
+            named(&clip.name)
+        );
     }
     if !clip.samples.len().is_multiple_of(clip.channels as usize) {
         bail!(
             "the clip holds {} samples, which is not a whole {} channel frame: {}",
-            clip.samples.len(), clip.channels, named(&clip.name)
+            clip.samples.len(),
+            clip.channels,
+            named(&clip.name)
         );
     }
     let data_size = (clip.samples.len() * 2) as u64;
-    let loop_size: u64 = if clip.r#loop.is_some() { 36 + 24 + 8 } else { 0 };
+    let loop_size: u64 = if clip.r#loop.is_some() {
+        36 + 24 + 8
+    } else {
+        0
+    };
     if data_size + loop_size + 36 > u32::MAX as u64 {
-        bail!("the clip is too long for a wave file: {}", named(&clip.name));
+        bail!(
+            "the clip is too long for a wave file: {}",
+            named(&clip.name)
+        );
     }
     let block_align = clip.channels * 2;
     let mut out: Vec<u8> = Vec::new();
@@ -191,7 +209,10 @@ pub fn encode_wav(clip: &AudioClip) -> Result<Vec<u8>> {
         if loop_.start > loop_.end || loop_.end >= frames {
             bail!(
                 "the loop {}..{} does not fit {} frames: {}",
-                loop_.start, loop_.end, frames, named(&clip.name)
+                loop_.start,
+                loop_.end,
+                frames,
+                named(&clip.name)
             );
         }
         out.extend_from_slice(b"smpl");
@@ -231,7 +252,9 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || needle.len() > haystack.len() {
         return None;
     }
-    haystack.windows(needle.len()).position(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// A sound effect record taken apart. TowerHeart `audio::SoundEffect`.
@@ -248,7 +271,9 @@ pub struct SoundEffect {
 }
 
 fn read_i32(data: &[u8]) -> Option<i32> {
-    data.get(..4).and_then(|s| s.try_into().ok()).map(i32::from_le_bytes)
+    data.get(..4)
+        .and_then(|s| s.try_into().ok())
+        .map(i32::from_le_bytes)
 }
 
 /// Read a sound effect record `(0,0,161,0)`. `pack_data` is the pack buffer
@@ -268,7 +293,12 @@ pub fn sound_effect_data(
     if class != SOUND_EFFECT_CLASS {
         bail!("not a sound effect record: {chunk}");
     }
-    let find = |id: u32| fields.iter().find(|(key, _)| *key == id).map(|(_, value)| value.as_slice());
+    let find = |id: u32| {
+        fields
+            .iter()
+            .find(|(key, _)| *key == id)
+            .map(|(_, value)| value.as_slice())
+    };
     let mut sound = SoundEffect {
         chunk: chunk.to_string(),
         name: record.name.clone(),
@@ -279,11 +309,19 @@ pub fn sound_effect_data(
     }
     sound.format = find(101).and_then(read_i32);
     sound.extra = find(104).and_then(read_i32);
-    let payload = find(1).ok_or_else(|| anyhow::anyhow!("sound effect record without the payload field: {chunk}"))?;
+    let payload = find(1)
+        .ok_or_else(|| anyhow::anyhow!("sound effect record without the payload field: {chunk}"))?;
     let (_, inner) = parse_chunk_elements(payload)?;
-    let inner_find = |id: u32| inner.iter().find(|(key, _)| *key == id).map(|(_, value)| value.as_slice());
-    let size_entry = inner_find(30).ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
-    let data_entry = inner_find(31).ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
+    let inner_find = |id: u32| {
+        inner
+            .iter()
+            .find(|(key, _)| *key == id)
+            .map(|(_, value)| value.as_slice())
+    };
+    let size_entry = inner_find(30)
+        .ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
+    let data_entry = inner_find(31)
+        .ok_or_else(|| anyhow::anyhow!("payload is not {{30 size, 31 file}}: {chunk}"))?;
     // One layout holds for every sound record: audio data starts at byte 9
     // of the payload (TowerHeart `soundField::kDataOffset`).
     let data_offset = find_subslice(payload, data_entry)
@@ -327,7 +365,11 @@ pub fn list_voice_pack(pack_data: &[u8]) -> Result<Vec<SoundEffect>> {
 fn scan_sound_records(pack_data: &[u8]) -> Vec<crate::engine::assets::logic::effect::PackRecord> {
     use crate::engine::assets::parse_chunk_elements;
     use crate::engine::format::read_length_prefixed_string;
-    fn collect(blob: &[u8], depth: u8, out: &mut Vec<crate::engine::assets::logic::effect::PackRecord>) {
+    fn collect(
+        blob: &[u8],
+        depth: u8,
+        out: &mut Vec<crate::engine::assets::logic::effect::PackRecord>,
+    ) {
         if depth > 6 {
             return;
         }
@@ -556,7 +598,10 @@ mod tests {
         assert!(probe(&wav, "t").unwrap().codec == AudioCodec::Pcm16);
         // samples preserved
         let data_at = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
-        assert_eq!(i16::from_le_bytes(wav[data_at..data_at + 2].try_into().unwrap()), 0);
+        assert_eq!(
+            i16::from_le_bytes(wav[data_at..data_at + 2].try_into().unwrap()),
+            0
+        );
     }
 
     #[test]

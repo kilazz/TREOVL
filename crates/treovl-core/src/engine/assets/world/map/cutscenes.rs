@@ -1445,9 +1445,5 @@ mod tests {
         let seqs = parse_cutscene_sequences(&cut);
         assert_eq!(seqs.len(), 1);
         assert!(!seqs[0].rail && seqs[0].id == 3);
-
-
-
     }
-
 }

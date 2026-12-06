@@ -554,9 +554,15 @@ impl AppHandler {
                 app.viewport.skeleton_target = 0;
                 app.rig_dirty = false;
                 load_msg = Some(if is_pack {
-                    format!("[+] Loaded geometry {model}: {vertices} vertices from {}", path.display())
+                    format!(
+                        "[+] Loaded geometry {model}: {vertices} vertices from {}",
+                        path.display()
+                    )
                 } else {
-                    format!("[+] Loaded mesh: {vertices} vertices from {}", path.display())
+                    format!(
+                        "[+] Loaded mesh: {vertices} vertices from {}",
+                        path.display()
+                    )
                 });
             } else {
                 load_msg = Some("[!] Mesh load failed".to_string());

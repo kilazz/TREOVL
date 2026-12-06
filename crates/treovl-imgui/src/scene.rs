@@ -16,16 +16,16 @@ pub(crate) use level::actor_world_matrices;
 use crate::state::NlaTrack;
 use anyhow::Result;
 
+use std::path::Path;
+use std::sync::Arc;
 use treovl_core::engine::assets::animation::{
     AnimationClip, ObjectBone, compute_skinning_matrices,
 };
-use std::path::Path;
-use std::sync::Arc;
 
 use treovl_core::engine::assets::collision::{OrientedBoundingBox, parse_collision_boxes};
 use treovl_core::engine::assets::geometry::{
-    Animation as GeometryAnimation, DanglingReference, GeometryLoader, Mesh as GeometryMesh,
-    Pack, Skeleton as GeometrySkeleton, bind as bind_geometry, pose_skeleton, skin_palette,
+    Animation as GeometryAnimation, DanglingReference, GeometryLoader, Mesh as GeometryMesh, Pack,
+    Skeleton as GeometrySkeleton, bind as bind_geometry, pose_skeleton, skin_palette,
 };
 use treovl_core::engine::assets::mesh::ParsedMeshData;
 use treovl_core::engine::math::GridVertex;
@@ -1020,11 +1020,8 @@ impl SceneRenderer {
                 .locate(&mesh.chunk)
                 .and_then(|loc| loader.record(&loc))
                 .and_then(|record| record.bytes().ok());
-            let (texture, normal_texture, mask_texture) = resolve_smart_textures_for_mesh(
-                project,
-                &mesh.chunk,
-                chunk_bytes.as_deref(),
-            );
+            let (texture, normal_texture, mask_texture) =
+                resolve_smart_textures_for_mesh(project, &mesh.chunk, chunk_bytes.as_deref());
             let mut positions = Vec::with_capacity(mesh.vertices.len());
             let mut normals = Vec::with_capacity(mesh.vertices.len());
             let mut tangents = Vec::with_capacity(mesh.vertices.len());

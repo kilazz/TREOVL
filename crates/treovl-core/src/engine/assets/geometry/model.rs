@@ -584,11 +584,7 @@ pub fn pose_skeleton(
 ) -> Vec<Mat4> {
     let bone_count = skeleton.bones.len();
     let mut track_of = vec![-1i32; bone_count];
-    for (track, bone) in bone_indices
-        .iter()
-        .take(animation.tracks.len())
-        .enumerate()
-    {
+    for (track, bone) in bone_indices.iter().take(animation.tracks.len()).enumerate() {
         if *bone >= 0 && (*bone as usize) < bone_count {
             track_of[*bone as usize] = track as i32;
         }

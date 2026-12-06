@@ -119,7 +119,10 @@ fn scan_tag(xml: &[u8], pos: &mut usize) -> Result<Option<Tag>> {
         }
         let body = &xml[open + 1..i];
         *pos = i + 1;
-        if body.first().is_some_and(|byte| *byte == b'?' || *byte == b'!') {
+        if body
+            .first()
+            .is_some_and(|byte| *byte == b'?' || *byte == b'!')
+        {
             continue; // declaration, comment or doctype
         }
         let mut body = body;
@@ -169,7 +172,9 @@ fn attribute(attributes: &str, name: &str) -> Option<String> {
         if boundary && bytes.get(after) == Some(&b'=') && bytes.get(after + 1) == Some(&b'"') {
             let value_start = after + 2;
             if let Some(close) = bytes[value_start..].iter().position(|byte| *byte == b'"') {
-                return Some(String::from_utf8_lossy(&bytes[value_start..value_start + close]).into_owned());
+                return Some(
+                    String::from_utf8_lossy(&bytes[value_start..value_start + close]).into_owned(),
+                );
             }
         }
         from = relative + 1;
@@ -228,7 +233,8 @@ fn decode_entity(raw: &[u8], start: usize, out: &mut String) -> Result<Option<us
         "quot" => out.push('"'),
         "apos" => out.push('\''),
         other if other.starts_with('#') => {
-            let hex = other.as_bytes().get(1) == Some(&b'x') || other.as_bytes().get(1) == Some(&b'X');
+            let hex =
+                other.as_bytes().get(1) == Some(&b'x') || other.as_bytes().get(1) == Some(&b'X');
             let digits = if hex { &other[2..] } else { &other[1..] };
             if digits.is_empty() {
                 return Ok(None);
@@ -352,7 +358,9 @@ fn check_cell_text(text: &str) -> Result<()> {
     for byte in text.bytes() {
         if byte < 0x20 && byte != b'\n' && byte != b'\t' {
             if byte == b'\r' {
-                bail!("the text holds a carriage return; a line break in a cell is a line feed alone");
+                bail!(
+                    "the text holds a carriage return; a line break in a cell is a line feed alone"
+                );
             }
             bail!("the text holds the control character {byte}");
         }
@@ -388,7 +396,10 @@ fn read_layout(xml: &[u8]) -> Result<(Vec<RowPlace>, Vec<Vec<String>>)> {
     while let Some(tag) = scan_tag(xml, &mut pos)? {
         if root {
             if tag.name != "Workbook" {
-                bail!("not a workbook of the game: the root element is {}", tag.name);
+                bail!(
+                    "not a workbook of the game: the root element is {}",
+                    tag.name
+                );
             }
             root = false;
             continue;
@@ -468,7 +479,11 @@ fn read_layout(xml: &[u8]) -> Result<(Vec<RowPlace>, Vec<Vec<String>>)> {
                 }
                 index_attribute(&tag.attributes, rows.len(), "row")?;
                 column = 0;
-                row_place = RowPlace { open_end: tag.end, self_closing: tag.self_closing, cells: Vec::new() };
+                row_place = RowPlace {
+                    open_end: tag.end,
+                    self_closing: tag.self_closing,
+                    cells: Vec::new(),
+                };
                 if tag.self_closing {
                     values.push(Vec::new());
                     rows.push(std::mem::take(&mut row_place));
@@ -568,14 +583,24 @@ fn inserted_cell(at: &CellContext<'_>) -> CellSplice {
     inserted.push_str(&at.data);
     inserted.push_str("</Cell>");
     let place = at.previous.map_or(at.row.open_end, |cell| cell.end);
-    CellSplice { from: place, to: place, with: inserted, change: CellChange::Inserted }
+    CellSplice {
+        from: place,
+        to: place,
+        with: inserted,
+        change: CellChange::Inserted,
+    }
 }
 
 fn written_cell(at: &CellContext<'_>) -> CellSplice {
     let cell = at.cell.expect("checked by caller");
     if cell.self_closing {
         let with = format!("<Cell{}>{}</Cell>", cell.attributes, at.data);
-        CellSplice { from: cell.begin, to: cell.end, with, change: CellChange::Written }
+        CellSplice {
+            from: cell.begin,
+            to: cell.end,
+            with,
+            change: CellChange::Written,
+        }
     } else {
         CellSplice {
             from: cell.open_end,
@@ -649,10 +674,17 @@ pub fn rewrite_cell(xml: &str, position: CellPosition, text: &str) -> Result<Cel
     let bytes = xml.as_bytes();
     let (rows, values) = read_layout(bytes)?;
     let row = rows.get(position.row).ok_or_else(|| {
-        anyhow::anyhow!("the table has {} rows; there is no row {}", rows.len(), position.row)
+        anyhow::anyhow!(
+            "the table has {} rows; there is no row {}",
+            rows.len(),
+            position.row
+        )
     })?;
     if row.self_closing {
-        bail!("row {} is written as <Row/>, which holds no cell", position.row);
+        bail!(
+            "row {} is written as <Row/>, which holds no cell",
+            position.row
+        );
     }
     let old_text = values
         .get(position.row)
@@ -686,7 +718,12 @@ pub fn rewrite_cell(xml: &str, position: CellPosition, text: &str) -> Result<Cel
     let splice = match cell {
         None => {
             if text.is_empty() {
-                CellSplice { from: 0, to: 0, with: String::new(), change: CellChange::Unchanged }
+                CellSplice {
+                    from: 0,
+                    to: 0,
+                    with: String::new(),
+                    change: CellChange::Unchanged,
+                }
             } else {
                 inserted_cell(&at)
             }
@@ -701,7 +738,12 @@ pub fn rewrite_cell(xml: &str, position: CellPosition, text: &str) -> Result<Cel
             }
             if cell.data_begin.is_none() {
                 if text.is_empty() {
-                    CellSplice { from: 0, to: 0, with: String::new(), change: CellChange::Unchanged }
+                    CellSplice {
+                        from: 0,
+                        to: 0,
+                        with: String::new(),
+                        change: CellChange::Unchanged,
+                    }
                 } else {
                     written_cell(&at)
                 }
@@ -712,11 +754,16 @@ pub fn rewrite_cell(xml: &str, position: CellPosition, text: &str) -> Result<Cel
             }
         }
     };
-    let mut out = String::with_capacity(bytes.len() - (splice.to - splice.from) + splice.with.len());
+    let mut out =
+        String::with_capacity(bytes.len() - (splice.to - splice.from) + splice.with.len());
     out.push_str(&String::from_utf8_lossy(&bytes[..splice.from]));
     out.push_str(&splice.with);
     out.push_str(&String::from_utf8_lossy(&bytes[splice.to..]));
-    Ok(CellRewrite { xml: out, change: splice.change, old_text })
+    Ok(CellRewrite {
+        xml: out,
+        change: splice.change,
+        old_text,
+    })
 }
 
 #[cfg(test)]
@@ -736,7 +783,11 @@ mod tests {
         let rewritten = rewrite_cell(WB, CellPosition { row: 0, column: 0 }, "A&B").unwrap();
         assert_eq!(rewritten.change, CellChange::Replaced);
         assert_eq!(rewritten.old_text, "Old");
-        assert!(rewritten.xml.contains("<Data ss:Type=\"String\">A&amp;B</Data>"));
+        assert!(
+            rewritten
+                .xml
+                .contains("<Data ss:Type=\"String\">A&amp;B</Data>")
+        );
         let back = rewrite_cell(&rewritten.xml, CellPosition { row: 0, column: 0 }, "Old").unwrap();
         assert_eq!(back.xml, WB);
     }
@@ -745,12 +796,18 @@ mod tests {
     fn inserts_missing_cell() {
         let inserted = rewrite_cell(WB, CellPosition { row: 0, column: 1 }, "x").unwrap();
         assert_eq!(inserted.change, CellChange::Inserted);
-        assert!(inserted.xml.contains("<Cell") && inserted.xml.contains("<Data ss:Type=\"String\">x</Data>"));
+        assert!(
+            inserted.xml.contains("<Cell")
+                && inserted.xml.contains("<Data ss:Type=\"String\">x</Data>")
+        );
     }
 
     #[test]
     fn refuses_formula_and_bad_text() {
-        let formula = WB.replace("<Cell ss:Index=\"1\">", "<Cell ss:Index=\"1\" ss:Formula=\"=1+1\">");
+        let formula = WB.replace(
+            "<Cell ss:Index=\"1\">",
+            "<Cell ss:Index=\"1\" ss:Formula=\"=1+1\">",
+        );
         assert!(rewrite_cell(&formula, CellPosition { row: 0, column: 0 }, "x").is_err());
         assert!(rewrite_cell(WB, CellPosition { row: 0, column: 0 }, "a\rb").is_err());
     }

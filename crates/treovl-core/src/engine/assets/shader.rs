@@ -18,15 +18,27 @@ pub fn is_include(class: u32) -> bool {
 
 /// D3D9 shader stage. TowerHeart `shader::Stage`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ShaderStage { #[default] Vertex, Pixel }
+pub enum ShaderStage {
+    #[default]
+    Vertex,
+    Pixel,
+}
 
 pub fn stage_name(stage: ShaderStage) -> &'static str {
-    match stage { ShaderStage::Vertex => "vertex", ShaderStage::Pixel => "pixel" }
+    match stage {
+        ShaderStage::Vertex => "vertex",
+        ShaderStage::Pixel => "pixel",
+    }
 }
 
 /// Register file a constant lives in. TowerHeart `shader::RegisterSet`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RegisterSet { Bool, Int4, Float4, Sampler }
+pub enum RegisterSet {
+    Bool,
+    Int4,
+    Float4,
+    Sampler,
+}
 
 pub fn register_set_name(set: RegisterSet) -> &'static str {
     match set {
@@ -39,7 +51,14 @@ pub fn register_set_name(set: RegisterSet) -> &'static str {
 
 /// Shape of a constant. TowerHeart `shader::ParameterClass`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParameterClass { Scalar, Vector, MatrixRows, MatrixColumns, Object, Struct }
+pub enum ParameterClass {
+    Scalar,
+    Vector,
+    MatrixRows,
+    MatrixColumns,
+    Object,
+    Struct,
+}
 
 pub fn parameter_class_name(value: ParameterClass) -> &'static str {
     match value {
@@ -55,8 +74,21 @@ pub fn parameter_class_name(value: ParameterClass) -> &'static str {
 /// Element type of a constant. TowerHeart `shader::ParameterType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParameterType {
-    Void, Bool, Int, Float, String, Texture, Texture1D, Texture2D, Texture3D,
-    TextureCube, Sampler, Sampler1D, Sampler2D, Sampler3D, SamplerCube,
+    Void,
+    Bool,
+    Int,
+    Float,
+    String,
+    Texture,
+    Texture1D,
+    Texture2D,
+    Texture3D,
+    TextureCube,
+    Sampler,
+    Sampler1D,
+    Sampler2D,
+    Sampler3D,
+    SamplerCube,
 }
 
 pub fn parameter_type_name(value: ParameterType) -> &'static str {
@@ -83,8 +115,21 @@ pub fn parameter_type_name(value: ParameterType) -> &'static str {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum InputUsage {
     #[default]
-    Position, BlendWeight, BlendIndices, Normal, PointSize, TexCoord, Tangent,
-    Binormal, TessFactor, PositionT, Color, Fog, Depth, Sample, Unknown,
+    Position,
+    BlendWeight,
+    BlendIndices,
+    Normal,
+    PointSize,
+    TexCoord,
+    Tangent,
+    Binormal,
+    TessFactor,
+    PositionT,
+    Color,
+    Fog,
+    Depth,
+    Sample,
+    Unknown,
 }
 
 pub fn input_usage_name(usage: InputUsage) -> &'static str {
@@ -888,8 +933,13 @@ fn u16_at(data: &[u8], at: usize) -> Result<u16> {
 
 fn cstring_at(data: &[u8], at: u32) -> Result<String> {
     let start = at as usize;
-    let bytes = data.get(start..).ok_or_else(|| anyhow!("string runs past the table"))?;
-    let end = bytes.iter().position(|byte| *byte == 0).ok_or_else(|| anyhow!("unterminated string"))?;
+    let bytes = data
+        .get(start..)
+        .ok_or_else(|| anyhow!("string runs past the table"))?;
+    let end = bytes
+        .iter()
+        .position(|byte| *byte == 0)
+        .ok_or_else(|| anyhow!("unterminated string"))?;
     Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
@@ -955,7 +1005,9 @@ pub fn parse_constant_table(data: &[u8]) -> Result<ConstantTable> {
                 let bytes = data
                     .get(default_at as usize + float * 4..default_at as usize + float * 4 + 4)
                     .ok_or_else(|| anyhow!("constant default value runs past the table"))?;
-                constant.default_value.push(f32::from_le_bytes(bytes.try_into()?));
+                constant
+                    .default_value
+                    .push(f32::from_le_bytes(bytes.try_into()?));
             }
         }
         table.constants.push(constant);
@@ -979,7 +1031,10 @@ pub struct ShaderByteCode {
 
 impl ShaderByteCode {
     pub fn profile(&self) -> String {
-        let prefix = match self.stage { ShaderStage::Vertex => "vs", ShaderStage::Pixel => "ps" };
+        let prefix = match self.stage {
+            ShaderStage::Vertex => "vs",
+            ShaderStage::Pixel => "ps",
+        };
         format!("{}_{}_{}", prefix, self.major, self.minor)
     }
 
@@ -1000,7 +1055,11 @@ pub fn parse_shader_bytecode(tokens: &[u8]) -> Result<ShaderByteCode> {
         bail!("not a shader token stream: no version token in front");
     }
     let mut out = ShaderByteCode {
-        stage: if kind == 0xFFFE { ShaderStage::Vertex } else { ShaderStage::Pixel },
+        stage: if kind == 0xFFFE {
+            ShaderStage::Vertex
+        } else {
+            ShaderStage::Pixel
+        },
         major: ((version >> 8) & 0xFF) as u8,
         minor: (version & 0xFF) as u8,
         ..Default::default()
@@ -1090,18 +1149,30 @@ pub mod source_modifier {
 
     pub fn name(value: u32) -> &'static str {
         match value {
-            NONE => "none", NEGATE => "negate", BIAS => "bias", BIAS_NEGATE => "biasNegate",
-            SIGN => "bx2", SIGN_NEGATE => "bx2Negate", COMPLEMENT => "complement",
-            X2 => "x2", X2_NEGATE => "x2Negate", DIVIDE_BY_Z => "divideByZ",
-            DIVIDE_BY_W => "divideByW", ABS => "abs", ABS_NEGATE => "absNegate",
-            NOT => "not", _ => "?",
+            NONE => "none",
+            NEGATE => "negate",
+            BIAS => "bias",
+            BIAS_NEGATE => "biasNegate",
+            SIGN => "bx2",
+            SIGN_NEGATE => "bx2Negate",
+            COMPLEMENT => "complement",
+            X2 => "x2",
+            X2_NEGATE => "x2Negate",
+            DIVIDE_BY_Z => "divideByZ",
+            DIVIDE_BY_W => "divideByW",
+            ABS => "abs",
+            ABS_NEGATE => "absNegate",
+            NOT => "not",
+            _ => "?",
         }
     }
 
     pub fn prefix(value: u32) -> &'static str {
         match value {
             NEGATE | BIAS_NEGATE | SIGN_NEGATE | X2_NEGATE | ABS_NEGATE => "-",
-            COMPLEMENT => "1-", NOT => "!", _ => "",
+            COMPLEMENT => "1-",
+            NOT => "!",
+            _ => "",
         }
     }
 
@@ -1120,7 +1191,13 @@ pub mod source_modifier {
 
 pub fn comparison_name(value: u32) -> &'static str {
     match value {
-        0 => "", 1 => "_gt", 2 => "_eq", 3 => "_ge", 4 => "_lt", 5 => "_ne", 6 => "_le",
+        0 => "",
+        1 => "_gt",
+        2 => "_eq",
+        3 => "_ge",
+        4 => "_lt",
+        5 => "_ne",
+        6 => "_le",
         _ => "",
     }
 }
@@ -1141,7 +1218,12 @@ pub fn float_text(value: f32) -> String {
     let (mantissa, exponent) = raw.split_once('e').unwrap_or((&raw, "0"));
     let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
     let exp: i32 = exponent.parse().unwrap_or(0);
-    format!("{}e{}{:02}", mantissa, if exp < 0 { '-' } else { '+' }, exp.abs())
+    format!(
+        "{}e{}{:02}",
+        mantissa,
+        if exp < 0 { '-' } else { '+' },
+        exp.abs()
+    )
 }
 
 /// One operand of a disassembled instruction.
@@ -1285,7 +1367,10 @@ pub struct Disassembly {
 
 impl Disassembly {
     pub fn profile(&self) -> String {
-        let prefix = match self.stage { ShaderStage::Vertex => "vs", ShaderStage::Pixel => "ps" };
+        let prefix = match self.stage {
+            ShaderStage::Vertex => "vs",
+            ShaderStage::Pixel => "ps",
+        };
         format!("{}_{}_{}", prefix, self.major, self.minor)
     }
 
@@ -1299,7 +1384,14 @@ impl Disassembly {
     }
 }
 
-fn read_operand(tokens: &[u8], at: &mut usize, destination: bool, major: u8, stage: ShaderStage, modifiers: Option<&mut u8>) -> Result<Operand> {
+fn read_operand(
+    tokens: &[u8],
+    at: &mut usize,
+    destination: bool,
+    major: u8,
+    stage: ShaderStage,
+    modifiers: Option<&mut u8>,
+) -> Result<Operand> {
     let token = u32_at(tokens, *at)?;
     *at += 4;
     let mut operand = Operand {
@@ -1350,7 +1442,11 @@ pub fn disassemble(tokens: &[u8]) -> Result<Disassembly> {
         bail!("not a shader token stream: no version token in front");
     }
     let mut out = Disassembly {
-        stage: if kind == 0xFFFE { ShaderStage::Vertex } else { ShaderStage::Pixel },
+        stage: if kind == 0xFFFE {
+            ShaderStage::Vertex
+        } else {
+            ShaderStage::Pixel
+        },
         major: ((version >> 8) & 0xFF) as u8,
         minor: (version & 0xFF) as u8,
         instructions: Vec::new(),
@@ -1393,7 +1489,9 @@ pub fn disassemble(tokens: &[u8]) -> Result<Disassembly> {
             ..Default::default()
         };
         if matches!(opcode, 41 | 45 | 94) {
-            instruction.name.push_str(comparison_name(instruction.comparison));
+            instruction
+                .name
+                .push_str(comparison_name(instruction.comparison));
         } else if opcode == 66 {
             instruction.name.push_str(texture_load_suffix(token));
         }
@@ -1402,17 +1500,29 @@ pub fn disassemble(tokens: &[u8]) -> Result<Disassembly> {
         if opcode == 31 && parameters >= 2 {
             let usage = u32_at(tokens, at)?;
             at += 4;
-            let destination = read_operand(tokens, &mut at, true, out.major, out.stage, Some(&mut modifiers))?;
+            let destination = read_operand(
+                tokens,
+                &mut at,
+                true,
+                out.major,
+                out.stage,
+                Some(&mut modifiers),
+            )?;
             if destination.register_type == 10 {
                 instruction.sampler = Some(sampler_kind_from((usage >> 27) & 0xF));
-                instruction.name.push_str(&format!("_{}", sampler_kind_word(instruction.sampler.unwrap())));
+                instruction.name.push_str(&format!(
+                    "_{}",
+                    sampler_kind_word(instruction.sampler.unwrap())
+                ));
             } else if out.stage == ShaderStage::Vertex || out.major >= 3 {
                 let input = InputDeclaration {
                     usage: input_usage_from(usage & 0x1F),
                     usage_index: ((usage >> 16) & 0xF) as u8,
                     register_index: destination.index,
                 };
-                instruction.name.push_str(&format!("_{}", input_usage_name(input.usage)));
+                instruction
+                    .name
+                    .push_str(&format!("_{}", input_usage_name(input.usage)));
                 if input.usage_index != 0 {
                     instruction.name.push_str(&input.usage_index.to_string());
                 }
@@ -1420,7 +1530,14 @@ pub fn disassemble(tokens: &[u8]) -> Result<Disassembly> {
             }
             instruction.operands.push(destination);
         } else if matches!(opcode, 81 | 48 | 47) {
-            let mut destination = read_operand(tokens, &mut at, true, out.major, out.stage, Some(&mut modifiers))?;
+            let mut destination = read_operand(
+                tokens,
+                &mut at,
+                true,
+                out.major,
+                out.stage,
+                Some(&mut modifiers),
+            )?;
             destination.write_mask = 0xF;
             instruction.operands.push(destination);
             while at < end {
@@ -1434,21 +1551,38 @@ pub fn disassemble(tokens: &[u8]) -> Result<Disassembly> {
             }
         } else if parameters > 0 {
             if writes_result(opcode) {
-                instruction.operands.push(read_operand(tokens, &mut at, true, out.major, out.stage, Some(&mut modifiers))?);
+                instruction.operands.push(read_operand(
+                    tokens,
+                    &mut at,
+                    true,
+                    out.major,
+                    out.stage,
+                    Some(&mut modifiers),
+                )?);
             }
             if predicated && at < end {
-                instruction.predicate = Some(read_operand(tokens, &mut at, false, out.major, out.stage, None)?);
+                instruction.predicate = Some(read_operand(
+                    tokens, &mut at, false, out.major, out.stage, None,
+                )?);
             }
             while at < end {
-                instruction.operands.push(read_operand(tokens, &mut at, false, out.major, out.stage, None)?);
+                instruction.operands.push(read_operand(
+                    tokens, &mut at, false, out.major, out.stage, None,
+                )?);
             }
         }
         instruction.saturate = modifiers & 1 != 0;
         instruction.partial_precision = modifiers & 2 != 0;
         instruction.centroid = modifiers & 4 != 0;
-        if instruction.saturate { instruction.name.push_str("_sat"); }
-        if instruction.partial_precision { instruction.name.push_str("_pp"); }
-        if instruction.centroid { instruction.name.push_str("_centroid"); }
+        if instruction.saturate {
+            instruction.name.push_str("_sat");
+        }
+        if instruction.partial_precision {
+            instruction.name.push_str("_pp");
+        }
+        if instruction.centroid {
+            instruction.name.push_str("_centroid");
+        }
         at = end;
         out.instructions.push(instruction);
     }
@@ -1516,22 +1650,86 @@ impl ConsoleHeader {
 /// D3D9 opcode spelling. TowerHeart `shader` disassembler `opcodeName`.
 pub fn opcode_name(opcode: u16) -> &'static str {
     match opcode {
-        0 => "nop", 1 => "mov", 2 => "add", 3 => "sub", 4 => "mad", 5 => "mul",
-        6 => "rcp", 7 => "rsq", 8 => "dp3", 9 => "dp4", 10 => "min", 11 => "max",
-        12 => "slt", 13 => "sge", 14 => "exp", 15 => "log", 16 => "lit", 17 => "dst",
-        18 => "lrp", 19 => "frc", 20 => "m4x4", 21 => "m4x3", 22 => "m3x4", 23 => "m3x3",
-        24 => "m3x2", 25 => "call", 26 => "callnz", 27 => "loop", 28 => "ret",
-        29 => "endloop", 30 => "label", 31 => "dcl", 32 => "pow", 33 => "crs",
-        34 => "sgn", 35 => "abs", 36 => "nrm", 37 => "sincos", 38 => "rep", 39 => "endrep",
-        40 | 41 => "if", 42 => "else", 43 => "endif", 44 | 45 => "break", 46 => "mova",
-        47 => "defb", 48 => "defi", 64 => "texcoord", 65 => "texkill", 66 => "texld",
-        67 => "texbem", 68 => "texbeml", 69 => "texreg2ar", 70 => "texreg2gb",
-        71 => "texm3x2pad", 72 => "texm3x2tex", 73 => "texm3x3pad", 74 => "texm3x3tex",
-        75 => "reserved0", 76 => "texm3x3spec", 77 => "texm3x3vspec", 78 => "expp",
-        79 => "logp", 80 => "cnd", 81 => "def", 82 => "texreg2rgb", 83 => "texdp3tex",
-        84 => "texm3x2depth", 85 => "texdp3", 86 => "texm3x3", 87 => "texdepth",
-        88 => "cmp", 89 => "bem", 90 => "dp2add", 91 => "dsx", 92 => "dsy",
-        93 => "texldd", 94 => "setp", 95 => "texldl", 96 => "breakp",
+        0 => "nop",
+        1 => "mov",
+        2 => "add",
+        3 => "sub",
+        4 => "mad",
+        5 => "mul",
+        6 => "rcp",
+        7 => "rsq",
+        8 => "dp3",
+        9 => "dp4",
+        10 => "min",
+        11 => "max",
+        12 => "slt",
+        13 => "sge",
+        14 => "exp",
+        15 => "log",
+        16 => "lit",
+        17 => "dst",
+        18 => "lrp",
+        19 => "frc",
+        20 => "m4x4",
+        21 => "m4x3",
+        22 => "m3x4",
+        23 => "m3x3",
+        24 => "m3x2",
+        25 => "call",
+        26 => "callnz",
+        27 => "loop",
+        28 => "ret",
+        29 => "endloop",
+        30 => "label",
+        31 => "dcl",
+        32 => "pow",
+        33 => "crs",
+        34 => "sgn",
+        35 => "abs",
+        36 => "nrm",
+        37 => "sincos",
+        38 => "rep",
+        39 => "endrep",
+        40 | 41 => "if",
+        42 => "else",
+        43 => "endif",
+        44 | 45 => "break",
+        46 => "mova",
+        47 => "defb",
+        48 => "defi",
+        64 => "texcoord",
+        65 => "texkill",
+        66 => "texld",
+        67 => "texbem",
+        68 => "texbeml",
+        69 => "texreg2ar",
+        70 => "texreg2gb",
+        71 => "texm3x2pad",
+        72 => "texm3x2tex",
+        73 => "texm3x3pad",
+        74 => "texm3x3tex",
+        75 => "reserved0",
+        76 => "texm3x3spec",
+        77 => "texm3x3vspec",
+        78 => "expp",
+        79 => "logp",
+        80 => "cnd",
+        81 => "def",
+        82 => "texreg2rgb",
+        83 => "texdp3tex",
+        84 => "texm3x2depth",
+        85 => "texdp3",
+        86 => "texm3x3",
+        87 => "texdepth",
+        88 => "cmp",
+        89 => "bem",
+        90 => "dp2add",
+        91 => "dsx",
+        92 => "dsy",
+        93 => "texldd",
+        94 => "setp",
+        95 => "texldl",
+        96 => "breakp",
         _ => "?",
     }
 }
@@ -1539,11 +1737,26 @@ pub fn opcode_name(opcode: u16) -> &'static str {
 /// Register file names of D3D9 operand tokens.
 pub fn register_type_name(kind: u32) -> &'static str {
     match kind {
-        0 => "temp", 1 => "input", 2 => "const", 3 => "address", 4 => "rasterOut",
-        5 => "attributeOut", 6 => "textureOut", 7 => "constInt", 8 => "colorOut",
-        9 => "depthOut", 10 => "sampler", 11 => "const2", 12 => "const3", 13 => "const4",
-        14 => "constBool", 15 => "loop", 16 => "tempFloat16", 17 => "misc",
-        18 => "label", 19 => "predicate",
+        0 => "temp",
+        1 => "input",
+        2 => "const",
+        3 => "address",
+        4 => "rasterOut",
+        5 => "attributeOut",
+        6 => "textureOut",
+        7 => "constInt",
+        8 => "colorOut",
+        9 => "depthOut",
+        10 => "sampler",
+        11 => "const2",
+        12 => "const3",
+        13 => "const4",
+        14 => "constBool",
+        15 => "loop",
+        16 => "tempFloat16",
+        17 => "misc",
+        18 => "label",
+        19 => "predicate",
         _ => "?",
     }
 }
@@ -1554,8 +1767,18 @@ pub fn register_name(kind: u32, index: u16, stage: ShaderStage) -> String {
         0 => format!("r{index}"),
         1 => format!("v{index}"),
         2 => format!("c{index}"),
-        3 => if stage == ShaderStage::Pixel { format!("t{index}") } else { format!("a{index}") },
-        4 => match index { 0 => "oPos".into(), 1 => "oFog".into(), _ => "oPts".into() },
+        3 => {
+            if stage == ShaderStage::Pixel {
+                format!("t{index}")
+            } else {
+                format!("a{index}")
+            }
+        }
+        4 => match index {
+            0 => "oPos".into(),
+            1 => "oFog".into(),
+            _ => "oPts".into(),
+        },
         5 => format!("oD{index}"),
         6 => format!("oT{index}"),
         7 => format!("i{index}"),
@@ -1568,7 +1791,13 @@ pub fn register_name(kind: u32, index: u16, stage: ShaderStage) -> String {
         14 => format!("b{index}"),
         15 => "aL".into(),
         16 => format!("h{index}"),
-        17 => if index == 0 { "vPos".into() } else { "vFace".into() },
+        17 => {
+            if index == 0 {
+                "vPos".into()
+            } else {
+                "vFace".into()
+            }
+        }
         18 => format!("l{index}"),
         19 => format!("p{index}"),
         _ => "?".into(),
@@ -1577,7 +1806,10 @@ pub fn register_name(kind: u32, index: u16, stage: ShaderStage) -> String {
 
 /// Whether the first parameter of an opcode writes a result.
 pub fn writes_result(opcode: u16) -> bool {
-    !matches!(opcode, 0 | 25 | 26 | 28 | 29 | 30 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 96)
+    !matches!(
+        opcode,
+        0 | 25 | 26 | 28 | 29 | 30 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 96
+    )
 }
 
 /// Suffix of a `texld` token: `p` divides by w, `b` biases the mip level.
@@ -1591,7 +1823,10 @@ pub fn texture_load_suffix(token: u32) -> &'static str {
 
 pub fn component_name(component: u8) -> &'static str {
     match component & 3 {
-        0 => "x", 1 => "y", 2 => "z", _ => "w",
+        0 => "x",
+        1 => "y",
+        2 => "z",
+        _ => "w",
     }
 }
 
@@ -1644,8 +1879,14 @@ mod towerheart_shader_names_tests {
         assert!(is_include(SHADER_INCLUDE_CLASS));
         assert_eq!(stage_name(ShaderStage::Vertex), "vertex");
         assert_eq!(register_set_name(RegisterSet::Sampler), "sampler");
-        assert_eq!(parameter_class_name(ParameterClass::MatrixRows), "matrixRows");
-        assert_eq!(parameter_type_name(ParameterType::TextureCube), "textureCUBE");
+        assert_eq!(
+            parameter_class_name(ParameterClass::MatrixRows),
+            "matrixRows"
+        );
+        assert_eq!(
+            parameter_type_name(ParameterType::TextureCube),
+            "textureCUBE"
+        );
         assert_eq!(input_usage_name(InputUsage::PointSize), "psize");
     }
 }
@@ -1654,7 +1895,7 @@ mod towerheart_shader_names_tests {
 mod tests {
     use super::{
         InputUsage, SamplerKind, ShaderStage, disassemble, parse_constant_table,
-        parse_shader_bytecode, sanitize_hlsl_for_fxc, sampler_kind_name,
+        parse_shader_bytecode, sampler_kind_name, sanitize_hlsl_for_fxc,
     };
 
     #[test]

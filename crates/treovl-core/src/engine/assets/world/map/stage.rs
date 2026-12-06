@@ -232,7 +232,6 @@ struct ChunkGlobals {
     written: HashSet<String>,
 }
 
-
 fn given_reads(
     main: &LuaFunction,
     flow: &CallFlow,

@@ -777,19 +777,31 @@ impl App {
                     self.log(format!("[!] disassemble failed: {error}"));
                 }
             }
-            GuiAction::RewriteCell { file, row, column, text } => {
+            GuiAction::RewriteCell {
+                file,
+                row,
+                column,
+                text,
+            } => {
                 let saved = (|| -> anyhow::Result<()> {
                     let xml = std::fs::read_to_string(&file)?;
-                    let rewritten = treovl_core::engine::assets::logic::spreadsheet_edit::rewrite_cell(
-                        &xml,
-                        treovl_core::engine::assets::logic::spreadsheet_edit::CellPosition { row, column },
-                        &text,
-                    )?;
+                    let rewritten =
+                        treovl_core::engine::assets::logic::spreadsheet_edit::rewrite_cell(
+                            &xml,
+                            treovl_core::engine::assets::logic::spreadsheet_edit::CellPosition {
+                                row,
+                                column,
+                            },
+                            &text,
+                        )?;
                     std::fs::write(&file, rewritten.xml)?;
                     Ok(())
                 })();
                 match saved {
-                    Ok(()) => self.log(format!("[+] rewrote cell ({row},{column}) in {}", file.display())),
+                    Ok(()) => self.log(format!(
+                        "[+] rewrote cell ({row},{column}) in {}",
+                        file.display()
+                    )),
                     Err(error) => self.log(format!("[!] rewriteCell failed: {error}")),
                 }
             }

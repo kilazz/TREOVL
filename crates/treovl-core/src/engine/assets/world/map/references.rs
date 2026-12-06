@@ -387,12 +387,15 @@ mod tests {
     #[test]
     fn references_to_map_chunk() {
         let mut map = Map::default();
-        let e = Entity { id: 9, script_name: "CHEST".to_string(), ..Default::default() };
+        let e = Entity {
+            id: 9,
+            script_name: "CHEST".to_string(),
+            ..Default::default()
+        };
         map.groups.push(EntityGroup { entities: vec![e] });
         map.map_chunks = vec!["chest".to_string()];
         let index = MapScriptIndex::build(&map);
         let refs = references_to(&map, &index, 9);
         assert!(refs.iter().any(|r| r.kind == ReferenceKind::MapChunk));
     }
-
 }

@@ -17,7 +17,7 @@ use std::sync::{Arc, RwLock};
 use anyhow::{Context, Result, bail};
 
 use super::model::{
-    Animation, Bone, BoneTrack, Material, MaterialScalar, Mat4, Mesh, Model, ModelMesh, Obb,
+    Animation, Bone, BoneTrack, Mat4, Material, MaterialScalar, Mesh, Model, ModelMesh, Obb,
     PositionKey, Quat, Skeleton, Sphere, TextureSlot, Vertex, VertexAttribute,
 };
 use crate::engine::assets::mesh::extract_mesh_geometry;
@@ -120,8 +120,10 @@ impl Pack {
         }
         let mut end = bytes.len();
         if end >= 16 {
-            let first = u32::from_le_bytes(bytes[end - 16..end - 12].try_into().unwrap_or_default());
-            let second = u32::from_le_bytes(bytes[end - 12..end - 8].try_into().unwrap_or_default());
+            let first =
+                u32::from_le_bytes(bytes[end - 16..end - 12].try_into().unwrap_or_default());
+            let second =
+                u32::from_le_bytes(bytes[end - 12..end - 8].try_into().unwrap_or_default());
             if first == 0xDEAD_BEEF && second == 0xFEED_DEAF {
                 end -= 16;
             }
@@ -328,7 +330,12 @@ impl GeometryLoader {
             });
         }
         let pack = self.source.as_ref()?.pack_for(chunk)?;
-        let record = self.packs.get(pack)?.records.iter().position(|r| r.chunk == chunk)?;
+        let record = self
+            .packs
+            .get(pack)?
+            .records
+            .iter()
+            .position(|r| r.chunk == chunk)?;
         Some(Located { pack, record })
     }
 
@@ -428,7 +435,10 @@ impl GeometryLoader {
     fn mesh_of(&self, located: Located) -> Result<Arc<Mesh>> {
         let record = self.record(&located).expect("located record");
         if record.flag != record_class::K_MESH {
-            bail!("mesh reference {} points at a non-mesh record", record.chunk);
+            bail!(
+                "mesh reference {} points at a non-mesh record",
+                record.chunk
+            );
         }
         if let Some(cached) = self.meshes.read().expect("mesh cache").get(&record.chunk) {
             return Ok(cached.clone());
@@ -473,10 +483,7 @@ impl GeometryLoader {
         variant.skin_ids = skin_ids.to_vec();
         let variant = Arc::new(variant);
         let mut cache = self.palettes.write().expect("palette cache");
-        Ok(cache
-            .entry(key)
-            .or_insert_with(|| variant.clone())
-            .clone())
+        Ok(cache.entry(key).or_insert_with(|| variant.clone()).clone())
     }
 
     /// Load and cache a material with its texture slots resolved.
@@ -504,15 +511,20 @@ impl GeometryLoader {
             }
             let mut target = self.locate(&slot.chunk);
             if target.is_none() {
-                target = self.match_by_name(&located, &slot.chunk, &slot.name, record_class::is_texture);
+                target =
+                    self.match_by_name(&located, &slot.chunk, &slot.name, record_class::is_texture);
                 if target.is_none() {
                     continue;
                 }
-                let target_record = self.record(&target.expect("target")).expect("located record");
+                let target_record = self
+                    .record(&target.expect("target"))
+                    .expect("located record");
                 slot.stored_chunk = slot.chunk.clone();
                 slot.chunk = target_record.chunk.clone();
             }
-            let target_record = self.record(&target.expect("target")).expect("located record");
+            let target_record = self
+                .record(&target.expect("target"))
+                .expect("located record");
             if !record_class::is_texture(&target_record.flag) {
                 bail!("material {chunk} texture slot points at a non-texture record");
             }
@@ -549,7 +561,9 @@ impl GeometryLoader {
                 if target.is_none() {
                     continue;
                 }
-                let target_record = self.record(&target.expect("target")).expect("located record");
+                let target_record = self
+                    .record(&target.expect("target"))
+                    .expect("located record");
                 slot.stored_chunk = slot.chunk.clone();
                 slot.chunk = target_record.chunk.clone();
             }
@@ -618,7 +632,8 @@ fn fields_of(bytes: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
 }
 
 fn elements_of(bytes: &[u8]) -> Result<Vec<(u32, Vec<u8>)>> {
-    let table = parse_raw_container_table(bytes, 0, false).context("block is not a container list")?;
+    let table =
+        parse_raw_container_table(bytes, 0, false).context("block is not a container list")?;
     Ok(extract_slices_from_table(bytes, &table)
         .into_iter()
         .map(|(id, _, data)| (id, data.to_vec()))
@@ -824,9 +839,8 @@ fn parse_skin_block(skin: &[u8], mesh: &mut Mesh) -> Result<()> {
         && let Ok((count, Some(data))) = counted_block(matrices, 64, "inverse bind")
     {
         for index in 0..count as usize {
-            mesh.inverse_bind.push(
-                mat4_at(&data, index * 64).context("inverse bind matrix truncated")?,
-            );
+            mesh.inverse_bind
+                .push(mat4_at(&data, index * 64).context("inverse bind matrix truncated")?);
         }
     }
     if let Some(boxes) = field(&elements, 25)
@@ -876,7 +890,10 @@ fn parse_bvh(data: &[u8], mesh: &mut Mesh) -> Result<()> {
         if let (Some(triangles), Some(data)) = (field(&block, 22), field(&block, 23)) {
             let count = i32_at(triangles, 0).context("triangle order count truncated")?;
             if count < 0 || count as usize * 2 != data.len() {
-                bail!("triangle order holds {} bytes for {count} triangles", data.len());
+                bail!(
+                    "triangle order holds {} bytes for {count} triangles",
+                    data.len()
+                );
             }
             for index in 0..count as usize {
                 mesh.bvh.order.push(u16_at(data, index * 2).unwrap_or(0));
@@ -950,13 +967,11 @@ fn parse_declaration(data: &[u8]) -> Result<(u8, Vec<VertexAttribute>)> {
         if want != 0 && want != attribute.ty {
             bail!(
                 "vertex usage {} has type {} instead of {want}",
-                attribute.usage, attribute.ty
+                attribute.usage,
+                attribute.ty
             );
         }
-        attributes.push(VertexAttribute {
-            size,
-            ..attribute
-        });
+        attributes.push(VertexAttribute { size, ..attribute });
         offset += size;
     }
     if offset == 0 {
@@ -1144,7 +1159,10 @@ pub fn parse_material(bytes: &[u8], chunk: &str, name: &str, shader_class: u8) -
         }
         if data.len() == 1 {
             if data[0] != 0 {
-                bail!("material field {id} holds a one byte list of {} entries", data[0]);
+                bail!(
+                    "material field {id} holds a one byte list of {} entries",
+                    data[0]
+                );
             }
             continue;
         }
@@ -1177,7 +1195,10 @@ pub fn parse_skeleton(data: &[u8]) -> Result<Skeleton> {
         .context("skeleton block is incomplete")?;
     let bones = field(&elements, 22).context("skeleton block is incomplete")?;
     if bones.len() % 144 != 0 {
-        bail!("bone blob holds {} bytes, not a whole number of bones", bones.len());
+        bail!(
+            "bone blob holds {} bytes, not a whole number of bones",
+            bones.len()
+        );
     }
     let bone_count = (bones.len() / 144) as i32;
     if count != bone_count {
@@ -1281,7 +1302,10 @@ pub fn parse_model(bytes: &[u8], chunk: &str, name: &str) -> Result<Model> {
                 && declared >= 0
                 && declared as usize != palette.len()
             {
-                bail!("bone map declares {declared} ids and stores {}", palette.len());
+                bail!(
+                    "bone map declares {declared} ids and stores {}",
+                    palette.len()
+                );
             }
             palettes.push(palette);
         }
@@ -1350,7 +1374,11 @@ fn parse_track(record: &[(u32, Vec<u8>)]) -> Result<BoneTrack> {
             for index in 0..count as usize {
                 let base = index * 16;
                 let time_us = u32_at(&data, base).context("position key truncated")?;
-                if track.positions.last().is_some_and(|key| time_us < key.time_us) {
+                if track
+                    .positions
+                    .last()
+                    .is_some_and(|key| time_us < key.time_us)
+                {
                     bail!("position key {index} goes back in time");
                 }
                 track.positions.push(PositionKey {
@@ -1370,11 +1398,17 @@ fn parse_track(record: &[(u32, Vec<u8>)]) -> Result<BoneTrack> {
             let data = field(&block, 23).context("rotation frame block is incomplete")?;
             let signs = field(&block, 24).context("rotation frame block is incomplete")?;
             if count < 0 || count as usize * 6 != data.len() {
-                bail!("rotation buffer holds {} bytes for {count} frames", data.len());
+                bail!(
+                    "rotation buffer holds {} bytes for {count} frames",
+                    data.len()
+                );
             }
             let sign_bytes = (count as usize).div_ceil(8);
             if signs.len() != sign_bytes {
-                bail!("sign bit array holds {} bytes for {count} frames", signs.len());
+                bail!(
+                    "sign bit array holds {} bytes for {count} frames",
+                    signs.len()
+                );
             }
             for index in 0..count as usize {
                 let base = index * 6;
@@ -1574,19 +1608,25 @@ mod tests {
         for offset in [132, 136] {
             bone[offset..offset + 4].copy_from_slice(&(-1i32).to_le_bytes());
         }
-        let skeleton = list(vec![
-            (21, 1i32.to_le_bytes().to_vec()),
-            (22, bone),
-        ]);
+        let skeleton = list(vec![(21, 1i32.to_le_bytes().to_vec()), (22, bone)]);
 
-        let mesh_ref = build_typed_container(0, &[(31, list(vec![
-            (20, write_length_prefixed_string("[]MESH\\1")),
-            (21, write_length_prefixed_string("body")),
-        ]))]);
+        let mesh_ref = build_typed_container(
+            0,
+            &[(
+                31,
+                list(vec![
+                    (20, write_length_prefixed_string("[]MESH\\1")),
+                    (21, write_length_prefixed_string("body")),
+                ]),
+            )],
+        );
         let meshes = list(vec![(0, list(vec![(0, mesh_ref)]))]);
         let bone_map = build_typed_container(
             0,
-            &[(22, 1i32.to_le_bytes().to_vec()), (23, 7i32.to_le_bytes().to_vec())],
+            &[
+                (22, 1i32.to_le_bytes().to_vec()),
+                (23, 7i32.to_le_bytes().to_vec()),
+            ],
         );
         let maps = list(vec![(0, list(vec![(0, bone_map)]))]);
         let animations = list(vec![(20, write_length_prefixed_string("[]ANIM\\2"))]);
@@ -1620,7 +1660,10 @@ mod tests {
     #[test]
     fn validates_16_and_32_bit_triangle_lists() {
         let indices = |values: &[u32]| -> Vec<u8> {
-            values.iter().flat_map(|value| value.to_le_bytes()).collect()
+            values
+                .iter()
+                .flat_map(|value| value.to_le_bytes())
+                .collect()
         };
         let wide = list(vec![
             (20, vec![1]),
@@ -1660,7 +1703,11 @@ mod tests {
             let Ok(mesh) = loader.load_mesh(&chunk) else {
                 continue;
             };
-            if mesh.vertices.iter().any(|vertex| vertex.color != 0xFFFF_FFFF) {
+            if mesh
+                .vertices
+                .iter()
+                .any(|vertex| vertex.color != 0xFFFF_FFFF)
+            {
                 coloured += 1;
             }
             if !mesh.sprite_anchors.is_empty() {
@@ -1700,7 +1747,10 @@ mod tests {
             }
         }
         assert!(loaded > 0, "no shipped mesh parsed");
-        assert!(bvh_nodes > 0, "no shipped mesh carried a triangle hierarchy");
+        assert!(
+            bvh_nodes > 0,
+            "no shipped mesh carried a triangle hierarchy"
+        );
         assert!(local_nodes > 0, "no shipped mesh carried local nodes");
     }
 
@@ -1716,7 +1766,11 @@ mod tests {
         for loc in models.iter().take(8) {
             let chunk = loader.record(loc).expect("record").chunk.clone();
             if let Ok(model) = loader.load_model(&chunk) {
-                attached += model.meshes.iter().filter(|slot| slot.mesh.is_some()).count();
+                attached += model
+                    .meshes
+                    .iter()
+                    .filter(|slot| slot.mesh.is_some())
+                    .count();
             }
         }
         assert!(attached > 0, "no model mesh attached from the shipped pack");
@@ -1736,7 +1790,13 @@ mod tests {
                         (21, 1i32.to_le_bytes().to_vec()),
                         (
                             22,
-                            [1u32.to_le_bytes(), 1.0f32.to_le_bytes(), 0.0f32.to_le_bytes(), 2.0f32.to_le_bytes()].concat(),
+                            [
+                                1u32.to_le_bytes(),
+                                1.0f32.to_le_bytes(),
+                                0.0f32.to_le_bytes(),
+                                2.0f32.to_le_bytes(),
+                            ]
+                            .concat(),
                         ),
                     ]),
                 ),
@@ -1747,7 +1807,10 @@ mod tests {
             &[
                 (30, 30.0f32.to_le_bytes().to_vec()),
                 (31, 1_000_000u64.to_le_bytes().to_vec()),
-                (1, list(vec![(10, list(vec![(0, list(vec![(0, record)]))]))])),
+                (
+                    1,
+                    list(vec![(10, list(vec![(0, list(vec![(0, record)]))]))]),
+                ),
             ],
         );
         let animation = parse_animation(&bytes, "ANIM\\1", "Clip").expect("animation");

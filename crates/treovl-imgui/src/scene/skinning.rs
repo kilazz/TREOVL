@@ -501,12 +501,14 @@ mod tests {
             return;
         }
         let instance = wgpu::Instance::default();
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: None,
-            force_fallback_adapter: false,
-            apply_limit_buckets: false,
-        })) else {
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+                apply_limit_buckets: false,
+            }))
+        else {
             return;
         };
         if !adapter
@@ -515,14 +517,16 @@ mod tests {
         {
             return;
         }
-        let Ok((device, queue)) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
-            required_limits: wgpu::Limits {
-                max_storage_textures_per_shader_stage: 8,
-                ..wgpu::Limits::default()
-            },
-            ..Default::default()
-        })) else {
+        let Ok((device, queue)) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+                required_limits: wgpu::Limits {
+                    max_storage_textures_per_shader_stage: 8,
+                    ..wgpu::Limits::default()
+                },
+                ..Default::default()
+            }))
+        else {
             return;
         };
         let mut scene = crate::scene::SceneRenderer::new(
@@ -654,7 +658,9 @@ mod tests {
             for time_us in [0, animation.duration_us / 2] {
                 let worlds = pose_skeleton(skeleton, &animation, &indices, time_us);
                 assert!(
-                    worlds.iter().all(|matrix| matrix.m.iter().flatten().all(|v| v.is_finite())),
+                    worlds
+                        .iter()
+                        .all(|matrix| matrix.m.iter().flatten().all(|v| v.is_finite())),
                     "{chunk} posed a non-finite matrix"
                 );
                 for slot in &model.meshes {

@@ -51,14 +51,19 @@ pub struct UiControl {
 impl UiControl {
     /// The reference stored in field `id`, if any.
     pub fn reference(&self, id: u32) -> Option<&UiReference> {
-        self.references.iter().find(|(field, _)| *field == id).map(|(_, r)| r)
+        self.references
+            .iter()
+            .find(|(field, _)| *field == id)
+            .map(|(_, r)| r)
     }
 
     /// Whether the game draws the picture this field names: the field is
     /// `drawn` and the reference carries both chunk and name.
     pub fn draws_picture(&self, id: u32) -> bool {
         picture_standing(&self.kind, id) == "drawn"
-            && self.reference(id).is_some_and(|r| r.has_chunk && r.has_name)
+            && self
+                .reference(id)
+                .is_some_and(|r| r.has_chunk && r.has_name)
     }
 
     /// `yes`, `not known`, or `no` — TowerHeart `pictureDrawnWord`.
@@ -98,13 +103,19 @@ impl UiControl {
                 if self.kind == "Button" && (id == 64 || id == 65) {
                     "not drawn: the highlighted state, which the game shows by the colour of the text".into()
                 } else {
-                    format!("not drawn: the game draws {}", drawn_instead(&self.kind, id))
+                    format!(
+                        "not drawn: the game draws {}",
+                        drawn_instead(&self.kind, id)
+                    )
                 }
             }
             "not known" => {
                 let role = if self.kind == "Button" && (id == 77 || id == 78) {
                     "the selected state"
-                } else if matches!(self.kind.as_str(), "TabControl" | "Gauge" | "VScrollBar" | "HScrollBar") {
+                } else if matches!(
+                    self.kind.as_str(),
+                    "TabControl" | "Gauge" | "VScrollBar" | "HScrollBar"
+                ) {
                     "a piece of a control the view does not lay out"
                 } else {
                     "never seen in a frame of the game"
@@ -206,12 +217,21 @@ fn place_axis(
 
 /// The axis a control is placed along. TowerHeart `ui::Axis`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Axis { Across, Down }
+pub enum Axis {
+    Across,
+    Down,
+}
 
 /// How a control follows its parent along one axis. TowerHeart
 /// `ui::AlignMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AlignMode { Pixels, Near, Far, Both, Centre }
+pub enum AlignMode {
+    Pixels,
+    Near,
+    Far,
+    Both,
+    Centre,
+}
 
 pub fn align_mode(control: &UiControl, axis: Axis) -> AlignMode {
     let mode = match axis {
@@ -243,14 +263,24 @@ pub struct AxisFields {
 pub fn axis_fields(axis: Axis) -> AxisFields {
     match axis {
         Axis::Across => AxisFields {
-            mode: 140, start: 23, size: 25,
-            near_offset: 144, far_offset: 145,
-            near_percent: 148, far_percent: 149, size_percent: 150,
+            mode: 140,
+            start: 23,
+            size: 25,
+            near_offset: 144,
+            far_offset: 145,
+            near_percent: 148,
+            far_percent: 149,
+            size_percent: 150,
         },
         Axis::Down => AxisFields {
-            mode: 141, start: 24, size: 26,
-            near_offset: 142, far_offset: 143,
-            near_percent: 146, far_percent: 147, size_percent: 151,
+            mode: 141,
+            start: 24,
+            size: 26,
+            near_offset: 142,
+            far_offset: 143,
+            near_percent: 146,
+            far_percent: 147,
+            size_percent: 151,
         },
     }
 }
@@ -259,16 +289,57 @@ pub fn axis_fields(axis: Axis) -> AxisFields {
 /// `ui::placeAlong`, `(start, size)`.
 pub fn place_along(control: &UiControl, axis: Axis, parent: i32) -> (i32, i32) {
     let f = axis_fields(axis);
-    let mode = match axis { Axis::Across => control.align_width, Axis::Down => control.align_height };
-    let pixel_pos = match axis { Axis::Across => control.left, Axis::Down => control.top };
-    let pixel_size = match axis { Axis::Across => control.width, Axis::Down => control.height };
-    let near_offset = match axis { Axis::Across => control.left_offset, Axis::Down => control.top_offset };
-    let far_offset = match axis { Axis::Across => control.right_offset, Axis::Down => control.bottom_offset };
-    let near_percent = match axis { Axis::Across => control.left_percent, Axis::Down => control.top_percent };
-    let far_percent = match axis { Axis::Across => control.right_percent, Axis::Down => control.bottom_percent };
-    let size_percent = match axis { Axis::Across => control.width_percent, Axis::Down => control.height_percent };
-    let _ = (f, near_offset, far_offset, near_percent, far_percent, size_percent);
-    place_axis(mode, pixel_pos, pixel_size, near_percent, near_offset, far_percent, far_offset, size_percent, parent)
+    let mode = match axis {
+        Axis::Across => control.align_width,
+        Axis::Down => control.align_height,
+    };
+    let pixel_pos = match axis {
+        Axis::Across => control.left,
+        Axis::Down => control.top,
+    };
+    let pixel_size = match axis {
+        Axis::Across => control.width,
+        Axis::Down => control.height,
+    };
+    let near_offset = match axis {
+        Axis::Across => control.left_offset,
+        Axis::Down => control.top_offset,
+    };
+    let far_offset = match axis {
+        Axis::Across => control.right_offset,
+        Axis::Down => control.bottom_offset,
+    };
+    let near_percent = match axis {
+        Axis::Across => control.left_percent,
+        Axis::Down => control.top_percent,
+    };
+    let far_percent = match axis {
+        Axis::Across => control.right_percent,
+        Axis::Down => control.bottom_percent,
+    };
+    let size_percent = match axis {
+        Axis::Across => control.width_percent,
+        Axis::Down => control.height_percent,
+    };
+    let _ = (
+        f,
+        near_offset,
+        far_offset,
+        near_percent,
+        far_percent,
+        size_percent,
+    );
+    place_axis(
+        mode,
+        pixel_pos,
+        pixel_size,
+        near_percent,
+        near_offset,
+        far_percent,
+        far_offset,
+        size_percent,
+        parent,
+    )
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -393,7 +464,9 @@ pub fn field_kind(payload: &[u8], id: u32) -> UiFieldKind {
         _ => {
             if let Some(text) = read_length_prefixed_string(payload)
                 && !text.is_empty()
-                && text.bytes().all(|byte| byte.is_ascii_graphic() || byte == b' ')
+                && text
+                    .bytes()
+                    .all(|byte| byte.is_ascii_graphic() || byte == b' ')
             {
                 return UiFieldKind::Text;
             }
@@ -416,7 +489,11 @@ pub fn field_kind(payload: &[u8], id: u32) -> UiFieldKind {
 /// `ui::referenceKind`: picture, font, text, model, animation, effect, unknown.
 pub fn reference_kind(kind: &str, field_id: u32) -> &'static str {
     let picture = |ids: &[u32]| {
-        if ids.contains(&field_id) { "picture" } else { "unknown" }
+        if ids.contains(&field_id) {
+            "picture"
+        } else {
+            "unknown"
+        }
     };
     match kind {
         "Panel" => picture(&[50, 51, 54, 55]),
@@ -441,7 +518,13 @@ pub fn reference_kind(kind: &str, field_id: u32) -> &'static str {
         },
         "Gauge" => picture(&[65, 66, 67]),
         "Image" => picture(&[50]),
-        "Effect" => if field_id == 83 { "effect" } else { "unknown" },
+        "Effect" => {
+            if field_id == 83 {
+                "effect"
+            } else {
+                "unknown"
+            }
+        }
         "Model" => match field_id {
             50 => "animation",
             51 => "model",
@@ -531,9 +614,16 @@ pub fn assign_walks(controls: &mut [UiControl], prefix: &str, parent_field: u32)
     for control in controls.iter().filter(|c| c.parent_field == parent_field) {
         *names.entry(control.name.clone()).or_default() += 1;
     }
-    for control in controls.iter_mut().filter(|c| c.parent_field == parent_field) {
+    for control in controls
+        .iter_mut()
+        .filter(|c| c.parent_field == parent_field)
+    {
         let shared = names.get(&control.name).copied().unwrap_or(0) > 1;
-        control.walk = format!("{}/{}", prefix, record_step(&control.name, control.place, shared));
+        control.walk = format!(
+            "{}/{}",
+            prefix,
+            record_step(&control.name, control.place, shared)
+        );
         for field in [20u32, 61, 68] {
             let prefix = format!("{}/{field}", control.walk);
             assign_walks(&mut control.children, &prefix, field);
@@ -557,7 +647,11 @@ impl LayoutDifference {
     }
 }
 
-fn key_controls<'a>(controls: &'a [UiControl], prefix: &str, out: &mut std::collections::HashMap<String, &'a UiControl>) {
+fn key_controls<'a>(
+    controls: &'a [UiControl],
+    prefix: &str,
+    out: &mut std::collections::HashMap<String, &'a UiControl>,
+) {
     let mut seen = std::collections::HashMap::<String, usize>::new();
     for control in controls {
         let step = format!("{}:{}", control.parent_field, control.name);
@@ -576,16 +670,28 @@ fn key_controls<'a>(controls: &'a [UiControl], prefix: &str, out: &mut std::coll
 fn own_fields_eq(a: &UiControl, b: &UiControl) -> bool {
     a.kind == b.kind
         && a.name == b.name
-        && a.left == b.left && a.top == b.top && a.width == b.width && a.height == b.height
-        && a.align_width == b.align_width && a.align_height == b.align_height
-        && a.top_offset == b.top_offset && a.bottom_offset == b.bottom_offset
-        && a.left_offset == b.left_offset && a.right_offset == b.right_offset
-        && a.top_percent == b.top_percent && a.bottom_percent == b.bottom_percent
-        && a.left_percent == b.left_percent && a.right_percent == b.right_percent
-        && a.width_percent == b.width_percent && a.height_percent == b.height_percent
-        && a.visible == b.visible && a.depth_order == b.depth_order
-        && a.transparent == b.transparent && a.serial == b.serial
-        && a.tab_order == b.tab_order && a.platforms == b.platforms
+        && a.left == b.left
+        && a.top == b.top
+        && a.width == b.width
+        && a.height == b.height
+        && a.align_width == b.align_width
+        && a.align_height == b.align_height
+        && a.top_offset == b.top_offset
+        && a.bottom_offset == b.bottom_offset
+        && a.left_offset == b.left_offset
+        && a.right_offset == b.right_offset
+        && a.top_percent == b.top_percent
+        && a.bottom_percent == b.bottom_percent
+        && a.left_percent == b.left_percent
+        && a.right_percent == b.right_percent
+        && a.width_percent == b.width_percent
+        && a.height_percent == b.height_percent
+        && a.visible == b.visible
+        && a.depth_order == b.depth_order
+        && a.transparent == b.transparent
+        && a.serial == b.serial
+        && a.tab_order == b.tab_order
+        && a.platforms == b.platforms
         && a.references == b.references
 }
 
@@ -608,8 +714,10 @@ pub fn compare_layouts(first: &UiLayout, second: &UiLayout) -> LayoutDifference 
         }
         if !own_fields_eq(left, right) {
             out.changed += 1;
-            if left.left != right.left || left.top != right.top
-                || left.width != right.width || left.height != right.height
+            if left.left != right.left
+                || left.top != right.top
+                || left.width != right.width
+                || left.height != right.height
             {
                 out.moved += 1;
             }
@@ -829,8 +937,14 @@ mod tests {
         let payload = build_chunk_from_elements(
             true,
             &[
-                (20, crate::engine::format::write_length_prefixed_string("IMG\\1")),
-                (21, crate::engine::format::write_length_prefixed_string("Panel")),
+                (
+                    20,
+                    crate::engine::format::write_length_prefixed_string("IMG\\1"),
+                ),
+                (
+                    21,
+                    crate::engine::format::write_length_prefixed_string("Panel"),
+                ),
             ],
         );
         let reference = parse_reference(&payload).unwrap();
@@ -851,7 +965,10 @@ mod tests {
         assert_eq!(field_kind(&text, 20), UiFieldKind::Text);
         let reference = build_chunk_from_elements(
             true,
-            &[(20, crate::engine::format::write_length_prefixed_string("IMG\\1"))],
+            &[(
+                20,
+                crate::engine::format::write_length_prefixed_string("IMG\\1"),
+            )],
         );
         assert_eq!(field_kind(&reference, 50), UiFieldKind::Reference);
         assert_eq!(field_kind_name(UiFieldKind::Reference), "reference");
@@ -861,7 +978,10 @@ mod tests {
     #[test]
     fn assign_walks_uses_name_or_place() {
         let make = |name: &str, field: u32, place: usize| UiControl {
-            name: name.to_string(), parent_field: field, place, ..Default::default()
+            name: name.to_string(),
+            parent_field: field,
+            place,
+            ..Default::default()
         };
         let mut roots = vec![
             make("AnnounceWin", 0, 0),
@@ -880,10 +1000,15 @@ mod tests {
     #[test]
     fn draws_picture_needs_chunk_and_name() {
         let full = UiReference {
-            chunk: "IMG\\1".into(), name: "Frame".into(), has_chunk: true, has_name: true,
+            chunk: "IMG\\1".into(),
+            name: "Frame".into(),
+            has_chunk: true,
+            has_name: true,
         };
         let named = UiReference {
-            name: "Frame".into(), has_name: true, ..Default::default()
+            name: "Frame".into(),
+            has_name: true,
+            ..Default::default()
         };
         let panel = UiControl {
             kind: "Panel".into(),
@@ -903,11 +1028,23 @@ mod tests {
         assert_eq!(gauge.picture_drawn_word(65), "not known");
         assert_eq!(panel.picture_drawn_text(50), "drawn: the frame");
         assert_eq!(panel.picture_drawn_text(54), "not drawn: the game draws 50");
-        assert_eq!(gauge.picture_drawn_text(65), "not known: a piece of a control the view does not lay out");
-        let empty = UiControl { kind: "Panel".into(), ..Default::default() };
+        assert_eq!(
+            gauge.picture_drawn_text(65),
+            "not known: a piece of a control the view does not lay out"
+        );
+        let empty = UiControl {
+            kind: "Panel".into(),
+            ..Default::default()
+        };
         assert_eq!(empty.picture_drawn_text(50), "no picture");
-        let walk = UiControl { walk: "1/30/#\"Root\"".into(), ..Default::default() };
-        assert_eq!(layout_walk("39/21/#'Win'", &walk, Some(20)), "39/21/#'Win'/1/30/#\"Root\"/20");
+        let walk = UiControl {
+            walk: "1/30/#\"Root\"".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            layout_walk("39/21/#'Win'", &walk, Some(20)),
+            "39/21/#'Win'/1/30/#\"Root\"/20"
+        );
         assert_eq!(layout_walk("", &walk, None), "1/30/#\"Root\"");
     }
 
@@ -915,13 +1052,23 @@ mod tests {
     fn compare_layouts_counts_changes() {
         let base = UiLayout {
             name: "Win".into(),
-            roots: vec![UiControl { name: "A".into(), ..Default::default() }],
+            roots: vec![UiControl {
+                name: "A".into(),
+                ..Default::default()
+            }],
         };
         let edited = UiLayout {
             name: "Win".into(),
             roots: vec![
-                UiControl { name: "A".into(), left: 10, ..Default::default() },
-                UiControl { name: "B".into(), ..Default::default() },
+                UiControl {
+                    name: "A".into(),
+                    left: 10,
+                    ..Default::default()
+                },
+                UiControl {
+                    name: "B".into(),
+                    ..Default::default()
+                },
             ],
         };
         let diff = compare_layouts(&base, &edited);
@@ -935,9 +1082,14 @@ mod tests {
     #[test]
     fn axis_helpers_follow_towerheart() {
         let control = UiControl {
-            align_width: 3, align_height: 4,
-            left: 100, top: 20, width: 50, height: 30,
-            left_percent: 10, right_percent: 20,
+            align_width: 3,
+            align_height: 4,
+            left: 100,
+            top: 20,
+            width: 50,
+            height: 30,
+            left_percent: 10,
+            right_percent: 20,
             ..Default::default()
         };
         assert_eq!(align_mode(&control, Axis::Across), AlignMode::Both);
@@ -945,7 +1097,11 @@ mod tests {
         assert_eq!(axis_fields(Axis::Across).mode, 140);
         assert_eq!(axis_fields(Axis::Down).size, 26);
         assert_eq!(place_along(&control, Axis::Down, 100), (35, 30));
-        let pixels = UiControl { left: 7, width: 9, ..Default::default() };
+        let pixels = UiControl {
+            left: 7,
+            width: 9,
+            ..Default::default()
+        };
         assert_eq!(align_mode(&pixels, Axis::Across), AlignMode::Pixels);
         assert_eq!(place_along(&pixels, Axis::Across, 100), (7, 9));
     }

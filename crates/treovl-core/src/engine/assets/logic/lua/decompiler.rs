@@ -42,7 +42,7 @@ enum ExprKind {
     Local,
     Index,
     Call,
-    Method, // `table:name` before a call
+    Method,  // `table:name` before a call
     Binary,  // + - * /
     Compare, // == ~= < <= > >=
     Unary,   // - (arithmetic negation)
@@ -528,8 +528,7 @@ impl<'a> Decompiler<'a> {
                 bail!("unknown opcode {} at pc {}", in_.opcode, pc);
             }
             match in_.op() {
-                OpCode::SetListO
-                | OpCode::Close => {
+                OpCode::SetListO | OpCode::Close => {
                     bail!("opcode {} not used by the game (pc {})", in_.name(), pc)
                 }
                 _ => {}

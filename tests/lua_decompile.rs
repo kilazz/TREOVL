@@ -192,9 +192,10 @@ fn keeps_a_block_on_the_lines_of_its_source() {
 
 #[test]
 fn refuses_the_constructs_the_game_never_uses() {
-    let cases = [
-        ("do local x = 1 local function f() return x end end", "CLOSE"),
-    ];
+    let cases = [(
+        "do local x = 1 local function f() return x end end",
+        "CLOSE",
+    )];
     for (source, expected) in cases {
         let bytes = compile(source, Numerals::Game).expect("the source compiles");
         let error = decompile_lua_bytecode(&bytes)

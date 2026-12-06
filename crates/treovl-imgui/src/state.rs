@@ -444,9 +444,8 @@ pub(crate) struct MapEditorState {
     /// Index into the entity type list of the next added entity.
     pub(crate) new_type_index: usize,
     /// Full template records by global id, indexed on demand.
-    pub(crate) templates: Option<
-        std::collections::HashMap<u32, treovl_core::engine::assets::map::TemplateRecord>,
-    >,
+    pub(crate) templates:
+        Option<std::collections::HashMap<u32, treovl_core::engine::assets::map::TemplateRecord>>,
     /// Filter for the template picker list.
     pub(crate) template_filter: String,
     /// Entity ids removed in this session.

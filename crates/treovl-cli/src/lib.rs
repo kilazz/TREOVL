@@ -1453,7 +1453,13 @@ pub fn handle_cli() -> Result<()> {
                 println!("  {:5}  {}", call.line, call_text(call));
             }
         }
-        Commands::RewriteCell { file, row, column, text, out } => {
+        Commands::RewriteCell {
+            file,
+            row,
+            column,
+            text,
+            out,
+        } => {
             let xml = fs::read_to_string(&file)?;
             let rewritten = treovl_core::engine::assets::logic::spreadsheet_edit::rewrite_cell(
                 &xml,
@@ -1469,10 +1475,13 @@ pub fn handle_cli() -> Result<()> {
         Commands::ParseSheet { file } => {
             let xml = fs::read_to_string(&file)?;
             let sheet = treovl_core::engine::assets::logic::spreadsheet_edit::parse_sheet(&xml)?;
-            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
-                "name": sheet.name,
-                "rows": sheet.rows,
-            }))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "name": sheet.name,
+                    "rows": sheet.rows,
+                }))?
+            );
         }
         Commands::DecompileLua { script, out } => {
             let bytes = fs::read(&script)?;
@@ -1485,20 +1494,27 @@ pub fn handle_cli() -> Result<()> {
         }
         Commands::ProbeAudio { file } => {
             let data = fs::read(&file)?;
-            let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
             let info = treovl_core::engine::assets::media::audio::probe(&data, &name)?;
-            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
-                "name": info.name,
-                "container": treovl_core::engine::assets::media::audio::container_name(info.container),
-                "codec": treovl_core::engine::assets::media::audio::codec_name(info.codec),
-                "format_tag": info.format_tag,
-                "sample_rate": info.sample_rate,
-                "channels": info.channels,
-                "bits_per_sample": info.bits_per_sample,
-                "block_align": info.block_align,
-                "byte_size": info.byte_size,
-                "has_loop": info.has_loop,
-            }))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "name": info.name,
+                    "container": treovl_core::engine::assets::media::audio::container_name(info.container),
+                    "codec": treovl_core::engine::assets::media::audio::codec_name(info.codec),
+                    "format_tag": info.format_tag,
+                    "sample_rate": info.sample_rate,
+                    "channels": info.channels,
+                    "bits_per_sample": info.bits_per_sample,
+                    "block_align": info.block_align,
+                    "byte_size": info.byte_size,
+                    "has_loop": info.has_loop,
+                }))?
+            );
         }
         Commands::ListVoicePack { file } => {
             let data = fs::read(&file)?;

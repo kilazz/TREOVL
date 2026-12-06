@@ -1138,7 +1138,14 @@ pub(crate) fn draw_docked_workspace(
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Map") {
-                    draw_map_panel(ui, loaded_level, map_editor, entities, actions, asset_library);
+                    draw_map_panel(
+                        ui,
+                        loaded_level,
+                        map_editor,
+                        entities,
+                        actions,
+                        asset_library,
+                    );
                     tab.end();
                 }
                 if let Some(tab) = ui.tab_item("Material Editor") {
@@ -1414,25 +1421,40 @@ pub(crate) fn draw_docked_workspace(
                         }
                         // Disassemble a raw D3D9 token-stream shader
                         if wide_button(ui, "Disassemble shader")
-                            && let Some(file) = crate::dialogs::pick_file("shader", &["bin", "dxbc", "psp", "fx"])
+                            && let Some(file) =
+                                crate::dialogs::pick_file("shader", &["bin", "dxbc", "psp", "fx"])
                         {
-                            actions.borrow_mut().push(crate::state::GuiAction::DisassembleShader { file });
+                            actions
+                                .borrow_mut()
+                                .push(crate::state::GuiAction::DisassembleShader { file });
                         }
                         // rewriteCell on a SpreadsheetML workbook (formats/text)
                         ui.separator();
                         ui.text_colored(theme::accent::GOLD, "rewriteCell");
-                        ui.input_int("row##rewrite_cell_row", &mut cutscene_editor.rewrite_cell_row);
-                        ui.input_int("col##rewrite_cell_col", &mut cutscene_editor.rewrite_cell_column);
-                        ui.input_text("text##rewrite_cell_text", &mut cutscene_editor.rewrite_cell_text).build();
+                        ui.input_int(
+                            "row##rewrite_cell_row",
+                            &mut cutscene_editor.rewrite_cell_row,
+                        );
+                        ui.input_int(
+                            "col##rewrite_cell_col",
+                            &mut cutscene_editor.rewrite_cell_column,
+                        );
+                        ui.input_text(
+                            "text##rewrite_cell_text",
+                            &mut cutscene_editor.rewrite_cell_text,
+                        )
+                        .build();
                         if wide_button(ui, "Rewrite cell")
                             && let Some(file) = crate::dialogs::pick_file("workbook", &["xml"])
                         {
-                            actions.borrow_mut().push(crate::state::GuiAction::RewriteCell {
-                                file,
-                                row: cutscene_editor.rewrite_cell_row.max(0) as usize,
-                                column: cutscene_editor.rewrite_cell_column.max(0) as usize,
-                                text: cutscene_editor.rewrite_cell_text.clone(),
-                            });
+                            actions
+                                .borrow_mut()
+                                .push(crate::state::GuiAction::RewriteCell {
+                                    file,
+                                    row: cutscene_editor.rewrite_cell_row.max(0) as usize,
+                                    column: cutscene_editor.rewrite_cell_column.max(0) as usize,
+                                    text: cutscene_editor.rewrite_cell_text.clone(),
+                                });
                         }
                     } else {
                         ui.text_disabled("Load an .omp to inspect its logic");
@@ -2543,24 +2565,24 @@ fn draw_map_panel(
     ui.child_window("##map_entities")
         .size([0.0, 220.0])
         .build(ui, || {
-        for g in &map.groups {
-            for e in &g.entities {
-                let label = format!(
-                    "#{} {} @ ({:.1}, {:.1}, {:.1})",
-                    e.id, e.display_name, e.position.x, e.position.y, e.position.z
-                );
-                let _id = ui.push_id(e.id as i32);
-                if ui
-                    .selectable_config(&label)
-                    .selected(state.selected == Some(e.id))
-                    .build()
-                {
-                    clicked = Some(e.id);
+            for g in &map.groups {
+                for e in &g.entities {
+                    let label = format!(
+                        "#{} {} @ ({:.1}, {:.1}, {:.1})",
+                        e.id, e.display_name, e.position.x, e.position.y, e.position.z
+                    );
+                    let _id = ui.push_id(e.id as i32);
+                    if ui
+                        .selectable_config(&label)
+                        .selected(state.selected == Some(e.id))
+                        .build()
+                    {
+                        clicked = Some(e.id);
+                    }
+                    drop(_id);
                 }
-                drop(_id);
             }
-        }
-    });
+        });
 
     if let Some(id) = clicked {
         state.selected = Some(id);
@@ -2631,12 +2653,8 @@ fn draw_map_panel(
             ui.separator();
             ui.text("References");
             let index = treovl_core::engine::assets::map::MapScriptIndex::build(map);
-            let refs = treovl_core::engine::assets::map::references_to_in(
-                map,
-                &index,
-                id,
-                &state.bodies,
-            );
+            let refs =
+                treovl_core::engine::assets::map::references_to_in(map, &index, id, &state.bodies);
             if refs.is_empty() {
                 ui.text_disabled("None");
             }
@@ -2705,11 +2723,7 @@ fn draw_map_panel(
                             "{}  [{}]  {:#010X}",
                             record.name, record.chunk, record.global_id
                         );
-                        if ui
-                            .selectable_config(&label)
-                            .selected(false)
-                            .build()
-                        {
+                        if ui.selectable_config(&label).selected(false).build() {
                             chosen = Some(*record);
                         }
                     }
@@ -2825,11 +2839,7 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     }
 }
 
-fn write_map_bytes(
-    state: &mut crate::state::MapEditorState,
-    path: &PathBuf,
-    bytes: &[u8],
-) -> bool {
+fn write_map_bytes(state: &mut crate::state::MapEditorState, path: &PathBuf, bytes: &[u8]) -> bool {
     match std::fs::write(path, bytes) {
         Ok(()) => {
             reload_map(state, path);
@@ -2856,14 +2866,15 @@ fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) 
             .filter_map(|id| {
                 let (type_id, group, template_global_id) =
                     *added_specs.get(id).unwrap_or(&(0, 0, u32::MAX));
-                map.entity(*id).map(|e| treovl_core::engine::assets::map::AddedEntity {
-                    id: *id,
-                    name: e.display_name.clone(),
-                    position: [e.position.x, e.position.y, e.position.z],
-                    type_id,
-                    group,
-                    template_global_id,
-                })
+                map.entity(*id)
+                    .map(|e| treovl_core::engine::assets::map::AddedEntity {
+                        id: *id,
+                        name: e.display_name.clone(),
+                        position: [e.position.x, e.position.y, e.position.z],
+                        type_id,
+                        group,
+                        template_global_id,
+                    })
             })
             .collect::<Vec<_>>()
     };
@@ -2925,11 +2936,7 @@ fn redo_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
     }
 }
 
-fn select_in_viewport(
-    name: &str,
-    entities: &[SceneEntity],
-    actions: &Rc<RefCell<Vec<GuiAction>>>,
-) {
+fn select_in_viewport(name: &str, entities: &[SceneEntity], actions: &Rc<RefCell<Vec<GuiAction>>>) {
     if let Some(index) = entities.iter().position(|e| e.name == name) {
         actions.borrow_mut().push(GuiAction::SelectEntity(index));
     }

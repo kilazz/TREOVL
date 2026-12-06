@@ -49,10 +49,9 @@ pub fn geometry_skin_palette(
             // Column 0 is the original row 0: this is the transpose that turns
             // the game's row-vector matrix into a column-vector matrix.
             let column_major = glam::Mat4::from_cols_array(&[
-                rows[0][0], rows[0][1], rows[0][2], rows[0][3],
-                rows[1][0], rows[1][1], rows[1][2], rows[1][3],
-                rows[2][0], rows[2][1], rows[2][2], rows[2][3],
-                rows[3][0], rows[3][1], rows[3][2], rows[3][3],
+                rows[0][0], rows[0][1], rows[0][2], rows[0][3], rows[1][0], rows[1][1], rows[1][2],
+                rows[1][3], rows[2][0], rows[2][1], rows[2][2], rows[2][3], rows[3][0], rows[3][1],
+                rows[3][2], rows[3][3],
             ]);
             axis * column_major * axis.transpose()
         })
@@ -128,23 +127,22 @@ mod geometry_palette_tests {
 
     #[test]
     fn renders_a_gpu_frame_with_a_geometry_skin_palette() {
-        use treovl_core::engine::math::{Vector3, Vector4};
         use treovl_core::engine::assets::geometry::Mat4 as GeometryMatrix;
+        use treovl_core::engine::math::{Vector3, Vector4};
 
         // Match the application's device limits; the CORTAO prepass needs
         // eight storage textures per compute stage.
         let instance = wgpu::Instance::default();
-        let adapter = match pollster::block_on(instance.request_adapter(
-            &wgpu::RequestAdapterOptions {
+        let adapter =
+            match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
                 force_fallback_adapter: false,
                 apply_limit_buckets: false,
-            },
-        )) {
-            Ok(adapter) => adapter,
-            Err(_) => return, // No GPU adapter in this environment.
-        };
+            })) {
+                Ok(adapter) => adapter,
+                Err(_) => return, // No GPU adapter in this environment.
+            };
         if !adapter
             .features()
             .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM)
@@ -167,15 +165,36 @@ mod geometry_palette_tests {
             return;
         };
         let positions = [
-            Vector3 { x: -1.0, y: -1.0, z: 0.0 },
-            Vector3 { x: 1.0, y: -1.0, z: 0.0 },
-            Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+            Vector3 {
+                x: -1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
         ];
-        let normals = [Vector3 { x: 0.0, y: 0.0, z: 1.0 }; 3];
+        let normals = [Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        }; 3];
         let tangents = [Vector4::default(); 3];
         let uvs = [treovl_core::engine::math::Vector2::default(); 3];
         let joints = [[0u16; 4]; 3];
-        let weights = [Vector4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 }; 3];
+        let weights = [Vector4 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+            w: 0.0,
+        }; 3];
         let indices = [0u32, 1, 2];
         let submesh = crate::SubmeshDrawData {
             positions: &positions,
@@ -230,11 +249,12 @@ mod geometry_palette_tests {
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             });
-            let mut encoder = renderer
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("Geometry Palette Readback Encoder"),
-                });
+            let mut encoder =
+                renderer
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("Geometry Palette Readback Encoder"),
+                    });
             encoder.copy_texture_to_buffer(
                 target.as_image_copy(),
                 wgpu::TexelCopyBufferInfo {
