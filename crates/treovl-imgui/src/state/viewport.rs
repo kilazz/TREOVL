@@ -137,6 +137,9 @@ pub struct ViewportSettings {
     pub fps: f32,
     /// Show the FPS / draw-call statistics overlay in the viewport.
     pub show_stats: bool,
+    /// Read the asset library from the game's pack archives instead of an
+    /// unpacked `Extract` folder.
+    pub asset_source_packs: bool,
 }
 
 impl Default for ViewportSettings {
@@ -180,6 +183,7 @@ impl Default for ViewportSettings {
             tile_debug: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0],
             fps: 0.0,
             show_stats: true,
+            asset_source_packs: false,
         }
     }
 }

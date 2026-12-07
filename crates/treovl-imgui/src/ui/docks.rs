@@ -1567,6 +1567,7 @@ pub(crate) fn draw_docked_workspace(
                         quest_edit_fields,
                         quest_edit_stage,
                         quest_edit_loaded,
+                        &mut viewport_settings.asset_source_packs,
                         actions,
                     );
                     tab.end();
@@ -1589,6 +1590,7 @@ fn draw_library_tab(
     fields: &mut [String; 4],
     stage: &mut String,
     loaded: &mut Option<usize>,
+    source_packs: &mut bool,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
 ) {
     use treovl_core::engine::project::LibraryKind;
@@ -1604,16 +1606,21 @@ fn draw_library_tab(
     if let Some(root) = library_root {
         ui.text_disabled(format!("Root: {}", root.display()));
         ui.same_line();
-        if wide_button(ui, "Rescan") {
-            actions
-                .borrow_mut()
-                .push(GuiAction::ScanAssetLibrary { root: root.clone() });
-        }
+        // One switch for both scans: unpacked Extract or the game's packs.
+        let modes = ["Extract", "Game packs"];
+        let mut mode = usize::from(*source_packs);
+        ui.set_next_item_width(110.0);
+        ui.combo("##asset_source", &mut mode, &modes, |label| {
+            std::borrow::Cow::Borrowed(*label)
+        });
+        *source_packs = mode == 1;
         ui.same_line();
-        if wide_button(ui, "Rescan packs") {
-            actions
-                .borrow_mut()
-                .push(GuiAction::ScanAssetPacks { root: root.clone() });
+        if wide_button(ui, "Rescan") {
+            actions.borrow_mut().push(if *source_packs {
+                GuiAction::ScanAssetPacks { root: root.clone() }
+            } else {
+                GuiAction::ScanAssetLibrary { root: root.clone() }
+            });
         }
     } else if wide_button(ui, "Scan Resources...")
         && let Some(root) = crate::dialogs::pick_folder()

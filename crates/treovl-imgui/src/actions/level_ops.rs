@@ -1256,7 +1256,12 @@ impl App {
                 if self.asset_library.assets.is_empty()
                     && let Some(root) = self.game_root.clone()
                 {
-                    self.perform_action(GuiAction::ScanAssetLibrary { root });
+                    // First load scans the library; honour the chosen source.
+                    self.perform_action(if self.viewport.asset_source_packs {
+                        GuiAction::ScanAssetPacks { root }
+                    } else {
+                        GuiAction::ScanAssetLibrary { root }
+                    });
                 }
                 // Without the referenced RPKs most instances cannot resolve a
                 // mesh. Unpack them once into a per-map cache and index chunks
@@ -1821,58 +1826,107 @@ impl App {
                     part.group = inst.group_name.clone().unwrap_or_default();
                     part.entity_id = Some(inst.id);
                     parts.push(part);
-                    // Preload the state models a stage can show for this
-                    // entity, hidden until the stage selects them.
-                    if let Some(states) = stage_states.get(&inst.id) {
-                        for state in states {
-                            let Some(model) = template_record
-                                .and_then(|record| record.model_of_state(Some(*state)))
-                            else {
+                    // A compound model (an OBJ names many mesh parts): draw
+                    // every remaining part with the same instance transform.
+                    if template_model.is_some()
+                        && let Some(template_id) = inst.template_id
+                        && let Some(all_parts) =
+                            template_catalog.global_model_parts.get(&template_id)
+                    {
+                        for (extra_index, extra_path) in all_parts.iter().enumerate().skip(1) {
+                            let Some(extra_bytes) = self.asset_library.read_path(extra_path) else {
                                 continue;
                             };
-                            let Some(mesh_path) = template_catalog.mesh_of_model(model) else {
-                                continue;
-                            };
-                            let Some(state_bytes) = self.asset_library.read_path(mesh_path) else {
-                                continue;
-                            };
-                            let state_stem = stem_for_path(mesh_path);
-                            let state_project = mesh_path
+                            let extra_stem = stem_for_path(extra_path);
+                            let extra_project = extra_path
                                 .ancestors()
                                 .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
                                 .map(|dir| dir.to_path_buf());
-                            let loaded_state = match mesh_cache.get(&state_stem) {
+                            let loaded_extra = match mesh_cache.get(&extra_stem) {
                                 Some(mesh) => Some(mesh.clone()),
                                 None => {
                                     let loaded = load_mesh_with_smart_texture(
-                                        &state_bytes,
-                                        &state_stem,
-                                        state_project.as_deref(),
+                                        &extra_bytes,
+                                        &extra_stem,
+                                        extra_project.as_deref(),
                                     );
                                     if let Some(mesh) = &loaded {
-                                        mesh_cache.insert(state_stem.clone(), mesh.clone());
+                                        mesh_cache.insert(extra_stem.clone(), mesh.clone());
                                     }
                                     loaded
                                 }
                             };
-                            let Some(mut state_mesh) = loaded_state else {
+                            let Some(mut extra_mesh) = loaded_extra else {
                                 continue;
                             };
-                            bake_level_transform(&mut state_mesh, &instance_glam(inst, scale));
-                            let state_bounds = submesh_bounds(&state_mesh);
-                            let mut state_part = crate::scene::LevelPart::new(
-                                format!("{} [state {state}]", inst.name),
-                                state_mesh,
-                                state_bounds,
+                            bake_level_transform(&mut extra_mesh, &instance_glam(inst, scale));
+                            let extra_bounds = submesh_bounds(&extra_mesh);
+                            let mut extra_part = crate::scene::LevelPart::new(
+                                format!("{} [part {extra_index}]", inst.name),
+                                extra_mesh,
+                                extra_bounds,
                                 material_id,
                             );
-                            state_part.detail = format!("{} | state {state}", inst.category);
-                            state_part.position = inst.position;
-                            state_part.group = inst.group_name.clone().unwrap_or_default();
-                            state_part.entity_id = Some(inst.id);
-                            state_part.stage_state = Some(*state);
-                            stage_available.insert((inst.id, *state));
-                            parts.push(state_part);
+                            extra_part.detail = format!("{} | {}", inst.category, extra_stem);
+                            extra_part.position = inst.position;
+                            extra_part.group = inst.group_name.clone().unwrap_or_default();
+                            extra_part.entity_id = Some(inst.id);
+                            parts.push(extra_part);
+                        }
+                    }
+                    // Preload the state models a stage can show for this
+                    // entity, hidden until the stage selects them.
+                    if let Some(states) = stage_states.get(&inst.id) {
+                        for state in states {
+                            let state_parts: Vec<std::path::PathBuf> = template_record
+                                .and_then(|record| record.model_of_state(Some(*state)))
+                                .map(|model| template_catalog.mesh_parts_of_model(model).to_vec())
+                                .unwrap_or_default();
+                            for mesh_path in state_parts {
+                                let Some(state_bytes) = self.asset_library.read_path(&mesh_path)
+                                else {
+                                    continue;
+                                };
+                                let state_stem = stem_for_path(&mesh_path);
+                                let state_project = mesh_path
+                                    .ancestors()
+                                    .find(|dir| {
+                                        dir.join("edit").is_dir() && dir.join("data").is_dir()
+                                    })
+                                    .map(|dir| dir.to_path_buf());
+                                let loaded_state = match mesh_cache.get(&state_stem) {
+                                    Some(mesh) => Some(mesh.clone()),
+                                    None => {
+                                        let loaded = load_mesh_with_smart_texture(
+                                            &state_bytes,
+                                            &state_stem,
+                                            state_project.as_deref(),
+                                        );
+                                        if let Some(mesh) = &loaded {
+                                            mesh_cache.insert(state_stem.clone(), mesh.clone());
+                                        }
+                                        loaded
+                                    }
+                                };
+                                let Some(mut state_mesh) = loaded_state else {
+                                    continue;
+                                };
+                                bake_level_transform(&mut state_mesh, &instance_glam(inst, scale));
+                                let state_bounds = submesh_bounds(&state_mesh);
+                                let mut state_part = crate::scene::LevelPart::new(
+                                    format!("{} [state {state}]", inst.name),
+                                    state_mesh,
+                                    state_bounds,
+                                    material_id,
+                                );
+                                state_part.detail = format!("{} | state {state}", inst.category);
+                                state_part.position = inst.position;
+                                state_part.group = inst.group_name.clone().unwrap_or_default();
+                                state_part.entity_id = Some(inst.id);
+                                state_part.stage_state = Some(*state);
+                                stage_available.insert((inst.id, *state));
+                                parts.push(state_part);
+                            }
                         }
                     }
                 }

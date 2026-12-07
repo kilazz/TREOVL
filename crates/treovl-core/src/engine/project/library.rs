@@ -179,6 +179,8 @@ pub struct ObjectTemplateCatalog {
     pub meshes: HashMap<(u32, u32), PathBuf>,
     /// Template global id -> resolved mesh chunk of its model link.
     pub global_meshes: HashMap<u32, PathBuf>,
+    /// Template global id -> every drawable mesh part of its model.
+    pub global_model_parts: HashMap<u32, Vec<PathBuf>>,
     /// `(dependency, object)` -> display name of the template asset.
     pub labels: HashMap<(u32, u32), String>,
     /// `(dependency, object)` -> asset kind name.
@@ -187,8 +189,13 @@ pub struct ObjectTemplateCatalog {
     pub asset_paths: HashMap<(u32, u32), PathBuf>,
     /// OBJ wrapper identity (normalized key) -> drawable mesh chunk.
     pub obj_models: HashMap<String, PathBuf>,
+    /// OBJ wrapper identity (normalized key) -> every drawable mesh part of
+    /// the compound model, in file order.
+    pub obj_model_parts: HashMap<String, Vec<PathBuf>>,
     /// Normalized model reference -> drawable mesh chunk of the installation.
     pub resolved_models: HashMap<String, PathBuf>,
+    /// Normalized model reference -> every drawable mesh part.
+    pub resolved_model_parts: HashMap<String, Vec<PathBuf>>,
     /// Template global id -> parsed template fields.
     pub records: HashMap<u32, TemplateRecord>,
     /// Environment influencer template id -> environment preset global id.
@@ -202,6 +209,15 @@ impl ObjectTemplateCatalog {
     /// installation carries it. An OBJ wrapper resolves to its inner mesh.
     pub fn mesh_of_model(&self, chunk: &str) -> Option<&PathBuf> {
         self.resolved_models.get(&normalize_asset_tag(chunk))
+    }
+
+    /// Every drawable mesh part of one model link: a compound OBJ expands to
+    /// all its parts, a plain mesh to itself.
+    pub fn mesh_parts_of_model(&self, chunk: &str) -> &[PathBuf] {
+        self.resolved_model_parts
+            .get(&normalize_asset_tag(chunk))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
     }
 }
 
@@ -254,24 +270,47 @@ fn chunk_numbers(name: &str) -> Option<(u32, u32)> {
 
 /// Extract `[CATEGORY]MESH\N` identity keys embedded in an OBJ template chunk.
 fn mesh_identity_keys(bytes: &[u8]) -> Vec<String> {
-    let text = String::from_utf8_lossy(bytes);
-    let mut keys = Vec::new();
-    let mut pos = 0;
-    while let Some(rel) = text[pos..].find("]MESH\\") {
-        let start = pos + rel;
-        let Some(begin) = text[..start].rfind('[') else {
-            pos = start + 6;
-            continue;
-        };
-        let after = start + 6;
-        let digits: String = text[after..]
-            .chars()
-            .take_while(|c| c.is_ascii_digit())
-            .collect();
-        if !digits.is_empty() {
-            keys.push(format!("{}]MESH\\{}", &text[begin..start], digits));
+    let mut keys: Vec<String> = Vec::new();
+    // Identity strings are stored as `[u32 length][bytes]` at arbitrary
+    // offsets. Read them by their own length: a text scan runs past the end of
+    // `...\MESH\391` into the next length byte and invents `...\MESH\3910`.
+    let mut offset = 0usize;
+    while offset + 4 <= bytes.len() {
+        let len = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+        if (3..=256).contains(&len) && offset + 4 + len <= bytes.len() && bytes[offset + 4] == b'['
+        {
+            let text = &bytes[offset + 4..offset + 4 + len];
+            if text.iter().all(|b| (0x20..0x7f).contains(b))
+                && let Ok(text) = std::str::from_utf8(text)
+                && text.contains("]MESH\\")
+                && !keys.iter().any(|seen| seen == text)
+            {
+                keys.push(text.to_string());
+            }
         }
-        pos = after;
+        offset += 1;
+    }
+    if keys.is_empty() {
+        // Legacy tolerant scan for chunks whose strings are not length
+        // prefixed the usual way.
+        let text = String::from_utf8_lossy(bytes);
+        let mut pos = 0;
+        while let Some(rel) = text[pos..].find("]MESH\\") {
+            let start = pos + rel;
+            let Some(begin) = text[..start].rfind('[') else {
+                pos = start + 6;
+                continue;
+            };
+            let after = start + 6;
+            let digits: String = text[after..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if !digits.is_empty() {
+                keys.push(format!("{}]MESH\\{}", &text[begin..start], digits));
+            }
+            pos = after;
+        }
     }
     keys
 }
@@ -978,67 +1017,135 @@ impl AssetLibrary {
                     _ => {}
                 }
             }
-            if let Some((_, object)) = asset.key.rsplit_once("OBJ\\")
-                && let Ok(object) = object.parse::<u32>()
+            if asset.key.contains("OBJ\\")
+                && let Some(object) = asset
+                    .key
+                    .rsplit_once("OBJ\\")
+                    .and_then(|(_, object)| object.parse::<u32>().ok())
             {
+                // A compound OBJ names many mesh parts: keep every one of
+                // them, the level loader draws each part.
+                let mut parts: Vec<PathBuf> = Vec::new();
+                let mut first_label: Option<(String, String, PathBuf)> = None;
                 for key in mesh_identity_keys(&bytes) {
-                    if let Some(resolved) = self.resolve_identity(&key) {
-                        // An OBJ record is a wrapper: its identity names the
-                        // drawable mesh. Kept for every OBJ, not only those of
-                        // an OMP dependency.
-                        catalog
-                            .obj_models
-                            .entry(normalize_asset_tag(&asset.key))
-                            .or_insert_with(|| resolved.chunk_path.clone());
-                        if let Some(deps) = projects.get(&asset.project) {
-                            for dep in deps {
-                                if resolved.kind == LibraryKind::Mesh {
-                                    catalog
-                                        .meshes
-                                        .insert((*dep, object), resolved.chunk_path.clone());
-                                }
-                                catalog
-                                    .labels
-                                    .insert((*dep, object), resolved.display_name.clone());
-                                catalog
-                                    .kinds
-                                    .insert((*dep, object), format!("{:?}", resolved.kind));
-                                catalog
-                                    .asset_paths
-                                    .insert((*dep, object), resolved.chunk_path.clone());
-                            }
+                    let Some(resolved) = self.resolve_identity(&key) else {
+                        continue;
+                    };
+                    if resolved.kind == LibraryKind::Mesh && !parts.contains(&resolved.chunk_path) {
+                        parts.push(resolved.chunk_path.clone());
+                    }
+                    if first_label.is_none() {
+                        first_label = Some((
+                            resolved.display_name.clone(),
+                            format!("{:?}", resolved.kind),
+                            resolved.chunk_path.clone(),
+                        ));
+                    }
+                }
+                let identity_key = normalize_asset_tag(&asset.key);
+                if let Some(first) = parts.first() {
+                    catalog
+                        .obj_models
+                        .entry(identity_key.clone())
+                        .or_insert_with(|| first.clone());
+                }
+                catalog.obj_model_parts.insert(identity_key, parts.clone());
+                if let Some((label, kind_name, path)) = first_label
+                    && let Some(deps) = projects.get(&asset.project)
+                {
+                    for dep in deps {
+                        if !parts.is_empty() && !catalog.meshes.contains_key(&(*dep, object)) {
+                            catalog.meshes.insert((*dep, object), path.clone());
                         }
-                        break;
+                        catalog.labels.insert((*dep, object), label.clone());
+                        catalog.kinds.insert((*dep, object), kind_name.clone());
+                        catalog.asset_paths.insert((*dep, object), path.clone());
                     }
                 }
             }
         }
+        // A mesh part may itself be an OBJ wrapper: expand until stable so a
+        // nested model lists its real meshes.
+        for _ in 0..4 {
+            let mut changed = false;
+            let keys: Vec<String> = catalog.obj_model_parts.keys().cloned().collect();
+            for key in keys {
+                let parts = catalog
+                    .obj_model_parts
+                    .get(&key)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut expanded: Vec<PathBuf> = Vec::new();
+                for part in &parts {
+                    let nested = self
+                        .asset_for_path(part)
+                        .map(|asset| normalize_asset_tag(&asset.key))
+                        .and_then(|nested_key| catalog.obj_model_parts.get(&nested_key))
+                        .cloned()
+                        .filter(|nested| !nested.is_empty());
+                    match nested {
+                        Some(nested) => {
+                            expanded.extend(nested);
+                            changed = true;
+                        }
+                        None => expanded.push(part.clone()),
+                    }
+                }
+                expanded.dedup();
+                catalog.obj_model_parts.insert(key, expanded);
+            }
+            if !changed {
+                break;
+            }
+        }
+
+        /// Every drawable mesh part of one model link of the installation.
+        fn model_parts(
+            library: &AssetLibrary,
+            catalog: &ObjectTemplateCatalog,
+            chunk: &str,
+        ) -> Vec<PathBuf> {
+            let key = normalize_asset_tag(chunk);
+            if let Some(parts) = catalog.obj_model_parts.get(&key) {
+                return parts.clone();
+            }
+            match library.resolve_identity(chunk) {
+                Some(asset) if asset.kind == LibraryKind::Mesh => {
+                    vec![asset.chunk_path.clone()]
+                }
+                _ => Vec::new(),
+            }
+        }
+
         // Global-id fallback: the marker's field-11 value already is the
         // template id. The template's own model link resolves through the
-        // identity map (an OBJ wrapper through its inner mesh identity), and
+        // identity map (an OBJ wrapper through all of its inner meshes), and
         // the result is also filed under the dependency id and table position
         // the creator pack matches.
-        let resolve_model = |chunk: &str| -> Option<PathBuf> {
-            if let Some(asset) = self.resolve_identity(chunk)
-                && asset.kind == LibraryKind::Mesh
-                && !asset.key.contains("OBJ\\")
-            {
-                return Some(asset.chunk_path.clone());
-            }
-            catalog.obj_models.get(&normalize_asset_tag(chunk)).cloned()
-        };
-        for (global_id, record) in &catalog.records {
-            let mesh = record
-                .model_refs
-                .iter()
-                .find_map(|chunk| resolve_model(chunk));
-            let Some(mesh) = mesh else {
+        let template_parts: Vec<(u32, Vec<PathBuf>)> = catalog
+            .records
+            .iter()
+            .map(|(global_id, record)| {
+                let mut parts: Vec<PathBuf> = Vec::new();
+                for chunk in &record.model_refs {
+                    for part in model_parts(self, &catalog, chunk) {
+                        if !parts.contains(&part) {
+                            parts.push(part);
+                        }
+                    }
+                }
+                (*global_id, parts)
+            })
+            .collect();
+        for (global_id, parts) in template_parts {
+            let Some(mesh) = parts.first() else {
                 continue;
             };
             catalog
                 .global_meshes
-                .entry(*global_id)
+                .entry(global_id)
                 .or_insert_with(|| mesh.clone());
+            catalog.global_model_parts.insert(global_id, parts.clone());
             for (pos, dep) in dependencies.iter().enumerate() {
                 let creator = global_id >> 22;
                 if creator != dep.index && creator != pos as u32 {
@@ -1068,17 +1175,24 @@ impl AssetLibrary {
                     .cloned()
             })
             .collect();
-        for chunk in refs {
-            if chunk.is_empty() {
+        let resolved: Vec<(String, Vec<PathBuf>)> = refs
+            .into_iter()
+            .filter(|chunk| !chunk.is_empty())
+            .map(|chunk| {
+                (
+                    normalize_asset_tag(&chunk),
+                    model_parts(self, &catalog, &chunk),
+                )
+            })
+            .collect();
+        for (key, parts) in resolved {
+            if parts.is_empty() || catalog.resolved_models.contains_key(&key) {
                 continue;
             }
-            let key = normalize_asset_tag(&chunk);
-            if catalog.resolved_models.contains_key(&key) {
-                continue;
-            }
-            if let Some(mesh) = resolve_model(&chunk) {
-                catalog.resolved_models.insert(key, mesh);
-            }
+            catalog
+                .resolved_models
+                .insert(key.clone(), parts[0].clone());
+            catalog.resolved_model_parts.insert(key, parts);
         }
         catalog
     }
@@ -1140,6 +1254,27 @@ impl AssetLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mesh_identity_keys_stop_at_the_stored_length() {
+        let first = b"[CAT]MESH\\391";
+        // Padded so that its length's low byte is the ASCII digit '0': the old
+        // text scan glued that byte to the previous id ("MESH\3910").
+        let mut second = b"[CAT]MESH\\3924".to_vec();
+        second.resize(0x30, b' ');
+        let mut data = Vec::new();
+        data.extend_from_slice(&(first.len() as u32).to_le_bytes());
+        data.extend_from_slice(first);
+        data.extend_from_slice(&(second.len() as u32).to_le_bytes());
+        data.extend_from_slice(&second);
+        assert_eq!(
+            mesh_identity_keys(&data),
+            vec![
+                "[CAT]MESH\\391".to_string(),
+                String::from_utf8(second).unwrap()
+            ]
+        );
+    }
 
     #[test]
     fn kind_names_map_to_browser_classes() {
