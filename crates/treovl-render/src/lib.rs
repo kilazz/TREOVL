@@ -171,6 +171,7 @@ mod geometry_palette_tests {
                 ..Default::default()
             },
             time: 0.0,
+            terrain_grid: [0.0; 4],
         }
     }
 
@@ -267,6 +268,8 @@ mod geometry_palette_tests {
             blend: false,
             water: false,
             visible: true,
+            cutout: false,
+            colors: &[],
         };
         let camera = crate::ViewportCamera {
             lighting_mode: 2, // Unlit: the palette result is visible directly.
@@ -386,6 +389,8 @@ mod geometry_palette_tests {
             blend: false,
             water: false,
             visible,
+            cutout: false,
+            colors: &[],
         };
         let cam = crate::ViewportCamera::default();
         let first = renderer.prepared_draw_calls(&[make(true)], &[], &cam, false, 1.0, false);
@@ -475,6 +480,8 @@ pub struct RenderOptions {
     pub lighting: SceneLighting,
     /// Seconds since the viewport started redrawing, for animated surfaces.
     pub time: f32,
+    /// Terrain grid: x width, y height, z cell spacing (0 when no terrain).
+    pub terrain_grid: [f32; 4],
 }
 
 /// One point light from a level marker.
@@ -658,6 +665,10 @@ pub struct SubmeshDrawData<'a> {
     /// stays uploaded so the batch cache survives camera movement, but the
     /// pass skips its draw calls.
     pub visible: bool,
+    /// Discard fragments whose diffuse alpha is below one half (foliage).
+    pub cutout: bool,
+    /// Per-vertex colours (RGB multiplies the diffuse, A cuts out).
+    pub colors: &'a [Vector4],
 }
 
 struct CachedSubmeshBuffers {

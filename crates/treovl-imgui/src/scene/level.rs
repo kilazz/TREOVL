@@ -154,6 +154,8 @@ impl SceneRenderer {
         if let Some(lm) = lightmap {
             self.renderer.set_terrain_lightmap(lm.0, lm.1, &lm.2);
         }
+        self.has_terrain_mask = lightmap.is_some();
+        self.terrain_grid = Some((grid_w, grid_h));
         self.renderer.bake_terrain(treovl_render::TerrainBakeInput {
             grid_w,
             grid_h,
@@ -173,11 +175,19 @@ impl SceneRenderer {
         // inside the terrain plane.
         let mut min = [f32::INFINITY; 3];
         let mut max = [f32::NEG_INFINITY; 3];
+        // The renderer's bounds stay in the raw Z-up space of the file; it
+        // converts them itself for the shadow frustum.
+        let mut raw_min = [f32::INFINITY; 3];
+        let mut raw_max = [f32::NEG_INFINITY; 3];
         for part in &parts {
-            // Part bounds are in the raw Z-up space that the vertex shader
-            // converts with (x, -z, y). The camera lives in Y-up, so convert
-            // before framing.
             for corner in part.bounds {
+                for axis in 0..3 {
+                    raw_min[axis] = raw_min[axis].min(corner[axis]);
+                    raw_max[axis] = raw_max[axis].max(corner[axis]);
+                }
+                // Part bounds are in the raw Z-up space that the vertex shader
+                // converts with (x, -z, y). The camera lives in Y-up, so convert
+                // before framing.
                 let world = [corner[0], -corner[2], corner[1]];
                 for axis in 0..3 {
                     min[axis] = min[axis].min(world[axis]);
@@ -186,10 +196,10 @@ impl SceneRenderer {
             }
         }
         if min.iter().all(|v| v.is_finite()) && max.iter().all(|v| v.is_finite()) {
-            // Keep the NDC helpers (overlays, picking, culling) on the same
-            // centre the camera orbits and the renderer uses.
-            self.bounds_min = min;
-            self.bounds_max = max;
+            // The NDC helpers read the camera target, the shadow code reads
+            // these bounds in file space.
+            self.bounds_min = raw_min;
+            self.bounds_max = raw_max;
             let center = [
                 (min[0] + max[0]) * 0.5,
                 (min[1] + max[1]) * 0.5,

@@ -338,7 +338,7 @@ impl SceneRenderer {
             mask_debug1: [
                 self.mask_debug[4].to_radians(),
                 self.mask_debug[5],
-                0.0,
+                if self.has_terrain_mask { 1.0 } else { 0.0 },
                 0.0,
             ],
             tile_debug0: [
@@ -375,6 +375,10 @@ impl SceneRenderer {
                 lighting
             },
             time: self.water_time,
+            terrain_grid: {
+                let (w, h) = self.terrain_grid.unwrap_or((0, 0));
+                [w as f32, h as f32, 1.0, 0.0]
+            },
         }
     }
 }

@@ -41,7 +41,11 @@ struct SceneUniform {
     light1_color: vec4<f32>, // rgb: second light colour
     ambient: vec4<f32>,      // rgb: ambient colour
     fog: vec4<f32>,          // rgb: fog colour, a: fog start
-    fog_params: vec4<f32>,   // x: fog end, y: fog enabled
+    fog_params: vec4<f32>,   // x: fog end, y: fog enabled, z: sky enabled
+    sky: array<vec4<f32>, 40>,
+    sun: vec4<f32>,
+    time: vec4<f32>,
+    terrain_grid: vec4<f32>, // x: grid width, y: height, z: cell spacing
 };
 
 struct BonesUniform {
@@ -137,6 +141,55 @@ fn soil_normal(n: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(t4.x, t5, t4.y) + vec3<f32>(0.000001));
 }
 
+// --- per-cell texture lookups -------------------------------------------
+// The packed cell plane of the grid is bound as a storage buffer (one u32 per
+// vertex, row major), so any cell can be read at an arbitrary world position.
+
+fn cell_at(x: i32, z: i32) -> u32 {
+    let w = i32(scene.terrain_grid.x);
+    let h = i32(scene.terrain_grid.y);
+    if (w <= 0 || h <= 0) {
+        return 0u;
+    }
+    let cx = clamp(x, 0, w - 1);
+    let cz = clamp(z, 0, h - 1);
+    return tile_debug[u32(cz * w + cx)];
+}
+
+fn atlas_sample(tile: u32, local: vec2<f32>) -> vec3<f32> {
+    let origin = vec2<f32>(f32(tile & 3u), f32(tile >> 2u));
+    // Half texel inset keeps bilinear taps inside the tile.
+    let inset = 0.004;
+    let uv = clamp(local, vec2<f32>(inset), vec2<f32>(1.0 - inset));
+    return textureSample(t_atlas, s_diffuse, (origin + uv) * 0.25).rgb;
+}
+
+/// Bilinear blend of the four cells around `world` (TowerHeart terrainColour):
+/// blending the sampled colours rather than the tile indices avoids the wrong
+/// intermediate tiles at a boundary.
+fn ground_colour(world: vec2<f32>) -> vec3<f32> {
+    let base = floor(world);
+    let f = fract(world);
+    let local = fract(world * 0.25);
+    let c00 = atlas_sample(cell_at(i32(base.x), i32(base.y)) & 15u, local);
+    let c10 = atlas_sample(cell_at(i32(base.x) + 1, i32(base.y)) & 15u, local);
+    let c01 = atlas_sample(cell_at(i32(base.x), i32(base.y) + 1) & 15u, local);
+    let c11 = atlas_sample(cell_at(i32(base.x) + 1, i32(base.y) + 1) & 15u, local);
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
+
+/// Cliff texture of the cell under `world`, projected with the horizontal
+/// tangent of the surface normal.
+fn cliff_colour(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+    let cell = cell_at(i32(floor(world.x)), i32(floor(world.z)));
+    let side = (cell >> 24u) & 3u;
+    let horizontal = normalize(vec2<f32>(normal.x, normal.z) + vec2<f32>(1e-4, 0.0));
+    let tangent = vec2<f32>(-horizontal.y, horizontal.x);
+    let span = vec2<f32>(dot(world.xz, tangent), -world.y) / 8.0;
+    let uv = (vec2<f32>(f32(side % 2u), f32(side / 2u)) + fract(span)) * 0.5;
+    return textureSample(t_side, s_diffuse, uv).rgb;
+}
+
 struct FragOut {
     @location(0) color: vec4<f32>,
     @location(1) normal: vec4<f32>,
@@ -155,20 +208,23 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
         return solid;
     }
     // Screen-resolution terrain texturing (TowerHeart `terrainCellColour`):
-    // the per-cell tile indices arrive interpolated from the vertices, so the
-    // 4x4 atlas is sampled with world-space UVs instead of the 8 texel/unit
-    // bake. The baked texture stays for the debug views.
-    let ground = clamp(in.cell.w, 0.0, 1.0);
-    let main_tile = u32(round(in.cell.x)) & 15u;
-    let side_slot = u32(round(in.cell.z)) & 3u;
-    let tile_uv = vec2<f32>(f32(main_tile & 3u), f32(main_tile >> 2u));
-    let ground_uv = (tile_uv + fract(in.world_pos.xz / 4.0)) * 0.25;
-    let ground_colour = textureSample(t_atlas, s_diffuse, ground_uv).rgb;
-    let side_uv = (vec2<f32>(f32(side_slot % 2u), f32(side_slot / 2u))
-        + vec2<f32>(fract(in.world_pos.x / 8.0), fract(-in.world_pos.y / 8.0))) * 0.5;
-    let side_colour = textureSample(t_side, s_diffuse, side_uv).rgb;
-    let t0 = vec4<f32>(mix(ground_colour, side_colour, 1.0 - ground), 1.0);
+    // every texel blends the four surrounding cells of the grid plane instead
+    // of the 8 texel/unit bake. The baked texture stays for the debug views.
     let n = soil_normal(normalize(in.world_normal), in.tex_coords);
+    let ground = clamp(in.cell.w, 0.0, 1.0);
+    // The authored 0x25 mask (bound as the lightmap texture) is the ground to
+    // cliff blend TowerHeart uses; without it the cell's ground flag decides.
+    let authored_mask = textureSampleLevel(t_lightmap, s_lightmap, in.tex_coords, 0.0).r;
+    let has_mask = scene.mask_debug1.z > 0.5;
+    let raw_blend = select(1.0 - ground, clamp(authored_mask, 0.0, 1.0), has_mask);
+    // Only steep faces take the cliff texture: on flat ground the tangent
+    // projection would stretch it into streaks.
+    let slope = saturate(1.0 - n.y);
+    let blend = raw_blend * smoothstep(0.02, 0.35, slope);
+    let t0 = vec4<f32>(
+        mix(ground_colour(in.world_pos.xz), cliff_colour(in.world_pos, n), blend),
+        1.0,
+    );
 
     // DL[0] / DL[1] in the shipped pixel shader. The directions and colours
     // come from the map environment preset, shared with the mesh shader.

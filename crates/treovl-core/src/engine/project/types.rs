@@ -31,6 +31,19 @@ pub struct ResolvedTexture {
     pub rgba: Vec<u8>,
 }
 
+/// How the alpha channel of a mesh's diffuse texture is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum AlphaMode {
+    /// Alpha is opaque everywhere: draw as before.
+    #[default]
+    Opaque,
+    /// Alpha is mostly one bit (foliage, fences): discard the transparent
+    /// fragments, keep hard edges.
+    Cutout,
+    /// Alpha carries soft opacity (glass, ghosts): draw in the blended pass.
+    Blend,
+}
+
 /// A mesh prepared for rendering.
 ///
 /// The bones in here are the ones the mesh was authored with. The joint indices of the
@@ -54,6 +67,11 @@ pub struct RenderSubmesh {
     pub normal_texture: Option<Arc<(u32, u32, Vec<u8>)>>,
     /// Specular/mask texture (R = gloss) for roughness-driven shading.
     pub mask_texture: Option<Arc<(u32, u32, Vec<u8>)>>,
+    /// Per-vertex colour (RGB multiplies the diffuse, A cuts out), empty when
+    /// the mesh carries none.
+    pub colors: Vec<Vector4>,
+    /// How the diffuse alpha is used (decided from the texture's contents).
+    pub alpha_mode: AlphaMode,
     /// Whether the mesh carries usable joint indices and skin weights.
     ///
     /// A mesh without skin data must stay in its bind pose; binding it to a single

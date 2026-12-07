@@ -192,6 +192,8 @@ pub struct ObjectTemplateCatalog {
     /// OBJ wrapper identity (normalized key) -> every drawable mesh part of
     /// the compound model, in file order.
     pub obj_model_parts: HashMap<String, Vec<PathBuf>>,
+    /// OBJ wrapper identity (normalized key) -> material references it binds.
+    pub obj_materials: HashMap<String, Vec<String>>,
     /// Normalized model reference -> drawable mesh chunk of the installation.
     pub resolved_models: HashMap<String, PathBuf>,
     /// Normalized model reference -> every drawable mesh part.
@@ -268,12 +270,10 @@ fn chunk_numbers(name: &str) -> Option<(u32, u32)> {
     Some((index, id))
 }
 
-/// Extract `[CATEGORY]MESH\N` identity keys embedded in an OBJ template chunk.
-fn mesh_identity_keys(bytes: &[u8]) -> Vec<String> {
-    let mut keys: Vec<String> = Vec::new();
-    // Identity strings are stored as `[u32 length][bytes]` at arbitrary
-    // offsets. Read them by their own length: a text scan runs past the end of
-    // `...\MESH\391` into the next length byte and invents `...\MESH\3910`.
+/// Length-prefixed identity strings embedded in a binary chunk
+/// (`[CATEGORY]GROUP\INDEX`), in file order, deduplicated.
+fn identity_refs(bytes: &[u8]) -> Vec<String> {
+    let mut refs: Vec<String> = Vec::new();
     let mut offset = 0usize;
     while offset + 4 <= bytes.len() {
         let len = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
@@ -282,14 +282,22 @@ fn mesh_identity_keys(bytes: &[u8]) -> Vec<String> {
             let text = &bytes[offset + 4..offset + 4 + len];
             if text.iter().all(|b| (0x20..0x7f).contains(b))
                 && let Ok(text) = std::str::from_utf8(text)
-                && text.contains("]MESH\\")
-                && !keys.iter().any(|seen| seen == text)
+                && !refs.iter().any(|seen| seen == text)
             {
-                keys.push(text.to_string());
+                refs.push(text.to_string());
             }
         }
         offset += 1;
     }
+    refs
+}
+
+/// Extract `[CATEGORY]MESH\N` identity keys embedded in an OBJ template chunk.
+fn mesh_identity_keys(bytes: &[u8]) -> Vec<String> {
+    let mut keys: Vec<String> = identity_refs(bytes)
+        .into_iter()
+        .filter(|text| text.contains("]MESH\\"))
+        .collect();
     if keys.is_empty() {
         // Legacy tolerant scan for chunks whose strings are not length
         // prefixed the usual way.
@@ -482,89 +490,11 @@ impl AssetLibrary {
             }
         }
 
-        let mut map_dirs = vec![root.to_path_buf()];
-        let maps = root.join("Maps");
-        if maps.is_dir() {
-            map_dirs.push(maps);
-        }
-        // Loose game files (the quest archive, voice packs, System.psp) sit in
-        // Resources beside Extract; index them with the same pass.
+        lib.index_loose_files(root);
         if let Some(parent) = root.parent() {
             let resources = parent.join("Resources");
             if resources.is_dir() {
-                map_dirs.push(resources);
-            }
-        }
-        for dir in map_dirs {
-            let Ok(files) = std::fs::read_dir(dir) else {
-                continue;
-            };
-            for file in files.flatten() {
-                let path = file.path();
-                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-                let (kind, display_name) = match ext {
-                    "pvp" | "debug-vpk" => {
-                        let stem = path
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        let language = stem
-                            .strip_prefix("MinionVoiceData_")
-                            .unwrap_or(&stem)
-                            .trim_end_matches(".debug")
-                            .to_string();
-                        if let Ok(bytes) = std::fs::read(&path)
-                            && let Ok(package) = parse_voice_package(&bytes)
-                        {
-                            let mappings = parse_voice_sample_records(&bytes)
-                                .map(|records| map_cues_to_samples(&package, &records))
-                                .unwrap_or_default();
-                            lib.voice_mappings.push(mappings);
-                            lib.voice_packages
-                                .push((language.clone(), path.clone(), package));
-                        }
-                        (LibraryKind::Voice, language)
-                    }
-                    "spf" => {
-                        if let Ok(bytes) = std::fs::read(&path)
-                            && let Ok(archive) = parse_spf(&bytes)
-                        {
-                            for quest in archive.quests {
-                                lib.quest_sources.push(path.clone());
-                                lib.quests.push(quest);
-                            }
-                        }
-                        (LibraryKind::Quest, "Quests".to_string())
-                    }
-                    "omp" => {
-                        let stem = path
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        (LibraryKind::Level, stem)
-                    }
-                    "psp" => (LibraryKind::System, "System".to_string()),
-                    _ => continue,
-                };
-                let name = path
-                    .file_name()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                lib.insert(LibraryAsset {
-                    identity: format!("{}/{}", kind.label().to_ascii_lowercase(), display_name),
-                    display_name,
-                    kind,
-                    project: "Resources".into(),
-                    chunk: name,
-                    chunk_path: path,
-                    leaf_path: String::new(),
-                    key: String::new(),
-                    category: String::new(),
-                    source: "root".into(),
-                    chunk_index: None,
-                    chunk_id: None,
-                    backing: AssetBacking::File,
-                });
+                lib.index_loose_files(&resources);
             }
         }
 
@@ -610,9 +540,115 @@ impl AssetLibrary {
         Ok(lib)
     }
 
-    /// Scan the standard `<game>/Extract` folder.
+    /// Scan the standard `<game>/Extract` folder, filling projects that were
+    /// never unpacked straight from their pack archives.
     pub fn scan(game_root: &Path) -> Result<Self> {
-        Self::scan_unpacked(&Self::extract_root(game_root))
+        let extract = Self::extract_root(game_root);
+        let mut library = Self::scan_unpacked(&extract)?;
+        let mut objects: Vec<(String, serde_json::Value)> = Vec::new();
+        for pack_path in Self::pack_files(game_root) {
+            let stem = pack_path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            // An unpacked project is authoritative for its pack.
+            if extract.join(&stem).join("named_map.json").is_file() {
+                continue;
+            }
+            library.index_pack(&pack_path, &mut objects);
+        }
+        if !objects.is_empty() {
+            let extra = super::characters::character_index_from_objects(
+                objects,
+                std::iter::empty(),
+                std::iter::empty(),
+            );
+            library.characters.extend(extra.characters);
+        }
+        Ok(library)
+    }
+
+    /// Indexes the loose files of one folder and of its `Maps` child: quest
+    /// archives, voice packs, system shader packages and map files. Shared by
+    /// the unpacked and the pack-backed scan so both see the same side files.
+    fn index_loose_files(&mut self, root: &Path) {
+        let mut dirs = vec![root.to_path_buf()];
+        let maps = root.join("Maps");
+        if maps.is_dir() {
+            dirs.push(maps);
+        }
+        for dir in dirs {
+            let Ok(files) = std::fs::read_dir(dir) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let path = file.path();
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                let (kind, display_name) = match ext {
+                    "pvp" | "debug-vpk" => {
+                        let stem = path
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        let language = stem
+                            .strip_prefix("MinionVoiceData_")
+                            .unwrap_or(&stem)
+                            .trim_end_matches(".debug")
+                            .to_string();
+                        if let Ok(bytes) = std::fs::read(&path)
+                            && let Ok(package) = parse_voice_package(&bytes)
+                        {
+                            let mappings = parse_voice_sample_records(&bytes)
+                                .map(|records| map_cues_to_samples(&package, &records))
+                                .unwrap_or_default();
+                            self.voice_mappings.push(mappings);
+                            self.voice_packages
+                                .push((language.clone(), path.clone(), package));
+                        }
+                        (LibraryKind::Voice, language)
+                    }
+                    "spf" => {
+                        if let Ok(bytes) = std::fs::read(&path)
+                            && let Ok(archive) = parse_spf(&bytes)
+                        {
+                            for quest in archive.quests {
+                                self.quest_sources.push(path.clone());
+                                self.quests.push(quest);
+                            }
+                        }
+                        (LibraryKind::Quest, "Quests".to_string())
+                    }
+                    "omp" => {
+                        let stem = path
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        (LibraryKind::Level, stem)
+                    }
+                    "psp" => (LibraryKind::System, "System".to_string()),
+                    _ => continue,
+                };
+                let name = path
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.insert(LibraryAsset {
+                    identity: format!("{}/{}", kind.label().to_ascii_lowercase(), display_name),
+                    display_name,
+                    kind,
+                    project: "Resources".into(),
+                    chunk: name,
+                    chunk_path: path,
+                    leaf_path: String::new(),
+                    key: String::new(),
+                    category: String::new(),
+                    source: "root".into(),
+                    chunk_index: None,
+                    chunk_id: None,
+                    backing: AssetBacking::File,
+                });
+            }
+        }
     }
 
     /// Index the game's pack archives (`<game>/Resources/*.prp` and the
@@ -621,17 +657,39 @@ impl AssetLibrary {
     /// This is the TowerHeart way of reading an installation: records are
     /// named from their own identity fields and bytes are read from the pack
     /// on demand. Smart-asset metadata that only exists in an unpacked
-    /// workspace (edit/ JSON, named_map.json, character assembly) is not
-    /// available in this mode.
+    /// workspace (edit/ JSON, named_map.json) is not available in this mode.
     pub fn scan_packs(game_root: &Path) -> Result<Self> {
         let mut library = Self {
             root: game_root.to_path_buf(),
             ..Self::default()
         };
+        let packs = Self::pack_files(game_root);
+        // Object chunks are the binary source of the character index.
+        let mut objects: Vec<(String, serde_json::Value)> = Vec::new();
+        for pack_path in &packs {
+            library.index_pack(pack_path, &mut objects);
+        }
+        // Loose side files (the quest archive, voice packs, System.psp) are
+        // not inside any pack.
+        library.index_loose_files(&game_root.join("Resources"));
+        library.characters = super::characters::character_index_from_objects(
+            objects,
+            std::iter::empty(),
+            std::iter::empty(),
+        )
+        .characters;
+        Ok(library)
+    }
+
+    /// Every pack archive of an installation: `Resources/*` plus the
+    /// Expansion packs, sorted and deduplicated.
+    pub(crate) fn pack_files(game_root: &Path) -> Vec<PathBuf> {
         let mut packs: Vec<PathBuf> = Vec::new();
         let resources = game_root.join("Resources");
-        if resources.is_dir() {
-            for entry in std::fs::read_dir(&resources)?.flatten() {
+        if resources.is_dir()
+            && let Ok(entries) = std::fs::read_dir(&resources)
+        {
+            for entry in entries.flatten() {
                 let path = entry.path();
                 if matches!(
                     path.extension().and_then(|ext| ext.to_str()),
@@ -666,61 +724,56 @@ impl AssetLibrary {
         }
         packs.sort();
         packs.dedup();
-        // Object chunks are the binary source of the character index.
-        let mut objects: Vec<(String, serde_json::Value)> = Vec::new();
-        for pack_path in packs {
-            let Ok(archive) = treovl_base::format::PackArchive::open(&pack_path) else {
-                continue;
+        packs
+    }
+
+    /// Indexes every record of one pack archive; object chunks are also
+    /// parsed into `objects` for the character index.
+    fn index_pack(&mut self, pack_path: &Path, objects: &mut Vec<(String, serde_json::Value)>) {
+        let Ok(archive) = treovl_base::format::PackArchive::open(pack_path) else {
+            return;
+        };
+        let project = pack_path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        for record in archive.records() {
+            let bytes = archive.read(record);
+            let identity = crate::engine::container::identity::record_identity(bytes);
+            let sniffed = crate::engine::assets::sniffer::sniff_asset(bytes, &identity.name);
+            let kind = LibraryKind::from_kind_name(sniffed.kind_name);
+            let display_name = if identity.name.is_empty() {
+                identity.category.clone()
+            } else {
+                identity.name.clone()
             };
-            let project = pack_path
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            for record in archive.records() {
-                let bytes = archive.read(record);
-                let identity = crate::engine::container::identity::record_identity(bytes);
-                let sniffed = crate::engine::assets::sniffer::sniff_asset(bytes, &identity.name);
-                let kind = LibraryKind::from_kind_name(sniffed.kind_name);
-                let display_name = if identity.name.is_empty() {
-                    identity.category.clone()
-                } else {
-                    identity.name.clone()
-                };
-                let chunk_path = LibraryAsset::pack_chunk_path(&pack_path, record);
-                if sniffed.kind == crate::engine::assets::sniffer::AssetKind::Object
-                    && let Ok(text) =
-                        crate::engine::assets::object::export::export_object_to_json(bytes)
-                    && let Ok(value) = serde_json::from_str(&text)
-                {
-                    objects.push((chunk_path.display().to_string(), value));
-                }
-                library.insert(LibraryAsset {
-                    identity: identity.key.clone(),
-                    display_name,
-                    kind,
-                    project: project.clone(),
-                    chunk: record.path_text(),
-                    chunk_path,
-                    leaf_path: record.path_text(),
-                    key: identity.key,
-                    category: identity.category,
-                    source: "pack".into(),
-                    chunk_index: None,
-                    chunk_id: Some(record.id()),
-                    backing: AssetBacking::Pack {
-                        archive_path: pack_path.clone(),
-                        record: record.clone(),
-                    },
-                });
+            let chunk_path = LibraryAsset::pack_chunk_path(pack_path, record);
+            if sniffed.kind == crate::engine::assets::sniffer::AssetKind::Object
+                && let Ok(text) =
+                    crate::engine::assets::object::export::export_object_to_json(bytes)
+                && let Ok(value) = serde_json::from_str(&text)
+            {
+                objects.push((chunk_path.display().to_string(), value));
             }
+            self.insert(LibraryAsset {
+                identity: identity.key.clone(),
+                display_name,
+                kind,
+                project: project.clone(),
+                chunk: record.path_text(),
+                chunk_path,
+                leaf_path: record.path_text(),
+                key: identity.key,
+                category: identity.category,
+                source: "pack".into(),
+                chunk_index: None,
+                chunk_id: Some(record.id()),
+                backing: AssetBacking::Pack {
+                    archive_path: pack_path.to_path_buf(),
+                    record: record.clone(),
+                },
+            });
         }
-        library.characters = super::characters::character_index_from_objects(
-            objects,
-            std::iter::empty(),
-            std::iter::empty(),
-        )
-        .characters;
-        Ok(library)
     }
 
     fn insert(&mut self, asset: LibraryAsset) {
@@ -1057,7 +1110,15 @@ impl AssetLibrary {
                         .entry(identity_key.clone())
                         .or_insert_with(|| first.clone());
                 }
-                catalog.obj_model_parts.insert(identity_key, parts.clone());
+                catalog
+                    .obj_model_parts
+                    .insert(identity_key.clone(), parts.clone());
+                // Materials the model binds (the MESH records name none).
+                let materials: Vec<String> = identity_refs(&bytes)
+                    .into_iter()
+                    .filter(|reference| reference.contains("]MAT\\"))
+                    .collect();
+                catalog.obj_materials.insert(identity_key, materials);
                 if let Some((label, kind_name, path)) = first_label
                     && let Some(deps) = projects.get(&asset.project)
                 {

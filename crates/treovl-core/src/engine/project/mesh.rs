@@ -10,7 +10,37 @@ use crate::engine::assets::mesh::tangents::generate_tangents;
 use crate::engine::math::Vector3;
 
 use super::textures::resolve_smart_textures_for_mesh;
-use super::types::RenderSubmesh;
+use super::types::{AlphaMode, RenderSubmesh};
+
+/// How a diffuse texture's alpha should be used, from its contents:
+/// soft opacity when many texels are partially transparent, a cutout when
+/// the alpha is mostly one bit, opaque otherwise.
+pub fn alpha_mode_of(rgba: &[u8]) -> AlphaMode {
+    let mut transparent = 0usize;
+    let mut partial = 0usize;
+    let mut total = 0usize;
+    for pixel in rgba.as_chunks::<4>().0 {
+        total += 1;
+        let alpha = pixel[3];
+        if alpha < 16 {
+            transparent += 1;
+        } else if alpha < 240 {
+            partial += 1;
+        }
+    }
+    if total == 0 {
+        return AlphaMode::Opaque;
+    }
+    let partial_share = partial as f32 / total as f32;
+    let transparent_share = transparent as f32 / total as f32;
+    if partial_share > 0.15 {
+        AlphaMode::Blend
+    } else if transparent_share > 0.02 {
+        AlphaMode::Cutout
+    } else {
+        AlphaMode::Opaque
+    }
+}
 
 /// The bounding box of a mesh in bind space.
 pub fn mesh_bounds(positions: &[Vector3]) -> Option<(Vec3, Vec3)> {
@@ -38,6 +68,25 @@ pub fn load_mesh_with_smart_texture(
     let tex_arc = resolved_diffuse.map(|t| Arc::new((t.width, t.height, t.rgba)));
     let norm_arc = resolved_normal.map(|t| Arc::new((t.width, t.height, t.rgba)));
     let mask_arc = resolved_mask.map(|t| Arc::new((t.width, t.height, t.rgba)));
+    let alpha_mode = tex_arc
+        .as_ref()
+        .map(|texture| alpha_mode_of(&texture.2))
+        .unwrap_or_default();
+    // Packed colours are stored BGRA; the shader multiplies them with the
+    // diffuse and uses their alpha for the cutout.
+    let colors: Vec<crate::engine::math::Vector4> = parsed
+        .colors
+        .iter()
+        .map(|packed| {
+            let [b, g, r, a] = packed.to_le_bytes();
+            crate::engine::math::Vector4 {
+                x: r as f32 / 255.0,
+                y: g as f32 / 255.0,
+                z: b as f32 / 255.0,
+                w: a as f32 / 255.0,
+            }
+        })
+        .collect();
 
     // Prefer the tangent quaternion authored into the mesh (last 16 bytes of
     // each 53/54-byte vertex). It matches the original normal maps; the
@@ -78,6 +127,8 @@ pub fn load_mesh_with_smart_texture(
         texture: tex_arc,
         normal_texture: norm_arc,
         mask_texture: mask_arc,
+        colors,
+        alpha_mode,
         has_skin_data,
         is_terrain: false,
         stride: parsed.stride,
@@ -161,4 +212,38 @@ pub fn build_composite_mesh_assembly(
 
     let has_composite = submeshes.len() > 1;
     (submeshes, has_composite)
+}
+
+#[cfg(test)]
+mod alpha_tests {
+    use super::{AlphaMode, alpha_mode_of};
+
+    fn rgba(alphas: &[u8]) -> Vec<u8> {
+        alphas.iter().flat_map(|a| [255, 255, 255, *a]).collect()
+    }
+
+    #[test]
+    fn opaque_texture_stays_opaque() {
+        assert_eq!(alpha_mode_of(&rgba(&[255; 64])), AlphaMode::Opaque);
+    }
+
+    #[test]
+    fn one_bit_alpha_is_a_cutout() {
+        let mut alphas = [255u8; 64];
+        for a in alphas.iter_mut().take(16) {
+            *a = 0;
+        }
+        assert_eq!(alpha_mode_of(&rgba(&alphas)), AlphaMode::Cutout);
+    }
+
+    #[test]
+    fn soft_alpha_blends() {
+        let alphas: Vec<u8> = (0..64).map(|i| (i * 4) as u8).collect();
+        assert_eq!(alpha_mode_of(&rgba(&alphas)), AlphaMode::Blend);
+    }
+
+    #[test]
+    fn empty_texture_is_opaque() {
+        assert_eq!(alpha_mode_of(&[]), AlphaMode::Opaque);
+    }
 }

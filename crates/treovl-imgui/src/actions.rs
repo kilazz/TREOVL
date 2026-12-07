@@ -30,6 +30,47 @@ pub(crate) fn instance_glam(
     correction * instance
 }
 
+/// Loads (or reuses) one mesh of a level: the parsed mesh plus its textures,
+/// the asset library filling in what an unpacked `edit/` folder would provide.
+fn load_level_mesh(
+    library: &treovl_core::engine::project::AssetLibrary,
+    cache: &mut std::collections::HashMap<
+        String,
+        treovl_core::engine::project::types::RenderSubmesh,
+    >,
+    stem: &str,
+    bytes: &[u8],
+    project: Option<&Path>,
+    material_refs: &[String],
+) -> Option<treovl_core::engine::project::types::RenderSubmesh> {
+    use treovl_core::engine::project::{load_mesh_with_smart_texture, resolve_library_textures};
+    if let Some(mesh) = cache.get(stem) {
+        return Some(mesh.clone());
+    }
+    let mut mesh = load_mesh_with_smart_texture(bytes, stem, project)?;
+    if mesh.texture.is_none() || mesh.normal_texture.is_none() || mesh.mask_texture.is_none() {
+        let (diffuse, normal, mask) = resolve_library_textures(library, material_refs);
+        let fill =
+            |slot: &mut Option<std::sync::Arc<(u32, u32, Vec<u8>)>>,
+             resolved: Option<treovl_core::engine::project::types::ResolvedTexture>| {
+                if slot.is_none()
+                    && let Some(texture) = resolved
+                {
+                    *slot = Some(std::sync::Arc::new((
+                        texture.width,
+                        texture.height,
+                        texture.rgba,
+                    )));
+                }
+            };
+        fill(&mut mesh.texture, diffuse);
+        fill(&mut mesh.normal_texture, normal);
+        fill(&mut mesh.mask_texture, mask);
+    }
+    cache.insert(stem.to_string(), mesh.clone());
+    Some(mesh)
+}
+
 /// Bake a level transform into a submesh so the renderer can draw it without
 /// a per-instance matrix slot.
 pub(crate) fn bake_level_transform(
@@ -911,6 +952,7 @@ impl App {
             }
             GuiAction::ScanAssetLibrary { .. }
             | GuiAction::ScanAssetPacks { .. }
+            | GuiAction::VerifyExtract { .. }
             | GuiAction::ScanUnpackedFolder { .. }
             | GuiAction::ScanEffects { .. }
             | GuiAction::LoadEffects { .. }

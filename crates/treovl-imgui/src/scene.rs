@@ -324,6 +324,10 @@ pub struct SceneRenderer {
     level_environment: Option<LevelEnvironment>,
     /// Environment influencer zones of the loaded `.omp`.
     level_zones: Vec<LevelZone>,
+    /// True when the terrain has an authored 0x25 mask bound as its lightmap.
+    has_terrain_mask: bool,
+    /// Size of the loaded terrain grid, for the per-cell shader lookups.
+    terrain_grid: Option<(u32, u32)>,
     /// Cutscene cameras as (position, forward) for the viewport markers.
     level_cameras: Vec<([f32; 3], [f32; 3])>,
     /// Seconds accumulated while the viewport redrew, for animated water.
@@ -440,6 +444,8 @@ impl SceneRenderer {
             level_lights: Vec::new(),
             level_environment: None,
             level_zones: Vec::new(),
+            has_terrain_mask: false,
+            terrain_grid: None,
             level_cameras: Vec::new(),
             water_time: 0.0,
             stage_pieces: std::collections::HashMap::new(),
@@ -846,13 +852,12 @@ impl SceneRenderer {
     pub fn world_to_ndc(&self, p: [f32; 3]) -> [f32; 2] {
         // Reconstruct the EXACT same view-proj as `treovl-render::frame.rs`.
         let (yaw, pitch, dist) = (self.camera.yaw, self.camera.pitch, self.camera.distance);
-        let min = glam::Vec3::from_array(self.bounds_min);
-        let max = glam::Vec3::from_array(self.bounds_max);
-        let center = if min.x.is_finite() {
-            (min + max) * 0.5
-        } else {
-            glam::Vec3::ZERO
-        };
+        // The camera orbits its target, which is the space the renderer uses.
+        let center = glam::Vec3::new(
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        );
         let eye = center
             + glam::Vec3::new(
                 yaw.sin() * pitch.cos() * dist,
@@ -1222,6 +1227,10 @@ impl SceneRenderer {
                 .iter()
                 .map(|attribute| format!("usage {} type {}", attribute.usage, attribute.ty))
                 .collect();
+            let alpha_mode = texture
+                .as_ref()
+                .map(|texture| treovl_core::engine::project::alpha_mode_of(&texture.rgba))
+                .unwrap_or_default();
             parts.push(CharacterPart {
                 name: slot.name.clone(),
                 mesh_path: mesh.chunk.clone(),
@@ -1246,6 +1255,8 @@ impl SceneRenderer {
                     aux_block_ids: Vec::new(),
                     auxiliary_matrix_count: mesh.inverse_bind.len(),
                     deform_centers: Vec::new(),
+                    colors: Vec::new(),
+                    alpha_mode,
                 },
                 rig: None,
                 rig_name: String::new(),
@@ -1491,6 +1502,8 @@ mod tests {
             aux_block_ids: Vec::new(),
             auxiliary_matrix_count: 0,
             deform_centers: Vec::new(),
+            colors: Vec::new(),
+            alpha_mode: Default::default(),
         };
         let mut part = super::LevelPart::new("test".into(), mesh, [[0.0; 3]; 2], 0);
         part.clip = Some(AnimationClip {

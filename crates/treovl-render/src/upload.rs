@@ -87,13 +87,24 @@ impl WgpuRenderer {
                         normal: [n.x, n.y, n.z],
                         tangent: [tan.x, tan.y, tan.z, tan.w],
                         tex_coords: [uv.x, uv.y],
-                        joints: [
-                            palette_slot(j_raw[0]),
-                            palette_slot(j_raw[1]),
-                            palette_slot(j_raw[2]),
-                            palette_slot(j_raw[3]),
-                        ],
+                        joints: if sm.cutout && !sm.has_skin_data {
+                            // Non-skinned cutout parts carry the flag here;
+                            // their weights stay zero so skinning ignores it.
+                            [1, 0, 0, 0]
+                        } else {
+                            [
+                                palette_slot(j_raw[0]),
+                                palette_slot(j_raw[1]),
+                                palette_slot(j_raw[2]),
+                                palette_slot(j_raw[3]),
+                            ]
+                        },
                         weights: [w_raw.x, w_raw.y, w_raw.z, w_raw.w],
+                        color: sm
+                            .colors
+                            .get(i)
+                            .map(|c| [c.x, c.y, c.z, c.w])
+                            .unwrap_or([1.0, 1.0, 1.0, 1.0]),
                     }
                 })
                 .collect();
@@ -609,6 +620,8 @@ mod tests {
                 blend: false,
                 water: false,
                 visible: true,
+                cutout: false,
+                colors: &[],
             }
         }
         let cam = ViewportCamera::default();

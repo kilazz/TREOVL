@@ -538,6 +538,7 @@ impl WgpuRenderer {
                 options.lighting.glare,
             ],
             time: [options.time, 0.0, 0.0, 0.0],
+            terrain_grid: options.terrain_grid,
         };
         self.last_shadow_uniform = Some(scene_uniform);
         let shadow_uniform = SceneUniform {

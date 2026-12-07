@@ -37,6 +37,36 @@ impl App {
                     Err(e) => self.log(format!("[!] Pack library scan failed: {e}")),
                 }
             }
+            GuiAction::VerifyExtract { root } => {
+                use treovl_core::engine::project::verify_extract;
+                match verify_extract(&root) {
+                    Ok(report) => {
+                        self.log(format!(
+                            "[*] Extract check: {} packs compared ({} absent), pack records {}, files {}, missing {}, extra {}",
+                            report.packs_checked,
+                            report.packs_absent.len(),
+                            report.pack_records,
+                            report.extract_files,
+                            report.missing,
+                            report.extra
+                        ));
+                        for entry in report.missing_samples.iter().take(5) {
+                            self.log(format!("    MISSING {entry}"));
+                        }
+                        for pack in report.packs_absent.iter().take(5) {
+                            self.log(format!("    ABSENT {pack}"));
+                        }
+                        if report.is_complete() {
+                            self.log("[+] Extract is complete");
+                        } else {
+                            self.log(
+                                "[!] Extract differs from the packs; run Mass Unpack to repair it",
+                            );
+                        }
+                    }
+                    Err(e) => self.log(format!("[!] Extract check failed: {e}")),
+                }
+            }
             GuiAction::ScanUnpackedFolder { root } => {
                 use treovl_core::engine::project::AssetLibrary;
                 match AssetLibrary::scan_unpacked(&root) {

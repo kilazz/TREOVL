@@ -20,6 +20,9 @@ pub struct Vertex {
     pub tex_coords: [f32; 2],
     pub joints: [u32; 4],
     pub weights: [f32; 4],
+    /// Vertex colour: RGB multiplies the diffuse, A cuts out (white when the
+    /// mesh carries none).
+    pub color: [f32; 4],
 }
 
 #[repr(C)]
@@ -71,6 +74,8 @@ pub struct SceneUniform {
     pub sun: [f32; 4],
     /// x: seconds since the viewport started redrawing.
     pub time: [f32; 4],
+    /// x: terrain grid width, y: height, z: cell spacing.
+    pub terrain_grid: [f32; 4],
 }
 
 #[repr(C)]
@@ -184,6 +189,7 @@ fn create_mesh_pipeline(
                     3 => Float32x2, // tex_coords
                     4 => Uint32x4,  // joints
                     5 => Float32x4,  // weights
+                    6 => Float32x4,  // vertex colour
                 ],
             })],
         },
@@ -935,6 +941,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     3 => Float32x2,
                     4 => Uint32x4,
                     5 => Float32x4,
+                    6 => Float32x4,
                 ],
             })],
         },
@@ -2087,7 +2094,8 @@ mod shader_tests {
         assert_eq!(std::mem::offset_of!(SceneUniform, light0_dir), 704);
         assert_eq!(std::mem::offset_of!(SceneUniform, sky), 816);
         assert_eq!(std::mem::offset_of!(SceneUniform, sun), 1456);
-        assert_eq!(std::mem::size_of::<SceneUniform>(), 1488);
+        assert_eq!(std::mem::offset_of!(SceneUniform, terrain_grid), 1488);
+        assert_eq!(std::mem::size_of::<SceneUniform>(), 1504);
     }
 
     #[test]

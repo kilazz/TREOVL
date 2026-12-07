@@ -263,6 +263,8 @@ fn marker_placeholder(
         aux_block_ids: Vec::new(),
         auxiliary_matrix_count: 0,
         deform_centers: Vec::new(),
+        colors: Vec::new(),
+        alpha_mode: Default::default(),
     };
     bake_level_transform(&mut mesh, &instance_glam(inst, 1.0));
     let bounds = submesh_bounds(&mesh);
@@ -385,6 +387,8 @@ fn vfx_parts(
             aux_block_ids: Vec::new(),
             auxiliary_matrix_count: 0,
             deform_centers: Vec::new(),
+            colors: Vec::new(),
+            alpha_mode: Default::default(),
         };
         let bounds = submesh_bounds(&mesh);
         let mut part =
@@ -932,6 +936,8 @@ fn terrain_part(
         aux_block_ids: Vec::new(),
         auxiliary_matrix_count: 0,
         deform_centers: Vec::new(),
+        colors: Vec::new(),
+        alpha_mode: Default::default(),
     };
     let mut part = crate::scene::LevelPart::new("Terrain".into(), mesh, bounds, 0);
     part.detail = match ground.as_ref() {
@@ -1068,6 +1074,8 @@ fn water_part(
         aux_block_ids: Vec::new(),
         auxiliary_matrix_count: 0,
         deform_centers: Vec::new(),
+        colors: Vec::new(),
+        alpha_mode: Default::default(),
     };
     let bounds = submesh_bounds(&mesh);
     let mut water = crate::scene::LevelPart::new("Water".into(), mesh, bounds, 0);
@@ -1122,7 +1130,6 @@ impl App {
                 use treovl_core::engine::assets::world::map::{
                     extract_map_instances, parse_omp_dependencies,
                 };
-                use treovl_core::engine::project::load_mesh_with_smart_texture;
                 use treovl_core::engine::project::normalize_asset_tag;
                 level_log("=== OMP OPEN ===");
                 level_log(&format!("START {}", path.display()));
@@ -1574,6 +1581,17 @@ impl App {
                             )
                         })
                         .unwrap_or(1.0);
+                    // Materials the model binds, for library-backed textures.
+                    let material_refs: Vec<String> = template_record
+                        .and_then(|record| record.model_of_state(Some(0)))
+                        .map(|model| {
+                            template_catalog
+                                .obj_materials
+                                .get(&treovl_core::engine::project::normalize_asset_tag(model))
+                                .cloned()
+                                .unwrap_or_default()
+                        })
+                        .unwrap_or_default();
                     if processed.is_multiple_of(50) {
                         level_log(&format!(
                             "PROGRESS {processed}/{} parts={}",
@@ -1774,21 +1792,14 @@ impl App {
                     // Meshes are shared by asset key: the same wall placed
                     // hundreds of times reuses one parsed mesh and one GPU
                     // texture instead of a copy per instance.
-                    let loaded_mesh = match mesh_cache.get(&stem) {
-                        Some(mesh) => Some(mesh.clone()),
-                        None => {
-                            let loaded = load_mesh_with_smart_texture(
-                                &mesh_bytes,
-                                &stem,
-                                asset_project.as_deref(),
-                            );
-                            if let Some(mesh) = &loaded {
-                                mesh_cache.insert(stem.clone(), mesh.clone());
-                            }
-                            loaded
-                        }
-                    };
-                    let Some(mut mesh) = loaded_mesh else {
+                    let Some(mut mesh) = load_level_mesh(
+                        &self.asset_library,
+                        &mut mesh_cache,
+                        &stem,
+                        &mesh_bytes,
+                        asset_project.as_deref(),
+                        &material_refs,
+                    ) else {
                         missing += 1;
                         placeholders += 1;
                         parts.push(marker_placeholder(inst, template_label, template_kind));
@@ -1842,21 +1853,14 @@ impl App {
                                 .ancestors()
                                 .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
                                 .map(|dir| dir.to_path_buf());
-                            let loaded_extra = match mesh_cache.get(&extra_stem) {
-                                Some(mesh) => Some(mesh.clone()),
-                                None => {
-                                    let loaded = load_mesh_with_smart_texture(
-                                        &extra_bytes,
-                                        &extra_stem,
-                                        extra_project.as_deref(),
-                                    );
-                                    if let Some(mesh) = &loaded {
-                                        mesh_cache.insert(extra_stem.clone(), mesh.clone());
-                                    }
-                                    loaded
-                                }
-                            };
-                            let Some(mut extra_mesh) = loaded_extra else {
+                            let Some(mut extra_mesh) = load_level_mesh(
+                                &self.asset_library,
+                                &mut mesh_cache,
+                                &extra_stem,
+                                &extra_bytes,
+                                extra_project.as_deref(),
+                                &material_refs,
+                            ) else {
                                 continue;
                             };
                             bake_level_transform(&mut extra_mesh, &instance_glam(inst, scale));
@@ -1894,21 +1898,28 @@ impl App {
                                         dir.join("edit").is_dir() && dir.join("data").is_dir()
                                     })
                                     .map(|dir| dir.to_path_buf());
-                                let loaded_state = match mesh_cache.get(&state_stem) {
-                                    Some(mesh) => Some(mesh.clone()),
-                                    None => {
-                                        let loaded = load_mesh_with_smart_texture(
-                                            &state_bytes,
-                                            &state_stem,
-                                            state_project.as_deref(),
-                                        );
-                                        if let Some(mesh) = &loaded {
-                                            mesh_cache.insert(state_stem.clone(), mesh.clone());
-                                        }
-                                        loaded
-                                    }
-                                };
-                                let Some(mut state_mesh) = loaded_state else {
+                                let state_refs: Vec<String> = template_record
+                                    .and_then(|record| record.model_of_state(Some(*state)))
+                                    .map(|model| {
+                                        template_catalog
+                                            .obj_materials
+                                            .get(
+                                                &treovl_core::engine::project::normalize_asset_tag(
+                                                    model,
+                                                ),
+                                            )
+                                            .cloned()
+                                            .unwrap_or_default()
+                                    })
+                                    .unwrap_or_default();
+                                let Some(mut state_mesh) = load_level_mesh(
+                                    &self.asset_library,
+                                    &mut mesh_cache,
+                                    &state_stem,
+                                    &state_bytes,
+                                    state_project.as_deref(),
+                                    &state_refs,
+                                ) else {
                                     continue;
                                 };
                                 bake_level_transform(&mut state_mesh, &instance_glam(inst, scale));

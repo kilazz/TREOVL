@@ -288,6 +288,10 @@ pub(crate) enum GuiAction {
     ScanAssetPacks {
         root: std::path::PathBuf,
     },
+    /// Compare the unpacked Extract tree with the game's packs.
+    VerifyExtract {
+        root: std::path::PathBuf,
+    },
     /// Scan an explicitly chosen folder of unpacked projects.
     ScanUnpackedFolder {
         root: std::path::PathBuf,

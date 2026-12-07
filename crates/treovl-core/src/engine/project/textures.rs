@@ -294,6 +294,137 @@ pub fn resolve_smart_texture_for_mesh(
     diffuse
 }
 
+/// Resolves textures of a level model through the asset library instead of an
+/// unpacked `edit/` folder: the model names materials, a material record names
+/// its textures, and the texture record holds the pixels.
+///
+/// This is the path for pack-backed libraries and for level parts whose
+/// project folder is not on disk. `material_refs` are the `[X]MAT\N` identity
+/// strings bound by the model chunk.
+pub fn resolve_library_textures(
+    library: &super::library::AssetLibrary,
+    material_refs: &[String],
+) -> (
+    Option<ResolvedTexture>,
+    Option<ResolvedTexture>,
+    Option<ResolvedTexture>,
+) {
+    use crate::engine::assets::media::material::export_material_to_json;
+
+    let mut diffuse = None;
+    let mut normal = None;
+    let mut mask = None;
+    for material_ref in material_refs {
+        let Some(material) = library.resolve_identity(material_ref) else {
+            continue;
+        };
+        let Some(bytes) = library.read_asset(material) else {
+            continue;
+        };
+        let Ok(text) = export_material_to_json(&bytes) else {
+            continue;
+        };
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let Some(blocks) = doc["blocks"].as_array() else {
+            continue;
+        };
+        let candidates = |ids: &[u64], roles: &[&str]| -> Vec<(String, String)> {
+            blocks
+                .iter()
+                .filter(|block| {
+                    block["id"].as_u64().is_some_and(|id| ids.contains(&id))
+                        || block["role"].as_str().is_some_and(|text| {
+                            let text = text.to_lowercase();
+                            roles.iter().any(|role| text.contains(role))
+                        })
+                })
+                .map(|block| {
+                    (
+                        block["name"].as_str().unwrap_or_default().to_string(),
+                        block["ptr"].as_str().unwrap_or_default().to_string(),
+                    )
+                })
+                .collect()
+        };
+        let load_any = |candidates: Vec<(String, String)>| -> Option<ResolvedTexture> {
+            candidates.into_iter().find_map(|(name, ptr)| {
+                let asset = library
+                    .resolve_identity(&ptr)
+                    .or_else(|| library.resolve(&name, None))?;
+                let bytes = library.read_asset(asset)?;
+                let parsed = crate::engine::assets::texture::parse_texture_chunk(&bytes).ok()?;
+                let rgba = dds_decoder::decode_to_rgba(
+                    parsed.width,
+                    parsed.height,
+                    parsed.format,
+                    &parsed.pixel_data,
+                );
+                Some(ResolvedTexture {
+                    filename: name,
+                    width: parsed.width,
+                    height: parsed.height,
+                    rgba,
+                })
+            })
+        };
+        diffuse = diffuse.or_else(|| load_any(candidates(&[30], &["diffuse", "base color"])));
+        normal = normal.or_else(|| load_any(candidates(&[42, 50], &["normal"])));
+        mask = mask.or_else(|| load_any(candidates(&[41, 44], &["mask", "specular", "gloss"])));
+        if diffuse.is_some() && normal.is_some() && mask.is_some() {
+            break;
+        }
+    }
+    // Sibling maps derived from the diffuse name, like the smart path does.
+    let load_by_name = |name: Option<String>| -> Option<ResolvedTexture> {
+        let name = name?;
+        let asset = library.resolve(&name, None)?;
+        let bytes = library.read_asset(asset)?;
+        let parsed = crate::engine::assets::texture::parse_texture_chunk(&bytes).ok()?;
+        let rgba = dds_decoder::decode_to_rgba(
+            parsed.width,
+            parsed.height,
+            parsed.format,
+            &parsed.pixel_data,
+        );
+        Some(ResolvedTexture {
+            filename: name,
+            width: parsed.width,
+            height: parsed.height,
+            rgba,
+        })
+    };
+    if let Some(diffuse) = &diffuse {
+        let base = diffuse
+            .filename
+            .trim_end_matches(".dds")
+            .trim_end_matches(".tga")
+            .trim_end_matches("_d")
+            .trim_end_matches("_diffuse")
+            .to_string();
+        if normal.is_none() {
+            normal = [
+                format!("{base}_n.dds"),
+                format!("{base}_norm.dds"),
+                format!("{base}_normal.dds"),
+            ]
+            .into_iter()
+            .find_map(|candidate| load_by_name(Some(candidate)));
+        }
+        if mask.is_none() {
+            mask = [
+                format!("{base}_masks.dds"),
+                format!("{base}_mask.dds"),
+                format!("{base}_s.dds"),
+            ]
+            .into_iter()
+            .find_map(|candidate| load_by_name(Some(candidate)));
+        }
+    }
+    (diffuse, normal, mask)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

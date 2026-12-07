@@ -111,6 +111,8 @@ fn update_material_sphere(
         blend: false,
         water: false,
         visible: true,
+        cutout: false,
+        colors: &[],
     };
     let options = treovl_render::RenderOptions {
         lightmap_uv: [0.5, 1.0, 0.25, 0.0],
@@ -143,6 +145,7 @@ fn update_material_sphere(
         bounds_max: [1.0, 1.0, 1.0],
         lighting: treovl_render::SceneLighting::default(),
         time: 0.0,
+        terrain_grid: [0.0; 4],
     };
     let view = sphere.view.clone();
     sphere

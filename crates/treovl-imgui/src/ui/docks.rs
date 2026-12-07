@@ -1622,6 +1622,12 @@ fn draw_library_tab(
                 GuiAction::ScanAssetLibrary { root: root.clone() }
             });
         }
+        ui.same_line();
+        if wide_button(ui, "Verify") {
+            actions
+                .borrow_mut()
+                .push(GuiAction::VerifyExtract { root: root.clone() });
+        }
     } else if wide_button(ui, "Scan Resources...")
         && let Some(root) = crate::dialogs::pick_folder()
     {

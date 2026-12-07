@@ -64,6 +64,14 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         diagnostics: bool,
     },
+    /// Compare <game>/Extract with the game's packs and report missing or extra records
+    VerifyExtract {
+        /// Game installation root (holding Resources and Extract)
+        game_root: PathBuf,
+        /// Print the report as JSON
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
     /// Unpack every PRP/PSP/OMP in a folder into per-archive projects
     MassUnpack {
         /// Folder containing the archives
@@ -914,6 +922,52 @@ pub fn handle_cli() -> Result<()> {
                 "[+] Mass unpack: {} archives, {} unpacked, {} skipped, {} failed, {} chunks",
                 summary.archives, summary.unpacked, summary.skipped, summary.failed, summary.chunks
             );
+        }
+        Commands::VerifyExtract { game_root, json } => {
+            let report = treovl_core::engine::project::verify_extract(&game_root)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "packs_checked": report.packs_checked,
+                        "packs_absent": report.packs_absent,
+                        "pack_records": report.pack_records,
+                        "extract_files": report.extract_files,
+                        "missing": report.missing,
+                        "extra": report.extra,
+                        "missing_samples": report.missing_samples.iter().map(|e| e.to_string()).collect::<Vec<_>>(),
+                        "extra_samples": report.extra_samples.iter().map(|e| e.to_string()).collect::<Vec<_>>(),
+                        "complete": report.is_complete(),
+                    })
+                );
+            } else {
+                println!(
+                    "packs compared: {} ({} absent), pack records: {}, extract files: {}",
+                    report.packs_checked,
+                    report.packs_absent.len(),
+                    report.pack_records,
+                    report.extract_files
+                );
+                for pack in report.packs_absent.iter().take(10) {
+                    println!("  ABSENT {pack}");
+                }
+                println!("missing from Extract: {}", report.missing);
+                for entry in report.missing_samples.iter().take(10) {
+                    println!("  MISSING {entry}");
+                }
+                println!("extra in Extract: {}", report.extra);
+                for entry in report.extra_samples.iter().take(10) {
+                    println!("  EXTRA {entry}");
+                }
+                println!(
+                    "{}",
+                    if report.is_complete() {
+                        "[+] Extract is complete"
+                    } else {
+                        "[!] Extract differs from the packs; run mass-unpack to repair it"
+                    }
+                );
+            }
         }
         Commands::Pack {
             project_dir,

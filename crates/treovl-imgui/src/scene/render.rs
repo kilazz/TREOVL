@@ -205,9 +205,12 @@ impl SceneRenderer {
                             height: t.1,
                             rgba: &t.2,
                         }),
-                    blend: part_blends.get(idx).copied().unwrap_or(false),
+                    blend: part_blends.get(idx).copied().unwrap_or(false)
+                        || m.alpha_mode == treovl_core::engine::project::types::AlphaMode::Blend,
                     water: part_waters.get(idx).copied().unwrap_or(false),
                     visible: part_visible.get(idx).copied().unwrap_or(true),
+                    cutout: m.alpha_mode == treovl_core::engine::project::types::AlphaMode::Cutout,
+                    colors: &m.colors,
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -246,6 +249,8 @@ impl SceneRenderer {
                 blend: false,
                 water: false,
                 visible: true,
+                cutout: false,
+                colors: &[],
             }]
         } else {
             Vec::new()

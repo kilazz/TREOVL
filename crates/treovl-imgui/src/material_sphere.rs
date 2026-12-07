@@ -97,6 +97,8 @@ pub(crate) fn sphere_mesh() -> RenderSubmesh {
         aux_block_ids: Vec::new(),
         auxiliary_matrix_count: 0,
         deform_centers: Vec::new(),
+        colors: Vec::new(),
+        alpha_mode: Default::default(),
     }
 }
 

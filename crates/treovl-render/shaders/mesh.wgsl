@@ -73,6 +73,7 @@ struct VertexInput {
     @location(3) tex_coords: vec2<f32>,
     @location(4) @interpolate(flat) joints: vec4<u32>,
     @location(5) weights: vec4<f32>,
+    @location(6) color: vec4<f32>,
 };
 
 struct VertexOutput {
@@ -85,6 +86,7 @@ struct VertexOutput {
     @location(5) weights: vec4<f32>,
     @location(6) light_pos: vec4<f32>,
     @location(7) view_depth: f32,
+    @location(8) color: vec4<f32>,
 };
 
 @vertex
@@ -159,6 +161,7 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     out.weights = model.weights;
     out.light_pos = scene.light_view_proj * vec4<f32>(world_pos, 1.0);
     out.view_depth = out.clip_position.w;
+    out.color = model.color;
     return out;
 }
 
@@ -311,7 +314,14 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         let rgb = (c0 * w.x + c1 * w.y + c2 * w.z + c3 * w.w) / sum;
         return mesh_out(vec4<f32>(rgb, 1.0), normalize(in.world_normal));
     }
-    let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords);
+    let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords) * in.color;
+    // Cutout parts (foliage, fences) discard their transparent texels; the
+    // flag rides in the first joint slot with zero weights.
+    let cutout = in.joints.x == 1u
+        && (in.weights.x + in.weights.y + in.weights.z + in.weights.w) < 0.001;
+    if (cutout && tex_color.a < 0.5) {
+        discard;
+    }
     let mode = u32(scene.params.x);
 
     // Mode 2: Unlit (still respects the brightness slider).
