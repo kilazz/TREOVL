@@ -313,6 +313,7 @@ pub fn extract_map_instances(chunk_data: &[u8]) -> Result<Vec<MapInstance>> {
             category: s.category,
             position: s.position,
             rotation: s.rotation_raw.unwrap_or([0.0, 0.0, 0.0, 1.0]),
+            rotation_present: s.rotation_raw.is_some(),
             radius: s.radius,
             mesh_ref_ids: s.mesh_ref_ids,
             group_name: s.group_name,
@@ -425,6 +426,14 @@ pub fn parse_omp_map_model(chunk_data: &[u8]) -> Result<Map> {
                     y: inst.position[1],
                     z: inst.position[2],
                 },
+                rotation: inst
+                    .rotation_raw
+                    .map(|rotation| crate::engine::math::Vector4 {
+                        x: rotation[0],
+                        y: rotation[1],
+                        z: rotation[2],
+                        w: rotation[3],
+                    }),
                 ..Default::default()
             });
         }

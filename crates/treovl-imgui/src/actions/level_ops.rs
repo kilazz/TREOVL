@@ -2118,6 +2118,54 @@ impl App {
                     position[0], position[1], position[2]
                 ));
             }
+            GuiAction::MoveLevelPart { entity_id, delta } => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.translate_entity(entity_id, delta);
+                }
+                if let Some(entity) = self
+                    .map_editor
+                    .map
+                    .as_mut()
+                    .and_then(|map| map.entity_mut(entity_id))
+                {
+                    entity.position.x += delta[0];
+                    entity.position.y += delta[1];
+                    entity.position.z += delta[2];
+                    self.map_editor.dirty = true;
+                }
+            }
+            GuiAction::RotateLevelPart {
+                entity_id,
+                axis,
+                angle,
+            } => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.rotate_entity(entity_id, axis as usize, angle);
+                }
+                if let Some(rotation) = self
+                    .map_editor
+                    .map
+                    .as_mut()
+                    .and_then(|map| map.entity_mut(entity_id))
+                    .and_then(|entity| entity.rotation.as_mut())
+                {
+                    // The game stores row-vector rotations, the scene turns in
+                    // column-vector world space: q' = q * delta^-1.
+                    let axis = match axis {
+                        0 => glam::Vec3::X,
+                        1 => glam::Vec3::Y,
+                        _ => glam::Vec3::Z,
+                    };
+                    let old = glam::Quat::from_xyzw(rotation.x, rotation.y, rotation.z, rotation.w);
+                    let delta = glam::Quat::from_axis_angle(axis, -angle);
+                    let new = old * delta;
+                    rotation.x = new.x;
+                    rotation.y = new.y;
+                    rotation.z = new.z;
+                    rotation.w = new.w;
+                    self.map_editor.dirty = true;
+                }
+            }
             _ => {}
         }
     }

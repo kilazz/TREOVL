@@ -970,6 +970,8 @@ impl App {
             | GuiAction::ApplyMapState { .. }
             | GuiAction::SetStagePieces { .. }
             | GuiAction::LookThroughCamera { .. }
+            | GuiAction::MoveLevelPart { .. }
+            | GuiAction::RotateLevelPart { .. }
             | GuiAction::ClearLevel => self.handle_level_action(action),
             GuiAction::LoadCollision { .. }
             | GuiAction::ToggleCollision

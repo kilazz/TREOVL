@@ -202,6 +202,9 @@ pub struct MapInstance {
     pub position: [f32; 3],
     /// Quaternion (x, y, z, w).
     pub rotation: [f32; 4],
+    /// Whether the record carries field 21 (only then can it be patched).
+    #[serde(default)]
+    pub rotation_present: bool,
     pub radius: Option<f32>,
     /// Raw resource id triple stored in field 60 for placed entities.
     #[serde(skip_serializing_if = "Option::is_none")]

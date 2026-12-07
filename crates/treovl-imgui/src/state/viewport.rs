@@ -137,6 +137,12 @@ pub struct ViewportSettings {
     pub fps: f32,
     /// Show the FPS / draw-call statistics overlay in the viewport.
     pub show_stats: bool,
+    /// Entity being dragged in the viewport (its parts follow the mouse).
+    pub level_drag: Option<u32>,
+    /// Axis (0..3) grabbed on the gizmo, constraining the drag.
+    pub level_drag_axis: Option<u8>,
+    /// Last screen angle of the mouse around the gizmo centre (rotation).
+    pub level_drag_angle: Option<f32>,
     /// Read the asset library from the game's pack archives instead of an
     /// unpacked `Extract` folder.
     pub asset_source_packs: bool,
@@ -183,6 +189,9 @@ impl Default for ViewportSettings {
             tile_debug: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0],
             fps: 0.0,
             show_stats: true,
+            level_drag: None,
+            level_drag_axis: None,
+            level_drag_angle: None,
             asset_source_packs: false,
         }
     }

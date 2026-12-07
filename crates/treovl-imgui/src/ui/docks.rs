@@ -1095,6 +1095,18 @@ pub(crate) fn draw_docked_workspace(
             on_zoom,
             on_pan,
             on_select_object,
+            &|entity_id, delta| {
+                actions
+                    .borrow_mut()
+                    .push(GuiAction::MoveLevelPart { entity_id, delta });
+            },
+            &|entity_id, axis, angle| {
+                actions.borrow_mut().push(GuiAction::RotateLevelPart {
+                    entity_id,
+                    axis,
+                    angle,
+                });
+            },
         );
     });
 
@@ -3088,6 +3100,18 @@ fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) 
             .map(|e| (e.id, [e.position.x, e.position.y, e.position.z]))
             .collect::<std::collections::HashMap<_, _>>()
     };
+    let rotations = {
+        let Some(map) = &state.map else {
+            return;
+        };
+        map.entities()
+            .filter_map(|entity| {
+                entity
+                    .rotation
+                    .map(|rotation| (entity.id, [rotation.x, rotation.y, rotation.z, rotation.w]))
+            })
+            .collect::<std::collections::HashMap<_, _>>()
+    };
     let current = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) => {
@@ -3104,7 +3128,15 @@ fn save_map_positions(state: &mut crate::state::MapEditorState, path: &PathBuf) 
             return;
         }
     };
-    match treovl_core::engine::assets::map::pack_omp_with_positions(&repacked, &positions) {
+    let with_positions =
+        match treovl_core::engine::assets::map::pack_omp_with_positions(&repacked, &positions) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                state.error = Some(err.to_string());
+                return;
+            }
+        };
+    match treovl_core::engine::assets::map::pack_omp_with_rotations(&with_positions, &rotations) {
         Ok(packed) => {
             state.undo_stack.push(current);
             state.redo_stack.clear();

@@ -218,6 +218,8 @@ pub(crate) fn draw_viewport_content(
     on_pan: &dyn Fn(f32, f32, f32),
 
     on_select_object: &dyn Fn(),
+    on_move_level_part: &dyn Fn(u32, [f32; 3]),
+    on_rotate_level_part: &dyn Fn(u32, u8, f32),
 ) {
     if let Some(tex) = scene_tex {
         ui.image(tex.texture_id(), view_size);
@@ -225,7 +227,16 @@ pub(crate) fn draw_viewport_content(
         ui.dummy(view_size);
     }
     // Classic orbit camera input; Free Camera is handled by winit in runtime.rs.
-    let gizmo_active = false;
+    // A level object being dragged takes the mouse from the orbit camera.
+    let gizmo_active = viewport_settings.level_drag.is_some();
+    // Screen-space handles of the selected part's transform gizmo.
+    let gizmo_target = selected_level_part.and_then(|index| {
+        scene
+            .and_then(|s| s.level_parts().get(index))
+            .map(|part| (index, part.position, part.entity_id))
+    });
+    let handles = gizmo_target
+        .and_then(|(_, at, _)| scene.map(|s| gizmo_handles(s, at, view_pos, view_size)));
     if ui.is_mouse_hovering_rect(
         view_pos,
         [view_pos[0] + view_size[0], view_pos[1] + view_size[1]],
@@ -267,13 +278,35 @@ pub(crate) fn draw_viewport_content(
                     (mp[0] - view_pos[0]) / view_size[0].max(1.0) * 2.0 - 1.0,
                     1.0 - (mp[1] - view_pos[1]) / view_size[1].max(1.0) * 2.0,
                 ];
-                // A loaded level comes first: the nearest non-terrain part
-                // under the cursor. A click that hits no part clears it.
-                if inside && s.level_part_count() > 0 {
+                // Gizmo handles take the click before the object under them.
+                let mut grabbed_axis = None;
+                let mut grabbed_angle = 0.0f32;
+                if inside && let Some((origin, tip, _)) = handles {
+                    for axis in 0..3 {
+                        if distance_to_segment(mp, origin[axis], tip[axis]) < 8.0 {
+                            grabbed_axis = Some(axis as u8);
+                            grabbed_angle =
+                                (mp[1] - origin[axis][1]).atan2(mp[0] - origin[axis][0]);
+                            break;
+                        }
+                    }
+                }
+                if let Some(axis) = grabbed_axis {
+                    viewport_settings.level_drag_axis = Some(axis);
+                    viewport_settings.level_drag_angle = Some(grabbed_angle);
+                    viewport_settings.level_drag = gizmo_target.and_then(|(_, _, entity)| entity);
+                    viewport_settings.selected_object = false;
+                } else if inside && s.level_part_count() > 0 {
+                    // A loaded level comes first: the nearest non-terrain part
+                    // under the cursor. A click that hits no part clears it.
                     *selected_level_part = s.pick_level_part(ndc);
                     if selected_level_part.is_some() {
                         viewport_settings.selected_object = false;
                     }
+                    // Pressing on an object starts a drag of its whole entity.
+                    viewport_settings.level_drag = selected_level_part
+                        .and_then(|index| s.level_parts().get(index))
+                        .and_then(|part| part.entity_id);
                 }
                 let hit = if s.screen_bounds().is_some() {
                     s.pick_mesh(ndc)
@@ -289,6 +322,185 @@ pub(crate) fn draw_viewport_content(
                 if hit {
                     on_select_object();
                 }
+            }
+        }
+    }
+
+    // Dragging a placed object moves it (along the grabbed axis or freely on
+    // the ground) or turns it around the grabbed ring. The change is written
+    // back to the Map editor entity.
+    if let Some(entity_id) = viewport_settings.level_drag {
+        if ui.is_mouse_dragging(dear_imgui_rs::MouseButton::Left) {
+            let delta = ui.mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            ui.reset_mouse_drag_delta(dear_imgui_rs::MouseButton::Left);
+            if let Some(s) = scene {
+                let at = s
+                    .level_parts()
+                    .iter()
+                    .find(|part| part.entity_id == Some(entity_id))
+                    .map(|part| part.position)
+                    .unwrap_or_else(|| s.camera_target());
+                match viewport_settings.level_drag_axis {
+                    Some(axis) if viewport_settings.active_tool == 3 => {
+                        // Rotation: the mouse angle around the gizmo centre.
+                        let center = ndc_to_screen(s.world_to_ndc(at), view_pos, view_size);
+                        let mouse = ui.mouse_pos();
+                        let current = (mouse[1] - center[1]).atan2(mouse[0] - center[0]);
+                        if let Some(previous) = viewport_settings.level_drag_angle {
+                            let mut turn = current - previous;
+                            while turn > std::f32::consts::PI {
+                                turn -= std::f32::consts::TAU;
+                            }
+                            while turn < -std::f32::consts::PI {
+                                turn += std::f32::consts::TAU;
+                            }
+                            if turn.abs() > 1e-4 {
+                                // A ring seen from the front turns the other
+                                // way on screen than one seen from behind.
+                                let dir = GIZMO_AXES[axis as usize];
+                                let (_, forward) = s.view_ray([0.0, 0.0]);
+                                let facing =
+                                    dir[0] * forward.x + dir[1] * forward.y + dir[2] * forward.z;
+                                let sign = if facing < 0.0 { -1.0 } else { 1.0 };
+                                on_rotate_level_part(entity_id, axis, turn * sign);
+                            }
+                        }
+                        viewport_settings.level_drag_angle = Some(current);
+                    }
+                    Some(axis) => {
+                        if delta == [0.0, 0.0] {
+                            return;
+                        }
+                        let dir = GIZMO_AXES[axis as usize];
+                        let origin = ndc_to_screen(s.world_to_ndc(at), view_pos, view_size);
+                        let tip = ndc_to_screen(
+                            s.world_to_ndc([at[0] + dir[0], at[1] + dir[1], at[2] + dir[2]]),
+                            view_pos,
+                            view_size,
+                        );
+                        let screen = [tip[0] - origin[0], tip[1] - origin[1]];
+                        let length = (screen[0] * screen[0] + screen[1] * screen[1]).sqrt();
+                        if length > 1e-3 {
+                            // Pixels of the mouse delta along the axis, over
+                            // the axis' pixels per world unit.
+                            let pixels = (delta[0] * screen[0] + delta[1] * screen[1]) / length;
+                            let amount = pixels / length.max(10.0);
+                            on_move_level_part(
+                                entity_id,
+                                [dir[0] * amount, dir[1] * amount, dir[2] * amount],
+                            );
+                        }
+                    }
+                    None => {
+                        if delta == [0.0, 0.0] {
+                            return;
+                        }
+                        let scale = s.world_units_per_pixel(at);
+                        let (_, forward) = s.view_ray([0.0, 0.0]);
+                        let flat_forward =
+                            glam::Vec3::new(forward.x, 0.0, forward.z).normalize_or_zero();
+                        let right = flat_forward.cross(glam::Vec3::Y);
+                        let world = right * delta[0] * scale - flat_forward * delta[1] * scale;
+                        on_move_level_part(entity_id, [world.x, 0.0, world.z]);
+                    }
+                }
+            }
+        } else if !ui.is_mouse_clicked(dear_imgui_rs::MouseButton::Left) {
+            viewport_settings.level_drag = None;
+            viewport_settings.level_drag_axis = None;
+            viewport_settings.level_drag_angle = None;
+        }
+    }
+
+    // Transform gizmo of the selected part, drawn over the viewport in the
+    // style of Blender's axis handles: arrows (move), rings (rotate) and
+    // squares (scale).
+    if let (Some((origin, tip, size)), Some(s), Some((_, at, _))) = (handles, scene, gizmo_target) {
+        let dl = ui.get_window_draw_list();
+        let tool = viewport_settings.active_tool;
+        for axis in 0..3 {
+            let color = GIZMO_COLORS[axis];
+            if tool == 3 {
+                // Rotation ring in the plane perpendicular to the axis.
+                let (u, v) = match axis {
+                    0 => ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+                    1 => ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+                    _ => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                };
+                let radius = size * 0.8;
+                let mut previous = [0.0f32; 2];
+                for step in 0..=32 {
+                    let angle = step as f32 / 32.0 * std::f32::consts::TAU;
+                    let (c, sn) = (angle.cos(), angle.sin());
+                    let point = [
+                        at[0] + (u[0] * c + v[0] * sn) * radius,
+                        at[1] + (u[1] * c + v[1] * sn) * radius,
+                        at[2] + (u[2] * c + v[2] * sn) * radius,
+                    ];
+                    let screen = ndc_to_screen(s.world_to_ndc(point), view_pos, view_size);
+                    if step > 0 {
+                        dl.add_line(previous, screen, color).build();
+                    }
+                    previous = screen;
+                }
+                continue;
+            }
+            dl.add_line(origin[axis], tip[axis], color).build();
+            let direction = [
+                tip[axis][0] - origin[axis][0],
+                tip[axis][1] - origin[axis][1],
+            ];
+            let length = (direction[0] * direction[0] + direction[1] * direction[1])
+                .sqrt()
+                .max(1e-3);
+            let unit = [direction[0] / length, direction[1] / length];
+            let perpendicular = [-unit[1], unit[0]];
+            if tool == 4 {
+                // Scale: a small square at the tip.
+                let half = 4.0;
+                let corners = [
+                    [
+                        tip[axis][0] - (perpendicular[0] + unit[0]) * half,
+                        tip[axis][1] - (perpendicular[1] + unit[1]) * half,
+                    ],
+                    [
+                        tip[axis][0] + (perpendicular[0] - unit[0]) * half,
+                        tip[axis][1] + (perpendicular[1] - unit[1]) * half,
+                    ],
+                    [
+                        tip[axis][0] + (perpendicular[0] + unit[0]) * half,
+                        tip[axis][1] + (perpendicular[1] + unit[1]) * half,
+                    ],
+                    [
+                        tip[axis][0] - (perpendicular[0] - unit[0]) * half,
+                        tip[axis][1] - (perpendicular[1] - unit[1]) * half,
+                    ],
+                ];
+                for corner in 0..4 {
+                    dl.add_line(corners[corner], corners[(corner + 1) % 4], color)
+                        .build();
+                }
+            } else {
+                // Move: an arrow head at the tip.
+                let back = [tip[axis][0] - unit[0] * 10.0, tip[axis][1] - unit[1] * 10.0];
+                dl.add_line(
+                    tip[axis],
+                    [
+                        back[0] + perpendicular[0] * 4.0,
+                        back[1] + perpendicular[1] * 4.0,
+                    ],
+                    color,
+                )
+                .build();
+                dl.add_line(
+                    tip[axis],
+                    [
+                        back[0] - perpendicular[0] * 4.0,
+                        back[1] - perpendicular[1] * 4.0,
+                    ],
+                    color,
+                )
+                .build();
             }
         }
     }
@@ -341,4 +553,60 @@ pub(crate) fn draw_viewport_content(
     ui.set_cursor_pos(saved);
     ui.dummy([0.0, 0.0]);
     // Axis gizmo and grid are drawn by the original treovl-render.
+}
+
+/// World axes of the gizmo handles, in the viewport's Y-up space.
+const GIZMO_AXES: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+/// Axis colours (X red, Y green, Z blue), like Blender.
+const GIZMO_COLORS: [[f32; 4]; 3] = [
+    [0.95, 0.25, 0.25, 1.0],
+    [0.35, 0.9, 0.35, 1.0],
+    [0.35, 0.5, 1.0, 1.0],
+];
+
+/// Viewport NDC to screen pixels of the view rectangle.
+fn ndc_to_screen(ndc: [f32; 2], view_pos: [f32; 2], view_size: [f32; 2]) -> [f32; 2] {
+    [
+        view_pos[0] + (ndc[0] * 0.5 + 0.5) * view_size[0],
+        view_pos[1] + (0.5 - ndc[1] * 0.5) * view_size[1],
+    ]
+}
+
+/// Screen-space origin and tip of the three axis handles, plus the world size
+/// of the gizmo (it keeps a constant pixel length).
+fn gizmo_handles(
+    scene: &scene::SceneRenderer,
+    at: [f32; 3],
+    view_pos: [f32; 2],
+    view_size: [f32; 2],
+) -> ([[f32; 2]; 3], [[f32; 2]; 3], f32) {
+    let size = scene.world_units_per_pixel(at) * 80.0;
+    let origin_screen = ndc_to_screen(scene.world_to_ndc(at), view_pos, view_size);
+    let mut origin = [[0.0; 2]; 3];
+    let mut tip = [[0.0; 2]; 3];
+    for axis in 0..3 {
+        let dir = GIZMO_AXES[axis];
+        let end = [
+            at[0] + dir[0] * size,
+            at[1] + dir[1] * size,
+            at[2] + dir[2] * size,
+        ];
+        origin[axis] = origin_screen;
+        tip[axis] = ndc_to_screen(scene.world_to_ndc(end), view_pos, view_size);
+    }
+    (origin, tip, size)
+}
+
+/// Shortest distance from a point to a segment, in pixels.
+fn distance_to_segment(point: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let ab = [b[0] - a[0], b[1] - a[1]];
+    let ap = [point[0] - a[0], point[1] - a[1]];
+    let len2 = ab[0] * ab[0] + ab[1] * ab[1];
+    let t = if len2 > 1e-6 {
+        ((ap[0] * ab[0] + ap[1] * ab[1]) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let closest = [a[0] + ab[0] * t, a[1] + ab[1] * t];
+    ((point[0] - closest[0]).powi(2) + (point[1] - closest[1]).powi(2)).sqrt()
 }

@@ -2,7 +2,7 @@
 //! zones. Only the fields needed by environment zones are provided; this is the
 //! first step toward a full Map model in TREOVL.
 
-use crate::engine::math::Vector3;
+use crate::engine::math::{Vector3, Vector4};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +58,9 @@ pub struct Entity {
     pub link: u32,
     pub members: Vec<u32>,
     pub position: Vector3,
+    /// Field 21 quaternion (x, y, z, w) when the record carries one.
+    #[serde(default)]
+    pub rotation: Option<Vector4>,
     pub has_zone_range: bool,
     pub zone_start: f32,
     pub zone_end: f32,

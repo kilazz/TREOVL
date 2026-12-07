@@ -74,7 +74,7 @@ pub fn load_mesh_with_smart_texture(
         .unwrap_or_default();
     // Packed colours are stored BGRA; the shader multiplies them with the
     // diffuse and uses their alpha for the cutout.
-    let colors: Vec<crate::engine::math::Vector4> = parsed
+    let mut colors: Vec<crate::engine::math::Vector4> = parsed
         .colors
         .iter()
         .map(|packed| {
@@ -87,6 +87,30 @@ pub fn load_mesh_with_smart_texture(
             }
         })
         .collect();
+    // Some meshes store a non-alpha byte there (a whole tree with alpha 0.01
+    // on every vertex would be invisible in the game): a channel that never
+    // reaches a usable opacity is treated as fully opaque.
+    let max_alpha = colors.iter().map(|color| color.w).fold(0.0f32, f32::max);
+    if !colors.is_empty() && max_alpha < 0.05 {
+        for color in &mut colors {
+            color.w = 1.0;
+        }
+    }
+    // Greyscale channels are weights (wind stiffness, baked shading), not a
+    // colour: multiplying them only darkens the surface. Chromatic colours
+    // (orange ferns, tinted props) are kept.
+    let chromatic = colors.iter().any(|color| {
+        let max = color.x.max(color.y).max(color.z);
+        let min = color.x.min(color.y).min(color.z);
+        max - min > 0.05
+    });
+    if !chromatic {
+        for color in &mut colors {
+            color.x = 1.0;
+            color.y = 1.0;
+            color.z = 1.0;
+        }
+    }
 
     // Prefer the tangent quaternion authored into the mesh (last 16 bytes of
     // each 53/54-byte vertex). It matches the original normal maps; the

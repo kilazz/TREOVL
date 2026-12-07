@@ -27,6 +27,34 @@ pub fn pack_omp_with_positions(data: &[u8], positions: &HashMap<u32, [f32; 3]>) 
     if positions.is_empty() {
         return Ok(data.to_vec());
     }
+    let values: HashMap<u32, Vec<f32>> = positions
+        .iter()
+        .map(|(id, position)| (*id, position.to_vec()))
+        .collect();
+    patch_entity_fields(data, 20, 12, &values)
+}
+
+/// Rebuild an OMP with new rotations for the given entity ids: field 21,
+/// the 16-byte quaternion (x, y, z, w). Entities without the field are left
+/// untouched, so the output stays byte-exact elsewhere.
+pub fn pack_omp_with_rotations(data: &[u8], rotations: &HashMap<u32, [f32; 4]>) -> Result<Vec<u8>> {
+    if rotations.is_empty() {
+        return Ok(data.to_vec());
+    }
+    let values: HashMap<u32, Vec<f32>> = rotations
+        .iter()
+        .map(|(id, rotation)| (*id, rotation.to_vec()))
+        .collect();
+    patch_entity_fields(data, 21, 16, &values)
+}
+
+/// Overwrites one fixed-size float field of selected entity records in place.
+fn patch_entity_fields(
+    data: &[u8],
+    field_id: u32,
+    min_size: usize,
+    values: &HashMap<u32, Vec<f32>>,
+) -> Result<Vec<u8>> {
     let master_offset = find_omp_master_table_offset(data);
     let main = parse_list_at(data, master_offset, data.len())
         .ok_or_else(|| anyhow::anyhow!("OMP main list does not parse"))?;
@@ -45,23 +73,23 @@ pub fn pack_omp_with_positions(data: &[u8], positions: &HashMap<u32, [f32; 3]>) 
             let Some(id) = record.list.find(10).and_then(|f| entry_u32(f.data(file))) else {
                 return;
             };
-            let Some(position) = positions.get(&id) else {
+            let Some(value) = values.get(&id) else {
                 return;
             };
-            let Some(field) = record.list.find(20).filter(|f| f.size() >= 12) else {
+            let Some(field) = record.list.find(field_id).filter(|f| f.size() >= min_size) else {
                 return;
             };
             let start = groups_abs + field.offset;
-            for (axis, value) in position.iter().enumerate() {
-                let at = start + axis * 4;
+            for (index, component) in value.iter().enumerate() {
+                let at = start + index * 4;
                 if at + 4 <= output.len() {
-                    output[at..at + 4].copy_from_slice(&value.to_le_bytes());
+                    output[at..at + 4].copy_from_slice(&component.to_le_bytes());
                 }
             }
             patched += 1;
         },
     );
-    if patched == 0 && !positions.is_empty() {
+    if patched == 0 && !values.is_empty() {
         bail!("no entity of the OMP carries the requested ids");
     }
     Ok(output)
@@ -404,5 +432,44 @@ mod tests {
                 .iter()
                 .any(|s| s.id == target && s.position == [1.0, 2.0, 3.0])
         );
+    }
+
+    #[test]
+    fn rotation_edit_patches_field_21() {
+        let Some(data) = player_map() else {
+            return;
+        };
+        let before = parse_omp_spawners(&data);
+        let Some(target) = before
+            .iter()
+            .find(|s| s.rotation_raw.is_some())
+            .map(|s| s.id)
+        else {
+            return;
+        };
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let rotation = [0.0, half, 0.0, half];
+        let mut edits = HashMap::new();
+        edits.insert(target, rotation);
+        let packed = pack_omp_with_rotations(&data, &edits).expect("rotation pack");
+        assert_eq!(packed.len(), data.len());
+        let after = parse_omp_spawners(&packed);
+        let raw = after
+            .iter()
+            .find(|s| s.id == target)
+            .and_then(|s| s.rotation_raw)
+            .expect("rotation survives");
+        for (value, expected) in raw.iter().zip(rotation.iter()) {
+            assert!((value - expected).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn empty_rotation_map_is_byte_exact() {
+        let Some(data) = player_map() else {
+            return;
+        };
+        let packed = pack_omp_with_rotations(&data, &HashMap::new()).expect("no-op pack");
+        assert_eq!(packed, data);
     }
 }

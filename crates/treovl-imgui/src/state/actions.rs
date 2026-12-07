@@ -281,6 +281,17 @@ pub(crate) enum GuiAction {
         position: [f32; 3],
         forward: [f32; 3],
     },
+    /// Move one placed entity (every part of it) by a world-space delta.
+    MoveLevelPart {
+        entity_id: u32,
+        delta: [f32; 3],
+    },
+    /// Turn one placed entity around a world axis (0 x, 1 y, 2 z).
+    RotateLevelPart {
+        entity_id: u32,
+        axis: u8,
+        angle: f32,
+    },
     ScanAssetLibrary {
         root: std::path::PathBuf,
     },

@@ -134,6 +134,87 @@ impl SceneRenderer {
         }
     }
 
+    /// Moves every part of one entity (compound model, state parts) by a
+    /// world-space delta: baked vertices, bounds and the stored position.
+    pub fn translate_entity(&mut self, entity_id: u32, delta: [f32; 3]) {
+        let mut touched = false;
+        for part in &mut self.level_parts {
+            if part.entity_id != Some(entity_id) {
+                continue;
+            }
+            touched = true;
+            for p in &mut part.mesh.rest_positions {
+                p.x += delta[0];
+                p.y += delta[1];
+                p.z += delta[2];
+            }
+            for corner in &mut part.bounds {
+                for axis in 0..3 {
+                    corner[axis] += delta[axis];
+                }
+            }
+            for axis in 0..3 {
+                part.position[axis] += delta[axis];
+            }
+        }
+        if touched {
+            self.dirty = true;
+        }
+    }
+
+    /// World units one screen pixel covers at a world position, for dragging.
+    pub(crate) fn world_units_per_pixel(&self, at: [f32; 3]) -> f32 {
+        let eye = glam::Vec3::from_array(self.camera_eye());
+        let distance = (glam::Vec3::from_array(at) - eye).length().max(0.1);
+        let extent = 2.0 * distance * (self.camera.fov_degrees.to_radians() * 0.5).tan();
+        extent / self.height.max(1) as f32
+    }
+
+    /// Turns every part of one entity around its position by `angle` radians
+    /// about a world axis (0 x, 1 y, 2 z).
+    pub fn rotate_entity(&mut self, entity_id: u32, axis: usize, angle: f32) {
+        let axis = match axis {
+            0 => glam::Vec3::X,
+            1 => glam::Vec3::Y,
+            _ => glam::Vec3::Z,
+        };
+        let rotation = glam::Quat::from_axis_angle(axis, angle);
+        let mut touched = false;
+        for part in &mut self.level_parts {
+            if part.entity_id != Some(entity_id) {
+                continue;
+            }
+            touched = true;
+            let origin = glam::Vec3::from_array(part.position);
+            let mut min = glam::Vec3::splat(f32::INFINITY);
+            let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
+            for p in &mut part.mesh.rest_positions {
+                let world = origin + rotation * (glam::Vec3::new(p.x, p.y, p.z) - origin);
+                *p = treovl_core::engine::math::Vector3 {
+                    x: world.x,
+                    y: world.y,
+                    z: world.z,
+                };
+                min = min.min(world);
+                max = max.max(world);
+            }
+            for n in &mut part.mesh.rest_normals {
+                let v = rotation * glam::Vec3::new(n.x, n.y, n.z);
+                *n = treovl_core::engine::math::Vector3 {
+                    x: v.x,
+                    y: v.y,
+                    z: v.z,
+                };
+            }
+            if min.is_finite() {
+                part.bounds = [[min.x, min.y, min.z], [max.x, max.y, max.z]];
+            }
+        }
+        if touched {
+            self.dirty = true;
+        }
+    }
+
     /// Applies the environment preset of the loaded level (lights, fog,
     /// background, water look).
     pub fn set_level_environment(&mut self, environment: Option<LevelEnvironment>) {
