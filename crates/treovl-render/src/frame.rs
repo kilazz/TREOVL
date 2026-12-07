@@ -10,7 +10,9 @@ use super::camera::{ViewportCamera, look_at_rh, perspective_rh_zo};
 use super::cortao;
 use super::gizmo::build_gpu_gizmo_vertices;
 use super::pipelines::{BonesUniform, SceneUniform};
-use super::{GridVertex, RenderOptions, RenderStateKey, SubmeshDrawData, WgpuRenderer, ssr};
+use super::{
+    GridVertex, RenderOptions, RenderStateKey, RenderStats, SubmeshDrawData, WgpuRenderer, ssr,
+};
 use treovl_core::engine::math::MAX_SKIN_BONES;
 
 /// What the render pass needs to know about the frame that was prepared.
@@ -66,6 +68,7 @@ impl WgpuRenderer {
         let setup = self.prepare_frame(debug_lines, skin_matrices, &options, cam);
 
         // 3. Upload the geometry and the textures.
+        let frame_start = Instant::now();
         let draw_calls = self.prepared_draw_calls(
             submeshes,
             skin_matrices,
@@ -74,9 +77,16 @@ impl WgpuRenderer {
             options.wire_opacity,
             options.is_skinning_enabled,
         );
+        let upload_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
 
         // 4. Record the render pass and read the pixels back.
         let pixels = self.record_and_readback(&setup, &draw_calls, width, height)?;
+        self.last_stats = render_stats(
+            submeshes,
+            &draw_calls,
+            upload_ms,
+            frame_start.elapsed().as_secs_f32() * 1000.0,
+        );
 
         self.last_render_key = Some(current_key);
         self.last_pixel_buffer = Some(pixels.clone());
@@ -102,6 +112,7 @@ impl WgpuRenderer {
         self.last_direct_key = Some(key);
 
         let setup = self.prepare_frame(debug_lines, skin_matrices, &options, cam);
+        let frame_start = Instant::now();
         let draw_calls = self.prepared_draw_calls(
             submeshes,
             skin_matrices,
@@ -110,7 +121,19 @@ impl WgpuRenderer {
             options.wire_opacity,
             options.is_skinning_enabled,
         );
+        let upload_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
         self.record_to_view(&setup, &draw_calls, width, height, target_view);
+        self.last_stats = render_stats(
+            submeshes,
+            &draw_calls,
+            upload_ms,
+            frame_start.elapsed().as_secs_f32() * 1000.0,
+        );
+    }
+
+    /// Cost of the last rendered frame (draw calls, triangles, timings).
+    pub fn stats(&self) -> RenderStats {
+        self.last_stats
     }
 
     /// Builds the cache key that decides whether the frame can be skipped.
@@ -631,5 +654,32 @@ impl WgpuRenderer {
                 None
             },
         }
+    }
+}
+
+/// Counters and timings of one rendered frame.
+fn render_stats(
+    submeshes: &[SubmeshDrawData],
+    draw_calls: &[super::PreparedDrawCall],
+    upload_ms: f32,
+    render_ms: f32,
+) -> RenderStats {
+    let drawn: Vec<&super::PreparedDrawCall> =
+        draw_calls.iter().filter(|call| call.visible).collect();
+    RenderStats {
+        draw_calls: drawn.len() as u32,
+        opaque_draws: drawn.iter().filter(|call| !call.blend).count() as u32,
+        blended_draws: drawn.iter().filter(|call| call.blend).count() as u32,
+        culled: (draw_calls.len() - drawn.len()) as u32,
+        vertices: submeshes
+            .iter()
+            .map(|submesh| submesh.positions.len() as u32)
+            .sum(),
+        triangles: submeshes
+            .iter()
+            .map(|submesh| submesh.indices.len() as u32 / 3)
+            .sum(),
+        upload_ms,
+        render_ms,
     }
 }

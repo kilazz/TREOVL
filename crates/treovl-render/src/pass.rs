@@ -81,7 +81,7 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             shadow_pass.set_vertex_buffer(0, vb.slice(..));
             shadow_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            for dc in draw_calls.iter().filter(|dc| !dc.blend) {
+            for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
                 shadow_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
                     // Indices already carry the batch vertex offset in
@@ -167,7 +167,7 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            for dc in draw_calls {
+            for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
                 render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
                 if dc.terrain && dc.textured {
                     render_pass.set_pipeline(&self.pipelines.terrain_pipeline);
@@ -213,7 +213,10 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            for dc in draw_calls.iter().filter(|dc| dc.blend && dc.textured) {
+            for dc in draw_calls
+                .iter()
+                .filter(|dc| dc.visible && dc.blend && dc.textured)
+            {
                 if dc.water {
                     render_pass.set_pipeline(&self.pipelines.water_pipeline);
                 } else {
@@ -237,7 +240,7 @@ impl WgpuRenderer {
                 render_pass.set_pipeline(&self.pipelines.grid_pipeline);
             }
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-            for dc in draw_calls {
+            for dc in draw_calls.iter().filter(|dc| dc.visible) {
                 let buf = &self.submesh_buffers[dc.submesh_idx];
                 if let Some(ref w_buf) = buf.wire_buffer {
                     render_pass.set_vertex_buffer(0, w_buf.slice(..));

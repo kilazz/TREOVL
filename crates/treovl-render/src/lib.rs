@@ -266,6 +266,7 @@ mod geometry_palette_tests {
             mask_texture: None,
             blend: false,
             water: false,
+            visible: true,
         };
         let camera = crate::ViewportCamera {
             lighting_mode: 2, // Unlit: the palette result is visible directly.
@@ -443,6 +444,22 @@ pub struct PointLight {
     pub intensity: f32,
 }
 
+/// What the last rendered frame cost, for the viewport statistics overlay.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RenderStats {
+    pub draw_calls: u32,
+    pub opaque_draws: u32,
+    pub blended_draws: u32,
+    /// Calls skipped by the frustum / group / category filters this frame.
+    pub culled: u32,
+    pub vertices: u32,
+    pub triangles: u32,
+    /// Milliseconds spent uploading geometry and textures (0 on a cache hit).
+    pub upload_ms: f32,
+    /// Milliseconds of the whole render call.
+    pub render_ms: f32,
+}
+
 /// Directional lighting, ambient, fog and background of the scene.
 ///
 /// The defaults are the fixed studio lighting the shaders used before a map
@@ -595,6 +612,10 @@ pub struct SubmeshDrawData<'a> {
     pub blend: bool,
     /// Draw with the animated water shader instead of the mesh shader.
     pub water: bool,
+    /// False when the part is culled (hidden group, category or frustum): it
+    /// stays uploaded so the batch cache survives camera movement, but the
+    /// pass skips its draw calls.
+    pub visible: bool,
 }
 
 struct CachedSubmeshBuffers {
@@ -678,6 +699,8 @@ struct PreparedDrawCall {
     blend: bool,
     /// Use the animated water shader for this call.
     water: bool,
+    /// False when the part is culled; the call is skipped but kept.
+    visible: bool,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,
@@ -740,6 +763,8 @@ pub struct WgpuRenderer {
     /// camera-only frame reuses the geometry instead of rebuilding it.
     submesh_upload_key: Option<u64>,
     draw_call_cache: Vec<PreparedDrawCall>,
+    /// Cost of the last frame, read by the viewport statistics overlay.
+    last_stats: RenderStats,
     view_proj: glam::Mat4,
     direct_depth: Option<wgpu::Texture>,
     direct_normal: Option<wgpu::Texture>,
@@ -1042,6 +1067,14 @@ impl WgpuRenderer {
         self.terrain_epoch = self.terrain_epoch.wrapping_add(1);
     }
 
+    /// Drops the cached GPU textures and batched draw calls: a new level or
+    /// scene replaces them, and keeping them would accumulate memory.
+    pub fn reset_upload_cache(&mut self) {
+        self.texture_cache.clear();
+        self.draw_call_cache.clear();
+        self.submesh_upload_key = None;
+    }
+
     /// Update the LM transform used by both debug and material bake, then
     /// re-run the bake so the visible soil/cliff blend follows the sliders.
     pub fn set_terrain_bake_params(&mut self, uv: [f32; 4], extra: [f32; 4]) {
@@ -1224,6 +1257,7 @@ impl WgpuRenderer {
             last_direct_key: None,
             submesh_upload_key: None,
             draw_call_cache: Vec::new(),
+            last_stats: RenderStats::default(),
             view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,
@@ -1383,6 +1417,7 @@ impl WgpuRenderer {
             last_direct_key: None,
             submesh_upload_key: None,
             draw_call_cache: Vec::new(),
+            last_stats: RenderStats::default(),
             view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,

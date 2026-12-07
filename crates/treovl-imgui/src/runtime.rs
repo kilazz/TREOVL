@@ -110,6 +110,7 @@ fn update_material_sphere(
         mask_texture: tex(&mesh.mask_texture),
         blend: false,
         water: false,
+        visible: true,
     };
     let options = treovl_render::RenderOptions {
         lightmap_uv: [0.5, 1.0, 0.25, 0.0],
@@ -512,6 +513,15 @@ impl AppHandler {
             .map(|prev| (now - prev).as_secs_f32().clamp(0.0, 0.1))
             .unwrap_or(1.0 / 60.0);
         app.imgui.io_mut().set_delta_time(frame_delta);
+        // Smoothed FPS for the viewport statistics overlay.
+        if frame_delta > 0.0 {
+            let instant_fps = 1.0 / frame_delta;
+            app.viewport.fps = if app.viewport.fps <= 0.0 {
+                instant_fps
+            } else {
+                app.viewport.fps * 0.9 + instant_fps * 0.1
+            };
+        }
 
         if app.pending_texture.take().unwrap_or(false)
             && let Some(path) = rfd::FileDialog::new().pick_file()

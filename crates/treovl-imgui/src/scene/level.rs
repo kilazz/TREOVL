@@ -161,6 +161,8 @@ impl SceneRenderer {
     }
 
     pub fn set_level_parts(&mut self, parts: Vec<LevelPart>) {
+        // A new level replaces the cached GPU textures and draw calls.
+        self.renderer.reset_upload_cache();
         // Frame the whole level instead of leaving the camera at the origin
         // inside the terrain plane.
         let mut min = [f32::INFINITY; 3];
@@ -233,6 +235,11 @@ impl SceneRenderer {
     /// Loaded scene objects for the Level Explorer list.
     pub fn level_parts(&self) -> &[super::LevelPart] {
         &self.level_parts
+    }
+
+    /// Cost of the last rendered frame (draw calls, triangles, timings).
+    pub fn render_stats(&self) -> treovl_render::RenderStats {
+        self.renderer.stats()
     }
 
     /// Refresh the world-space skin matrices of animated level actors.

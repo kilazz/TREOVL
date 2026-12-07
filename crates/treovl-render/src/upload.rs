@@ -429,6 +429,7 @@ impl WgpuRenderer {
                 terrain: sm.is_terrain,
                 blend: sm.blend,
                 water: sm.water,
+                visible: sm.visible,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,
@@ -544,7 +545,14 @@ fn submesh_upload_key(
         sm.blend.hash(&mut hasher);
         sm.water.hash(&mut hasher);
         sm.joint_remap
-            .map(|remap| (remap.as_ptr() as usize, remap.len()))
+            .map(|remap| {
+                (
+                    remap.len(),
+                    remap
+                        .iter()
+                        .fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(*v as u64)),
+                )
+            })
             .hash(&mut hasher);
         for texture in [
             sm.texture.as_ref(),
@@ -566,6 +574,57 @@ pub(crate) fn wire_color(opacity: f32) -> [f32; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upload_key_ignores_remap_allocation_identity() {
+        let positions = [Vector3::default()];
+        let indices = [0u32];
+        let remap_a = vec![0u16, 1, 2];
+        let remap_b = vec![0u16, 1, 2];
+        fn make<'a>(
+            remap: &'a [u16],
+            positions: &'a [Vector3],
+            indices: &'a [u32],
+        ) -> SubmeshDrawData<'a> {
+            SubmeshDrawData {
+                positions,
+                indices,
+                normals: &[],
+                tangents: &[],
+                uvs: &[],
+                joints: &[],
+                weights: &[],
+                has_skin_data: false,
+                is_terrain: false,
+                joint_remap: Some(remap),
+                texture: None,
+                normal_texture: None,
+                mask_texture: None,
+                blend: false,
+                water: false,
+                visible: true,
+            }
+        }
+        let cam = ViewportCamera::default();
+        // A freshly allocated remap with the same content must not invalidate
+        // the cached upload (it is rebuilt every frame).
+        assert_eq!(
+            submesh_upload_key(
+                &[make(&remap_a, &positions, &indices)],
+                &cam,
+                false,
+                1.0,
+                false
+            ),
+            submesh_upload_key(
+                &[make(&remap_b, &positions, &indices)],
+                &cam,
+                false,
+                1.0,
+                false
+            )
+        );
+    }
 
     #[test]
     fn wire_color_uses_opacity_as_alpha() {

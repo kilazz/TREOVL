@@ -133,6 +133,10 @@ pub struct ViewportSettings {
     pub mask_debug: [f32; 6],
     /// TileIndex channel remap: scaleR, scaleG, scaleB, offR, offG, offB.
     pub tile_debug: [f32; 6],
+    /// Smoothed frames per second of the whole application.
+    pub fps: f32,
+    /// Show the FPS / draw-call statistics overlay in the viewport.
+    pub show_stats: bool,
 }
 
 impl Default for ViewportSettings {
@@ -174,6 +178,8 @@ impl Default for ViewportSettings {
             lightmap_invert: false,
             mask_debug: [0.5, 1.0, 0.25, 0.0, 0.0, 0.0],
             tile_debug: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+            fps: 0.0,
+            show_stats: true,
         }
     }
 }

@@ -139,7 +139,7 @@ impl PointShadow {
             pass.set_bind_group(2, &pipelines.shadow_bind_group, &[]);
             pass.set_vertex_buffer(0, vertex.slice(..));
             pass.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
-            for draw in draws.iter().filter(|draw| !draw.blend) {
+            for draw in draws.iter().filter(|draw| !draw.blend && draw.visible) {
                 pass.draw_indexed(
                     draw.index_offset..(draw.index_offset + draw.index_count),
                     0,

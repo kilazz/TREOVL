@@ -390,6 +390,8 @@ pub(crate) fn draw_object_toolbar(
     ui.separator();
     ui.text_colored(theme::accent::GOLD, "GRP");
     ui.same_line();
+    styled_toggle(ui, "STAT", &mut vp.show_stats);
+    ui.same_line();
     if wide_button(ui, "Layers...") {
         ui.open_popup("Level Groups");
     }

@@ -88,6 +88,45 @@ fn draw_viewport_overlays(
             dl.add_text([x - 10.0, y + 12.0], [0.3, 0.8, 1.0, 1.0], &idx);
         }
     }
+    // Statistics: FPS, draw calls, geometry and the visible level parts.
+    if viewport_settings.show_stats {
+        let mut lines = vec![format!("FPS {:.0}", viewport_settings.fps)];
+        if let Some(s) = scene {
+            let stats = s.render_stats();
+            lines.push(format!(
+                "draws {} (opaque {} / blend {})  culled {}  tris {}  verts {}",
+                stats.draw_calls,
+                stats.opaque_draws,
+                stats.blended_draws,
+                stats.culled,
+                stats.triangles,
+                stats.vertices
+            ));
+            let parts = s.level_parts();
+            if !parts.is_empty() {
+                let visible = parts
+                    .iter()
+                    .filter(|part| s.level_part_visible(part))
+                    .count();
+                lines.push(format!("level parts {visible}/{} visible", parts.len()));
+            }
+            lines.push(format!(
+                "upload {:.1} ms  render {:.1} ms",
+                stats.upload_ms, stats.render_ms
+            ));
+        }
+        let dl = ui.get_window_draw_list();
+        // Bottom-left, clear of the vertical tool shelf.
+        let line_height = 15.0;
+        let top = view_pos[1] + view_size[1] - lines.len() as f32 * line_height - 10.0;
+        for (index, line) in lines.iter().enumerate() {
+            dl.add_text(
+                [view_pos[0] + 10.0, top + index as f32 * line_height],
+                [0.75, 0.95, 0.75, 1.0],
+                line,
+            );
+        }
+    }
 }
 
 pub(crate) struct AnimationBar<'a> {

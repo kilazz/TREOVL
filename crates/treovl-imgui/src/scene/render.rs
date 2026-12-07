@@ -32,17 +32,20 @@ impl SceneRenderer {
             .as_ref()
             .and_then(|m| remap_bones(&self.mesh_palette, &m.bones, 0));
 
-        let visible_level: Vec<&LevelPart> = self
+        // Every level part stays in the upload (stable batch cache) and is
+        // only skipped at draw time when culled.
+        let level_visibility: Vec<bool> = self
             .level_parts
             .iter()
-            .filter(|p| self.level_part_visible(p))
+            .map(|part| self.level_part_visible(part))
             .collect();
-        let has_parts = self.parts.iter().any(|p| p.enabled) || !visible_level.is_empty();
+        let has_parts = self.parts.iter().any(|p| p.enabled) || !self.level_parts.is_empty();
         let mut part_mats: Option<Vec<glam::Mat4>> = None;
         let mut part_remaps: Vec<Option<Vec<u16>>> = Vec::new();
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
         let mut part_blends: Vec<bool> = Vec::new();
         let mut part_waters: Vec<bool> = Vec::new();
+        let mut part_visible: Vec<bool> = Vec::new();
         if has_parts
             && self.skinning
             && let Some((matrices, remaps)) = self.geometry_palette()
@@ -59,6 +62,7 @@ impl SceneRenderer {
                 .collect();
             part_blends = vec![false; part_meshes.len()];
             part_waters = vec![false; part_meshes.len()];
+            part_visible = vec![true; part_meshes.len()];
         } else if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
             // A part whose bones are not named by any active clip would stay
@@ -101,6 +105,7 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(false);
                 part_waters.push(false);
+                part_visible.push(true);
             }
             // Parts with no clip of their own (a face mesh while only the
             // body clip is active) copy each bone matrix from the same-named
@@ -133,7 +138,7 @@ impl SceneRenderer {
                     }
                 }
             }
-            for part in &visible_level {
+            for (part, visible) in self.level_parts.iter().zip(&level_visibility) {
                 let offset = mats.len() as u16;
                 if part.world_matrices.len() == part.mesh.bones.len() {
                     mats.extend_from_slice(&part.world_matrices);
@@ -144,6 +149,7 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(part.blend);
                 part_waters.push(part.water);
+                part_visible.push(*visible);
             }
             part_mats = Some(mats);
         } else if has_parts {
@@ -152,12 +158,15 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(false);
                 part_waters.push(false);
+                part_visible.push(true);
+                part_visible.push(true);
             }
-            for part in &visible_level {
+            for (part, visible) in self.level_parts.iter().zip(&level_visibility) {
                 part_remaps.push(remap_bones(&part.mesh.bones, &part.mesh.bones, 0));
                 part_meshes.push(&part.mesh);
                 part_blends.push(part.blend);
                 part_waters.push(part.water);
+                part_visible.push(*visible);
             }
         }
         // Build SubmeshDrawData from the character stack or the single mesh.
@@ -198,6 +207,7 @@ impl SceneRenderer {
                         }),
                     blend: part_blends.get(idx).copied().unwrap_or(false),
                     water: part_waters.get(idx).copied().unwrap_or(false),
+                    visible: part_visible.get(idx).copied().unwrap_or(true),
                 })
                 .collect()
         } else if let Some(m) = &self.mesh {
@@ -235,6 +245,7 @@ impl SceneRenderer {
                     }),
                 blend: false,
                 water: false,
+                visible: true,
             }]
         } else {
             Vec::new()
