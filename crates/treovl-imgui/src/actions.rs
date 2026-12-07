@@ -677,9 +677,14 @@ impl App {
                 let Some(src) = crate::dialogs::pick_folder() else {
                     return;
                 };
-                let Some(dst) = crate::dialogs::pick_folder() else {
-                    return;
-                };
+                // The destination follows the installation layout: picking the
+                // game root or Resources unpacks into <game>/Extract.
+                let dst = treovl_core::engine::container::project::default_mass_unpack_dir(&src);
+                self.log(format!(
+                    "[*] Mass unpack {} -> {}",
+                    src.display(),
+                    dst.display()
+                ));
                 let (tx, rx) = std::sync::mpsc::channel();
                 self.worker_rx = Some(rx);
                 self.is_busy = true;

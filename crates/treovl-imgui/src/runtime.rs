@@ -465,21 +465,25 @@ impl AppHandler {
                 .add_filter("All files", &["*"])
                 .pick_file()
             {
-                if let Some(out_dir) = rfd::FileDialog::new().pick_folder() {
-                    use treovl_core::engine::container::project::unpack_archive;
-                    match unpack_archive(&archive, &out_dir) {
-                        Ok((count, msg)) => {
-                            app.log(format!(
-                                "[+] Unpacked {count} items -> {}",
-                                out_dir.display()
-                            ));
-                            if !msg.is_empty() {
-                                app.log(msg);
-                            }
-                            app.open_project(out_dir.clone());
+                use treovl_core::engine::container::project::{
+                    default_project_dir, unpack_archive,
+                };
+                // No destination picker: the project folder follows the
+                // installation layout (<game>/Extract/<pack>).
+                let out_dir = default_project_dir(&archive);
+                app.log(format!("[*] Unpacking into {}", out_dir.display()));
+                match unpack_archive(&archive, &out_dir) {
+                    Ok((count, msg)) => {
+                        app.log(format!(
+                            "[+] Unpacked {count} items -> {}",
+                            out_dir.display()
+                        ));
+                        if !msg.is_empty() {
+                            app.log(msg);
                         }
-                        Err(e) => app.log(format!("[!] Unpack failed: {e}")),
+                        app.open_project(out_dir.clone());
                     }
+                    Err(e) => app.log(format!("[!] Unpack failed: {e}")),
                 }
             }
         }

@@ -58,8 +58,8 @@ pub enum Commands {
     Unpack {
         /// Source .prp, .pvp, .psp, or .rpk archive path
         archive: PathBuf,
-        /// Target project output directory
-        out_dir: PathBuf,
+        /// Target project output directory (default: <game>/Extract/<pack>)
+        out_dir: Option<PathBuf>,
         /// Write derived tag-tree/schema dumps and a validation report
         #[arg(long, default_value_t = false)]
         diagnostics: bool,

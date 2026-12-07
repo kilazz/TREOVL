@@ -9,6 +9,10 @@ pub(crate) fn unpack(command: Commands) -> Result<()> {
             out_dir,
             diagnostics,
         } => {
+            let out_dir = out_dir.unwrap_or_else(|| {
+                treovl_core::engine::container::project::default_project_dir(&archive)
+            });
+            println!("[*] Unpacking into {}", out_dir.display());
             let (count, log) = unpack_archive_with_options(&archive, &out_dir, None, diagnostics)?;
             print!("{}", log);
             println!("[+] Extracted {} chunks (baseline.prp preserved).", count);

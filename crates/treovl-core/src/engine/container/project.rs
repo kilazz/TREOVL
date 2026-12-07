@@ -35,6 +35,37 @@ pub fn unpack_archive(archive_path: &Path, output_dir: &Path) -> Result<(usize, 
     unpack_archive_with_progress(archive_path, output_dir, None)
 }
 
+/// Project folder an archive unpacks into when the caller names none:
+/// `<game>/Extract/<stem>` inside a game installation (the layout the asset
+/// library scans), else `<archive dir>/<stem>`.
+pub fn default_project_dir(archive_path: &Path) -> std::path::PathBuf {
+    let stem = archive_path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "project".into());
+    for ancestor in archive_path.ancestors().skip(1) {
+        if ancestor.join("Resources").is_dir() || ancestor.join("Extract").is_dir() {
+            return ancestor.join("Extract").join(stem);
+        }
+    }
+    archive_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(stem)
+}
+
+/// Destination root of a mass unpack when none is named: picking the game
+/// root or its `Resources` folder unpacks into `<game>/Extract`.
+pub fn default_mass_unpack_dir(source: &Path) -> std::path::PathBuf {
+    if source
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("Resources"))
+    {
+        return source.parent().unwrap_or(source).join("Extract");
+    }
+    source.join("Extract")
+}
+
 pub fn unpack_archive_with_progress(
     archive_path: &Path,
     output_dir: &Path,
@@ -343,4 +374,37 @@ pub fn pack_archive_with_progress(
     }
 
     Ok(final_binary.len())
+}
+
+#[cfg(test)]
+mod default_dir_tests {
+    use super::{default_mass_unpack_dir, default_project_dir};
+
+    #[test]
+    fn archives_of_an_installation_unpack_into_extract() {
+        let root = std::env::temp_dir().join(format!("treovl_default_dir_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(root.join("Resources"));
+        let archive = root.join("Resources").join("Props Halfling.prp");
+        assert_eq!(
+            default_project_dir(&archive),
+            root.join("Extract").join("Props Halfling")
+        );
+        assert_eq!(
+            default_mass_unpack_dir(&root.join("Resources")),
+            root.join("Extract")
+        );
+        assert_eq!(default_mass_unpack_dir(&root), root.join("Extract"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn loose_archives_unpack_next_to_themselves() {
+        let dir = std::env::temp_dir().join(format!("treovl_loose_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        assert_eq!(
+            default_project_dir(&dir.join("Thing.rpk")),
+            dir.join("Thing")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
