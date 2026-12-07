@@ -487,6 +487,14 @@ impl AssetLibrary {
         if maps.is_dir() {
             map_dirs.push(maps);
         }
+        // Loose game files (the quest archive, voice packs, System.psp) sit in
+        // Resources beside Extract; index them with the same pass.
+        if let Some(parent) = root.parent() {
+            let resources = parent.join("Resources");
+            if resources.is_dir() {
+                map_dirs.push(resources);
+            }
+        }
         for dir in map_dirs {
             let Ok(files) = std::fs::read_dir(dir) else {
                 continue;

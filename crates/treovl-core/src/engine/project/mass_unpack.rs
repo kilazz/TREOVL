@@ -62,8 +62,10 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
-/// Unpack every `.prp`, `.psp` and `.omp` directly inside `src` into
-/// `dst/<archive stem>/`.
+/// Unpack every `.prp`, `.psp` and `.omp` found under `src` (recursively, so
+/// pointing it at a game root works) into `dst/<archive stem>/`. Files below
+/// `dst` itself and the `baseline.prp` copies of already unpacked projects are
+/// skipped.
 pub fn mass_unpack(
     src: &Path,
     dst: &Path,
@@ -86,9 +88,18 @@ pub fn mass_unpack(
         dst.display()
     ));
 
-    let archives: Vec<_> = std::fs::read_dir(src)?
+    let archives: Vec<_> = walkdir::WalkDir::new(src)
+        .follow_links(false)
+        .into_iter()
         .flatten()
-        .map(|entry| entry.path())
+        .map(|entry| entry.into_path())
+        .filter(|path| path.is_file())
+        .filter(|path| !path.starts_with(dst))
+        .filter(|path| {
+            path.file_name()
+                .map(|name| !name.eq_ignore_ascii_case("baseline.prp"))
+                .unwrap_or(true)
+        })
         .filter(|path| {
             matches!(
                 path.extension()
