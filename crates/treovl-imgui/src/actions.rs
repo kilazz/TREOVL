@@ -16,11 +16,13 @@ pub(crate) fn instance_glam(
         inst.rotation,
         scale,
     );
+    // Row-vector affine `[R 0; t 1]` to column-vector `[R^T t; 0 1]`: only the
+    // 3x3 is transposed, the translation moves to the fourth column.
     let instance = glam::Mat4::from_cols_array_2d(&[
-        [m[0][0], m[1][0], m[2][0], m[3][0]],
-        [m[0][1], m[1][1], m[2][1], m[3][1]],
-        [m[0][2], m[1][2], m[2][2], m[3][2]],
-        [m[0][3], m[1][3], m[2][3], m[3][3]],
+        [m[0][0], m[1][0], m[2][0], 0.0],
+        [m[0][1], m[1][1], m[2][1], 0.0],
+        [m[0][2], m[1][2], m[2][2], 0.0],
+        [m[3][0], m[3][1], m[3][2], 1.0],
     ]);
     // Shipped OMP levels need a fixed -90 degree X correction. It is baked in
     // here (not exposed as UI) so every opened level starts correctly oriented.
@@ -965,8 +967,25 @@ fn edit_omp_track(
 
 #[cfg(test)]
 mod tests {
-    use super::chunk_rel_path;
+    use super::{chunk_rel_path, instance_glam};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn instance_matrix_keeps_the_translation_in_the_fourth_column() {
+        let inst: treovl_core::engine::assets::world::map::MapInstance =
+            serde_json::from_str(
+                r#"{"id":1,"name":"x","category":"y","mesh_ref":"z","position":[10.0,20.0,30.0],"rotation":[0.0,0.0,0.0,1.0]}"#,
+            )
+            .expect("instance");
+        let matrix = instance_glam(&inst, 1.0);
+        // The display correction maps the origin to (x, z, -y); the vertex
+        // shader's (x, -z, y) turns that back into the raw position.
+        let placed = matrix.transform_point3(glam::Vec3::ZERO);
+        assert!((placed - glam::Vec3::new(10.0, 30.0, -20.0)).length() < 1e-5);
+        // A unit offset along x stays a unit offset (no perspective divide).
+        let offset = matrix.transform_point3(glam::Vec3::X) - placed;
+        assert!((offset.length() - 1.0).abs() < 1e-5);
+    }
 
     #[test]
     fn maps_absolute_chunk_to_data_relative() {

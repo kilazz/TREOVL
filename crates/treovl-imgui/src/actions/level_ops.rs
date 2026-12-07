@@ -1515,16 +1515,9 @@ impl App {
                     // whose model link replaces the template's default model.
                     // The default part always shows the template model; the
                     // state parts are preloaded below and toggled live.
-                    let template_model = template_record
-                        .and_then(|record| record.model_of_state(None))
-                        .and_then(|chunk| {
-                            self.asset_library
-                                .resolve_identity(chunk)
-                                .filter(|asset| {
-                                    asset.kind == treovl_core::engine::project::LibraryKind::Mesh
-                                })
-                                .map(|asset| asset.chunk_path.clone())
-                        });
+                    let template_model = inst
+                        .template_id
+                        .and_then(|id| template_catalog.global_meshes.get(&id).cloned());
                     let scale = template_record
                         .map(|record| {
                             treovl_core::engine::assets::world::map::placement::instance_scale(
@@ -1582,10 +1575,16 @@ impl App {
                     // field 60 are global chunk indices/ids and collide across
                     // archives, so they must not outrank the template lookup.
                     let mut resolved_path: Option<PathBuf> = template_model.clone();
+                    if resolved_path.is_some() {
+                        templates += 1;
+                    }
                     if resolved_path.is_none() {
                         resolved_path = inst
                             .template_ref
                             .and_then(|(dep, object)| template_lookup.get(&(dep, object)).cloned());
+                        if resolved_path.is_some() {
+                            templates += 1;
+                        }
                     }
                     if resolved_path.is_none() {
                         resolved_path = self
@@ -1653,10 +1652,7 @@ impl App {
                         && let Some(path) = template_lookup.get(&(dep, object))
                     {
                         match std::fs::read(path) {
-                            Ok(b) => {
-                                templates += 1;
-                                (b, stem_for_path(path))
-                            }
+                            Ok(b) => (b, stem_for_path(path)),
                             Err(_) => {
                                 missing += 1;
                                 placeholders += 1;
@@ -1773,19 +1769,14 @@ impl App {
                             else {
                                 continue;
                             };
-                            let Some(asset) =
-                                self.asset_library.resolve_identity(model).filter(|asset| {
-                                    asset.kind == treovl_core::engine::project::LibraryKind::Mesh
-                                })
-                            else {
+                            let Some(mesh_path) = template_catalog.mesh_of_model(model) else {
                                 continue;
                             };
-                            let Ok(state_bytes) = std::fs::read(&asset.chunk_path) else {
+                            let Ok(state_bytes) = std::fs::read(mesh_path) else {
                                 continue;
                             };
-                            let state_stem = stem_for_path(&asset.chunk_path);
-                            let state_project = asset
-                                .chunk_path
+                            let state_stem = stem_for_path(mesh_path);
+                            let state_project = mesh_path
                                 .ancestors()
                                 .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
                                 .map(|dir| dir.to_path_buf());
@@ -1815,6 +1806,27 @@ impl App {
                     }
                 }
                 let count = parts.len();
+                {
+                    let mut min = [f32::INFINITY; 3];
+                    let mut max = [f32::NEG_INFINITY; 3];
+                    let mut sample: Vec<String> = Vec::new();
+                    for part in &parts {
+                        if part.detail.starts_with("Heightfield") {
+                            continue;
+                        }
+                        for axis in 0..3 {
+                            min[axis] = min[axis].min(part.position[axis]);
+                            max[axis] = max[axis].max(part.position[axis]);
+                        }
+                        if sample.len() < 5 {
+                            sample.push(format!("{:?}", part.position));
+                        }
+                    }
+                    level_log(&format!(
+                        "PARTS_POSITIONS min={min:?} max={max:?} sample={}",
+                        sample.join(" ")
+                    ));
+                }
                 level_log(&format!(
                     "DONE parts={count} textured={textured} missing={missing} templates={templates} locator_models={locator_models} vfx={vfx_parts_count} locators={placeholders} actors={actors_assembled} posed={animated_parts}"
                 ));

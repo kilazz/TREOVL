@@ -290,24 +290,41 @@ impl SceneRenderer {
             return false;
         }
         let bounds = &part.bounds;
-        let mut min = [f32::INFINITY; 2];
-        let mut max = [f32::NEG_INFINITY; 2];
+        let mut min = glam::Vec3::splat(f32::INFINITY);
+        let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
         for x in [bounds[0][0], bounds[1][0]] {
             for y in [bounds[0][1], bounds[1][1]] {
                 for z in [bounds[0][2], bounds[1][2]] {
-                    let ndc = self.world_to_ndc([x, y, z]);
-                    if !ndc[0].is_finite() || !ndc[1].is_finite() {
-                        continue;
-                    }
-                    for k in 0..2 {
-                        min[k] = min[k].min(ndc[k]);
-                        max[k] = max[k].max(ndc[k]);
-                    }
+                    // Bounds are baked Z-up; the camera lives in Y-up.
+                    let corner = glam::Vec3::new(x, -z, y);
+                    min = min.min(corner);
+                    max = max.max(corner);
                 }
             }
         }
-        // Reject only when the whole AABB is outside one frustum plane.
-        !(max[0] < -1.0 || min[0] > 1.0 || max[1] < -1.0 || min[1] > 1.0)
+        if !min.is_finite() || !max.is_finite() {
+            return true;
+        }
+        frustum_contains_aabb(&self.view_projection(), min, max)
+    }
+
+    /// The view-projection matrix of the current camera, built like the
+    /// renderer's (`treovl-render::frame`).
+    pub(crate) fn view_projection(&self) -> glam::Mat4 {
+        let center = glam::Vec3::new(
+            self.camera.target.x,
+            self.camera.target.y,
+            self.camera.target.z,
+        );
+        let eye = glam::Vec3::from_array(self.camera_eye());
+        let view = treovl_render::look_at_rh(eye, center, glam::Vec3::Y);
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let fov = self.camera.fov_degrees.to_radians().clamp(0.4, 2.0);
+        let far = self.far_plane.clamp(100.0, 500_000.0);
+        let near = (self.camera.distance * 0.01)
+            .clamp(0.01, 10.0)
+            .min(far * 0.1);
+        treovl_render::perspective_rh_zo(fov, aspect, near, far) * view
     }
 
     /// Eye position and forward ray of one NDC point of the current camera.
@@ -399,9 +416,66 @@ fn ray_aabb(
     (exit >= 0.0).then_some((entry, exit))
 }
 
+/// Conservative frustum test of an axis-aligned box: false only when the
+/// whole box lies outside one plane (Gribb/Hartmann extraction, WebGPU depth
+/// range 0..1). Boxes behind the camera are rejected; boxes straddling a
+/// plane are kept.
+fn frustum_contains_aabb(view_proj: &glam::Mat4, min: glam::Vec3, max: glam::Vec3) -> bool {
+    let row = |index: usize| view_proj.row(index);
+    let (r0, r1, r2, r3) = (row(0), row(1), row(2), row(3));
+    let planes = [
+        r3 + r0, // left
+        r3 - r0, // right
+        r3 + r1, // bottom
+        r3 - r1, // top
+        r2,      // near (z >= 0)
+        r3 - r2, // far
+    ];
+    for plane in planes {
+        let positive = glam::Vec3::new(
+            if plane.x >= 0.0 { max.x } else { min.x },
+            if plane.y >= 0.0 { max.y } else { min.y },
+            if plane.z >= 0.0 { max.z } else { min.z },
+        );
+        if plane.x * positive.x + plane.y * positive.y + plane.z * positive.z + plane.w < 0.0 {
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ray_aabb;
+    use super::{frustum_contains_aabb, ray_aabb};
+
+    #[test]
+    fn frustum_keeps_boxes_in_front_and_drops_boxes_behind() {
+        let proj = treovl_render::perspective_rh_zo(60f32.to_radians(), 1.0, 0.1, 1000.0);
+        let view = treovl_render::look_at_rh(
+            glam::Vec3::new(0.0, 0.0, 10.0),
+            glam::Vec3::ZERO,
+            glam::Vec3::Y,
+        );
+        let vp = proj * view;
+        // A box at the origin lies in front of the camera.
+        assert!(frustum_contains_aabb(
+            &vp,
+            glam::Vec3::splat(-1.0),
+            glam::Vec3::splat(1.0)
+        ));
+        // A box behind the camera is rejected.
+        assert!(!frustum_contains_aabb(
+            &vp,
+            glam::Vec3::new(-1.0, -1.0, 19.0),
+            glam::Vec3::new(1.0, 1.0, 21.0)
+        ));
+        // A box far to the side is outside the 60 degree frustum.
+        assert!(!frustum_contains_aabb(
+            &vp,
+            glam::Vec3::new(100.0, -1.0, -1.0),
+            glam::Vec3::new(102.0, 1.0, 1.0)
+        ));
+    }
 
     #[test]
     fn ray_hits_and_misses_a_box() {

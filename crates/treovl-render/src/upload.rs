@@ -476,6 +476,87 @@ impl WgpuRenderer {
 
         draw_calls
     }
+
+    /// Draw calls of the frame, reusing the uploaded batch when only the
+    /// camera moved. The identity key covers the geometry pointers, their
+    /// lengths, the textures and the upload flags, so any content change
+    /// forces a full re-upload.
+    pub(super) fn prepared_draw_calls(
+        &mut self,
+        submeshes: &[SubmeshDrawData],
+        skin_matrices: &[Mat4],
+        cam: &ViewportCamera,
+        show_wire: bool,
+        wire_opacity: f32,
+        is_skinning_enabled: bool,
+    ) -> Vec<super::PreparedDrawCall> {
+        // CPU skinning rewrites the vertices from the matrices every frame, so
+        // those frames are never cached.
+        let cpu_skinning = is_skinning_enabled
+            && !skin_matrices.is_empty()
+            && submeshes.iter().any(|sm| sm.has_skin_data);
+        let key = (!cpu_skinning).then(|| {
+            submesh_upload_key(submeshes, cam, show_wire, wire_opacity, is_skinning_enabled)
+        });
+        if let Some(key) = key
+            && self.submesh_upload_key == Some(key)
+        {
+            return self.draw_call_cache.clone();
+        }
+        let draw_calls = self.upload_submeshes(
+            submeshes,
+            skin_matrices,
+            cam,
+            show_wire,
+            wire_opacity,
+            is_skinning_enabled,
+        );
+        if let Some(key) = key {
+            self.submesh_upload_key = Some(key);
+            self.draw_call_cache = draw_calls.clone();
+        }
+        draw_calls
+    }
+}
+
+/// Identity of one submesh batch for [`WgpuRenderer::prepared_draw_calls`].
+fn submesh_upload_key(
+    submeshes: &[SubmeshDrawData],
+    cam: &ViewportCamera,
+    show_wire: bool,
+    wire_opacity: f32,
+    is_skinning_enabled: bool,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    cam.up_axis.hash(&mut hasher);
+    show_wire.hash(&mut hasher);
+    wire_opacity.to_bits().hash(&mut hasher);
+    is_skinning_enabled.hash(&mut hasher);
+    submeshes.len().hash(&mut hasher);
+    for sm in submeshes {
+        (sm.positions.as_ptr() as usize).hash(&mut hasher);
+        sm.positions.len().hash(&mut hasher);
+        (sm.indices.as_ptr() as usize).hash(&mut hasher);
+        sm.indices.len().hash(&mut hasher);
+        sm.has_skin_data.hash(&mut hasher);
+        sm.is_terrain.hash(&mut hasher);
+        sm.blend.hash(&mut hasher);
+        sm.water.hash(&mut hasher);
+        sm.joint_remap
+            .map(|remap| (remap.as_ptr() as usize, remap.len()))
+            .hash(&mut hasher);
+        for texture in [
+            sm.texture.as_ref(),
+            sm.normal_texture.as_ref(),
+            sm.mask_texture.as_ref(),
+        ] {
+            texture
+                .map(|t| (t.width, t.height, t.rgba.as_ptr() as usize, t.rgba.len()))
+                .hash(&mut hasher);
+        }
+    }
+    hasher.finish()
 }
 
 pub(crate) fn wire_color(opacity: f32) -> [f32; 4] {

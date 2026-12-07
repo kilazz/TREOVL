@@ -668,6 +668,7 @@ struct RenderStateKey {
     bounds_max_bits: [u32; 3],
 }
 
+#[derive(Clone)]
 struct PreparedDrawCall {
     submesh_idx: usize,
     /// false selects the flat pipeline without a texture bind group.
@@ -735,6 +736,10 @@ pub struct WgpuRenderer {
     terrain_epoch: u64,
     last_render_key: Option<RenderStateKey>,
     last_direct_key: Option<RenderStateKey>,
+    /// Identity of the last uploaded submesh batch and its draw calls, so a
+    /// camera-only frame reuses the geometry instead of rebuilding it.
+    submesh_upload_key: Option<u64>,
+    draw_call_cache: Vec<PreparedDrawCall>,
     view_proj: glam::Mat4,
     direct_depth: Option<wgpu::Texture>,
     direct_normal: Option<wgpu::Texture>,
@@ -1217,6 +1222,8 @@ impl WgpuRenderer {
             terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
+            submesh_upload_key: None,
+            draw_call_cache: Vec::new(),
             view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,
@@ -1374,6 +1381,8 @@ impl WgpuRenderer {
             terrain_epoch: 0,
             last_render_key: None,
             last_direct_key: None,
+            submesh_upload_key: None,
+            draw_call_cache: Vec::new(),
             view_proj: glam::Mat4::IDENTITY,
             direct_depth: None,
             direct_normal: None,

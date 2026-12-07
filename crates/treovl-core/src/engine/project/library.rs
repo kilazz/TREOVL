@@ -151,12 +151,24 @@ pub struct ObjectTemplateCatalog {
     pub kinds: HashMap<(u32, u32), String>,
     /// `(dependency, object)` -> chunk path of the template asset.
     pub asset_paths: HashMap<(u32, u32), PathBuf>,
+    /// OBJ wrapper identity (normalized key) -> drawable mesh chunk.
+    pub obj_models: HashMap<String, PathBuf>,
+    /// Normalized model reference -> drawable mesh chunk of the installation.
+    pub resolved_models: HashMap<String, PathBuf>,
     /// Template global id -> parsed template fields.
     pub records: HashMap<u32, TemplateRecord>,
     /// Environment influencer template id -> environment preset global id.
     pub environment_influencers: HashMap<u32, u32>,
     /// Environment preset global id -> chunk path.
     pub environment_presets: HashMap<u32, PathBuf>,
+}
+
+impl ObjectTemplateCatalog {
+    /// Drawable mesh of one model link (default or state), when the
+    /// installation carries it. An OBJ wrapper resolves to its inner mesh.
+    pub fn mesh_of_model(&self, chunk: &str) -> Option<&PathBuf> {
+        self.resolved_models.get(&normalize_asset_tag(chunk))
+    }
 }
 
 /// Typed index built from the whole game installation.
@@ -766,47 +778,60 @@ impl AssetLibrary {
                     _ => {}
                 }
             }
-            let Some(deps) = projects.get(&asset.project) else {
-                continue;
-            };
-            let Some((_, object)) = asset.key.rsplit_once("OBJ\\") else {
-                continue;
-            };
-            let Ok(object) = object.parse::<u32>() else {
-                continue;
-            };
-            for key in mesh_identity_keys(&bytes) {
-                if let Some(resolved) = self.resolve_identity(&key) {
-                    for dep in deps {
-                        if resolved.kind == LibraryKind::Mesh {
-                            catalog
-                                .meshes
-                                .insert((*dep, object), resolved.chunk_path.clone());
+            if let Some((_, object)) = asset.key.rsplit_once("OBJ\\")
+                && let Ok(object) = object.parse::<u32>()
+            {
+                for key in mesh_identity_keys(&bytes) {
+                    if let Some(resolved) = self.resolve_identity(&key) {
+                        // An OBJ record is a wrapper: its identity names the
+                        // drawable mesh. Kept for every OBJ, not only those of
+                        // an OMP dependency.
+                        catalog
+                            .obj_models
+                            .entry(normalize_asset_tag(&asset.key))
+                            .or_insert_with(|| resolved.chunk_path.clone());
+                        if let Some(deps) = projects.get(&asset.project) {
+                            for dep in deps {
+                                if resolved.kind == LibraryKind::Mesh {
+                                    catalog
+                                        .meshes
+                                        .insert((*dep, object), resolved.chunk_path.clone());
+                                }
+                                catalog
+                                    .labels
+                                    .insert((*dep, object), resolved.display_name.clone());
+                                catalog
+                                    .kinds
+                                    .insert((*dep, object), format!("{:?}", resolved.kind));
+                                catalog
+                                    .asset_paths
+                                    .insert((*dep, object), resolved.chunk_path.clone());
+                            }
                         }
-                        catalog
-                            .labels
-                            .insert((*dep, object), resolved.display_name.clone());
-                        catalog
-                            .kinds
-                            .insert((*dep, object), format!("{:?}", resolved.kind));
-                        catalog
-                            .asset_paths
-                            .insert((*dep, object), resolved.chunk_path.clone());
+                        break;
                     }
-                    break;
                 }
             }
         }
         // Global-id fallback: the marker's field-11 value already is the
         // template id. The template's own model link resolves through the
-        // identity map, and the result is also filed under the dependency id
-        // and table position the creator pack matches.
+        // identity map (an OBJ wrapper through its inner mesh identity), and
+        // the result is also filed under the dependency id and table position
+        // the creator pack matches.
+        let resolve_model = |chunk: &str| -> Option<PathBuf> {
+            if let Some(asset) = self.resolve_identity(chunk)
+                && asset.kind == LibraryKind::Mesh
+                && !asset.key.contains("OBJ\\")
+            {
+                return Some(asset.chunk_path.clone());
+            }
+            catalog.obj_models.get(&normalize_asset_tag(chunk)).cloned()
+        };
         for (global_id, record) in &catalog.records {
-            let mesh = record.model_refs.iter().find_map(|chunk| {
-                self.resolve_identity(chunk)
-                    .filter(|asset| asset.kind == LibraryKind::Mesh)
-                    .map(|asset| asset.chunk_path.clone())
-            });
+            let mesh = record
+                .model_refs
+                .iter()
+                .find_map(|chunk| resolve_model(chunk));
             let Some(mesh) = mesh else {
                 continue;
             };
@@ -828,6 +853,31 @@ impl AssetLibrary {
                     .meshes
                     .entry((pos as u32, object))
                     .or_insert_with(|| mesh.clone());
+            }
+        }
+        // Every model link a template can show (default and per state), so a
+        // state switch finds its mesh without re-resolving the library.
+        let refs: Vec<String> = catalog
+            .records
+            .values()
+            .flat_map(|record| {
+                record
+                    .model_refs
+                    .iter()
+                    .chain(record.states.iter().map(|(chunk, _)| chunk))
+                    .cloned()
+            })
+            .collect();
+        for chunk in refs {
+            if chunk.is_empty() {
+                continue;
+            }
+            let key = normalize_asset_tag(&chunk);
+            if catalog.resolved_models.contains_key(&key) {
+                continue;
+            }
+            if let Some(mesh) = resolve_model(&chunk) {
+                catalog.resolved_models.insert(key, mesh);
             }
         }
         catalog

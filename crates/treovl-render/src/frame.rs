@@ -66,7 +66,7 @@ impl WgpuRenderer {
         let setup = self.prepare_frame(debug_lines, skin_matrices, &options, cam);
 
         // 3. Upload the geometry and the textures.
-        let draw_calls = self.upload_submeshes(
+        let draw_calls = self.prepared_draw_calls(
             submeshes,
             skin_matrices,
             cam,
@@ -102,7 +102,7 @@ impl WgpuRenderer {
         self.last_direct_key = Some(key);
 
         let setup = self.prepare_frame(debug_lines, skin_matrices, &options, cam);
-        let draw_calls = self.upload_submeshes(
+        let draw_calls = self.prepared_draw_calls(
             submeshes,
             skin_matrices,
             cam,

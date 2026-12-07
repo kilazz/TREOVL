@@ -80,57 +80,62 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
         return None;
     }
 
-    let mut bones = Vec::with_capacity(count);
-    let mut invalid_count = 0usize;
-    let mut first_invalid_offset: Option<usize> = None;
-
-    for (idx, chunk) in slice.as_chunks::<144>().0.iter().enumerate() {
-        let raw: RawObjectBone = bytemuck::pod_read_unaligned(chunk);
-
+    // The first record of a real skeleton is its root bone and is valid. A
+    // container whose first record already fails (animation data, FaceFX
+    // lists, effect blobs that share the stride) is rejected silently.
+    let valid_bone = |raw: &RawObjectBone, count: usize| -> Option<ObjectBone> {
         let clean_name = String::from_utf8_lossy(&raw.name)
             .chars()
             .filter(|c| c.is_ascii_graphic() || *c == ' ' || *c == '_')
             .collect::<String>();
-
         let is_valid_name = !clean_name.is_empty()
             && clean_name.len() >= 2
             && !clean_name.starts_with('[')
             && clean_name.is_ascii();
-
         let is_valid_transform = raw.translation[0].is_finite()
             && raw.translation[1].is_finite()
             && raw.translation[2].is_finite()
             && raw.translation[0].abs() < 50_000.0
             && raw.rotation[3].is_finite()
             && raw.rotation[3].abs() <= 2.0;
-
         let is_valid_hierarchy = raw.parent_index >= -1 && raw.parent_index < count as i32;
+        (is_valid_name && is_valid_transform && is_valid_hierarchy).then(|| ObjectBone {
+            name: clean_name,
+            matrix: raw.matrix,
+            rotation: Vector4 {
+                x: raw.rotation[0],
+                y: raw.rotation[1],
+                z: raw.rotation[2],
+                w: raw.rotation[3],
+            },
+            translation: Vector3 {
+                x: raw.translation[0],
+                y: raw.translation[1],
+                z: raw.translation[2],
+            },
+            bone_id: raw.bone_id,
+            parent_index: raw.parent_index,
+            next_sibling_index: raw.next_sibling_index,
+            first_child_index: raw.first_child_index,
+            aux_id: raw.aux_id,
+        })
+    };
+    let first_raw: RawObjectBone = bytemuck::pod_read_unaligned(first);
+    valid_bone(&first_raw, count)?;
 
-        if is_valid_name && is_valid_transform && is_valid_hierarchy {
-            bones.push(ObjectBone {
-                name: clean_name,
-                matrix: raw.matrix,
-                rotation: Vector4 {
-                    x: raw.rotation[0],
-                    y: raw.rotation[1],
-                    z: raw.rotation[2],
-                    w: raw.rotation[3],
-                },
-                translation: Vector3 {
-                    x: raw.translation[0],
-                    y: raw.translation[1],
-                    z: raw.translation[2],
-                },
-                bone_id: raw.bone_id,
-                parent_index: raw.parent_index,
-                next_sibling_index: raw.next_sibling_index,
-                first_child_index: raw.first_child_index,
-                aux_id: raw.aux_id,
-            });
-        } else {
-            invalid_count += 1;
-            if first_invalid_offset.is_none() {
-                first_invalid_offset = Some(idx * 144);
+    let mut bones = Vec::with_capacity(count);
+    let mut invalid_count = 0usize;
+    let mut first_invalid_offset: Option<usize> = None;
+
+    for (idx, chunk) in slice.as_chunks::<144>().0.iter().enumerate() {
+        let raw: RawObjectBone = bytemuck::pod_read_unaligned(chunk);
+        match valid_bone(&raw, count) {
+            Some(bone) => bones.push(bone),
+            None => {
+                invalid_count += 1;
+                if first_invalid_offset.is_none() {
+                    first_invalid_offset = Some(idx * 144);
+                }
             }
         }
     }
