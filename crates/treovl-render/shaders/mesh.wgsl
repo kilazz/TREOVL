@@ -24,7 +24,8 @@ struct SceneUniform {
     light1_color: vec4<f32>, // rgb: second light colour
     ambient: vec4<f32>,      // rgb: ambient colour
     fog: vec4<f32>,          // rgb: fog colour, a: fog start
-    fog_params: vec4<f32>,   // x: fog end, y: fog enabled
+    fog_params: vec4<f32>,   // x: fog end, y: fog enabled, z: sky enabled
+    sky: array<vec4<f32>, 40>,
 };
 
 struct BonesUniform {
@@ -36,6 +37,30 @@ var<uniform> scene: SceneUniform;
 
 @group(0) @binding(1)
 var<uniform> bones: BonesUniform;
+
+/// Bilinear lookup of the map's 5x8 sky grid by direction, used as the
+/// environment light when no HDRI is loaded.
+fn sky_lookup(direction: vec3<f32>) -> vec3<f32> {
+    let elevation = clamp(direction.y, -1.0, 1.0);
+    if (elevation < 0.0) {
+        return scene.fog.rgb;
+    }
+    let t = asin(elevation) / (3.14159265359 * 0.5);
+    let row = clamp(t * 4.0, 0.0, 4.0);
+    let r0 = u32(floor(row));
+    let r1 = min(r0 + 1u, 4u);
+    let fr = row - f32(r0);
+    let azimuth = atan2(direction.z, direction.x) / 6.28318530718 + 0.5;
+    let sector = azimuth * 8.0;
+    let s0 = u32(floor(sector)) % 8u;
+    let s1 = (s0 + 1u) % 8u;
+    let fs = fract(sector);
+    let c00 = scene.sky[r0 * 8u + s0].rgb;
+    let c10 = scene.sky[r0 * 8u + s1].rgb;
+    let c01 = scene.sky[r1 * 8u + s0].rgb;
+    let c11 = scene.sky[r1 * 8u + s1].rgb;
+    return mix(mix(c00, c10, fs), mix(c01, c11, fs), fr);
+}
 
 // =========================================================================
 // 3D MESH SHADER PIPELINE (NORMAL MAPPING & SKELETAL SKINNING)
@@ -415,6 +440,12 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         env_sample = textureSampleLevel(env_map, env_sampler, env_uv, 0u, 0.0).rgb;
     }
     let env_base = env_sample * select(0.75, 1.25, mode == 3u);
+    // Without a loaded HDRI the environment sample is black; the map's sky
+    // dome stands in for it, so objects are lit by the preset they sit in.
+    var sky_light = vec3<f32>(0.0);
+    if (scene.fog_params.z > 0.5) {
+        sky_light = sky_lookup(refl) * 0.45;
+    }
     var env_light = env_base;
     // Screen-space reflections (FFX SSSR) replace the environment sample where
     // a valid screen-space hit was found. Alpha carries the hit confidence.
@@ -458,7 +489,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     // The LM Amb slider is a scene-wide ambient term: terrain adds it to the
     // baked lightmap, meshes add it directly so untextured objects are lit too.
     let lighting_base = ambient + vec3<f32>(scene.lightmap_extra.z)
-        + shadowed_key * key_tint + fill_diff + back_diff + env_base + point_light;
+        + shadowed_key * key_tint + fill_diff + back_diff + env_base + sky_light + point_light;
     let spec_color = vec3<f32>(spec) * brightness;
     // Reflection-free source for the next frame's SSR resolve.
     let src_color = tex_color.rgb * lighting_base * brightness + spec_color;

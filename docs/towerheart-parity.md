@@ -166,6 +166,11 @@ Ported: minimal
   world units and a side texture every 8 (TowerHeart spans) instead of the
   old stretched mapping, and samples a CPU-built mip chain of the atlas so
   the denser repeat does not alias.
+- **Screen-space terrain texturing.** The terrain fragment shader samples the
+  4x4 atlas and the 2x2 side atlas directly with world-space UVs, using the
+  per-cell tile/side/ground data interpolated from the vertices; the baked
+  texture stays for the debug views. This is TowerHeart's `terrainCellColour`
+  and removes the 8 texel/unit resolution limit of the bake.
 - **Sky dome.** A fullscreen sky pass samples the preset's 5x8 grid (five
   elevation rows, eight azimuth sectors, bilinear) by view direction; below
   the horizon it falls back to the fog colour.
@@ -209,22 +214,31 @@ Ported: minimal
 - **DEFAULT map state** is applied to the layer switches when a level opens.
 - **Avatar light and glare.** The preset's avatar light becomes a point light
   on the player start, glare drives the sun halo.
+- **Direct pack reading.** `treovl_base::format::PackArchive` indexes a
+  `.prp`/`.rpk` in place (a self-contained module over the container
+  primitives); `AssetLibrary::scan_packs` builds the library from the game's
+  archives without unpacking anything, reading record bytes on demand through
+  a small archive cache. The Library tab rescans in either mode. Verified
+  against the real installation: the same identity key reads identical bytes
+  from both sources, and the pack scan indexes more records (94 324 vs
+  71 356) because it also sees packs the Extract folder lacks.
+- **Characters from pack records.** Object chunks are parsed with the same
+  exporter that writes `edit/objects/*.json` and fed to the shared character
+  index builder, so actors assemble in pack mode too (16 348 characters,
+  10 091 with mesh parts, against 968 in the incomplete Extract; a known
+  character resolves to the same id and part count in both modes).
 
 ## Still not ported
 
-- Continuous water animation: the water clock only advances while the
-  viewport redraws (camera moves, timeline plays); an idle viewport stays
-  still, as before.
-- Sky extras are approximations: the sun is a disc around the first light
-  direction, clouds are procedural noise and stars a hashed sparkle - not
-  the game's cloud layers.
-- Structure state parts are preloaded only for states a stage script names;
-  a state no stage sets has no loaded model.
-- The avatar light sits on the player start instead of a moving avatar, and
-  environment zones switch by camera proximity rather than the game's runtime
-  logic.
-- The DEFAULT map state is applied when a level opens, but other map states
-  only through the Map panel.
+- Structure states are applied through the Map panel's stage checkboxes
+  (live), but the DEFAULT map state is only applied when a level opens.
+- Environment zones switch the preset by camera proximity (an approximation
+  of the game's runtime logic); avatar glare and sun disc use the preset
+  fields, the sky has no cloud layers of the game.
+- The water clock only advances while the viewport redraws, and the water
+  surface of basins stays at the stored bed level.
+- Terrain side textures use the horizontal x axis as tangent (an
+  approximation of the game's per-cell tangent).
 
 ## Not ported (historical)
 

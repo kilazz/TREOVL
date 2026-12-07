@@ -208,7 +208,7 @@ pub fn load_environment_preset(
     id: Option<u32>,
 ) -> Option<EnvironmentPreset> {
     let asset = library.resolve(name, None)?;
-    let bytes = std::fs::read(&asset.chunk_path).ok()?;
+    let bytes = library.read_asset(asset)?;
     let (type_id, fields) = parse_typed_container(&bytes).ok()?;
     if type_id != ENV_PRESET_CLASS {
         return None;

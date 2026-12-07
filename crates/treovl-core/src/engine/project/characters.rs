@@ -96,9 +96,106 @@ fn str_field(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
+/// Builds one character from an object JSON projection.
+fn character_from_object(value: &Value, source: &str) -> Option<CharacterInfo> {
+    let name = str_field(value, "entity_name");
+    if name.is_empty() {
+        return None;
+    }
+    let group_tag = str_field(value, "group_tag");
+    let rig_bone_count = value
+        .get("bones")
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    let mut mesh_parts = Vec::new();
+    if let Some(bindings) = value.get("mesh_bindings").and_then(Value::as_array) {
+        for binding in bindings {
+            let part_name = str_field(binding, "mesh_part_name");
+            if part_name.is_empty() {
+                continue;
+            }
+            mesh_parts.push(CharacterMeshRef {
+                part_name,
+                mesh_path: str_field(binding, "mesh_path"),
+                material_name: str_field(binding, "material_name"),
+                material_path: str_field(binding, "material_path"),
+            });
+        }
+    }
+    let id_source = if group_tag.is_empty() {
+        name.clone()
+    } else {
+        group_tag.clone()
+    };
+    Some(CharacterInfo {
+        id: normalize_asset_tag(&id_source),
+        name,
+        group_tag,
+        mesh_parts,
+        rig_name: String::new(),
+        rig_bone_count,
+        animation_names: Vec::new(),
+        facefx_names: Vec::new(),
+        source_file: source.to_string(),
+    })
+}
+
+/// Builds the index from in-memory JSON projections: object documents, actor
+/// documents and the names of FaceFX dumps. Used both by the file scan and by
+/// the pack-backed library, so both modes see the same characters.
+pub fn character_index_from_objects(
+    objects: impl IntoIterator<Item = (String, Value)>,
+    actors: impl IntoIterator<Item = CharacterActorJson>,
+    facefx_dumps: impl IntoIterator<Item = String>,
+) -> CharacterIndex {
+    let mut index = CharacterIndex::default();
+    for (source, value) in objects {
+        if let Some(character) = character_from_object(&value, &source) {
+            index.characters.push(character);
+        }
+    }
+    for actor in actors {
+        if let Some(face) = actor.facefx_actor.as_deref() {
+            let key = normalize_asset_tag(face);
+            if let Some(info) = index.characters.iter_mut().find(|c| key.contains(&c.id)) {
+                info.facefx_names.push(face.to_owned());
+            }
+        }
+        for state in &actor.animation_states {
+            if let Some(clip) = state.anim_clip.as_deref() {
+                let key = normalize_asset_tag(clip);
+                if let Some(info) = index
+                    .characters
+                    .iter_mut()
+                    .find(|c| key.contains(&c.id) || c.id.contains(&key))
+                {
+                    info.animation_names.push(clip.to_owned());
+                }
+            }
+        }
+    }
+    // FaceFX dumps are named `<actor>__<clip>.facefx.json`.
+    for name in facefx_dumps {
+        let Some((actor, clip)) = name.split_once("__") else {
+            continue;
+        };
+        let actor_key = normalize_asset_tag(actor);
+        let clip = clip.strip_suffix(".facefx.json").unwrap_or(clip).to_owned();
+        if let Some(info) = index
+            .characters
+            .iter_mut()
+            .find(|c| actor_key.contains(&c.id) || c.id.contains(&actor_key))
+        {
+            info.facefx_names.push(clip);
+        }
+    }
+    index
+}
+
 /// Build the index from the unpacked project directory.
 pub fn build_character_index(project_dir: &Path) -> CharacterIndex {
-    let mut index = CharacterIndex::default();
+    let mut objects = Vec::new();
     let objects_dir = project_dir.join("edit/objects");
     if let Ok(entries) = fs::read_dir(&objects_dir) {
         for entry in entries.flatten() {
@@ -112,51 +209,12 @@ pub fn build_character_index(project_dir: &Path) -> CharacterIndex {
             let Ok(value) = serde_json::from_str::<Value>(&text) else {
                 continue;
             };
-            let name = str_field(&value, "entity_name");
-            if name.is_empty() {
-                continue;
-            }
-            let group_tag = str_field(&value, "group_tag");
-            let rig_bone_count = value
-                .get("bones")
-                .and_then(Value::as_array)
-                .map(Vec::len)
-                .unwrap_or(0);
-            let mut mesh_parts = Vec::new();
-            if let Some(bindings) = value.get("mesh_bindings").and_then(Value::as_array) {
-                for binding in bindings {
-                    let part_name = str_field(binding, "mesh_part_name");
-                    if part_name.is_empty() {
-                        continue;
-                    }
-                    mesh_parts.push(CharacterMeshRef {
-                        part_name,
-                        mesh_path: str_field(binding, "mesh_path"),
-                        material_name: str_field(binding, "material_name"),
-                        material_path: str_field(binding, "material_path"),
-                    });
-                }
-            }
-            let id_source = if group_tag.is_empty() {
-                name.clone()
-            } else {
-                group_tag.clone()
-            };
-            index.characters.push(CharacterInfo {
-                id: normalize_asset_tag(&id_source),
-                name,
-                group_tag,
-                mesh_parts,
-                rig_name: String::new(),
-                rig_bone_count,
-                animation_names: Vec::new(),
-                facefx_names: Vec::new(),
-                source_file: path.to_string_lossy().into_owned(),
-            });
+            objects.push((path.to_string_lossy().into_owned(), value));
         }
     }
 
     // Actor JSONs carry the explicit FaceFX/animation binding when present.
+    let mut actors = Vec::new();
     let characters_dir = project_dir.join("edit/characters");
     if let Ok(entries) = fs::read_dir(&characters_dir) {
         for entry in entries.flatten() {
@@ -175,48 +233,19 @@ pub fn build_character_index(project_dir: &Path) -> CharacterIndex {
             let Ok(actor) = serde_json::from_str::<CharacterActorJson>(&text) else {
                 continue;
             };
-            if let Some(face) = actor.facefx_actor.as_deref() {
-                let key = normalize_asset_tag(face);
-                if let Some(info) = index.characters.iter_mut().find(|c| key.contains(&c.id)) {
-                    info.facefx_names.push(face.to_owned());
-                }
-            }
-            for state in &actor.animation_states {
-                if let Some(clip) = state.anim_clip.as_deref() {
-                    let key = normalize_asset_tag(clip);
-                    if let Some(info) = index
-                        .characters
-                        .iter_mut()
-                        .find(|c| key.contains(&c.id) || c.id.contains(&key))
-                    {
-                        info.animation_names.push(clip.to_owned());
-                    }
-                }
-            }
+            actors.push(actor);
         }
     }
 
-    // FaceFX dumps are named `<actor>__<clip>.facefx.json`.
+    let mut facefx_dumps = Vec::new();
     let facefx_dir = project_dir.join("edit/facefx");
     if let Ok(entries) = fs::read_dir(&facefx_dir) {
         for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some((actor, clip)) = name.split_once("__") else {
-                continue;
-            };
-            let actor_key = normalize_asset_tag(actor);
-            let clip = clip.strip_suffix(".facefx.json").unwrap_or(clip).to_owned();
-            if let Some(info) = index
-                .characters
-                .iter_mut()
-                .find(|c| actor_key.contains(&c.id) || c.id.contains(&actor_key))
-            {
-                info.facefx_names.push(clip);
-            }
+            facefx_dumps.push(entry.file_name().to_string_lossy().into_owned());
         }
     }
 
-    index
+    character_index_from_objects(objects, actors, facefx_dumps)
 }
 
 #[cfg(test)]

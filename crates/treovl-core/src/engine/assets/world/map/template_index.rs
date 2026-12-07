@@ -136,8 +136,14 @@ fn model_link_of(field_data: &[u8]) -> (String, String) {
     (chunk, name)
 }
 
-/// Parse a template record from a list of (field_id, data) pairs.
-pub fn parse_template_record(fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord> {
+/// Parse a template record from its class and a list of (field_id, data) pairs.
+///
+/// The distance and scale fields (33/34/36/37) only carry those meanings for
+/// the Object and DestructibleProp families; other families keep unrelated
+/// numbers there, which used to shrink placed objects to nothing.
+pub fn parse_template_record(type_id: u32, fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord> {
+    let family = ((type_id >> 8) & 0xFF) as u8;
+    let carries_distances = family == 70 || family == 48;
     let mut tr = TemplateRecord::default();
     let mut found = false;
     for (id, data) in fields {
@@ -154,10 +160,18 @@ pub fn parse_template_record(fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord
                     tr.global_id = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
                 }
             }
-            template_field::VIEW_DISTANCE => tr.view_distance = read_f32_le(data, 0),
-            template_field::FADE_DISTANCE => tr.fade_distance = read_f32_le(data, 0),
-            template_field::SCALE_MIN => tr.scale_min = read_f32_le(data, 0),
-            template_field::SCALE_MAX => tr.scale_max = read_f32_le(data, 0),
+            template_field::VIEW_DISTANCE if carries_distances => {
+                tr.view_distance = read_f32_le(data, 0);
+            }
+            template_field::FADE_DISTANCE if carries_distances => {
+                tr.fade_distance = read_f32_le(data, 0);
+            }
+            template_field::SCALE_MIN if carries_distances => {
+                tr.scale_min = read_f32_le(data, 0);
+            }
+            template_field::SCALE_MAX if carries_distances => {
+                tr.scale_max = read_f32_le(data, 0);
+            }
             template_field::ITEM_MODEL
             | template_field::MODEL
             | template_field::STRUCTURE_MODEL
@@ -252,7 +266,7 @@ mod tests {
             (36, 0.5f32.to_le_bytes().to_vec()),
             (37, 2.0f32.to_le_bytes().to_vec()),
         ];
-        let r = parse_template_record(&fields).expect("record");
+        let r = parse_template_record(0x0000_4607, &fields).expect("record");
         assert_eq!(r.chunk, "MODELS\\CHEST");
         assert_eq!(r.name, "Chest");
         assert_eq!(r.global_id, 7);
@@ -283,7 +297,7 @@ mod tests {
             (22, 5u32.to_le_bytes().to_vec()),
             (70, states),
         ];
-        let record = parse_template_record(&fields).expect("record");
+        let record = parse_template_record(0x0000_4607, &fields).expect("record");
         assert_eq!(record.states.len(), 8);
         assert_eq!(record.state_count, 3);
         assert_eq!(record.model_of_state(Some(1)), Some("STATE1"));

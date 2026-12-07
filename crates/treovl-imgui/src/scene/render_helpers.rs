@@ -177,6 +177,43 @@ impl SceneRenderer {
             ring(zone.position, zone.range_end, color);
             ring(zone.position, zone.range_start, [0.25, 0.5, 0.7, 0.45]);
         }
+        // Cutscene cameras: a cross plus a forward needle.
+        let camera_color = [0.9, 0.4, 1.0, 0.95];
+        for (position, forward) in &self.level_cameras {
+            const CD: f32 = 1.5;
+            for axis in 0..3 {
+                let mut a = *position;
+                let mut b = *position;
+                a[axis] -= CD;
+                b[axis] += CD;
+                lines.push(GridVertex {
+                    position: a,
+                    color: camera_color,
+                });
+                lines.push(GridVertex {
+                    position: b,
+                    color: camera_color,
+                });
+            }
+            let length =
+                (forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2])
+                    .sqrt();
+            if length > 1e-5 {
+                let tip = [
+                    position[0] + forward[0] / length * 12.0,
+                    position[1] + forward[1] / length * 12.0,
+                    position[2] + forward[2] / length * 12.0,
+                ];
+                lines.push(GridVertex {
+                    position: *position,
+                    color: camera_color,
+                });
+                lines.push(GridVertex {
+                    position: tip,
+                    color: camera_color,
+                });
+            }
+        }
         lines
     }
 

@@ -502,7 +502,13 @@ impl WgpuRenderer {
         if let Some(key) = key
             && self.submesh_upload_key == Some(key)
         {
-            return self.draw_call_cache.clone();
+            // Geometry is unchanged, but visibility depends on the camera:
+            // refresh the flags instead of reusing the old ones.
+            let mut calls = self.draw_call_cache.clone();
+            for (call, submesh) in calls.iter_mut().zip(submeshes) {
+                call.visible = submesh.visible;
+            }
+            return calls;
         }
         let draw_calls = self.upload_submeshes(
             submeshes,

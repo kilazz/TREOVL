@@ -73,6 +73,12 @@ impl SceneRenderer {
         self.dirty = true;
     }
 
+    /// Cutscene camera markers to draw in the viewport.
+    pub fn set_level_cameras(&mut self, cameras: Vec<([f32; 3], [f32; 3])>) {
+        self.level_cameras = cameras;
+        self.dirty = true;
+    }
+
     /// Eye position of the orbit camera in world space.
     pub(crate) fn camera_eye(&self) -> [f32; 3] {
         let center = glam::Vec3::new(
@@ -224,6 +230,7 @@ impl SceneRenderer {
         self.level_lights.clear();
         self.level_environment = None;
         self.level_zones.clear();
+        self.level_cameras.clear();
         self.dirty = true;
         self.renderer.invalidate_temporal();
     }

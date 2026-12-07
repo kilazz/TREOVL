@@ -358,6 +358,48 @@ mod geometry_palette_tests {
     }
 
     #[test]
+    fn cached_draw_calls_refresh_visibility() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+        let positions = [Vector3::default()];
+        let indices = [0u32];
+        let make = |visible: bool| crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &[],
+            tangents: &[],
+            uvs: &[],
+            joints: &[],
+            weights: &[],
+            has_skin_data: false,
+            is_terrain: false,
+            joint_remap: None,
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+            blend: false,
+            water: false,
+            visible,
+        };
+        let cam = crate::ViewportCamera::default();
+        let first = renderer.prepared_draw_calls(&[make(true)], &[], &cam, false, 1.0, false);
+        assert!(first[0].visible);
+        // Same geometry, new camera result: the cached call must follow.
+        let second = renderer.prepared_draw_calls(&[make(false)], &[], &cam, false, 1.0, false);
+        assert!(
+            !second[0].visible,
+            "cached draw call kept a stale visibility flag"
+        );
+        let _ = (Vector2::default(), Vector4::default());
+    }
+
+    #[test]
     fn terrain_bake_runs_with_the_mipmapped_atlas() {
         let Some((device, queue)) = test_device() else {
             return;
@@ -751,6 +793,9 @@ pub struct WgpuRenderer {
     terrain_lightmap_bind_group: Option<wgpu::BindGroup>,
     /// Native lightmap view used by the terrain bake's soil-mask binding.
     terrain_lightmap_view: Option<wgpu::TextureView>,
+    /// Mipmapped atlas of the last terrain bake, kept so the terrain shader
+    /// can sample it at screen resolution.
+    terrain_atlas_view: Option<wgpu::TextureView>,
     terrain_tile_debug_buffer: Option<wgpu::Buffer>,
     /// Last bake input, kept so LM slider changes can re-bake without a reload.
     terrain_bake_cache: Option<TerrainBakeCache>,
@@ -921,6 +966,10 @@ impl WgpuRenderer {
                     binding: 2,
                     resource: wgpu::BindingResource::Buffer(tile_view.as_entire_buffer_binding()),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&side_view),
+                },
             ],
         });
         self.terrain_lightmap_bind_group = Some(lightmap_group);
@@ -967,6 +1016,7 @@ impl WgpuRenderer {
             view_formats: &[],
         });
         let atlas_view = atlas.create_view(&Default::default());
+        self.terrain_atlas_view = Some(atlas_view.clone());
         let output_view = output.create_view(&Default::default());
         let bake_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Terrain Bake Bind Group"),
@@ -1036,7 +1086,7 @@ impl WgpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::TextureView(&output_view),
+                    resource: wgpu::BindingResource::TextureView(&atlas_view),
                 },
             ],
         });
@@ -1248,6 +1298,7 @@ impl WgpuRenderer {
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
             terrain_lightmap_view: None,
+            terrain_atlas_view: None,
             terrain_tile_debug_buffer: None,
             terrain_bake_cache: None,
             terrain_bake_uv: [1.0, 1.0, 0.0, 0.0],
@@ -1408,6 +1459,7 @@ impl WgpuRenderer {
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
             terrain_lightmap_view: None,
+            terrain_atlas_view: None,
             terrain_tile_debug_buffer: None,
             terrain_bake_cache: None,
             terrain_bake_uv: [1.0, 1.0, 0.0, 0.0],

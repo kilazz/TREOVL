@@ -523,7 +523,11 @@ impl WgpuRenderer {
                 } else {
                     0.0
                 },
-                0.0,
+                if options.lighting.sky_enabled {
+                    1.0
+                } else {
+                    0.0
+                },
                 0.0,
             ],
             sky: options.lighting.sky,

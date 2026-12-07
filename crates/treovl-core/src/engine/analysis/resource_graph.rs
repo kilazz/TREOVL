@@ -229,6 +229,77 @@ impl ResourceGraph {
         }
     }
 
+    /// Tag20 references stored as length-prefixed ASCII strings in a binary
+    /// record (`[CATEGORY]GROUP\INDEX`).
+    fn refs_in_bytes(data: &[u8]) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut offset = 0usize;
+        while offset + 4 <= data.len() {
+            let len = u32::from_le_bytes(data[offset..offset + 4].try_into().unwrap()) as usize;
+            if (3..=256).contains(&len)
+                && offset + 4 + len <= data.len()
+                && data[offset + 4] == b'['
+            {
+                let bytes = &data[offset + 4..offset + 4 + len];
+                if bytes.iter().all(|b| (0x20..0x7f).contains(b))
+                    && let Ok(text) = std::str::from_utf8(bytes)
+                {
+                    Self::refs_in_string(text, &mut out);
+                }
+            }
+            offset += 1;
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Builds the graph from a scanned asset library (unpacked or pack
+    /// backed) instead of a project's `named_map.json`: every asset is a node
+    /// and the tag20 references inside its bytes are the edges.
+    pub fn from_library(library: &crate::engine::project::AssetLibrary) -> Self {
+        let mut g = ResourceGraph::default();
+        for asset in &library.assets {
+            let chunk = asset.chunk_path.display().to_string();
+            let node = ResourceNode {
+                chunk: chunk.clone(),
+                key: asset.key.clone(),
+                canonical: asset.leaf_path.clone(),
+                edit_path: String::new(),
+                category: asset.category.clone(),
+                kind: asset.kind.label().to_string(),
+                leaf_path: asset.leaf_path.clone(),
+                source: asset.source.clone(),
+            };
+            if !asset.key.is_empty() {
+                g.by_key.entry(lower(&asset.key)).or_insert(chunk.clone());
+            }
+            g.by_canonical
+                .insert(asset.leaf_path.clone(), chunk.clone());
+            g.nodes.insert(chunk.clone(), node);
+        }
+        for asset in &library.assets {
+            let Some(bytes) = library.read_asset(asset) else {
+                continue;
+            };
+            let from = asset.chunk_path.display().to_string();
+            for reference in Self::refs_in_bytes(&bytes) {
+                g.edges.push(ResourceEdge {
+                    from: from.clone(),
+                    to: reference,
+                    relation: Relation::FieldReference,
+                    label: "field reference".into(),
+                });
+            }
+        }
+        for edge in &mut g.edges {
+            if let Some(target) = g.by_key.get(&lower(&edge.to)) {
+                edge.to = target.clone();
+            }
+        }
+        g
+    }
+
     /// Incoming edges (who depends on `chunk`).
     pub fn dependents(&self, chunk: &str) -> Vec<&ResourceEdge> {
         self.edges.iter().filter(|e| e.to == chunk).collect()
@@ -288,5 +359,17 @@ mod tests {
         ResourceGraph::refs_in_string("[15]0\\1", &mut v);
         ResourceGraph::refs_in_string("plain_name", &mut v);
         assert_eq!(v, vec!["[15]0\\1".to_string()]);
+    }
+    #[test]
+    fn byte_refs_find_length_prefixed_tags() {
+        let tag = b"[CRATES]MESH\\6";
+        let mut data = Vec::new();
+        data.extend_from_slice(&(tag.len() as u32).to_le_bytes());
+        data.extend_from_slice(tag);
+        data.extend_from_slice(&[0u8; 8]);
+        assert_eq!(
+            ResourceGraph::refs_in_bytes(&data),
+            vec!["[CRATES]MESH\\6".to_string()]
+        );
     }
 }

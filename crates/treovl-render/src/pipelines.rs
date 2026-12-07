@@ -63,7 +63,7 @@ pub struct SceneUniform {
     pub ambient: [f32; 4],
     /// rgb: fog colour, a: fog start.
     pub fog: [f32; 4],
-    /// x: fog end, y: fog enabled.
+    /// x: fog end, y: fog enabled, z: sky dome enabled.
     pub fog_params: [f32; 4],
     /// Sky dome: five rows of eight azimuth sectors, row 0 the horizon.
     pub sky: [[f32; 4]; 40],
@@ -369,6 +369,16 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -442,6 +452,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     resource: wgpu::BindingResource::Buffer(
                         dummy_tile_buffer.as_entire_buffer_binding(),
                     ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&terrain_lightmap_white_view),
                 },
             ],
         });

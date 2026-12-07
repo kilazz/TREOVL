@@ -466,6 +466,8 @@ pub(crate) struct MapEditorState {
     pub(crate) checked_stages: Vec<String>,
     /// Laid stage state per entity id, applied when the level loads.
     pub(crate) stage_pieces: std::collections::HashMap<u32, i32>,
+    /// Script-name index of the loaded map, built once per reload.
+    pub(crate) script_index: Option<treovl_core::engine::assets::map::MapScriptIndex>,
 }
 
 /// Editor state for the CE-style Material Editor panel.

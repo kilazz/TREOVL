@@ -324,6 +324,8 @@ pub struct SceneRenderer {
     level_environment: Option<LevelEnvironment>,
     /// Environment influencer zones of the loaded `.omp`.
     level_zones: Vec<LevelZone>,
+    /// Cutscene cameras as (position, forward) for the viewport markers.
+    level_cameras: Vec<([f32; 3], [f32; 3])>,
     /// Seconds accumulated while the viewport redrew, for animated water.
     water_time: f32,
     /// Stage state per entity id, switched live from the Map panel.
@@ -438,6 +440,7 @@ impl SceneRenderer {
             level_lights: Vec::new(),
             level_environment: None,
             level_zones: Vec::new(),
+            level_cameras: Vec::new(),
             water_time: 0.0,
             stage_pieces: std::collections::HashMap::new(),
             stage_available: std::collections::HashSet::new(),

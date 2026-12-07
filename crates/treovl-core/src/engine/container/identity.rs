@@ -330,6 +330,39 @@ fn ext_for(kind: AssetKind) -> &'static str {
     }
 }
 
+/// Identity of one raw record, read from its own fields: the engine key
+/// (`[CATEGORY]MESH\5`), its category and a display name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecordIdentity {
+    pub key: String,
+    pub category: String,
+    pub name: String,
+}
+
+/// Reads the identity of one record without writing anything to disk. The
+/// same fields the unpack uses to name chunks.
+pub fn record_identity(data: &[u8]) -> RecordIdentity {
+    match parse_addr(data) {
+        Some(addr) => {
+            let name = embedded_name_hint(data)
+                .or_else(|| {
+                    let tail = addr.key.rsplit('\\').next()?.to_string();
+                    (!tail.is_empty()).then_some(tail)
+                })
+                .unwrap_or_default();
+            RecordIdentity {
+                key: addr.key,
+                category: addr.category,
+                name,
+            }
+        }
+        None => RecordIdentity {
+            name: embedded_name_hint(data).unwrap_or_default(),
+            ..Default::default()
+        },
+    }
+}
+
 struct Addr {
     key: String,
     category: String,

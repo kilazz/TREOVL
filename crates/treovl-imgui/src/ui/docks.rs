@@ -75,7 +75,9 @@ fn level_part_kind(part: &scene::LevelPart) -> &'static str {
     }
 }
 
-/// Live list of everything currently present in the 3D scene, grouped by kind.
+/// Live list of everything currently present in the 3D scene, grouped by the
+/// object group (layer) of the map, like TowerHeart's Outliner. Each layer has
+/// a visibility checkbox wired to the viewport's group switches.
 #[allow(clippy::too_many_arguments)]
 fn draw_level_explorer(
     ui: &Ui,
@@ -85,6 +87,7 @@ fn draw_level_explorer(
     loaded_level: Option<&PathBuf>,
     filter: &mut String,
     selected_part: &mut Option<usize>,
+    hidden_groups: &mut std::collections::BTreeSet<String>,
     actions: &Rc<RefCell<Vec<GuiAction>>>,
 ) {
     let parts: &[scene::LevelPart] = scene.map(|s| s.level_parts()).unwrap_or(&[]);
@@ -133,36 +136,52 @@ fn draw_level_explorer(
                 ui.text_disabled("No objects match the filter.");
                 return;
             }
-            for (group, kind) in [
-                ("Terrain", "Terrain"),
-                ("Objects", "Object"),
-                ("Actors", "Actor"),
-                ("Effects", "Effect"),
-                ("Locators", "Locator"),
-            ] {
-                let matches: Vec<usize> = visible
-                    .iter()
-                    .copied()
-                    .filter(|&i| level_part_kind(&parts[i]) == kind)
-                    .collect();
-                if matches.is_empty() {
-                    continue;
+            // Object groups in file order, each with its visibility switch.
+            let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+            for index in &visible {
+                let part = &parts[*index];
+                let name = if part.group.is_empty() {
+                    "Whole map".to_string()
+                } else {
+                    part.group.clone()
+                };
+                match groups.iter_mut().find(|(group, _)| *group == name) {
+                    Some((_, list)) => list.push(*index),
+                    None => groups.push((name, vec![*index])),
                 }
-                if let Some(_node) = ui.tree_node(format!("{group} ({})", matches.len())) {
-                    for i in matches {
-                        let p = &parts[i];
-                        let label = if p.detail.is_empty() {
-                            p.name.clone()
+            }
+            for (name, list) in groups {
+                if name != "Whole map" {
+                    let mut shown = !hidden_groups.contains(&name);
+                    if ui.checkbox(format!("##group_{name}"), &mut shown) {
+                        if shown {
+                            hidden_groups.remove(&name);
                         } else {
-                            format!("{}  |  {}", p.name, p.detail)
+                            hidden_groups.insert(name.clone());
+                        }
+                    }
+                    ui.same_line();
+                }
+                if let Some(_node) = ui.tree_node(format!("{name} ({})", list.len())) {
+                    for index in list {
+                        let part = &parts[index];
+                        let label = if part.detail.is_empty() {
+                            part.name.clone()
+                        } else {
+                            format!(
+                                "{}  |  {}  |  {}",
+                                level_part_kind(part),
+                                part.name,
+                                part.detail
+                            )
                         };
-                        let _id = ui.push_id(i as i32);
+                        let _id = ui.push_id(index as i32);
                         if ui
                             .selectable_config(&label)
-                            .selected(*selected_part == Some(i))
+                            .selected(*selected_part == Some(index))
                             .build()
                         {
-                            *selected_part = Some(i);
+                            *selected_part = Some(index);
                         }
                         drop(_id);
                     }
@@ -514,9 +533,37 @@ fn material_paths(
             }
         }
     }
+    // Pack-backed libraries: material records are opened from the archive.
+    for asset in &library.assets {
+        if asset.kind == treovl_core::engine::project::LibraryKind::Material
+            && matches!(
+                asset.backing,
+                treovl_core::engine::project::AssetBacking::Pack { .. }
+            )
+        {
+            files.push(asset.chunk_path.clone());
+        }
+    }
     files.sort();
     files.dedup();
     files
+}
+
+/// Material document of one path: a JSON projection on disk, or the record of
+/// a pack exported to the same JSON shape.
+fn read_material_document(
+    library: &treovl_core::engine::project::AssetLibrary,
+    path: &Path,
+) -> Option<serde_json::Value> {
+    if path.is_file() {
+        let text = std::fs::read_to_string(path).ok()?;
+        return serde_json::from_str(&text).ok();
+    }
+    let asset = library.asset_for_path(path)?;
+    let bytes = library.read_asset(asset)?;
+    let text =
+        treovl_core::engine::assets::media::material::export_material_to_json(&bytes).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 fn material_slot(doc: &serde_json::Value, id: u64, role: &str) -> Option<(usize, String, String)> {
@@ -563,7 +610,11 @@ fn find_texture_file(project_dir: &Path, name: &str) -> Option<PathBuf> {
     })
 }
 
-fn refresh_material_preview(preview: &mut TexturePreview, path: Option<&PathBuf>) {
+fn refresh_material_preview(
+    preview: &mut TexturePreview,
+    path: Option<&PathBuf>,
+    library: &treovl_core::engine::project::AssetLibrary,
+) {
     let path_text = path.map(|p| p.display().to_string()).unwrap_or_default();
     let stamp = path.map(|p| file_stamp(p)).unwrap_or_default();
     if preview.path == path_text && preview.stamp == stamp {
@@ -576,7 +627,7 @@ fn refresh_material_preview(preview: &mut TexturePreview, path: Option<&PathBuf>
     let Some(path) = path else {
         return;
     };
-    let Ok(bytes) = std::fs::read(path) else {
+    let Some(bytes) = library.read_path(path) else {
         return;
     };
     let Ok(tex) = treovl_core::engine::assets::texture::parse_texture_chunk(&bytes) else {
@@ -643,9 +694,7 @@ fn draw_material_editor(
                     .selected(ed.selected == Some(i))
                     .build()
                 {
-                    let doc = std::fs::read_to_string(path)
-                        .ok()
-                        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+                    let doc = read_material_document(library, path);
                     ed.selected = Some(i);
                     ed.doc = doc.map(|d| (path.clone(), d));
                     ed.dirty = false;
@@ -666,11 +715,15 @@ fn draw_material_editor(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
     );
-    let owner = path
-        .ancestors()
-        .nth(3)
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+    let owner = library
+        .asset_for_path(path.as_path())
+        .map(|asset| asset.project.clone())
+        .unwrap_or_else(|| {
+            path.ancestors()
+                .nth(3)
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+        });
     ui.text(format!("Project: {owner}"));
     if let Some(sphere) = ed.sphere.as_ref() {
         if let Some(id) = sphere.id {
@@ -705,8 +758,14 @@ fn draw_material_editor(
         ));
         let preview_path = project_dir
             .as_deref()
-            .and_then(|dir| find_texture_file(dir, &name));
-        refresh_material_preview(&mut ed.previews[slot], preview_path.as_ref());
+            .and_then(|dir| find_texture_file(dir, &name))
+            .or_else(|| {
+                // Pack-backed textures resolve by their engine key.
+                library
+                    .resolve_identity(&ptr)
+                    .map(|asset| asset.chunk_path.clone())
+            });
+        refresh_material_preview(&mut ed.previews[slot], preview_path.as_ref(), library);
         if let Some(tex_id) = ed.previews[slot].id {
             let w = 96.0_f32.min(ui.content_region_avail()[0].max(48.0));
             let h =
@@ -796,7 +855,7 @@ fn draw_material_editor(
     }
 
     ui.separator();
-    if ed.dirty && ui.button_with_size("Save JSON", [100.0, 24.0]) {
+    if ed.dirty && path.is_file() && ui.button_with_size("Save JSON", [100.0, 24.0]) {
         let text = serde_json::to_string_pretty(doc).unwrap_or_default();
         let prev = std::fs::read(&*path).ok();
         match std::fs::write(&*path, text) {
@@ -818,6 +877,9 @@ fn draw_material_editor(
             }
             Err(e) => ed.message = format!("Save failed: {e}"),
         }
+    }
+    if ed.dirty && !path.is_file() {
+        ui.text_disabled("Read-only: this material comes from a pack.");
     }
     let undo_path = path.clone();
     if !ed.undo_stack.is_empty()
@@ -1134,6 +1196,7 @@ pub(crate) fn draw_docked_workspace(
                         loaded_level,
                         level_explorer_filter,
                         selected_level_part,
+                        &mut viewport_settings.hidden_groups,
                         actions,
                     );
                     tab.end();
@@ -1546,6 +1609,12 @@ fn draw_library_tab(
                 .borrow_mut()
                 .push(GuiAction::ScanAssetLibrary { root: root.clone() });
         }
+        ui.same_line();
+        if wide_button(ui, "Rescan packs") {
+            actions
+                .borrow_mut()
+                .push(GuiAction::ScanAssetPacks { root: root.clone() });
+        }
     } else if wide_button(ui, "Scan Resources...")
         && let Some(root) = crate::dialogs::pick_folder()
     {
@@ -1635,7 +1704,7 @@ fn draw_library_tab(
             asset.project
         ));
         if asset.kind == treovl_core::engine::project::LibraryKind::Font
-            && let Ok(bytes) = std::fs::read(&asset.chunk_path)
+            && let Some(bytes) = library.read_asset(asset)
             && let Ok(json) = treovl_core::engine::assets::font::export_font_to_json(&bytes)
         {
             ui.text_wrapped(json.lines().take(12).collect::<Vec<_>>().join("\n"));
@@ -2688,12 +2757,31 @@ fn draw_map_panel(
         ui.separator();
         ui.text(format!("Entity #{id}"));
         if let Some(entity) = state.map.as_ref().and_then(|m| m.entity(id)) {
-            if let Some((dep, object)) = entity.template_ref {
+            if let Some((high, low)) = entity.template_ref {
                 ui.text(format!(
-                    "Template: dependency {dep}, object {object} (field 11)"
+                    "Template: global id {:#010X} (pack {high}, index {low})",
+                    (high << 22) | low
                 ));
             }
             ui.text(format!("Family: {:?}", entity.family()));
+        }
+        // Who points at this entity (links, members, scripts, cutscenes).
+        if let (Some(map), Some(index)) = (state.map.as_ref(), state.script_index.as_ref()) {
+            let references =
+                treovl_core::engine::assets::map::references_to_in(map, index, id, &state.bodies);
+            if !references.is_empty() {
+                ui.text_colored(
+                    theme::accent::GOLD,
+                    format!("References ({})", references.len()),
+                );
+                for reference in references.iter().take(24) {
+                    ui.bullet_text(format!(
+                        "{}: {}",
+                        treovl_core::engine::assets::map::reference_kind_name(reference.kind),
+                        reference.what
+                    ));
+                }
+            }
         }
         ui.input_text("Name##map_entity_name", &mut state.name_buf)
             .build();
@@ -2919,6 +3007,9 @@ fn reload_map(state: &mut crate::state::MapEditorState, path: &PathBuf) {
             state.state_index = 0;
             state.stages =
                 treovl_core::engine::assets::map::stage_scripts(&map, &Default::default());
+            state.script_index = Some(treovl_core::engine::assets::map::MapScriptIndex::build(
+                &map,
+            ));
             state
                 .checked_stages
                 .retain(|name| state.stages.iter().any(|stage| &stage.name == name));

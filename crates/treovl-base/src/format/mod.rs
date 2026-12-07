@@ -11,6 +11,7 @@ pub mod crc;
 pub mod endian;
 pub mod list;
 pub mod magic;
+pub mod pack;
 pub mod strings;
 
 pub use chunk_id::*;
@@ -19,4 +20,5 @@ pub use crc::*;
 pub use endian::*;
 pub use list::*;
 pub use magic::*;
+pub use pack::*;
 pub use strings::*;

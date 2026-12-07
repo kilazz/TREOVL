@@ -108,7 +108,7 @@ fn actor_clips(
         .filter(|key| !key.is_empty())
         .unwrap_or_else(|| normalize_asset_tag(&character.name));
     let body = identity_asset
-        .and_then(|asset| std::fs::read(&asset.chunk_path).ok())
+        .and_then(|asset| library.read_asset(asset))
         .and_then(|bytes| parse_animation_clip(&bytes).ok())
         .or_else(|| {
             library
@@ -122,7 +122,7 @@ fn actor_clips(
                 })
                 .take(12)
                 .find_map(|asset| {
-                    let bytes = std::fs::read(&asset.chunk_path).ok()?;
+                    let bytes = library.read_asset(asset)?;
                     parse_animation_clip(&bytes).ok()
                 })
         });
@@ -213,7 +213,7 @@ pub(crate) fn assemble_actor_parts(
         let Some(asset) = app.asset_library.resolve(&binding.part_name, None) else {
             continue;
         };
-        let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+        let Some(bytes) = app.asset_library.read_asset(asset) else {
             continue;
         };
         let asset_project = asset
@@ -328,7 +328,15 @@ impl App {
         let deps = parse_omp_dependencies(&bytes);
         let parent = omp_path.parent().unwrap_or(std::path::Path::new("."));
         let grandparent = parent.parent().unwrap_or(parent);
-        let whole_game = grandparent.join("Extract");
+        // The map sits under <game>/Maps/<domain>/..., so the game root is the
+        // first ancestor that holds the packed Resources or the unpacked
+        // Extract, not simply the grandparent of the map.
+        let game_root = omp_path
+            .ancestors()
+            .find(|dir| dir.join("Resources").is_dir() || dir.join("Extract").is_dir())
+            .map(|dir| dir.to_path_buf())
+            .unwrap_or_else(|| grandparent.to_path_buf());
+        let whole_game = game_root.join("Extract");
         let _ = std::fs::create_dir_all(out_root);
         crate::actions::level_ops::level_log(&format!("DEPS {}", deps.len()));
         let mut unpacked = 0usize;
@@ -350,7 +358,7 @@ impl App {
             let dirs = [
                 parent.to_path_buf(),
                 grandparent.to_path_buf(),
-                grandparent.join("Resources"),
+                game_root.join("Resources"),
                 whole_game.clone(),
                 self.project_dir.clone().unwrap_or_default(),
             ];
@@ -897,6 +905,7 @@ impl App {
                 }
             }
             GuiAction::ScanAssetLibrary { .. }
+            | GuiAction::ScanAssetPacks { .. }
             | GuiAction::ScanUnpackedFolder { .. }
             | GuiAction::ScanEffects { .. }
             | GuiAction::LoadEffects { .. }
@@ -987,6 +996,26 @@ mod tests {
         assert!((offset.length() - 1.0).abs() < 1e-5);
     }
 
+    /// FaceFX clip dumps are written by the external FaceFX dump pipeline;
+    /// without them no face clip can be discovered.
+    fn has_facefx_dumps(character: &treovl_core::engine::project::CharacterInfo) -> bool {
+        let dir = Path::new(&character.source_file)
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .map(|dir| dir.join("edit/facefx"));
+        dir.is_some_and(|dir| {
+            std::fs::read_dir(dir).ok().is_some_and(|entries| {
+                entries.flatten().any(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(".facefx.json")
+                })
+            })
+        })
+    }
+
     #[test]
     fn maps_absolute_chunk_to_data_relative() {
         let project = Path::new(r"E:\Games\Overlord\Extract\TestProject");
@@ -1030,7 +1059,9 @@ mod tests {
         };
         let (body, face) = super::actor_clips(&library, character, Some(entry));
         let body = body.expect("named body clip");
-        if let Some(face_name) = entry.face.as_deref() {
+        if let Some(face_name) = entry.face.as_deref()
+            && has_facefx_dumps(character)
+        {
             let face = face.expect("named FaceFX clip");
             assert_eq!(
                 normalize_asset_tag(&face.name),
@@ -1061,6 +1092,8 @@ mod tests {
         };
         let (body, face) = super::actor_clips(&library, character, None);
         assert!(body.is_some(), "no body animation discovered");
-        assert!(face.is_some(), "no FaceFX clip discovered");
+        if has_facefx_dumps(character) {
+            assert!(face.is_some(), "no FaceFX clip discovered");
+        }
     }
 }

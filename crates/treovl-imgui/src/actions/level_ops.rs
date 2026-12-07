@@ -285,13 +285,14 @@ fn vfx_parts(
     inst: &treovl_core::engine::assets::world::map::MapInstance,
     path: &std::path::Path,
     label: &str,
+    library: &treovl_core::engine::project::AssetLibrary,
 ) -> Vec<crate::scene::LevelPart> {
     use std::sync::Arc;
     use treovl_core::engine::assets::vfx::export_vfx_to_json;
     use treovl_core::engine::math::{Vector2, Vector3, Vector4};
     use treovl_core::engine::project::types::RenderSubmesh;
 
-    let Ok(bytes) = std::fs::read(path) else {
+    let Some(bytes) = library.read_path(path) else {
         return Vec::new();
     };
     let Ok(text) = export_vfx_to_json(&bytes) else {
@@ -883,21 +884,39 @@ fn terrain_part(
     } else {
         geom.water_basins()
     };
+    // Interpolated per-cell data for the screen-space atlas lookup:
+    // x main tile, y cliff tile, z side slot, w ground flag.
+    let side_index = |weights: u8| -> u8 {
+        let mut best = weights & 3;
+        let mut slot = 0u8;
+        for s in 1..4u8 {
+            let weight = (weights >> (s * 2)) & 3;
+            if weight > best {
+                best = weight;
+                slot = s;
+            }
+        }
+        slot
+    };
+    let cell_weights: Vec<Vector4> = (0..count)
+        .map(|index| Vector4 {
+            x: (geom.colors[index][0] * 15.0).round(),
+            y: 0.0,
+            z: side_index(geom.side_weights[index]) as f32,
+            w: if geom.cell_flags[index] & 2 != 0 {
+                1.0
+            } else {
+                0.0
+            },
+        })
+        .collect();
     let mesh = RenderSubmesh {
         name: "Terrain".into(),
         rest_positions,
         rest_normals,
         rest_tangents: tangents,
         joints: vec![[0; 4]; count],
-        weights: vec![
-            Vector4 {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            };
-            count
-        ],
+        weights: cell_weights,
         bones: Vec::new(),
         indices: geom.indices,
         uvs,
@@ -1131,6 +1150,16 @@ impl App {
                     (extract_all_cutscenes(&bytes), extract_quest_logic(&bytes))
                 };
                 let cameras = treovl_core::engine::assets::world::map::parse_map_cameras(&bytes);
+                let camera_markers: Vec<([f32; 3], [f32; 3])> = cameras
+                    .iter()
+                    .filter(|camera| camera.has_transform)
+                    .map(|camera| {
+                        (
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            [camera.forward.x, camera.forward.y, camera.forward.z],
+                        )
+                    })
+                    .collect();
                 let logic_counts = (cutscenes.len(), quests.len());
                 let clip_bindings =
                     treovl_core::engine::assets::world::map::collect_actor_clip_bindings(
@@ -1306,7 +1335,7 @@ impl App {
                             let cached = preset_cache.entry(environment_id).or_insert_with(|| {
                                 let path =
                                     template_catalog.environment_presets.get(&environment_id)?;
-                                let bytes = std::fs::read(path).ok()?;
+                                let bytes = self.asset_library.read_path(path)?;
                                 let (type_id, fields) =
                                     treovl_core::engine::assets::parse_typed_container(&bytes)
                                         .ok()?;
@@ -1521,9 +1550,15 @@ impl App {
                     // whose model link replaces the template's default model.
                     // The default part always shows the template model; the
                     // state parts are preloaded below and toggled live.
-                    let template_model = inst
-                        .template_id
-                        .and_then(|id| template_catalog.global_meshes.get(&id).cloned());
+                    // Structures default to state 0, like TowerHeart's
+                    // view_state 0: their template model is often a stand-in.
+                    let template_model = template_record
+                        .and_then(|record| record.model_of_state(Some(0)))
+                        .and_then(|chunk| template_catalog.mesh_of_model(chunk).cloned())
+                        .or_else(|| {
+                            inst.template_id
+                                .and_then(|id| template_catalog.global_meshes.get(&id).cloned())
+                        });
                     let scale = template_record
                         .map(|record| {
                             treovl_core::engine::assets::world::map::placement::instance_scale(
@@ -1611,9 +1646,9 @@ impl App {
                     let resolved_path_hint = resolved_path.clone();
                     let mut used_locator_model = false;
                     let (mesh_bytes, stem) = if let Some(path) = resolved_path {
-                        match std::fs::read(&path) {
-                            Ok(b) => (b, stem_for_path(&path)),
-                            Err(_) => {
+                        match self.asset_library.read_path(&path) {
+                            Some(b) => (b, stem_for_path(&path)),
+                            None => {
                                 missing += 1;
                                 placeholders += 1;
                                 parts.push(marker_placeholder(inst, template_label, template_kind));
@@ -1641,13 +1676,13 @@ impl App {
                     } else if let Some((path, model_stem)) =
                         locator_model(inst, &self.asset_library)
                     {
-                        match std::fs::read(&path) {
-                            Ok(b) => {
+                        match self.asset_library.read_path(&path) {
+                            Some(b) => {
                                 locator_models += 1;
                                 used_locator_model = true;
                                 (b, model_stem)
                             }
-                            Err(_) => {
+                            None => {
                                 missing += 1;
                                 placeholders += 1;
                                 parts.push(marker_placeholder(inst, template_label, template_kind));
@@ -1657,9 +1692,9 @@ impl App {
                     } else if let Some((dep, object)) = inst.template_ref
                         && let Some(path) = template_lookup.get(&(dep, object))
                     {
-                        match std::fs::read(path) {
-                            Ok(b) => (b, stem_for_path(path)),
-                            Err(_) => {
+                        match self.asset_library.read_path(path) {
+                            Some(b) => (b, stem_for_path(path)),
+                            None => {
                                 missing += 1;
                                 placeholders += 1;
                                 parts.push(marker_placeholder(inst, template_label, template_kind));
@@ -1670,7 +1705,12 @@ impl App {
                         && let Some((dep, object)) = inst.template_ref
                         && let Some(path) = template_asset_paths.get(&(dep, object))
                     {
-                        let emitted = vfx_parts(inst, path, template_label.unwrap_or("vfx"));
+                        let emitted = vfx_parts(
+                            inst,
+                            path,
+                            template_label.unwrap_or("vfx"),
+                            &self.asset_library,
+                        );
                         if emitted.is_empty() {
                             placeholders += 1;
                             parts.push(marker_placeholder(inst, template_label, template_kind));
@@ -1793,7 +1833,7 @@ impl App {
                             let Some(mesh_path) = template_catalog.mesh_of_model(model) else {
                                 continue;
                             };
-                            let Ok(state_bytes) = std::fs::read(mesh_path) else {
+                            let Some(state_bytes) = self.asset_library.read_path(mesh_path) else {
                                 continue;
                             };
                             let state_stem = stem_for_path(mesh_path);
@@ -1904,6 +1944,36 @@ impl App {
                     }
                 }
                 self.selected_level_part = None;
+                // The map's own camera shot is used only when it looks at the
+                // level; a downward editor leftover falls back to framing.
+                let level_center = {
+                    let mut min = [f32::INFINITY; 3];
+                    let mut max = [f32::NEG_INFINITY; 3];
+                    for inst in &instances {
+                        for axis in 0..3 {
+                            min[axis] = min[axis].min(inst.position[axis]);
+                            max[axis] = max[axis].max(inst.position[axis]);
+                        }
+                    }
+                    if min[0].is_finite() {
+                        [
+                            (min[0] + max[0]) * 0.5,
+                            (min[1] + max[1]) * 0.5,
+                            (min[2] + max[2]) * 0.5,
+                        ]
+                    } else {
+                        [0.0; 3]
+                    }
+                };
+                let camera_shot = omp_pkg
+                    .as_ref()
+                    .and_then(|pkg| pkg.camera_shot.as_ref())
+                    .filter(|camera| {
+                        let dot = (level_center[0] - camera.position[0]) * camera.forward[0]
+                            + (level_center[1] - camera.position[1]) * camera.forward[1]
+                            + (level_center[2] - camera.position[2]) * camera.forward[2];
+                        dot > 0.0
+                    });
                 if let Some(s) = self.scene.as_mut() {
                     s.set_level_parts(parts);
                     s.set_stage_available(stage_available);
@@ -1911,10 +1981,8 @@ impl App {
                     s.set_level_lights(lights);
                     s.set_level_environment(level_environment);
                     s.set_level_zones(zones);
-                    // The map's own camera shot (items 22..24) is the view the
-                    // maker picked; framing by bounds stays the fallback.
-                    if let Some(camera) = omp_pkg.as_ref().and_then(|pkg| pkg.camera_shot.as_ref())
-                    {
+                    s.set_level_cameras(camera_markers);
+                    if let Some(camera) = camera_shot {
                         s.look_through_camera(camera.position, camera.forward);
                     }
                 }

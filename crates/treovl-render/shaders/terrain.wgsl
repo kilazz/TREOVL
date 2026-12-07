@@ -61,6 +61,9 @@ var s_diffuse: sampler;
 var t_normal: texture_2d<f32>;
 @group(1) @binding(3)
 var s_normal: sampler;
+// Atlas of the terrain texture set, bound in place of the unused mask slot.
+@group(1) @binding(4)
+var t_atlas: texture_2d<f32>;
 
 // Terrain uses the mesh pipeline layout; only the projected-lightmap inputs
 // are declared here. Group 2 also carries AO/env/point-shadow bindings which
@@ -77,6 +80,9 @@ var t_lightmap: texture_2d<f32>;
 var s_lightmap: sampler;
 @group(3) @binding(2)
 var<storage, read> tile_debug: array<u32>;
+// 2x2 atlas of the B1..B4 cliff diffuse textures.
+@group(3) @binding(3)
+var t_side: texture_2d<f32>;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -92,6 +98,7 @@ struct VertexOutput {
     @location(0) world_normal: vec3<f32>,
     @location(1) tex_coords: vec2<f32>,
     @location(2) world_pos: vec3<f32>,
+    @location(3) cell: vec4<f32>,
     @location(6) @interpolate(flat) vertex_index: u32,
 };
 
@@ -109,6 +116,8 @@ fn vs_terrain(
     out.world_normal = normalize(world_norm + vec3<f32>(0.0001, 0.0, 0.0));
     out.tex_coords = model.tex_coords;
     out.world_pos = world_pos;
+    // Interpolated per-cell data: main tile, cliff tile, side slot, ground.
+    out.cell = model.weights;
     out.vertex_index = vidx;
     return out;
 }
@@ -145,7 +154,20 @@ fn fs_terrain(in: VertexOutput) -> FragOut {
         solid.ssr_color = solid.color;
         return solid;
     }
-    let t0 = textureSampleLevel(t_diffuse, s_diffuse, in.tex_coords, 0.0);
+    // Screen-resolution terrain texturing (TowerHeart `terrainCellColour`):
+    // the per-cell tile indices arrive interpolated from the vertices, so the
+    // 4x4 atlas is sampled with world-space UVs instead of the 8 texel/unit
+    // bake. The baked texture stays for the debug views.
+    let ground = clamp(in.cell.w, 0.0, 1.0);
+    let main_tile = u32(round(in.cell.x)) & 15u;
+    let side_slot = u32(round(in.cell.z)) & 3u;
+    let tile_uv = vec2<f32>(f32(main_tile & 3u), f32(main_tile >> 2u));
+    let ground_uv = (tile_uv + fract(in.world_pos.xz / 4.0)) * 0.25;
+    let ground_colour = textureSample(t_atlas, s_diffuse, ground_uv).rgb;
+    let side_uv = (vec2<f32>(f32(side_slot % 2u), f32(side_slot / 2u))
+        + vec2<f32>(fract(in.world_pos.x / 8.0), fract(-in.world_pos.y / 8.0))) * 0.5;
+    let side_colour = textureSample(t_side, s_diffuse, side_uv).rgb;
+    let t0 = vec4<f32>(mix(ground_colour, side_colour, 1.0 - ground), 1.0);
     let n = soil_normal(normalize(in.world_normal), in.tex_coords);
 
     // DL[0] / DL[1] in the shipped pixel shader. The directions and colours

@@ -284,6 +284,10 @@ pub(crate) enum GuiAction {
     ScanAssetLibrary {
         root: std::path::PathBuf,
     },
+    /// Index the game's pack archives instead of an unpacked folder.
+    ScanAssetPacks {
+        root: std::path::PathBuf,
+    },
     /// Scan an explicitly chosen folder of unpacked projects.
     ScanUnpackedFolder {
         root: std::path::PathBuf,

@@ -21,7 +21,7 @@ pub use clips::{
     build_static_facefx_animation_set, discover_body_animations, discover_companion_animations,
     discover_facefx_animations, facefx_curve_name_for_type,
 };
-pub use library::{AssetLibrary, LibraryAsset, LibraryKind};
+pub use library::{AssetBacking, AssetLibrary, LibraryAsset, LibraryKind};
 pub use lights::{LightIndex, LightInfo, LightKind, build_light_index};
 pub use mass_unpack::{MassUnpackSummary, mass_unpack};
 pub use mesh::{build_composite_mesh_assembly, load_mesh_with_smart_texture, mesh_bounds};

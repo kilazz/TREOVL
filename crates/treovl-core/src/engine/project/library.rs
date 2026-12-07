@@ -7,9 +7,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::LazyLock;
 
 use anyhow::Result;
+use parking_lot::Mutex;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
@@ -54,6 +56,7 @@ use super::normalize_asset_tag;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LibraryKind {
     Mesh,
+    Material,
     Animation,
     Texture,
     Shader,
@@ -78,6 +81,8 @@ impl LibraryKind {
             Self::Animation
         } else if n.contains("texture") || n.contains("image") || n.contains("dds") {
             Self::Texture
+        } else if n.contains("material") {
+            Self::Material
         } else if n.contains("shader") || n.contains("pixel") || n.contains("vertex") {
             Self::Shader
         } else if n.contains("script") || n.contains("lua") || n.contains("logic") {
@@ -92,6 +97,7 @@ impl LibraryKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Mesh => "Mesh",
+            Self::Material => "Material",
             Self::Animation => "Animation",
             Self::Texture => "Texture",
             Self::Shader => "Shader",
@@ -110,7 +116,7 @@ impl LibraryKind {
     fn priority(self) -> u8 {
         match self {
             Self::Mesh => 5,
-            Self::Animation | Self::Texture | Self::Shader | Self::Vfx => 4,
+            Self::Material | Self::Animation | Self::Texture | Self::Shader | Self::Vfx => 4,
             Self::Script | Self::Font | Self::Quest | Self::Level | Self::Localization => 3,
             Self::Voice | Self::System => 2,
             Self::Other => 1,
@@ -118,7 +124,21 @@ impl LibraryKind {
     }
 }
 
-/// One indexed asset. `chunk_path` is the file to read for this asset.
+/// Where an asset's bytes live.
+#[derive(Debug, Clone, Default)]
+pub enum AssetBacking {
+    /// An unpacked chunk file at `LibraryAsset::chunk_path`.
+    #[default]
+    File,
+    /// A leaf record of a pack archive, read on demand.
+    Pack {
+        archive_path: PathBuf,
+        record: treovl_base::format::PackRecord,
+    },
+}
+
+/// One indexed asset. `chunk_path` is the file to read for this asset, or a
+/// stable virtual path for a record inside a pack (see [`AssetBacking`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryAsset {
     pub identity: String,
@@ -135,6 +155,20 @@ pub struct LibraryAsset {
     pub source: String,
     pub chunk_index: Option<u32>,
     pub chunk_id: Option<u32>,
+    /// File or pack record holding the bytes.
+    #[serde(skip, default)]
+    pub backing: AssetBacking,
+}
+
+impl LibraryAsset {
+    /// Virtual chunk path of a record inside a pack: unique, and resolvable
+    /// back to the asset through [`AssetLibrary::asset_for_path`].
+    pub fn pack_chunk_path(
+        archive_path: &Path,
+        record: &treovl_base::format::PackRecord,
+    ) -> PathBuf {
+        archive_path.join(record.path_text())
+    }
 }
 
 /// Every template-derived index of an installation, built in one pass over
@@ -194,7 +228,19 @@ pub struct AssetLibrary {
     /// Exact chunk path -> asset index, for recovering an engine tag from a
     /// chunk file selected by OMP instance id or template reference.
     by_path: HashMap<PathBuf, usize>,
+    /// Recently opened pack archives of a pack-backed library.
+    pack_cache: Arc<Mutex<PackCache>>,
 }
+
+/// Small LRU of open pack archives: a pack is one file of up to ~60 MB and is
+/// kept only while assets of it are being read.
+#[derive(Debug, Default)]
+struct PackCache {
+    archives: HashMap<PathBuf, Arc<treovl_base::format::PackArchive>>,
+    order: std::collections::VecDeque<PathBuf>,
+}
+
+const PACK_CACHE_LIMIT: usize = 8;
 
 fn chunk_numbers(name: &str) -> Option<(u32, u32)> {
     let stem = Path::new(name).file_stem()?.to_string_lossy();
@@ -308,6 +354,7 @@ impl AssetLibrary {
                     source: string("source"),
                     chunk_index,
                     chunk_id,
+                    backing: AssetBacking::File,
                 });
             }
 
@@ -341,6 +388,7 @@ impl AssetLibrary {
                             source: "workbook".into(),
                             chunk_index: None,
                             chunk_id: None,
+                            backing: AssetBacking::File,
                         });
                         lib.localization.extend(rows);
                     }
@@ -390,6 +438,7 @@ impl AssetLibrary {
                     source: "root".into(),
                     chunk_index: None,
                     chunk_id: None,
+                    backing: AssetBacking::File,
                 });
             }
         }
@@ -467,6 +516,7 @@ impl AssetLibrary {
                     source: "root".into(),
                     chunk_index: None,
                     chunk_id: None,
+                    backing: AssetBacking::File,
                 });
             }
         }
@@ -505,6 +555,7 @@ impl AssetLibrary {
                     source: "map".into(),
                     chunk_index: None,
                     chunk_id: None,
+                    backing: AssetBacking::File,
                 });
             }
         }
@@ -515,6 +566,114 @@ impl AssetLibrary {
     /// Scan the standard `<game>/Extract` folder.
     pub fn scan(game_root: &Path) -> Result<Self> {
         Self::scan_unpacked(&Self::extract_root(game_root))
+    }
+
+    /// Index the game's pack archives (`<game>/Resources/*.prp` and the
+    /// Expansion packs) without unpacking anything to disk.
+    ///
+    /// This is the TowerHeart way of reading an installation: records are
+    /// named from their own identity fields and bytes are read from the pack
+    /// on demand. Smart-asset metadata that only exists in an unpacked
+    /// workspace (edit/ JSON, named_map.json, character assembly) is not
+    /// available in this mode.
+    pub fn scan_packs(game_root: &Path) -> Result<Self> {
+        let mut library = Self {
+            root: game_root.to_path_buf(),
+            ..Self::default()
+        };
+        let mut packs: Vec<PathBuf> = Vec::new();
+        let resources = game_root.join("Resources");
+        if resources.is_dir() {
+            for entry in std::fs::read_dir(&resources)?.flatten() {
+                let path = entry.path();
+                if matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("prp") | Some("rpk") | Some("psp")
+                ) {
+                    packs.push(path);
+                }
+            }
+        }
+        // Expansion packs ship under <game>/Expansion/<pack>/Resources.
+        let expansion = game_root.join("Expansion");
+        if expansion.is_dir() {
+            for entry in walkdir::WalkDir::new(&expansion)
+                .max_depth(4)
+                .into_iter()
+                .flatten()
+            {
+                let path = entry.path();
+                if path.is_file()
+                    && matches!(
+                        path.extension().and_then(|ext| ext.to_str()),
+                        Some("prp") | Some("rpk")
+                    )
+                    && path
+                        .parent()
+                        .and_then(|parent| parent.file_name())
+                        .is_some_and(|name| name == "Resources")
+                {
+                    packs.push(path.to_path_buf());
+                }
+            }
+        }
+        packs.sort();
+        packs.dedup();
+        // Object chunks are the binary source of the character index.
+        let mut objects: Vec<(String, serde_json::Value)> = Vec::new();
+        for pack_path in packs {
+            let Ok(archive) = treovl_base::format::PackArchive::open(&pack_path) else {
+                continue;
+            };
+            let project = pack_path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            for record in archive.records() {
+                let bytes = archive.read(record);
+                let identity = crate::engine::container::identity::record_identity(bytes);
+                let sniffed = crate::engine::assets::sniffer::sniff_asset(bytes, &identity.name);
+                let kind = LibraryKind::from_kind_name(sniffed.kind_name);
+                let display_name = if identity.name.is_empty() {
+                    identity.category.clone()
+                } else {
+                    identity.name.clone()
+                };
+                let chunk_path = LibraryAsset::pack_chunk_path(&pack_path, record);
+                if sniffed.kind == crate::engine::assets::sniffer::AssetKind::Object
+                    && let Ok(text) =
+                        crate::engine::assets::object::export::export_object_to_json(bytes)
+                    && let Ok(value) = serde_json::from_str(&text)
+                {
+                    objects.push((chunk_path.display().to_string(), value));
+                }
+                library.insert(LibraryAsset {
+                    identity: identity.key.clone(),
+                    display_name,
+                    kind,
+                    project: project.clone(),
+                    chunk: record.path_text(),
+                    chunk_path,
+                    leaf_path: record.path_text(),
+                    key: identity.key,
+                    category: identity.category,
+                    source: "pack".into(),
+                    chunk_index: None,
+                    chunk_id: Some(record.id()),
+                    backing: AssetBacking::Pack {
+                        archive_path: pack_path.clone(),
+                        record: record.clone(),
+                    },
+                });
+            }
+        }
+        library.characters = super::characters::character_index_from_objects(
+            objects,
+            std::iter::empty(),
+            std::iter::empty(),
+        )
+        .characters;
+        Ok(library)
     }
 
     fn insert(&mut self, asset: LibraryAsset) {
@@ -569,6 +728,47 @@ impl AssetLibrary {
 
     pub fn asset_for_path(&self, path: &Path) -> Option<&LibraryAsset> {
         self.by_path.get(path).and_then(|i| self.assets.get(*i))
+    }
+
+    /// Opens (or reuses) a pack archive of a pack-backed library.
+    fn open_pack(&self, path: &Path) -> Option<Arc<treovl_base::format::PackArchive>> {
+        let mut cache = self.pack_cache.lock();
+        if let Some(archive) = cache.archives.get(path) {
+            return Some(archive.clone());
+        }
+        let archive = Arc::new(treovl_base::format::PackArchive::open(path).ok()?);
+        while cache.order.len() >= PACK_CACHE_LIMIT {
+            let Some(oldest) = cache.order.pop_front() else {
+                break;
+            };
+            cache.archives.remove(&oldest);
+        }
+        cache.order.push_back(path.to_path_buf());
+        cache.archives.insert(path.to_path_buf(), archive.clone());
+        Some(archive)
+    }
+
+    /// Bytes of one asset: from its chunk file or from its pack record.
+    pub fn read_asset(&self, asset: &LibraryAsset) -> Option<Vec<u8>> {
+        match &asset.backing {
+            AssetBacking::File => std::fs::read(&asset.chunk_path).ok(),
+            AssetBacking::Pack {
+                archive_path,
+                record,
+            } => {
+                let archive = self.open_pack(archive_path)?;
+                Some(archive.read(record).to_vec())
+            }
+        }
+    }
+
+    /// Bytes at a chunk path: an indexed asset (file or pack record) or a
+    /// plain file outside the library.
+    pub fn read_path(&self, path: &Path) -> Option<Vec<u8>> {
+        match self.asset_for_path(path) {
+            Some(asset) => self.read_asset(asset),
+            None => std::fs::read(path).ok(),
+        }
     }
 
     /// Resolve a mesh reference by name or by the chunk ids decoded from OMP.
@@ -720,7 +920,7 @@ impl AssetLibrary {
             }
         }
         for asset in &self.assets {
-            let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+            let Some(bytes) = self.read_asset(asset) else {
                 continue;
             };
             if let Ok((type_id, fields)) = parse_typed_container(&bytes) {
@@ -769,7 +969,7 @@ impl AssetLibrary {
                         }
                     }
                     _ if (type_id >> 16) & 0xFF == 0x46 => {
-                        if let Some(record) = parse_template_record(&fields)
+                        if let Some(record) = parse_template_record(type_id, &fields)
                             && record.global_id != 0
                         {
                             catalog.records.entry(record.global_id).or_insert(record);
@@ -1068,7 +1268,7 @@ mod tests {
                 let Some(asset) = lib.resolve(&binding.part_name, None) else {
                     continue;
                 };
-                let Ok(bytes) = std::fs::read(&asset.chunk_path) else {
+                let Some(bytes) = lib.read_asset(asset) else {
                     continue;
                 };
                 if crate::engine::project::load_mesh_with_smart_texture(
@@ -1141,6 +1341,7 @@ mod tests {
             source: String::new(),
             chunk_index: Some(5),
             chunk_id: Some(10),
+            backing: AssetBacking::File,
         });
         assert_eq!(
             lib.resolve("foo bar", None).map(|a| a.project.as_str()),
