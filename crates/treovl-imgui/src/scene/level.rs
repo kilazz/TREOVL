@@ -360,7 +360,7 @@ impl SceneRenderer {
             for y in [bounds[0][1], bounds[1][1]] {
                 for z in [bounds[0][2], bounds[1][2]] {
                     // Bounds are baked Z-up; the camera lives in Y-up.
-                    let corner = glam::Vec3::new(x, -z, y);
+                    let corner = treovl_core::engine::math::dx9_to_world(glam::Vec3::new(x, y, z));
                     min = min.min(corner);
                     max = max.max(corner);
                 }
@@ -439,7 +439,8 @@ impl SceneRenderer {
             for x in [part.bounds[0][0], part.bounds[1][0]] {
                 for y in [part.bounds[0][1], part.bounds[1][1]] {
                     for z in [part.bounds[0][2], part.bounds[1][2]] {
-                        let corner = glam::Vec3::new(x, -z, y);
+                        let corner =
+                            treovl_core::engine::math::dx9_to_world(glam::Vec3::new(x, y, z));
                         min = min.min(corner);
                         max = max.max(corner);
                     }

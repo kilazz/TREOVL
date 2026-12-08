@@ -292,8 +292,8 @@ impl LevelPart {
         }
         if min.is_finite() {
             // Inverse of the shader's (x, -z, y) for both AABB corners.
-            let a = glam::Vec3::new(min.x, -min.z, min.y);
-            let b = glam::Vec3::new(max.x, -max.z, max.y);
+            let a = treovl_core::engine::math::world_to_dx9(min);
+            let b = treovl_core::engine::math::world_to_dx9(max);
             let baked_min = a.min(b);
             let baked_max = a.max(b);
             self.bounds = [
@@ -1703,15 +1703,25 @@ mod bounds_tests {
         );
         assert_eq!(part.bounds, [[0.0, 0.0, 0.0], [1.0, 2.0, 4.0]]);
         part.translate([0.0, 5.0, 0.0]);
-        // The box is stored in baked Z-up space: a final-space Y move shows up
-        // in baked Z, and baked Y is the negated final Z (-4..0 -> -2..0).
+        // The box is stored in baked Z-up space. On screen it now spans
+        // x 0..1, y 1..5, z 0..2, and the inverse of (x, -z, y) is (x, z, -y):
+        // baked Y keeps the screen Z (0..2) and baked Z is the negated screen
+        // Y (-5..-1).
         let [min, max] = part.bounds;
-        assert!((min[2] - 1.0).abs() < 1e-5, "{:?}", part.bounds);
-        assert!((max[2] - 5.0).abs() < 1e-5, "{:?}", part.bounds);
-        assert!((min[1] + 2.0).abs() < 1e-5, "{:?}", part.bounds);
-        assert!((max[1] - 0.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((min[2] + 5.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((max[2] + 1.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((min[1] - 0.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((max[1] - 2.0).abs() < 1e-5, "{:?}", part.bounds);
         assert!((min[0] - 0.0).abs() < 1e-5, "{:?}", part.bounds);
         assert!((max[0] - 1.0).abs() < 1e-5, "{:?}", part.bounds);
         assert!((part.position[1] - 5.0).abs() < 1e-5);
+        // Round trip: the stored bounds converted back to world space must
+        // still cover the placed box, or frustum culling rejects it.
+        let a = treovl_core::engine::math::dx9_to_world(glam::Vec3::from_array(min));
+        let b = treovl_core::engine::math::dx9_to_world(glam::Vec3::from_array(max));
+        let world_min = a.min(b);
+        let world_max = a.max(b);
+        assert!(world_min.x <= 0.0 && world_min.y <= 1.0 && world_min.z <= 0.0);
+        assert!(world_max.x >= 1.0 && world_max.y >= 5.0 && world_max.z >= 2.0);
     }
 }

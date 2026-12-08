@@ -13,6 +13,12 @@ pub fn dx9_to_world(v: Vec3) -> Vec3 {
     Vec3::new(v.x, -v.z, v.y)
 }
 
+/// Inverse of [`dx9_to_world`]: world space back to the mesh chunks' Z-up space.
+#[inline]
+pub fn world_to_dx9(v: Vec3) -> Vec3 {
+    Vec3::new(v.x, v.z, -v.y)
+}
+
 /// Rotates a world space position according to the viewport's up axis setting.
 #[inline]
 pub fn apply_up_axis(v: Vec3, up_axis: u32) -> Vec3 {
@@ -216,7 +222,7 @@ mod tests {
         assert_eq!(world, Vec3::new(1.0, -3.0, 2.0));
 
         // The inverse of the conversion is (x, z, -y).
-        assert_eq!(Vec3::new(world.x, world.z, -world.y), mesh);
+        assert_eq!(world_to_dx9(world), mesh);
     }
 
     #[test]
