@@ -115,6 +115,18 @@ fn draw_viewport_overlays(
                 "upload {:.1} ms  render {:.1} ms",
                 stats.upload_ms, stats.render_ms
             ));
+            if stats.vb_probe_valid {
+                let p = stats.vb_probe;
+                lines.push(format!(
+                    "[VB] inst={} tri={} idx=({},{},{}) slot={} exp=({:.2},{:.2},{:.2}) v0=({},{},{}) bary=({:.3},{:.3},{:.3}) total={:.3e} lam=({:.3e},{:.3e},{:.3e})",
+                    p[0], p[1], p[2], p[3], p[4], p[14],
+                    f32::from_bits(p[5]), f32::from_bits(p[6]), f32::from_bits(p[7]),
+                    p[8], p[9], p[10],
+                    f32::from_bits(p[16]), f32::from_bits(p[17]), f32::from_bits(p[18]),
+                    f32::from_bits(p[15]),
+                    f32::from_bits(p[19]), f32::from_bits(p[20]), f32::from_bits(p[21])
+                ));
+            }
         }
         let dl = ui.get_window_draw_list();
         // Bottom-left, clear of the vertical tool shelf.

@@ -300,6 +300,22 @@ impl WgpuRenderer {
                 .iter()
                 .any(|dc| dc.terrain && dc.visible && !dc.blend)
             {
+                // One-shot diagnostic of the terrain bindings the resolve
+                // gets; printed on the first VB terrain frame only.
+                static TERRAIN_BINDINGS_LOGGED: std::sync::atomic::AtomicBool =
+                    std::sync::atomic::AtomicBool::new(false);
+                if !TERRAIN_BINDINGS_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    let line = format!(
+                        "VB terrain bindings: lightmap_group={} tile_buffer={} atlas_group={}",
+                        self.terrain_lightmap_bind_group.is_some(),
+                        self.terrain_tile_debug_buffer.is_some(),
+                        self.terrain_bind_group.is_some(),
+                    );
+                    crate::debug_log("terrain", "info", &line);
+                    // The GUI does not capture stderr: leave it on disk too.
+                    let _ =
+                        std::fs::write(std::env::temp_dir().join("treovl_vb_terrain.log"), &line);
+                }
                 render_pass.set_pipeline(&self.pipelines.vb_terrain_pipeline);
                 render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
                 render_pass.set_bind_group(1, resolve, &[]);
@@ -1353,6 +1369,23 @@ impl WgpuRenderer {
             );
         }
 
+        if self.vb_terrain_debug.is_none() {
+            self.vb_terrain_debug = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("VB Terrain Debug"),
+                // Twenty-four u32 probe values.
+                size: 96,
+                usage: wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_SRC
+                    | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        // The probe lock is reset every frame.
+        self.queue.write_buffer(
+            self.vb_terrain_debug.as_ref().expect("terrain debug"),
+            0,
+            &[0u8; 96],
+        );
         let resolve = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Visibility Resolve Bind Group"),
             layout: &self.pipelines.vb_resolve_layout,
@@ -1394,6 +1427,18 @@ impl WgpuRenderer {
                         .as_ref()
                         .expect("instance buffer")
                         .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: self
+                        .vb_terrain_debug
+                        .as_ref()
+                        .expect("terrain debug")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: positions.as_entire_binding(),
                 },
             ],
         });

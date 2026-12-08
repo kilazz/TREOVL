@@ -49,6 +49,12 @@ var<storage, read> indices: array<u32>;
 // Per instance: x material slot, y cutout flag, z is-terrain flag.
 @group(1) @binding(3)
 var<storage, read> draws: array<vec4<u32>>;
+// One-shot numeric debug written at the centre pixel.
+@group(1) @binding(5)
+var<storage, read_write> debug_out: array<atomic<u32>>;
+// Expanded ID positions (three f32 per index-order vertex).
+@group(1) @binding(6)
+var<storage, read> id_positions: array<f32>;
 @group(1) @binding(4)
 var<storage, read> instances: array<vec4<f32>>;
 
@@ -225,12 +231,17 @@ fn fs_terrain(@builtin(position) frag: vec4<f32>) -> FragOut {
         + vertex_cell(v2) * lambda.z;
     let normal_raw = vertex_normal(v0) * lambda.x + vertex_normal(v1) * lambda.y
         + vertex_normal(v2) * lambda.z;
-    let world_pos = (m * vec4<f32>(
-        base_pos(v0) * lambda.x + base_pos(v1) * lambda.y + base_pos(v2) * lambda.z,
-        1.0,
-    )).xyz;
+    // Terrain vertices are baked in world space: the forward terrain shader
+    // never applies the instance matrix (it can carry a placement scale that
+    // would blow the shading coordinates up). The barycentrics still come from
+    // the instance-projected clip positions above.
+    let world_pos = base_pos(v0) * lambda.x + base_pos(v1) * lambda.y
+        + base_pos(v2) * lambda.z;
 
-    let n = soil_normal(normalize(normal_raw), uv);
+    let n = soil_normal(
+        normalize(vec3<f32>(normal_raw.x, -normal_raw.z, normal_raw.y) + vec3<f32>(0.0001, 0.0, 0.0)),
+        uv,
+    );
     let ground = clamp(cell.w, 0.0, 1.0);
     let authored_mask = textureSampleLevel(t_lightmap, s_lightmap, uv, 0.0).r;
     let has_mask = scene.mask_debug1.z > 0.5;
@@ -247,7 +258,11 @@ fn fs_terrain(@builtin(position) frag: vec4<f32>) -> FragOut {
     let dl0 = saturate(dot(n, key_dir)) * scene.light0_color.rgb;
     let dl1 = saturate(dot(n, fill_dir)) * scene.light1_color.rgb;
 
-    let centred = uv - vec2<f32>(0.5);
+    // The lightmap is stored on the same grid as the terrain, so the world
+    // position (not the raw vertex UV, which is in arbitrary units) is the
+    // usable base. The editor sliders still apply on top.
+    let lm_base = world_pos.xz / max(scene.terrain_grid.xy, vec2<f32>(1.0));
+    let centred = lm_base - vec2<f32>(0.5);
     let angle = scene.lightmap_extra.x;
     let rotated = vec2<f32>(
         centred.x * cos(angle) - centred.y * sin(angle),
@@ -263,6 +278,86 @@ fn fs_terrain(@builtin(position) frag: vec4<f32>) -> FragOut {
         lm = 1.0 - lm;
     }
     let t13 = vec3<f32>(scene.lightmap_extra.z + scene.lightmap_extra.y * lm);
+
+    // Raw probe, written by a single fragment: several can pass the depth
+    // test at one pixel, and mixing their values would be meaningless.
+    // Sample a 5x5 grid around the screen centre: a single centre pixel is
+    // often covered by an object instead of terrain, which left the HUD at
+    // zero forever. The atomic lock picks the first valid terrain sample.
+    let dims = vec2<i32>(textureDimensions(id_map));
+    let step = vec2<i32>(max(dims.x / 10, 1), max(dims.y / 10, 1));
+    let rel = pixel - dims / 2;
+    let on_grid = rel.x % step.x == 0 && rel.y % step.y == 0;
+    if (on_grid && abs(rel.x) <= step.x * 2 && abs(rel.y) <= step.y * 2) {
+        if (atomicCompareExchangeWeak(&debug_out[22], 0u, 1u).exchanged) {
+            atomicStore(&debug_out[0], instance);
+            atomicStore(&debug_out[1], triangle);
+            atomicStore(&debug_out[2], v0);
+            atomicStore(&debug_out[3], v1);
+            atomicStore(&debug_out[4], v2);
+            atomicStore(&debug_out[5], bitcast<u32>(id_positions[triangle * 9u]));
+            atomicStore(&debug_out[6], bitcast<u32>(id_positions[triangle * 9u + 1u]));
+            atomicStore(&debug_out[7], bitcast<u32>(id_positions[triangle * 9u + 2u]));
+            atomicStore(&debug_out[8], word(v0, 0u));
+            atomicStore(&debug_out[9], word(v0, 1u));
+            atomicStore(&debug_out[10], word(v0, 2u));
+            atomicStore(&debug_out[11], word(v0, 3u));
+            atomicStore(&debug_out[12], word(v0, 4u));
+            atomicStore(&debug_out[13], word(v0, 5u));
+            atomicStore(&debug_out[14], draws[instance].x);
+            atomicStore(&debug_out[15], bitcast<u32>(weighted.x + weighted.y + weighted.z));
+            atomicStore(&debug_out[16], bitcast<u32>(screen.x));
+            atomicStore(&debug_out[17], bitcast<u32>(screen.y));
+            atomicStore(&debug_out[18], bitcast<u32>(screen.z));
+            atomicStore(&debug_out[19], bitcast<u32>(lambda.x));
+            atomicStore(&debug_out[20], bitcast<u32>(lambda.y));
+            atomicStore(&debug_out[21], bitcast<u32>(lambda.z));
+        }
+    }
+    // Debug views share the forward terrain's Buf slots: 17 albedo, 18
+    // lighting only, 19 (tile, world x, world z). 20..25 are the visibility
+    // buffer's own inputs: ID, barycentrics, UV, lightmap UV, world and slot.
+    let debug_id = u32(scene.cascade.w);
+    if (debug_id >= 17u && debug_id <= 25u) {
+        var colour = vec3<f32>(0.0);
+        if (debug_id == 17u) {
+            colour = t0.rgb;
+        } else if (debug_id == 18u) {
+            colour = vec3<f32>(t13);
+        } else if (debug_id == 19u) {
+            let tile = cell_at(i32(floor(world_pos.x)), i32(floor(world_pos.z))) & 15u;
+            colour = vec3<f32>(
+                f32(tile) / 15.0,
+                fract(world_pos.x * 0.05),
+                fract(world_pos.z * 0.05),
+            );
+        } else if (debug_id == 20u) {
+            colour = vec3<f32>(
+                f32(instance & 255u),
+                f32(triangle & 255u),
+                f32((triangle >> 8u) & 255u),
+            ) / 255.0;
+        } else if (debug_id == 21u) {
+            colour = lambda;
+        } else if (debug_id == 22u) {
+            colour = vec3<f32>(fract(uv), 0.0);
+        } else if (debug_id == 23u) {
+            colour = vec3<f32>(lm_uv, 0.0);
+        } else if (debug_id == 24u) {
+            colour = fract(world_pos * 0.05);
+        } else {
+            colour = vec3<f32>(
+                f32(draws[instance].x & 255u),
+                f32((draws[instance].x >> 8u) & 255u),
+                f32((draws[instance].x >> 16u) & 255u),
+            ) / 255.0;
+        }
+        var dbg: FragOut;
+        dbg.color = vec4<f32>(colour, 1.0);
+        dbg.normal = vec4<f32>(0.5, 0.5, 1.0, 1.0);
+        dbg.ssr_color = dbg.color;
+        return dbg;
+    }
 
     let view_dir = normalize(scene.camera_pos.xyz - world_pos);
     let half_vec = normalize(2.0 * dot(n, key_dir) * -n + key_dir);

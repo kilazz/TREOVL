@@ -993,7 +993,11 @@ mod geometry_palette_tests {
                 crate::compress::MaterialKind::Normal,
                 crate::compress::MaterialKind::Mask,
             ] {
-                eprintln!("uploading {width}x{height} {kind:?}");
+                crate::debug_log(
+                    "textures",
+                    "trace",
+                    &format!("uploading {width}x{height} {kind:?}"),
+                );
                 let _ = renderer.material_texture("size test", kind, width, height, &rgba);
             }
         }
@@ -1325,6 +1329,118 @@ mod geometry_palette_tests {
         );
     }
 
+    /// The expanded ID stream must be exactly the indexed vertices the
+    /// resolve fetches, or triangle IDs and material data diverge.
+    #[test]
+    fn expanded_id_stream_matches_the_index_buffer() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+        let positions = [
+            Vector3 {
+                x: 10.0,
+                y: 20.0,
+                z: 30.0,
+            },
+            Vector3 {
+                x: 11.0,
+                y: 21.0,
+                z: 31.0,
+            },
+            Vector3 {
+                x: 12.0,
+                y: 22.0,
+                z: 32.0,
+            },
+            Vector3 {
+                x: 13.0,
+                y: 23.0,
+                z: 33.0,
+            },
+        ];
+        let normals = [Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        }; 4];
+        let tangents = [Vector4::default(); 4];
+        let uvs = [Vector2::default(); 4];
+        let joints = [[0u16; 4]; 4];
+        let weights = [Vector4::default(); 4];
+        let indices = [0u32, 1, 2, 2, 1, 3];
+        let submesh = crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: false,
+            is_terrain: false,
+            joint_remap: None,
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+            blend: false,
+            water: false,
+            visible: true,
+            cutout: false,
+            colors: &[],
+            transform: glam::Mat4::IDENTITY,
+        };
+        let cam = crate::ViewportCamera::default();
+        renderer.prepared_draw_calls(&[submesh], &[], &cam, false, 1.0, false, true);
+
+        let expanded = read_buffer(
+            &renderer,
+            renderer.id_position_buffer.as_ref().expect("expanded"),
+            indices.len() as u64 * 12,
+        );
+        let vertices = read_buffer(
+            &renderer,
+            renderer.batch_vertex_buffer.as_ref().expect("vertices"),
+            positions.len() as u64 * 96,
+        );
+        let gpu_indices = read_buffer(
+            &renderer,
+            renderer.batch_index_buffer.as_ref().expect("indices"),
+            indices.len() as u64 * 4,
+        );
+        let f32_at = |data: &[u8], offset: usize| {
+            f32::from_le_bytes(data[offset..offset + 4].try_into().unwrap())
+        };
+        for entry in 0..indices.len() {
+            let index =
+                u32::from_le_bytes(gpu_indices[entry * 4..entry * 4 + 4].try_into().unwrap())
+                    as usize;
+            let base = index * 96;
+            let raw = [
+                f32_at(&vertices, base),
+                f32_at(&vertices, base + 4),
+                f32_at(&vertices, base + 8),
+            ];
+            // The expanded stream is stored in the Y-up camera basis.
+            let expected = [raw[0], -raw[2], raw[1]];
+            let got = [
+                f32_at(&expanded, entry * 12),
+                f32_at(&expanded, entry * 12 + 4),
+                f32_at(&expanded, entry * 12 + 8),
+            ];
+            for axis in 0..3 {
+                assert!(
+                    (expected[axis] - got[axis]).abs() < 1e-4,
+                    "entry {entry}: expected {expected:?}, got {got:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn cached_draw_calls_refresh_visibility() {
         use treovl_core::engine::math::{Vector2, Vector3, Vector4};
@@ -1481,6 +1597,12 @@ pub struct RenderStats {
     pub upload_ms: f32,
     /// Milliseconds of the whole render call.
     pub render_ms: f32,
+    /// Visibility-buffer terrain probe at the centre pixel: instance,
+    /// triangle, three vertex indices, expanded position, first vertex words,
+    /// material slot.
+    pub vb_probe: [u32; 24],
+    /// Whether the probe was filled by a visibility-buffer frame.
+    pub vb_probe_valid: bool,
 }
 
 /// Directional lighting, ambient, fog and background of the scene.
@@ -1606,6 +1728,86 @@ pub struct ParticleData {
     pub color: [f32; 4],
     /// World-space half-size.
     pub size: f32,
+}
+
+/// Category/level filter for the renderer diagnostic log.
+///
+/// `TREOVL_DEBUG=terrain,textures,occlusion,draws,...` selects categories;
+/// `TREOVL_DEBUG=all` enables every category. `TREOVL_DEBUG_LEVEL=trace|info|warn`
+/// sets the minimum level (info by default). Parsed once, so a debug session
+/// needs no rebuild and the hot path only does a few string comparisons.
+struct DebugLogConfig {
+    categories: Vec<String>,
+    all: bool,
+    min_level: u8,
+}
+
+static DEBUG_LOG_CONFIG: std::sync::OnceLock<DebugLogConfig> = std::sync::OnceLock::new();
+
+fn debug_config() -> &'static DebugLogConfig {
+    DEBUG_LOG_CONFIG.get_or_init(|| {
+        // Unset means the previous behaviour: every category is logged.
+        // An explicitly set (even empty) value is a real filter.
+        let spec = std::env::var("TREOVL_DEBUG");
+        let categories: Vec<String> = spec
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .map(|part| part.trim().to_ascii_lowercase())
+            .filter(|part| !part.is_empty())
+            .collect();
+        let all = spec.is_err() || categories.iter().any(|part| part == "all");
+        let level = std::env::var("TREOVL_DEBUG_LEVEL").unwrap_or_default();
+        let min_level = match level.trim().to_ascii_lowercase().as_str() {
+            "trace" => 0,
+            "warn" => 2,
+            _ => 1,
+        };
+        DebugLogConfig {
+            categories,
+            all,
+            min_level,
+        }
+    })
+}
+
+fn level_rank(level: &str) -> u8 {
+    match level {
+        "trace" => 0,
+        "warn" => 2,
+        _ => 1,
+    }
+}
+
+/// Writes a categorized, level-tagged line when the env filter allows it.
+pub(crate) fn debug_log(category: &str, level: &str, line: &str) {
+    let config = debug_config();
+    if level_rank(level) < config.min_level {
+        return;
+    }
+    if !config.all && !config.categories.iter().any(|entry| entry == category) {
+        return;
+    }
+    append_debug_log(&format!("[{level}][{category}] {line}"));
+}
+
+/// Appends one diagnostic line to `treovl_debug.log` next to the executable.
+///
+/// The GUI does not capture stderr, so renderer diagnostics go to a file the
+/// user (and the developer) can read after a run.
+pub(crate) fn append_debug_log(line: &str) {
+    use std::io::Write as _;
+    let dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(std::env::temp_dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("treovl_debug.log"))
+    {
+        let _ = writeln!(file, "{line}");
+    }
 }
 
 pub struct SubmeshDrawData<'a> {
@@ -1825,6 +2027,13 @@ pub struct WgpuRenderer {
     occlusion_params: Option<wgpu::Buffer>,
     /// Dimensions uniform of the compute rasterizer.
     vb_raster_dims: Option<wgpu::Buffer>,
+    /// One-shot numeric debug of the terrain resolve (lm_uv, lm, albedo).
+    vb_terrain_debug: Option<wgpu::Buffer>,
+    vb_terrain_debug_logged: bool,
+    /// Last probe values, copied into the stats for the HUD.
+    vb_probe: Option<[u32; 24]>,
+    /// Frame counter of the throttled probe readback.
+    vb_probe_tick: u32,
     /// Average triangle size (pixels) up to which the compute rasterizer is
     /// used; larger draws go through the hardware rasterizer.
     hybrid_threshold: f32,
@@ -2416,6 +2625,10 @@ impl WgpuRenderer {
             occlusion_boxes_capacity: 0,
             occlusion_params: None,
             vb_raster_dims: None,
+            vb_terrain_debug: None,
+            vb_terrain_debug_logged: false,
+            vb_probe: None,
+            vb_probe_tick: 0,
             hybrid_threshold: 4.0,
             id_position_buffer: None,
             id_position_capacity: 0,
@@ -2643,6 +2856,10 @@ impl WgpuRenderer {
             occlusion_boxes_capacity: 0,
             occlusion_params: None,
             vb_raster_dims: None,
+            vb_terrain_debug: None,
+            vb_terrain_debug_logged: false,
+            vb_probe: None,
+            vb_probe_tick: 0,
             hybrid_threshold: 4.0,
             id_position_buffer: None,
             id_position_capacity: 0,

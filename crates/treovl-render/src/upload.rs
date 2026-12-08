@@ -611,7 +611,8 @@ impl WgpuRenderer {
                         size: (cap * std::mem::size_of::<u32>()) as u64,
                         usage: wgpu::BufferUsages::INDEX
                             | wgpu::BufferUsages::STORAGE
-                            | wgpu::BufferUsages::COPY_DST,
+                            | wgpu::BufferUsages::COPY_DST
+                            | wgpu::BufferUsages::COPY_SRC,
                         mapped_at_creation: false,
                     }));
                 self.batch_index_capacity = cap;
@@ -661,7 +662,8 @@ impl WgpuRenderer {
                         size: (cap * std::mem::size_of::<[f32; 3]>()) as u64,
                         usage: wgpu::BufferUsages::VERTEX
                             | wgpu::BufferUsages::STORAGE
-                            | wgpu::BufferUsages::COPY_DST,
+                            | wgpu::BufferUsages::COPY_DST
+                            | wgpu::BufferUsages::COPY_SRC,
                         mapped_at_creation: false,
                     }));
                 self.id_position_capacity = cap;
@@ -984,9 +986,13 @@ impl BindlessTextures {
         if self.diffuse.len() as u32 >= self.capacity {
             if !self.overflow_warned {
                 self.overflow_warned = true;
-                eprintln!(
-                    "TREOVL: bindless material array full ({} slots), reusing the fallback material",
-                    self.capacity
+                crate::debug_log(
+                    "textures",
+                    "warn",
+                    &format!(
+                        "bindless material array full ({} slots), reusing the fallback material",
+                        self.capacity
+                    ),
                 );
             }
             return 0;

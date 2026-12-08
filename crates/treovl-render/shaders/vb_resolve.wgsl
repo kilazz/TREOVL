@@ -327,6 +327,45 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> MeshFragOut {
     }
 
     let world_pos = w0 * lambda.x + w1 * lambda.y + w2 * lambda.z;
+
+    // Visibility-buffer inspection modes, shared with the terrain resolve:
+    // 20 triangle/instance ID, 21 barycentrics, 22 UV, 23 lightmap UV,
+    // 24 world position, 25 material slot. Return before shading so a bad
+    // interpolated input cannot be hidden by the lighting.
+    let debug_id = u32(scene.cascade.w);
+    if (debug_id >= 20u && debug_id <= 25u) {
+        var colour = vec3<f32>(0.0);
+        if (debug_id == 20u) {
+            colour = vec3<f32>(
+                f32(instance & 255u),
+                f32(triangle & 255u),
+                f32((triangle >> 8u) & 255u),
+            ) / 255.0;
+        } else if (debug_id == 21u) {
+            colour = lambda;
+        } else if (debug_id == 22u) {
+            colour = vec3<f32>(fract(uv), 0.0);
+        } else if (debug_id == 23u) {
+            colour = vec3<f32>(
+                fract(world_pos.xz / vec2<f32>(512.0)),
+                0.0,
+            );
+        } else if (debug_id == 24u) {
+            colour = fract(world_pos * 0.05);
+        } else {
+            colour = vec3<f32>(
+                f32(slot & 255u),
+                f32((slot >> 8u) & 255u),
+                f32((slot >> 16u) & 255u),
+            ) / 255.0;
+        }
+        var dbg: MeshFragOut;
+        dbg.color = vec4<f32>(colour, 1.0);
+        dbg.normal = vec4<f32>(0.5, 0.5, 1.0, 1.0);
+        dbg.ssr_color = dbg.color;
+        return dbg;
+    }
+
     let N = normalize(finalize_dir(instance, normal_raw, up_axis));
     let T_raw = normalize(finalize_dir(instance, tangent_raw.xyz, up_axis));
     let T = normalize(T_raw - dot(T_raw, N) * N);

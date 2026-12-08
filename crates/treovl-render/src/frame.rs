@@ -83,6 +83,7 @@ impl WgpuRenderer {
             options.visibility_buffer,
         );
         let upload_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
+        self.dump_draw_calls(&draw_calls, submeshes);
 
         // 4. Record the render pass and read the pixels back.
         let pixels = self.record_and_readback(&setup, &draw_calls, width, height)?;
@@ -128,13 +129,168 @@ impl WgpuRenderer {
             options.visibility_buffer,
         );
         let upload_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
+        self.dump_draw_calls(&draw_calls, submeshes);
         self.record_to_view(&setup, &draw_calls, width, height, target_view);
+        if setup.visibility_buffer {
+            // The readback stalls the GPU, so probe a few times per second.
+            self.vb_probe_tick = self.vb_probe_tick.wrapping_add(1);
+            if self.vb_probe_tick.is_multiple_of(20) {
+                self.log_vb_terrain_debug();
+            }
+        }
         self.last_stats = render_stats(
             submeshes,
             &draw_calls,
             upload_ms,
             frame_start.elapsed().as_secs_f32() * 1000.0,
         );
+        if let Some(probe) = self.vb_probe {
+            self.last_stats.vb_probe = probe;
+            self.last_stats.vb_probe_valid = probe[22] != 0;
+        }
+    }
+
+    /// Throttled readback of the terrain resolve's numeric debug buffer.
+    ///
+    /// The probe is not one-shot: the first sample can land on a pixel with no
+    /// terrain ID, and an empty result must not freeze the HUD forever.
+    fn log_vb_terrain_debug(&mut self) {
+        let Some(source) = self.vb_terrain_debug.clone() else {
+            return;
+        };
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("VB Terrain Debug Readback"),
+            size: 96,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("VB Terrain Debug Readback Encoder"),
+            });
+        encoder.copy_buffer_to_buffer(&source, 0, &readback, 0, 96);
+        self.queue.submit(std::iter::once(encoder.finish()));
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
+        self.device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: None,
+            })
+            .expect("poll");
+        rx.recv().expect("map channel").expect("map");
+        let data = slice.get_mapped_range().expect("mapped range").to_vec();
+        readback.unmap();
+        let word = |i: usize| u32::from_le_bytes(data[i * 4..i * 4 + 4].try_into().unwrap());
+        let mut probe = [0u32; 24];
+        for (slot, value) in probe.iter_mut().enumerate() {
+            *value = word(slot);
+        }
+        self.vb_probe = Some(probe);
+        // Slot 22 is the fragment's lock: zero means no terrain sample was
+        // captured this frame and the HUD must keep the previous values.
+        if probe[22] == 0 {
+            return;
+        }
+        if !self.vb_terrain_debug_logged {
+            self.vb_terrain_debug_logged = true;
+            crate::debug_log(
+                "terrain",
+                "info",
+                &format!(
+                    "VB terrain probe: inst={} tri={} idx=({},{},{}) expanded=({:.2},{:.2},{:.2}) \n                    bary=({:.3},{:.3},{:.3}) total={:.3e} lam=({:.3e},{:.3e},{:.3e}) slot={}",
+                    probe[0],
+                    probe[1],
+                    probe[2],
+                    probe[3],
+                    probe[4],
+                    f32::from_bits(probe[5]),
+                    f32::from_bits(probe[6]),
+                    f32::from_bits(probe[7]),
+                    f32::from_bits(probe[16]),
+                    f32::from_bits(probe[17]),
+                    f32::from_bits(probe[18]),
+                    f32::from_bits(probe[15]),
+                    f32::from_bits(probe[19]),
+                    f32::from_bits(probe[20]),
+                    f32::from_bits(probe[21]),
+                    probe[14],
+                ),
+            );
+        }
+    }
+
+    /// One-shot per-draw diagnostic dump.
+    ///
+    /// Enable with `TREOVL_DEBUG=draws` (or `all`), or `TREOVL_DUMP_DRAWS=1`.
+    /// The dump lists the instance/index range, material and pipeline flags,
+    /// the world bounds and the texture sizes the upload actually produced.
+    fn dump_draw_calls(
+        &self,
+        draw_calls: &[super::PreparedDrawCall],
+        submeshes: &[SubmeshDrawData],
+    ) {
+        static DUMPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let forced = std::env::var_os("TREOVL_DUMP_DRAWS").is_some();
+        // The dump is verbose, so it stays opt-in even when all other log
+        // categories are on by default.
+        let requested = std::env::var("TREOVL_DEBUG")
+            .map(|spec| {
+                spec.split(',').any(|part| {
+                    matches!(part.trim().to_ascii_lowercase().as_str(), "draws" | "all")
+                })
+            })
+            .unwrap_or(false);
+        if !forced && !requested {
+            return;
+        }
+        if DUMPED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        crate::append_debug_log(&format!(
+            "[info][draws] === per-draw dump: {} calls ===",
+            draw_calls.len()
+        ));
+        let tex_size = |tex: Option<&super::TextureData>| {
+            tex.map(|t| format!("{}x{}", t.width, t.height))
+                .unwrap_or_else(|| "-".to_string())
+        };
+        for (i, call) in draw_calls.iter().enumerate() {
+            let sm = &submeshes[call.submesh_idx];
+            crate::append_debug_log(&format!(
+                concat!(
+                    "[info][draws] #{i:04} sub={sub} inst={inst} group={group} mat={mat:#x} ",
+                    "slot={slot} idx=[{first}..{last}) tris={tris} ",
+                    "flags=terrain:{terrain},cutout:{cutout},blend:{blend},water:{water},",
+                    "visible:{visible},cullable:{cullable} ",
+                    "bounds=({bmin:?}..{bmax:?}) tex={tex} normal={normal} mask={mask}"
+                ),
+                i = i,
+                sub = call.submesh_idx,
+                inst = call.instance,
+                group = call.group_kind,
+                mat = call.material,
+                slot = call.material_slot,
+                first = call.index_offset,
+                last = call.index_offset + call.index_count,
+                tris = call.index_count / 3,
+                terrain = call.terrain as u8,
+                cutout = call.cutout as u8,
+                blend = call.blend as u8,
+                water = call.water as u8,
+                visible = call.visible as u8,
+                cullable = call.cullable as u8,
+                bmin = call.bounds_min,
+                bmax = call.bounds_max,
+                tex = tex_size(sm.texture.as_ref()),
+                normal = tex_size(sm.normal_texture.as_ref()),
+                mask = tex_size(sm.mask_texture.as_ref()),
+            ));
+        }
     }
 
     /// Cost of the last rendered frame (draw calls, triangles, timings).
@@ -699,6 +855,22 @@ impl WgpuRenderer {
             }
         }
 
+        // One-shot diagnostic of the inputs the terrain resolve reads.
+        static TERRAIN_INPUTS_LOGGED: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if options.visibility_buffer
+            && !TERRAIN_INPUTS_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            super::debug_log(
+                "terrain",
+                "info",
+                &format!(
+                    "scene terrain_grid={:?} far={}",
+                    options.terrain_grid, options.far_plane
+                ),
+            );
+        }
+
         FrameSetup {
             grid_count,
             skeleton_count,
@@ -753,5 +925,7 @@ fn render_stats(
             .sum(),
         upload_ms,
         render_ms,
+        vb_probe: [0; 24],
+        vb_probe_valid: false,
     }
 }

@@ -120,8 +120,14 @@ pub(crate) fn try_parse_bones(slice: &[u8], min_count: usize) -> Option<Vec<Obje
             aux_id: raw.aux_id,
         })
     };
-    let first_raw: RawObjectBone = bytemuck::pod_read_unaligned(first);
-    valid_bone(&first_raw, count)?;
+    // The leading records of a real skeleton are its root and closest
+    // children, and they are valid. A container whose first record already
+    // fails (animation data, FaceFX lists, effect blobs that share the stride)
+    // is rejected silently instead of producing a wall of warnings.
+    for chunk in slice.as_chunks::<144>().0.iter().take(3) {
+        let raw: RawObjectBone = bytemuck::pod_read_unaligned(chunk);
+        valid_bone(&raw, count)?;
+    }
 
     let mut bones = Vec::with_capacity(count);
     let mut invalid_count = 0usize;
@@ -302,6 +308,19 @@ mod tests {
     fn rejects_arbitrary_144_byte_multiple_data() {
         let data = vec![0x37u8; 144 * 456];
         assert!(try_parse_bones(&data, 2).is_none());
+    }
+
+    #[test]
+    fn rejects_containers_whose_leading_records_are_not_bones() {
+        let mut data = Vec::new();
+        // One plausible bone record...
+        let mut record = [0u8; 144];
+        record[..4].copy_from_slice(b"Root");
+        data.extend_from_slice(&record);
+        // ...followed by junk at the same stride: not a skeleton, no warning.
+        data.extend_from_slice(&[0xFFu8; 144]);
+        data.extend_from_slice(&[0xFFu8; 144]);
+        assert!(try_parse_bones(&data, 1).is_none());
     }
 
     #[test]

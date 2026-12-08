@@ -325,6 +325,12 @@ pub(crate) fn draw_object_toolbar(
         "Albedo",
         "LightingOnly",
         "TileIndex",
+        "VB Triangle ID",
+        "VB Barycentric",
+        "VB UV",
+        "VB Lightmap UV",
+        "VB World Pos",
+        "VB Material Slot",
     ];
     let mut debug_index = vp.debug_view as usize;
     if ui.combo("##debug_view", &mut debug_index, &debug_labels, |s| {
