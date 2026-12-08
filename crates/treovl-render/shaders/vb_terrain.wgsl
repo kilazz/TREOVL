@@ -106,9 +106,6 @@ fn base_pos(vertex: u32) -> vec3<f32> {
     return vec3<f32>(p.x, -p.z, p.y);
 }
 
-fn clip_pos(vertex: u32, m: mat4x4<f32>) -> vec4<f32> {
-    return scene.view_proj * (m * vec4<f32>(base_pos(vertex), 1.0));
-}
 
 fn window_pos(clip: vec4<f32>, size: vec2<f32>) -> vec2<f32> {
     let ndc = clip.xy / clip.w;
@@ -217,11 +214,28 @@ fn fs_terrain(@builtin(position) frag: vec4<f32>) -> FragOut {
         instances[instance * 4u + 2u],
         instances[instance * 4u + 3u],
     );
-    let c0 = clip_pos(v0, m);
-    let c1 = clip_pos(v1, m);
-    let c2 = clip_pos(v2, m);
+    // Reconstruct the triangle from the expanded ID stream - the exact
+    // positions the rasterizer drew - instead of re-deriving them from the
+    // vertex buffer. Any disagreement between the two buffers then cannot
+    // corrupt the barycentrics.
+    let e0 = vec3<f32>(id_positions[triangle * 9u], id_positions[triangle * 9u + 1u], id_positions[triangle * 9u + 2u]);
+    let e1 = vec3<f32>(id_positions[triangle * 9u + 3u], id_positions[triangle * 9u + 4u], id_positions[triangle * 9u + 5u]);
+    let e2 = vec3<f32>(id_positions[triangle * 9u + 6u], id_positions[triangle * 9u + 7u], id_positions[triangle * 9u + 8u]);
+    // Place first, then extend with w = 1 for the projection: the instance
+    // matrix carries the material slot in its fourth column's w, so feeding
+    // its product (w = slot) straight into view_proj would drop the camera
+    // translation from the clip w and destroy the perspective correction.
+    let p0 = (m * vec4<f32>(e0, 1.0)).xyz;
+    let p1 = (m * vec4<f32>(e1, 1.0)).xyz;
+    let p2 = (m * vec4<f32>(e2, 1.0)).xyz;
+    let c0 = scene.view_proj * vec4<f32>(p0, 1.0);
+    let c1 = scene.view_proj * vec4<f32>(p1, 1.0);
+    let c2 = scene.view_proj * vec4<f32>(p2, 1.0);
     let size = vec2<f32>(textureDimensions(id_map));
-    let screen = barycentric(frag.xy, window_pos(c0, size), window_pos(c1, size), window_pos(c2, size));
+    let sp0 = window_pos(c0, size);
+    let sp1 = window_pos(c1, size);
+    let sp2 = window_pos(c2, size);
+    let screen = barycentric(frag.xy, sp0, sp1, sp2);
     let inv_w = vec3<f32>(1.0 / c0.w, 1.0 / c1.w, 1.0 / c2.w);
     let weighted = screen * inv_w;
     let lambda = weighted / max(weighted.x + weighted.y + weighted.z, 1e-9);
@@ -235,8 +249,7 @@ fn fs_terrain(@builtin(position) frag: vec4<f32>) -> FragOut {
     // never applies the instance matrix (it can carry a placement scale that
     // would blow the shading coordinates up). The barycentrics still come from
     // the instance-projected clip positions above.
-    let world_pos = base_pos(v0) * lambda.x + base_pos(v1) * lambda.y
-        + base_pos(v2) * lambda.z;
+    let world_pos = e0 * lambda.x + e1 * lambda.y + e2 * lambda.z;
 
     let n = soil_normal(
         normalize(vec3<f32>(normal_raw.x, -normal_raw.z, normal_raw.y) + vec3<f32>(0.0001, 0.0, 0.0)),
@@ -301,9 +314,17 @@ fn fs_terrain(@builtin(position) frag: vec4<f32>) -> FragOut {
             atomicStore(&debug_out[8], word(v0, 0u));
             atomicStore(&debug_out[9], word(v0, 1u));
             atomicStore(&debug_out[10], word(v0, 2u));
-            atomicStore(&debug_out[11], word(v0, 3u));
-            atomicStore(&debug_out[12], word(v0, 4u));
-            atomicStore(&debug_out[13], word(v0, 5u));
+            atomicStore(&debug_out[11], bitcast<u32>(c0.w));
+            atomicStore(&debug_out[12], bitcast<u32>(c1.w));
+            atomicStore(&debug_out[13], bitcast<u32>(c2.w));
+            atomicStore(&debug_out[24], bitcast<u32>(sp0.x));
+            atomicStore(&debug_out[25], bitcast<u32>(sp0.y));
+            atomicStore(&debug_out[26], bitcast<u32>(sp1.x));
+            atomicStore(&debug_out[27], bitcast<u32>(sp1.y));
+            atomicStore(&debug_out[28], bitcast<u32>(sp2.x));
+            atomicStore(&debug_out[29], bitcast<u32>(sp2.y));
+            atomicStore(&debug_out[30], u32(pixel.x) | (u32(pixel.y) << 16u));
+            atomicStore(&debug_out[31], (u32(size.x) & 0xffffu) | ((u32(size.y) & 0xffffu) << 16u));
             atomicStore(&debug_out[14], draws[instance].x);
             atomicStore(&debug_out[15], bitcast<u32>(weighted.x + weighted.y + weighted.z));
             atomicStore(&debug_out[16], bitcast<u32>(screen.x));

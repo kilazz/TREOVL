@@ -1441,6 +1441,171 @@ mod geometry_palette_tests {
         }
     }
 
+    /// The terrain resolve must reconstruct the triangle the rasterizer
+    /// actually drew: the probe's barycentrics have to stay inside [0, 1] and
+    /// the expanded position must match the fetched vertex.
+    #[test]
+    fn terrain_resolve_reconstructs_the_rasterized_triangle() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+
+        // A flat 4x4 heightfield. Terrain vertices are stored in the mesh's
+        // Z-up space and the shader turns them back into Y-up world space
+        // with (x, -z, y), so store (x, z, 0) to land on the ground plane.
+        let side = 4u32;
+        let mut positions = Vec::new();
+        for z in 0..side {
+            for x in 0..side {
+                positions.push(Vector3 {
+                    x: x as f32 - 1.5,
+                    y: z as f32 - 1.5,
+                    z: 0.0,
+                });
+            }
+        }
+        let mut indices = Vec::new();
+        for z in 0..side - 1 {
+            for x in 0..side - 1 {
+                let i = z * side + x;
+                indices.extend_from_slice(&[i, i + side, i + 1, i + 1, i + side, i + side + 1]);
+            }
+        }
+        let count = positions.len();
+        let normals = vec![
+            Vector3 {
+                x: 0.0,
+                y: 0.0,
+                z: -1.0,
+            };
+            count
+        ];
+        let tangents = vec![Vector4::default(); count];
+        let uvs = vec![Vector2::default(); count];
+        let joints = vec![[0u16; 4]; count];
+        let weights = vec![Vector4::default(); count];
+        let submeshes = [crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: false,
+            is_terrain: true,
+            joint_remap: None,
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+            blend: false,
+            water: false,
+            visible: true,
+            cutout: false,
+            colors: &[],
+            transform: glam::Mat4::IDENTITY,
+        }];
+        // Look down on the heightfield: the default orbit is almost level
+        // with the ground plane, which projects the triangle onto a line.
+        let camera = crate::ViewportCamera {
+            pitch: 0.9,
+            distance: 6.0,
+            ..Default::default()
+        };
+        let size = (64, 64);
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Terrain Resolve Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let mut opts = options(size);
+        opts.visibility_buffer = true;
+        opts.terrain_grid = [side as f32, side as f32, 0.0, 0.0];
+        renderer.render_to_view(&submeshes, &[], &[], opts, &camera, &view);
+
+        let source = renderer
+            .vb_terrain_debug
+            .as_ref()
+            .expect("terrain probe buffer");
+        let data = read_buffer(&renderer, source, 128);
+        let word = |i: usize| u32::from_le_bytes(data[i * 4..i * 4 + 4].try_into().unwrap());
+        let probe: Vec<u32> = (0..32).map(word).collect();
+        assert!(probe[22] != 0, "the terrain probe captured nothing");
+        let f = |i: usize| f32::from_bits(probe[i]);
+        // Clip w must come from a properly affine placement: a zero w here is
+        // what broke the perspective correction (the instance matrix carries
+        // the material slot in its fourth column's w).
+        assert!(
+            f(11) > 0.0 && f(12) > 0.0 && f(13) > 0.0,
+            "clip w behind the camera: {probe:?}"
+        );
+        assert!(f(15) > 0.0, "perspective denominator: {probe:?}");
+        for slot in [16, 17, 18, 19, 20, 21] {
+            let value = f(slot);
+            assert!(
+                (-0.01..=1.01).contains(&value),
+                "slot {slot} out of range: {probe:?}"
+            );
+        }
+        // The expanded stream is the fetched vertex in the Y-up basis.
+        let p = positions[probe[2] as usize];
+        let expected = [p.x, -p.z, p.y];
+        let got = [f(5), f(6), f(7)];
+        for axis in 0..3 {
+            assert!(
+                (expected[axis] - got[axis]).abs() < 1e-3,
+                "expanded {got:?} != fetched vertex {expected:?}"
+            );
+        }
+        // And the resolve's screen-space reconstruction must match the same
+        // projection the rasterizer used, or the barycentrics blow up.
+        let fov = camera.fov_degrees.to_radians().clamp(0.4, 2.0);
+        let aspect = size.0 as f32 / size.1 as f32;
+        let far = opts.far_plane.clamp(100.0, 500_000.0);
+        let near = (camera.distance * 0.01).clamp(0.01, 0.1).min(far * 0.1);
+        let proj = crate::camera::perspective_rh_zo(fov, aspect, near, far);
+        let center = glam::Vec3::new(camera.target.x, camera.target.y, camera.target.z);
+        let eye = center
+            + glam::Vec3::new(
+                camera.yaw.sin() * camera.pitch.cos() * camera.distance,
+                camera.pitch.sin() * camera.distance,
+                camera.yaw.cos() * camera.pitch.cos() * camera.distance,
+            );
+        let view = crate::camera::look_at_rh(eye, center, glam::Vec3::Y);
+        let vp = proj * view;
+        let gpu_screen = [(f(24), f(25)), (f(26), f(27)), (f(28), f(29))];
+        for (corner, idx) in [(0usize, probe[2]), (1, probe[3]), (2, probe[4])] {
+            let p = positions[idx as usize];
+            let world = glam::Vec3::new(p.x, -p.z, p.y);
+            let clip = vp * world.extend(1.0);
+            let ndc = clip.truncate() / clip.w;
+            let expected = (
+                (ndc.x * 0.5 + 0.5) * size.0 as f32,
+                (0.5 - ndc.y * 0.5) * size.1 as f32,
+            );
+            let got = gpu_screen[corner];
+            assert!(
+                (expected.0 - got.0).abs() < 0.01 && (expected.1 - got.1).abs() < 0.01,
+                "corner {corner}: gpu {got:?} != cpu {expected:?}"
+            );
+        }
+    }
+
     #[test]
     fn cached_draw_calls_refresh_visibility() {
         use treovl_core::engine::math::{Vector2, Vector3, Vector4};
@@ -1597,10 +1762,10 @@ pub struct RenderStats {
     pub upload_ms: f32,
     /// Milliseconds of the whole render call.
     pub render_ms: f32,
-    /// Visibility-buffer terrain probe at the centre pixel: instance,
-    /// triangle, three vertex indices, expanded position, first vertex words,
-    /// material slot.
-    pub vb_probe: [u32; 24],
+    /// Raw visibility-buffer terrain probe: instance, triangle, three vertex
+    /// indices, expanded position, first vertex words, clip w, material slot,
+    /// perspective weights, screen positions and the winning pixel.
+    pub vb_probe: [u32; 32],
     /// Whether the probe was filled by a visibility-buffer frame.
     pub vb_probe_valid: bool,
 }
@@ -2031,7 +2196,7 @@ pub struct WgpuRenderer {
     vb_terrain_debug: Option<wgpu::Buffer>,
     vb_terrain_debug_logged: bool,
     /// Last probe values, copied into the stats for the HUD.
-    vb_probe: Option<[u32; 24]>,
+    vb_probe: Option<[u32; 32]>,
     /// Frame counter of the throttled probe readback.
     vb_probe_tick: u32,
     /// Average triangle size (pixels) up to which the compute rasterizer is

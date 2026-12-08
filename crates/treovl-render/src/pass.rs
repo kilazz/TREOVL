@@ -1200,11 +1200,14 @@ impl WgpuRenderer {
         );
 
         // Sorted (first triangle, instance) for the rasterizer's search.
-        let starts: Vec<[u32; 2]> = draw_calls
+        // The compute rasterizer binary-searches this list, so the order is a
+        // correctness requirement, not a nicety.
+        let mut starts: Vec<[u32; 2]> = draw_calls
             .iter()
             .filter(|dc| dc.index_count > 0)
             .map(|dc| [dc.index_offset / 3, dc.instance])
             .collect();
+        starts.sort_unstable_by_key(|entry| entry[0]);
         if starts.len() > self.id_starts_capacity {
             let capacity = starts.len().next_power_of_two();
             self.id_starts_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1372,8 +1375,8 @@ impl WgpuRenderer {
         if self.vb_terrain_debug.is_none() {
             self.vb_terrain_debug = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("VB Terrain Debug"),
-                // Twenty-four u32 probe values.
-                size: 96,
+                // Thirty-two u32 probe values.
+                size: 128,
                 usage: wgpu::BufferUsages::STORAGE
                     | wgpu::BufferUsages::COPY_SRC
                     | wgpu::BufferUsages::COPY_DST,
@@ -1384,7 +1387,7 @@ impl WgpuRenderer {
         self.queue.write_buffer(
             self.vb_terrain_debug.as_ref().expect("terrain debug"),
             0,
-            &[0u8; 96],
+            &[0u8; 128],
         );
         let resolve = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Visibility Resolve Bind Group"),

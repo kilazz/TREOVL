@@ -160,7 +160,7 @@ impl WgpuRenderer {
         };
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("VB Terrain Debug Readback"),
-            size: 96,
+            size: 128,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -169,7 +169,7 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("VB Terrain Debug Readback Encoder"),
             });
-        encoder.copy_buffer_to_buffer(&source, 0, &readback, 0, 96);
+        encoder.copy_buffer_to_buffer(&source, 0, &readback, 0, 128);
         self.queue.submit(std::iter::once(encoder.finish()));
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -186,7 +186,7 @@ impl WgpuRenderer {
         let data = slice.get_mapped_range().expect("mapped range").to_vec();
         readback.unmap();
         let word = |i: usize| u32::from_le_bytes(data[i * 4..i * 4 + 4].try_into().unwrap());
-        let mut probe = [0u32; 24];
+        let mut probe = [0u32; 32];
         for (slot, value) in probe.iter_mut().enumerate() {
             *value = word(slot);
         }
@@ -202,7 +202,7 @@ impl WgpuRenderer {
                 "terrain",
                 "info",
                 &format!(
-                    "VB terrain probe: inst={} tri={} idx=({},{},{}) expanded=({:.2},{:.2},{:.2}) \n                    bary=({:.3},{:.3},{:.3}) total={:.3e} lam=({:.3e},{:.3e},{:.3e}) slot={}",
+                    "VB terrain probe: inst={} tri={} idx=({},{},{}) expanded=({:.2},{:.2},{:.2}) \n                    w=({:.3},{:.3},{:.3}) bary=({:.3},{:.3},{:.3}) total={:.3e} lam=({:.3e},{:.3e},{:.3e}) slot={}",
                     probe[0],
                     probe[1],
                     probe[2],
@@ -211,6 +211,9 @@ impl WgpuRenderer {
                     f32::from_bits(probe[5]),
                     f32::from_bits(probe[6]),
                     f32::from_bits(probe[7]),
+                    f32::from_bits(probe[11]),
+                    f32::from_bits(probe[12]),
+                    f32::from_bits(probe[13]),
                     f32::from_bits(probe[16]),
                     f32::from_bits(probe[17]),
                     f32::from_bits(probe[18]),
@@ -925,7 +928,7 @@ fn render_stats(
             .sum(),
         upload_ms,
         render_ms,
-        vb_probe: [0; 24],
+        vb_probe: [0; 32],
         vb_probe_valid: false,
     }
 }
