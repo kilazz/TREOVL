@@ -13,6 +13,89 @@ use treovl_core::engine::math::{
 };
 
 impl WgpuRenderer {
+    /// Creates one sampled material texture with a full mip chain, compressed
+    /// to BC7/BC5 when the device supports it.
+    pub(super) fn material_texture(
+        &self,
+        label: &str,
+        kind: super::compress::MaterialKind,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        use super::compress::{self, MaterialKind};
+        let compressible =
+            self.pipelines.texture_compression && compress::block_aligned(width, height);
+        let (format, mips) = if compressible {
+            let encoded = compress::compress(kind, width, height, rgba);
+            let format = match kind {
+                MaterialKind::Diffuse => wgpu::TextureFormat::Bc7RgbaUnormSrgb,
+                MaterialKind::Normal => wgpu::TextureFormat::Bc5RgUnorm,
+                MaterialKind::Mask => wgpu::TextureFormat::Bc7RgbaUnorm,
+            };
+            (format, encoded.mips)
+        } else {
+            let format = match kind {
+                MaterialKind::Diffuse => wgpu::TextureFormat::Rgba8UnormSrgb,
+                _ => wgpu::TextureFormat::Rgba8Unorm,
+            };
+            (
+                format,
+                vec![compress::Mip {
+                    width,
+                    height,
+                    data: rgba.to_vec(),
+                }],
+            )
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: mips.len() as u32,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        // BC7 and BC5 both use 16 bytes per 4x4 block (BC5 is two BC4
+        // halves, one per channel).
+        let block_bytes = 16;
+        for (level, mip) in mips.iter().enumerate() {
+            let (bytes_per_row, rows) = if compressible {
+                (mip.width.div_ceil(4) * block_bytes, mip.height.div_ceil(4))
+            } else {
+                (mip.width * 4, mip.height)
+            };
+
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &mip.data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(rows),
+                },
+                wgpu::Extent3d {
+                    width: mip.width,
+                    height: mip.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        (texture, view)
+    }
+
     /// Uploads every submesh and returns the draw calls for the render pass.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn upload_submeshes(
@@ -333,121 +416,45 @@ impl WgpuRenderer {
                     mask_h,
                 );
                 if !self.texture_cache.contains_key(&tex_key) {
-                    let extent = wgpu::Extent3d {
-                        width: t.width,
-                        height: t.height,
-                        depth_or_array_layers: 1,
-                    };
-                    let wgpu_texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                        label: Some("Cached Diffuse Texture"),
-                        size: extent,
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                        view_formats: &[],
-                    });
-                    self.queue.write_texture(
-                        wgpu::TexelCopyTextureInfo {
-                            texture: &wgpu_texture,
-                            mip_level: 0,
-                            origin: wgpu::Origin3d::ZERO,
-                            aspect: wgpu::TextureAspect::All,
-                        },
+                    let (wgpu_texture, view) = self.material_texture(
+                        "Cached Diffuse Texture",
+                        super::compress::MaterialKind::Diffuse,
+                        t.width,
+                        t.height,
                         t.rgba,
-                        wgpu::TexelCopyBufferLayout {
-                            offset: 0,
-                            bytes_per_row: Some(t.width * 4),
-                            rows_per_image: Some(t.height),
-                        },
-                        extent,
                     );
-                    let view = wgpu_texture.create_view(&wgpu::TextureViewDescriptor::default());
-                    let (norm_tex, norm_view) = if let Some(ref n) = sm.normal_texture {
-                        let n_extent = wgpu::Extent3d {
-                            width: n.width,
-                            height: n.height,
-                            depth_or_array_layers: 1,
-                        };
-                        let n_tex = self.device.create_texture(&wgpu::TextureDescriptor {
-                            label: Some("Cached Normal Texture"),
-                            size: n_extent,
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2,
-                            // Normal maps carry vectors, not color: keep them
-                            // linear or the unpacked normal is badly skewed.
-                            format: wgpu::TextureFormat::Rgba8Unorm,
-                            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                                | wgpu::TextureUsages::COPY_DST,
-                            view_formats: &[],
-                        });
-                        self.queue.write_texture(
-                            wgpu::TexelCopyTextureInfo {
-                                texture: &n_tex,
-                                mip_level: 0,
-                                origin: wgpu::Origin3d::ZERO,
-                                aspect: wgpu::TextureAspect::All,
-                            },
-                            n.rgba,
-                            wgpu::TexelCopyBufferLayout {
-                                offset: 0,
-                                bytes_per_row: Some(n.width * 4),
-                                rows_per_image: Some(n.height),
-                            },
-                            n_extent,
-                        );
-                        let nv = n_tex.create_view(&wgpu::TextureViewDescriptor::default());
-                        (Some(n_tex), Some(nv))
-                    } else {
-                        (None, None)
+                    let (norm_tex, norm_view) = match sm.normal_texture.as_ref() {
+                        Some(n) => {
+                            let (tex, view) = self.material_texture(
+                                "Cached Normal Texture",
+                                super::compress::MaterialKind::Normal,
+                                n.width,
+                                n.height,
+                                n.rgba,
+                            );
+                            (Some(tex), Some(view))
+                        }
+                        None => (None, None),
                     };
-                    let final_norm_view_ref = match norm_view.as_ref() {
-                        Some(nv) => nv,
-                        None => &self.pipelines.fallback_normal_view,
+                    let final_norm_view_ref = norm_view
+                        .as_ref()
+                        .unwrap_or(&self.pipelines.fallback_normal_view);
+                    let (mask_tex, mask_view) = match sm.mask_texture.as_ref() {
+                        Some(m) => {
+                            let (tex, view) = self.material_texture(
+                                "Cached Specular Mask Texture",
+                                super::compress::MaterialKind::Mask,
+                                m.width,
+                                m.height,
+                                m.rgba,
+                            );
+                            (Some(tex), Some(view))
+                        }
+                        None => (None, None),
                     };
-                    let (mask_tex, mask_view) = if let Some(ref m) = sm.mask_texture {
-                        let m_extent = wgpu::Extent3d {
-                            width: m.width,
-                            height: m.height,
-                            depth_or_array_layers: 1,
-                        };
-                        let m_tex = self.device.create_texture(&wgpu::TextureDescriptor {
-                            label: Some("Cached Specular Mask Texture"),
-                            size: m_extent,
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2,
-                            format: wgpu::TextureFormat::Rgba8Unorm,
-                            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                                | wgpu::TextureUsages::COPY_DST,
-                            view_formats: &[],
-                        });
-                        self.queue.write_texture(
-                            wgpu::TexelCopyTextureInfo {
-                                texture: &m_tex,
-                                mip_level: 0,
-                                origin: wgpu::Origin3d::ZERO,
-                                aspect: wgpu::TextureAspect::All,
-                            },
-                            m.rgba,
-                            wgpu::TexelCopyBufferLayout {
-                                offset: 0,
-                                bytes_per_row: Some(m.width * 4),
-                                rows_per_image: Some(m.height),
-                            },
-                            m_extent,
-                        );
-                        let mv = m_tex.create_view(&wgpu::TextureViewDescriptor::default());
-                        (Some(m_tex), Some(mv))
-                    } else {
-                        (None, None)
-                    };
-                    let final_mask_view_ref = match mask_view.as_ref() {
-                        Some(mv) => mv,
-                        None => &self.pipelines.fallback_mask_view,
-                    };
+                    let final_mask_view_ref = mask_view
+                        .as_ref()
+                        .unwrap_or(&self.pipelines.fallback_mask_view);
                     let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("Cached Texture Bind Group"),
                         layout: &self.pipelines.texture_bind_group_layout,
@@ -506,20 +513,9 @@ impl WgpuRenderer {
             };
             // With bindless materials the texture is picked per instance, so
             // every textured mesh draw shares one state and batches together.
-            // Skinned draws keep a distinct value: the visibility buffer path
-            // cannot rasterize them (its ID pass has no skinning) and the main
-            // pass has to keep drawing them forward.
-            let material = if visibility_buffer
-                && sm.texture.is_some()
-                && !sm.is_terrain
-                && !sm.water
-                && sm.has_skin_data
-                && is_skinning_enabled
-            {
-                1
-            } else {
-                0
-            };
+            // Skinned draws go through the visibility buffer too: the ID
+            // stream and the resolve both apply the skin palette.
+            let material = 0;
             material_slots[sm_idx] = material_slot;
 
             // World AABB for the Hi-Z test. Skinned geometry moves with the
@@ -631,7 +627,31 @@ impl WgpuRenderer {
             // in index order, so `vertex_index / 3` is the triangle.
             let id_positions: Vec<[f32; 3]> = all_indices
                 .iter()
-                .map(|&index| all_vertices[index as usize].position)
+                .map(|&index| {
+                    // Fully placed vertex (Z-up -> Y-up, skinning, up axis):
+                    // the ID shader only applies the instance matrix.
+                    let vertex = &all_vertices[index as usize];
+                    let mut world = dx9_to_world(glam::Vec3::from(vertex.position));
+                    if is_skinning_enabled && !skin_matrices.is_empty() {
+                        let weights = glam::Vec4::from(vertex.weights);
+                        let sum = weights.element_sum();
+                        if sum > 0.001 {
+                            let bone = |slot: u32| -> Mat4 {
+                                skin_matrices
+                                    .get(slot as usize)
+                                    .copied()
+                                    .unwrap_or(Mat4::IDENTITY)
+                            };
+                            let matrix = bone(vertex.joints[0]) * weights.x
+                                + bone(vertex.joints[1]) * weights.y
+                                + bone(vertex.joints[2]) * weights.z
+                                + bone(vertex.joints[3]) * weights.w;
+                            world = matrix.transform_point3(world);
+                        }
+                    }
+                    let world = apply_up_axis(world, cam.up_axis);
+                    [world.x, world.y, world.z]
+                })
                 .collect();
             if id_positions.len() > self.id_position_capacity {
                 let cap = id_positions.len().next_power_of_two();
@@ -979,7 +999,7 @@ impl BindlessTextures {
     }
 
     /// The material bind group, rebuilt after new slots were appended.
-    fn bind_group(
+    pub(super) fn bind_group(
         &mut self,
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,

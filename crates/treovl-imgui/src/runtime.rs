@@ -201,7 +201,10 @@ impl ApplicationHandler for AppHandler {
             | wgpu::Features::TEXTURE_BINDING_ARRAY
             | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
             | wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY
-            | (adapter.features() & optional);
+            | (adapter.features()
+                & (optional
+                    | wgpu::Features::TEXTURE_COMPRESSION_BC
+                    | wgpu::Features::MULTI_DRAW_INDIRECT_COUNT));
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("treovl-imgui"),
             required_features,

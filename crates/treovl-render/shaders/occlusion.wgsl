@@ -48,7 +48,12 @@ fn cull(@builtin(global_invocation_id) id: vec3<u32>) {
             skip = true;
         }
         let ndc = clip.xyz / clip.w;
-        let uv = (ndc.xy * 0.5 + 0.5) * vec2<f32>(params.dims.yz);
+        // NDC y points up, the depth texture's row 0 is the top of the
+        // screen: flip y or the tested rectangle is mirrored vertically.
+        let uv = vec2<f32>(
+            (ndc.x * 0.5 + 0.5) * f32(params.dims.y),
+            (0.5 - ndc.y * 0.5) * f32(params.dims.z),
+        );
         rect_min = min(rect_min, uv);
         rect_max = max(rect_max, uv);
         nearest = min(nearest, ndc.z);

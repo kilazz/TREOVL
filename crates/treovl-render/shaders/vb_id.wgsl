@@ -33,22 +33,10 @@ fn vs_id(
     @builtin(vertex_index) vertex: u32,
     @builtin(instance_index) instance: u32,
 ) -> IdOutput {
-    // Same basis as the mesh shader: Z-up chunk -> Y-up world.
-    var p = vec3<f32>(model.position.x, -model.position.z, model.position.y);
-    let up_axis = u32(scene.params.z);
-    if (up_axis == 1u) {
-        p = vec3<f32>(p.x, -p.z, p.y);
-    } else if (up_axis == 2u) {
-        p = vec3<f32>(p.x, p.z, -p.y);
-    } else if (up_axis == 3u) {
-        p = vec3<f32>(p.x, -p.y, -p.z);
-    } else if (up_axis == 4u) {
-        p = vec3<f32>(-p.y, p.x, p.z);
-    } else if (up_axis == 5u) {
-        p = vec3<f32>(p.y, -p.x, p.z);
-    }
+    // The expanded position stream is already in final pre-instance space
+    // (basis conversion, skinning and up axis were applied on upload).
     let instance_matrix = mat4x4<f32>(model.i0, model.i1, model.i2, model.i3);
-    let world = (instance_matrix * vec4<f32>(p, 1.0)).xyz;
+    let world = (instance_matrix * vec4<f32>(model.position, 1.0)).xyz;
     var out: IdOutput;
     out.clip = scene.view_proj * vec4<f32>(world, 1.0);
     out.instance = instance;

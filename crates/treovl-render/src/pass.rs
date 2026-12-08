@@ -201,6 +201,23 @@ impl WgpuRenderer {
             self.occlude_indirect(encoder, depth_view, &opaque, width, height);
         }
 
+        // Transparent draws composite in order: back to front by the distance
+        // of their bounds centre, so overlapping water/foliage layers blend
+        // the way the eye expects.
+        let mut blended: Vec<&PreparedDrawCall> = draw_calls
+            .iter()
+            .filter(|dc| dc.visible && dc.blend && dc.textured)
+            .collect();
+        blended.sort_by(|a, b| {
+            let distance = |dc: &PreparedDrawCall| {
+                let x = (dc.bounds_min[0] + dc.bounds_max[0]) * 0.5 - setup.camera_eye[0];
+                let y = (dc.bounds_min[1] + dc.bounds_max[1]) * 0.5 - setup.camera_eye[1];
+                let z = (dc.bounds_min[2] + dc.bounds_max[2]) * 0.5 - setup.camera_eye[2];
+                x * x + y * y + z * z
+            };
+            distance(b).total_cmp(&distance(a))
+        });
+
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Main Render Pass"),
             color_attachments: &[
@@ -269,14 +286,39 @@ impl WgpuRenderer {
         // Material resolve of the visibility buffer: one fragment per pixel,
         // no overdraw and no helper lanes. Textured forward draws are skipped
         // below; flat and terrain still go through their own pipelines.
-        if let Some(resolve) = &resolve_bind {
+        if let Some((resolve, bindless)) = &resolve_bind {
             render_pass.set_pipeline(&self.pipelines.vb_resolve_pipeline);
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-            if let Some(dc) = draw_calls.iter().find(|dc| dc.textured && !dc.terrain) {
-                render_pass.set_bind_group(1, &dc.bind_group, &[]);
-            }
+            render_pass.set_bind_group(1, bindless, &[]);
             render_pass.set_bind_group(2, resolve, &[]);
+            render_pass.set_bind_group(3, &self.pipelines.shadow_bind_group, &[]);
             render_pass.draw(0..3, 0..1);
+
+            // Terrain has its own material bindings: resolve it in a second
+            // fullscreen pass over the same ID buffer.
+            if draw_calls
+                .iter()
+                .any(|dc| dc.terrain && dc.visible && !dc.blend)
+            {
+                render_pass.set_pipeline(&self.pipelines.vb_terrain_pipeline);
+                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+                render_pass.set_bind_group(1, resolve, &[]);
+                render_pass.set_bind_group(
+                    2,
+                    self.terrain_bind_group
+                        .as_ref()
+                        .unwrap_or(&self.pipelines.default_texture_bind_group),
+                    &[],
+                );
+                render_pass.set_bind_group(
+                    3,
+                    self.terrain_lightmap_bind_group
+                        .as_ref()
+                        .unwrap_or(&self.pipelines.default_terrain_lightmap_bind_group),
+                    &[],
+                );
+                render_pass.draw(0..3, 0..1);
+            }
         }
 
         if (!show_wire || surface_wire) && !draw_calls.is_empty() {
@@ -294,30 +336,57 @@ impl WgpuRenderer {
                 render_pass.set_vertex_buffer(1, instances.slice(..));
             }
             if self.multi_draw && !opaque.is_empty() {
-                // One multi-draw per run of draws sharing pipeline and
-                // material: the state changes once per batch.
-                let mut start = 0usize;
-                while start < opaque.len() {
-                    let first = opaque[start];
-                    let mut end = start + 1;
-                    while end < opaque.len()
-                        && opaque[end].group_kind == first.group_kind
-                        && opaque[end].material == first.material
-                    {
-                        end += 1;
+                if let Some(compacted) = self
+                    .compacted_args
+                    .as_ref()
+                    .filter(|_| self.compaction && !setup.visibility_buffer)
+                {
+                    // One indirect-count draw per pipeline kind: the counts
+                    // were written by the compaction pass on the GPU.
+                    let counts = self.compaction_counts.as_ref().expect("counts");
+                    let capacity = opaque.len() as u64;
+                    for kind in 0..3u8 {
+                        let Some(first) = opaque.iter().find(|dc| dc.group_kind == kind) else {
+                            continue;
+                        };
+                        self.bind_opaque_state(&mut render_pass, first);
+                        render_pass.multi_draw_indexed_indirect_count(
+                            compacted,
+                            kind as u64 * capacity * 5 * 4,
+                            counts,
+                            kind as u64 * 4,
+                            capacity as u32,
+                        );
                     }
-                    if setup.visibility_buffer && first.group_kind == 1 && first.material == 0 {
-                        // Already shaded by the material resolve.
+                } else {
+                    // One multi-draw per run of draws sharing pipeline and
+                    // material: the state changes once per batch.
+                    let mut start = 0usize;
+                    while start < opaque.len() {
+                        let first = opaque[start];
+                        let mut end = start + 1;
+                        while end < opaque.len()
+                            && opaque[end].group_kind == first.group_kind
+                            && opaque[end].material == first.material
+                        {
+                            end += 1;
+                        }
+                        if setup.visibility_buffer
+                            && first.material == 0
+                            && (first.group_kind == 1 || first.group_kind == 0)
+                        {
+                            // Already shaded by the material resolves.
+                            start = end;
+                            continue;
+                        }
+                        self.bind_opaque_state(&mut render_pass, first);
+                        render_pass.multi_draw_indexed_indirect(
+                            self.indirect_buffer.as_ref().expect("indirect args"),
+                            (start * 5 * std::mem::size_of::<u32>()) as u64,
+                            (end - start) as u32,
+                        );
                         start = end;
-                        continue;
                     }
-                    self.bind_opaque_state(&mut render_pass, first);
-                    render_pass.multi_draw_indexed_indirect(
-                        self.indirect_buffer.as_ref().expect("indirect args"),
-                        (start * 5 * std::mem::size_of::<u32>()) as u64,
-                        (end - start) as u32,
-                    );
-                    start = end;
                 }
             } else {
                 for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
@@ -332,7 +401,7 @@ impl WgpuRenderer {
         }
         // Translucent level parts (water) after the opaque geometry: blended,
         // no depth write, so they are not part of the shadow or pick passes.
-        if draw_calls.iter().any(|dc| dc.blend && dc.textured) {
+        if !blended.is_empty() {
             let vb = self
                 .batch_vertex_buffer
                 .as_ref()
@@ -346,10 +415,7 @@ impl WgpuRenderer {
             if let Some(instances) = self.instance_buffer.as_ref() {
                 render_pass.set_vertex_buffer(1, instances.slice(..));
             }
-            for dc in draw_calls
-                .iter()
-                .filter(|dc| dc.visible && dc.blend && dc.textured)
-            {
+            for dc in &blended {
                 if dc.water {
                     render_pass.set_pipeline(&self.pipelines.water_pipeline);
                 } else {
@@ -715,7 +781,8 @@ impl WgpuRenderer {
                     dc.bounds_max[0],
                     dc.bounds_max[1],
                     dc.bounds_max[2],
-                    0.0,
+                    // Pipeline kind, read back by the compaction pass.
+                    f32::from_bits(u32::from(dc.group_kind)),
                 ]
             })
             .collect();
@@ -756,6 +823,58 @@ impl WgpuRenderer {
             0,
             &params,
         );
+
+        // Compaction regions: one per pipeline kind, sized by this frame's
+        // opaque draws. The counters are zeroed on the CPU before the
+        // dispatch, so the GPU owns the final counts.
+        if self.compaction {
+            let capacity = draws.max(1);
+            let args_size = (3 * capacity * 5 * std::mem::size_of::<u32>()) as u64;
+            if self
+                .compacted_args
+                .as_ref()
+                .is_none_or(|buffer| buffer.size() < args_size)
+            {
+                self.compacted_args = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Compacted Indirect Args"),
+                    size: args_size,
+                    usage: wgpu::BufferUsages::INDIRECT
+                        | wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::COPY_SRC,
+                    mapped_at_creation: false,
+                }));
+            }
+            if self.compaction_counts.is_none() {
+                self.compaction_counts = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Compaction Counts"),
+                    size: 16,
+                    usage: wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::INDIRECT
+                        | wgpu::BufferUsages::COPY_DST
+                        | wgpu::BufferUsages::COPY_SRC,
+                    mapped_at_creation: false,
+                }));
+            }
+            if self.compaction_params.is_none() {
+                self.compaction_params = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Compaction Params"),
+                    size: 16,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            }
+            self.queue.write_buffer(
+                self.compaction_counts.as_ref().expect("counts"),
+                0,
+                &[0u8; 16],
+            );
+            let info = [draws as u32, capacity as u32, 0, 0];
+            self.queue.write_buffer(
+                self.compaction_params.as_ref().expect("compaction params"),
+                0,
+                bytemuck::cast_slice(&info),
+            );
+        }
 
         let full_hiz_view = self
             .hiz_texture
@@ -803,12 +922,62 @@ impl WgpuRenderer {
         pass.set_pipeline(&self.pipelines.occlusion_pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.dispatch_workgroups((draws as u32).div_ceil(64), 1, 1);
+        if self.compaction {
+            let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Compaction Bind Group"),
+                layout: &self.pipelines.compaction_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self
+                            .compaction_params
+                            .as_ref()
+                            .expect("compaction params")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: self
+                            .indirect_buffer
+                            .as_ref()
+                            .expect("indirect args")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self
+                            .compacted_args
+                            .as_ref()
+                            .expect("compacted args")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: self
+                            .compaction_counts
+                            .as_ref()
+                            .expect("counts")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: self
+                            .occlusion_boxes
+                            .as_ref()
+                            .expect("boxes")
+                            .as_entire_binding(),
+                    },
+                ],
+            });
+            pass.set_pipeline(&self.pipelines.compaction_pipeline);
+            pass.set_bind_group(0, &bind, &[]);
+            pass.dispatch_workgroups((draws as u32).div_ceil(64), 1, 1);
+        }
     }
 
-    /// Rasterizes the (instance, triangle) ID buffer for the textured opaque
-    /// draws and returns the bind group of the material resolve. The expanded
-    /// position stream makes `vertex_index / 3` the triangle, since WGSL has
-    /// no primitive index.
+    /// Rasterizes the (instance, triangle) ID buffer for the opaque draws and
+    /// returns the bind groups of the resolve passes: the ID/vertex data and
+    /// the bindless material arrays.
     fn record_visibility_id(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -816,18 +985,11 @@ impl WgpuRenderer {
         draw_calls: &[PreparedDrawCall],
         width: u32,
         height: u32,
-    ) -> Option<wgpu::BindGroup> {
+    ) -> Option<(wgpu::BindGroup, wgpu::BindGroup)> {
         let positions = self.id_position_buffer.as_ref()?;
         let candidates: Vec<&PreparedDrawCall> = draw_calls
             .iter()
-            .filter(|dc| {
-                dc.visible
-                    && !dc.blend
-                    && dc.textured
-                    && !dc.terrain
-                    && !dc.water
-                    && dc.material == 0
-            })
+            .filter(|dc| dc.visible && !dc.blend && !dc.water && dc.textured && dc.material == 0)
             .collect();
         if candidates.is_empty() {
             return None;
@@ -872,7 +1034,12 @@ impl WgpuRenderer {
         }
         let mut table = vec![[0u32; 4]; entries];
         for dc in &candidates {
-            table[dc.instance as usize] = [dc.material_slot, u32::from(dc.cutout), 0, 0];
+            table[dc.instance as usize] = [
+                dc.material_slot,
+                u32::from(dc.cutout),
+                u32::from(dc.terrain),
+                0,
+            ];
         }
         self.queue.write_buffer(
             self.id_draw_buffer.as_ref().expect("draw table"),
@@ -919,52 +1086,55 @@ impl WgpuRenderer {
             }
         }
 
-        Some(
-            self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Visibility Resolve Bind Group"),
-                layout: &self.pipelines.vb_resolve_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(
-                            self.id_view.as_ref().expect("ID view"),
-                        ),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: self
-                            .batch_vertex_buffer
-                            .as_ref()
-                            .expect("batched vertex buffer")
-                            .as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: self
-                            .batch_index_buffer
-                            .as_ref()
-                            .expect("batched index buffer")
-                            .as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: self
-                            .id_draw_buffer
-                            .as_ref()
-                            .expect("draw table")
-                            .as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: self
-                            .instance_buffer
-                            .as_ref()
-                            .expect("instance buffer")
-                            .as_entire_binding(),
-                    },
-                ],
-            }),
-        )
+        let resolve = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Visibility Resolve Bind Group"),
+            layout: &self.pipelines.vb_resolve_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(
+                        self.id_view.as_ref().expect("ID view"),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self
+                        .batch_vertex_buffer
+                        .as_ref()
+                        .expect("batched vertex buffer")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self
+                        .batch_index_buffer
+                        .as_ref()
+                        .expect("batched index buffer")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self
+                        .id_draw_buffer
+                        .as_ref()
+                        .expect("draw table")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self
+                        .instance_buffer
+                        .as_ref()
+                        .expect("instance buffer")
+                        .as_entire_binding(),
+                },
+            ],
+        });
+        let device = &self.device;
+        let layout = &self.pipelines.bindless_texture_bind_group_layout;
+        let sampler = &self.pipelines.default_sampler;
+        let bindless = self.bindless.bind_group(device, layout, sampler).clone();
+        Some((resolve, bindless))
     }
 
     pub(super) fn record_to_view(

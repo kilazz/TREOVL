@@ -12,6 +12,8 @@ const SKY_SHADER_SRC: &str = include_str!("../shaders/sky.wgsl");
 const WATER_SHADER_SRC: &str = include_str!("../shaders/water.wgsl");
 const VB_ID_SRC: &str = include_str!("../shaders/vb_id.wgsl");
 const VB_RESOLVE_SRC: &str = include_str!("../shaders/vb_resolve.wgsl");
+const VB_TERRAIN_SRC: &str = include_str!("../shaders/vb_terrain.wgsl");
+const COMPACTION_SRC: &str = include_str!("../shaders/compaction.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -133,6 +135,8 @@ pub struct Pipelines {
     pub bindless_texture_bind_group_layout: wgpu::BindGroupLayout,
     /// Number of material slots in the bindless arrays.
     pub bindless_capacity: u32,
+    /// The device can sample BC compressed textures.
+    pub texture_compression: bool,
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
@@ -177,10 +181,15 @@ pub struct Pipelines {
     /// Occlusion test of the draw AABBs against the Hi-Z pyramid.
     pub occlusion_pipeline: wgpu::ComputePipeline,
     pub occlusion_layout: wgpu::BindGroupLayout,
+    /// Compacts the surviving indirect draws into one region per kind.
+    pub compaction_pipeline: wgpu::ComputePipeline,
+    pub compaction_layout: wgpu::BindGroupLayout,
     /// Visibility buffer: ID pass and the fullscreen material resolve.
     pub id_pipeline: wgpu::RenderPipeline,
     pub vb_resolve_pipeline: wgpu::RenderPipeline,
     pub vb_resolve_layout: wgpu::BindGroupLayout,
+    /// Terrain resolve: second fullscreen pass with the terrain bindings.
+    pub vb_terrain_pipeline: wgpu::RenderPipeline,
 }
 
 /// The mesh pipeline, once opaque and once alpha-blended.
@@ -287,7 +296,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                 },
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    // The visibility-buffer resolve skins in the fragment
+                    // stage, so the palette is visible to both stages.
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -1517,6 +1528,82 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         cache: None,
     });
 
+    // Compaction: append the surviving indirect args into one region per
+    // pipeline kind, counted by atomics on the GPU.
+    let compaction_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Compaction Shader"),
+        source: wgpu::ShaderSource::Wgsl(COMPACTION_SRC.into()),
+    });
+    let compaction_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Compaction Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+        ],
+    });
+    let compaction_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Compaction Pipeline Layout"),
+            bind_group_layouts: &[Some(&compaction_layout)],
+            immediate_size: 0,
+        });
+    let compaction_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("TREOVL Compaction Pipeline"),
+        layout: Some(&compaction_pipeline_layout),
+        module: &compaction_shader,
+        entry_point: Some("compact"),
+        compilation_options: wgpu::PipelineCompilationOptions::default(),
+        cache: None,
+    });
+
     // ---- Visibility buffer ----------------------------------------------
     // The ID pass rasterizes the expanded position stream (WGSL has no
     // primitive index) and the resolve shades every pixel exactly once.
@@ -1647,6 +1734,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                 Some(&scene_bind_group_layout),
                 Some(&bindless_texture_bind_group_layout),
                 Some(&vb_resolve_layout),
+                Some(&shadow_bind_group_layout),
             ],
             immediate_size: 0,
         });
@@ -1662,6 +1750,71 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         fragment: Some(wgpu::FragmentState {
             module: &vb_resolve_shader,
             entry_point: Some("fs_resolve"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+            ],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+
+    // Terrain resolve: its own pass because the terrain shader needs the
+    // legacy texture group and the lightmap group (four groups is the limit).
+    let vb_terrain_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Visibility Terrain Resolve Shader"),
+        source: wgpu::ShaderSource::Wgsl(VB_TERRAIN_SRC.into()),
+    });
+    let vb_terrain_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Visibility Terrain Resolve Pipeline Layout"),
+            bind_group_layouts: &[
+                Some(&scene_bind_group_layout),
+                Some(&vb_resolve_layout),
+                Some(&texture_bind_group_layout),
+                Some(&terrain_lightmap_layout),
+            ],
+            immediate_size: 0,
+        });
+    let vb_terrain_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Visibility Terrain Resolve Pipeline"),
+        layout: Some(&vb_terrain_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &vb_terrain_shader,
+            entry_point: Some("vs_fullscreen"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &vb_terrain_shader,
+            entry_point: Some("fs_terrain"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[
                 Some(wgpu::ColorTargetState {
@@ -2206,6 +2359,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         texture_bind_group_layout,
         bindless_texture_bind_group_layout,
         bindless_capacity,
+        texture_compression: device
+            .features()
+            .contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
@@ -2245,9 +2401,12 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         hiz_downsample_layout,
         occlusion_pipeline,
         occlusion_layout,
+        compaction_pipeline,
+        compaction_layout,
         id_pipeline,
         vb_resolve_pipeline,
         vb_resolve_layout,
+        vb_terrain_pipeline,
     })
 }
 
