@@ -399,38 +399,6 @@ impl WgpuRenderer {
                 }
             }
         }
-        // Translucent level parts (water) after the opaque geometry: blended,
-        // no depth write, so they are not part of the shadow or pick passes.
-        if !blended.is_empty() {
-            let vb = self
-                .batch_vertex_buffer
-                .as_ref()
-                .expect("batched vertex buffer");
-            let ib = self
-                .batch_index_buffer
-                .as_ref()
-                .expect("batched index buffer");
-            render_pass.set_vertex_buffer(0, vb.slice(..));
-            render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            if let Some(instances) = self.instance_buffer.as_ref() {
-                render_pass.set_vertex_buffer(1, instances.slice(..));
-            }
-            for dc in &blended {
-                if dc.water {
-                    render_pass.set_pipeline(&self.pipelines.water_pipeline);
-                } else {
-                    render_pass.set_pipeline(&self.pipelines.mesh_blend_pipeline);
-                }
-                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-                render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
-                render_pass.set_bind_group(1, &dc.bind_group, &[]);
-                render_pass.draw_indexed(
-                    dc.index_offset..(dc.index_offset + dc.index_count),
-                    0,
-                    dc.instance..dc.instance + 1,
-                );
-            }
-        }
 
         if show_wire || surface_wire {
             if surface_wire {
@@ -487,6 +455,134 @@ impl WgpuRenderer {
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
             render_pass.set_vertex_buffer(0, particle_buf.slice(..));
             render_pass.draw(0..(self.particle_count as u32 * 6), 0..1);
+        }
+        drop(render_pass);
+
+        // Weighted blended OIT: transparent geometry accumulates into its own
+        // targets, then one fullscreen composite lays the result over the
+        // opaque image with SrcAlpha / OneMinusSrcAlpha.
+        if !blended.is_empty() {
+            self.ensure_oit_targets(width, height);
+            {
+                let mut oit = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Weighted OIT Pass"),
+                    color_attachments: &[
+                        Some(wgpu::RenderPassColorAttachment {
+                            view: self.oit_accum_view.as_ref().expect("OIT accumulation"),
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                                store: wgpu::StoreOp::Store,
+                            },
+                            depth_slice: None,
+                        }),
+                        Some(wgpu::RenderPassColorAttachment {
+                            view: self.oit_reveal_view.as_ref().expect("OIT revealage"),
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color {
+                                    r: 1.0,
+                                    g: 1.0,
+                                    b: 1.0,
+                                    a: 1.0,
+                                }),
+                                store: wgpu::StoreOp::Store,
+                            },
+                            depth_slice: None,
+                        }),
+                        Some(wgpu::RenderPassColorAttachment {
+                            view: self.oit_dummy_view.as_ref().expect("OIT dummy"),
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                                store: wgpu::StoreOp::Discard,
+                            },
+                            depth_slice: None,
+                        }),
+                    ],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                let vb = self
+                    .batch_vertex_buffer
+                    .as_ref()
+                    .expect("batched vertex buffer");
+                let ib = self
+                    .batch_index_buffer
+                    .as_ref()
+                    .expect("batched index buffer");
+                oit.set_vertex_buffer(0, vb.slice(..));
+                oit.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                if let Some(instances) = self.instance_buffer.as_ref() {
+                    oit.set_vertex_buffer(1, instances.slice(..));
+                }
+                for dc in &blended {
+                    if dc.water {
+                        oit.set_pipeline(&self.pipelines.water_oit_pipeline);
+                    } else {
+                        oit.set_pipeline(&self.pipelines.mesh_blend_oit_pipeline);
+                    }
+                    oit.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+                    oit.set_bind_group(1, &dc.bind_group, &[]);
+                    oit.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+                    oit.draw_indexed(
+                        dc.index_offset..(dc.index_offset + dc.index_count),
+                        0,
+                        dc.instance..dc.instance + 1,
+                    );
+                }
+            }
+
+            let composite = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("OIT Composite Bind Group"),
+                layout: &self.pipelines.oit_composite_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.oit_accum_view.as_ref().expect("OIT accumulation"),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.oit_reveal_view.as_ref().expect("OIT revealage"),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.pipelines.default_sampler),
+                    },
+                ],
+            });
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("OIT Composite Pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: color_view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.oit_composite_pipeline);
+            pass.set_bind_group(0, &composite, &[]);
+            pass.draw(0..3, 0..1);
         }
     }
 
@@ -975,6 +1071,34 @@ impl WgpuRenderer {
         }
     }
 
+    /// Screen area of a draw's bounds divided by its triangle count: the
+    /// average triangle size in pixels, used by the hybrid rasterizer split.
+    fn average_triangle_pixels(&self, dc: &PreparedDrawCall, width: u32, height: u32) -> f32 {
+        let mut min = glam::Vec2::splat(f32::INFINITY);
+        let mut max = glam::Vec2::splat(f32::NEG_INFINITY);
+        for x in [dc.bounds_min[0], dc.bounds_max[0]] {
+            for y in [dc.bounds_min[1], dc.bounds_max[1]] {
+                for z in [dc.bounds_min[2], dc.bounds_max[2]] {
+                    let clip = self.view_proj * glam::Vec4::new(x, y, z, 1.0);
+                    if clip.w <= 1e-5 {
+                        // Crossing the near plane: let the hardware clip it.
+                        return f32::INFINITY;
+                    }
+                    let ndc = clip.truncate() / clip.w;
+                    let screen = glam::Vec2::new(
+                        (ndc.x * 0.5 + 0.5) * width as f32,
+                        (0.5 - ndc.y * 0.5) * height as f32,
+                    );
+                    min = min.min(screen);
+                    max = max.max(screen);
+                }
+            }
+        }
+        let extent = (max - min).max(glam::Vec2::ZERO);
+        let triangles = (dc.index_count / 3).max(1) as f32;
+        extent.x * extent.y / triangles
+    }
+
     /// Rasterizes the (instance, triangle) ID buffer for the opaque draws and
     /// returns the bind groups of the resolve passes: the ID/vertex data and
     /// the bindless material arrays.
@@ -1007,7 +1131,8 @@ impl WgpuRenderer {
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rg32Uint,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::STORAGE_BINDING,
                 view_formats: &[],
             });
             self.id_view = Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
@@ -1015,8 +1140,9 @@ impl WgpuRenderer {
             self.id_size = (width, height);
         }
 
-        // Per-instance material table: x material slot, y cutout flag.
-        let entries = candidates
+        // Per-instance material table: x material slot, y cutout | handled<<1,
+        // z terrain flag.
+        let entries = draw_calls
             .iter()
             .map(|dc| dc.instance as usize)
             .max()
@@ -1032,30 +1158,104 @@ impl WgpuRenderer {
             }));
             self.id_draw_capacity = capacity;
         }
+        // Hybrid split: large triangles rasterize faster on the hardware, tiny
+        // ones avoid its 2x2 helper lanes in the compute path.
+        let mut hardware: Vec<&PreparedDrawCall> = Vec::new();
         let mut table = vec![[0u32; 4]; entries];
-        for dc in &candidates {
+        for dc in draw_calls {
+            let handled = dc.visible && !dc.blend && !dc.water && dc.textured && dc.material == 0;
+            let compute =
+                handled && self.average_triangle_pixels(dc, width, height) <= self.hybrid_threshold;
+            if handled && !compute {
+                hardware.push(dc);
+            }
             table[dc.instance as usize] = [
                 dc.material_slot,
-                u32::from(dc.cutout),
+                u32::from(dc.cutout) | (u32::from(handled) << 1) | (u32::from(compute) << 2),
                 u32::from(dc.terrain),
                 0,
             ];
         }
+
         self.queue.write_buffer(
             self.id_draw_buffer.as_ref().expect("draw table"),
             0,
             bytemuck::cast_slice(&table),
         );
 
+        // Sorted (first triangle, instance) for the rasterizer's search.
+        let starts: Vec<[u32; 2]> = draw_calls
+            .iter()
+            .filter(|dc| dc.index_count > 0)
+            .map(|dc| [dc.index_offset / 3, dc.instance])
+            .collect();
+        if starts.len() > self.id_starts_capacity {
+            let capacity = starts.len().next_power_of_two();
+            self.id_starts_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Visibility Starts"),
+                size: (capacity * std::mem::size_of::<[u32; 2]>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.id_starts_capacity = capacity;
+        }
+        self.queue.write_buffer(
+            self.id_starts_buffer.as_ref().expect("starts"),
+            0,
+            bytemuck::cast_slice(&starts),
+        );
+
+        // One workgroup per triangle of the whole batch; draws that are not
+        // handled here are skipped by their flag.
+        let triangle_count = draw_calls
+            .iter()
+            .map(|dc| dc.index_offset + dc.index_count)
+            .max()
+            .unwrap_or(0)
+            / 3;
+        let dims = [width, height, triangle_count, starts.len() as u32];
+        if self.vb_raster_dims.is_none() {
+            self.vb_raster_dims = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Visibility Raster Dims"),
+                size: 16,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        self.queue.write_buffer(
+            self.vb_raster_dims.as_ref().expect("raster dims"),
+            0,
+            bytemuck::cast_slice(&dims),
+        );
+
+        // Clear last frame's IDs: zero means "empty", IDs are biased by one.
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Visibility ID Pass"),
+            let _clear = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Visibility ID Clear"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: self.id_view.as_ref().expect("ID view"),
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        // Zero is "empty": IDs are stored biased by one.
                         load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
+
+        if !hardware.is_empty() {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Visibility ID Hardware Pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: self.id_view.as_ref().expect("ID view"),
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
                         store: wgpu::StoreOp::Store,
                     },
                     depth_slice: None,
@@ -1078,12 +1278,79 @@ impl WgpuRenderer {
             if let Some(instances) = self.instance_buffer.as_ref() {
                 pass.set_vertex_buffer(1, instances.slice(..));
             }
-            for dc in &candidates {
+            for dc in &hardware {
                 pass.draw(
                     dc.index_offset..(dc.index_offset + dc.index_count),
                     dc.instance..dc.instance + 1,
                 );
             }
+        }
+
+        {
+            let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Visibility Raster Bind Group"),
+                layout: &self.pipelines.vb_raster_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: positions.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: self
+                            .instance_buffer
+                            .as_ref()
+                            .expect("instance buffer")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self
+                            .id_draw_buffer
+                            .as_ref()
+                            .expect("draw table")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(depth_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.id_view.as_ref().expect("ID view"),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: self
+                            .vb_raster_dims
+                            .as_ref()
+                            .expect("raster dims")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: self
+                            .id_starts_buffer
+                            .as_ref()
+                            .expect("starts")
+                            .as_entire_binding(),
+                    },
+                ],
+            });
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Visibility Raster"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.pipelines.vb_raster_pipeline);
+            pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            pass.set_bind_group(1, &bind, &[]);
+            pass.dispatch_workgroups(
+                triangle_count.min(65_535),
+                triangle_count.div_ceil(65_535),
+                1,
+            );
         }
 
         let resolve = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1135,6 +1402,57 @@ impl WgpuRenderer {
         let sampler = &self.pipelines.default_sampler;
         let bindless = self.bindless.bind_group(device, layout, sampler).clone();
         Some((resolve, bindless))
+    }
+
+    /// Creates the weighted-OIT colour targets when the viewport size changes.
+    fn ensure_oit_targets(&mut self, width: u32, height: u32) {
+        if self.oit_size == (width, height) && self.oit_accum.is_some() {
+            return;
+        }
+        let extent = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let accum = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("OIT Accumulation"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let reveal = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("OIT Revealage"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R16Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        // The transparent shaders still write their SSR output; this
+        // attachment is declared (same extent as the others) but never
+        // written.
+        let dummy = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("OIT Disabled Attachment"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        self.oit_accum_view = Some(accum.create_view(&Default::default()));
+        self.oit_reveal_view = Some(reveal.create_view(&Default::default()));
+        self.oit_dummy_view = Some(dummy.create_view(&Default::default()));
+        self.oit_accum = Some(accum);
+        self.oit_reveal = Some(reveal);
+        self.oit_size = (width, height);
     }
 
     pub(super) fn record_to_view(

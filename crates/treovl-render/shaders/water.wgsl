@@ -116,7 +116,8 @@ fn fs_water(in: VertexOutput) -> WaterFrag {
         surface = vec4<f32>(mix(surface.rgb, scene.fog.rgb, fog), surface.a);
     }
     out.color = surface;
-    out.normal = vec4<f32>(normal * 0.5 + vec3<f32>(0.5), 1.0);
+    // Alpha carries the surface transparency for the weighted-OIT pass.
+    out.normal = vec4<f32>(normal * 0.5 + vec3<f32>(0.5), surface.a);
     out.ssr_color = vec4<f32>(colour, 1.0);
     return out;
 }

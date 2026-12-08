@@ -261,6 +261,7 @@ impl WgpuRenderer {
             particle_epoch: self.particle_epoch,
             matrix_hash,
             material_hash,
+            hybrid_threshold_bits: self.hybrid_threshold.to_bits(),
             bounds_min_bits: [
                 options.bounds_min[0].to_bits(),
                 options.bounds_min[1].to_bits(),

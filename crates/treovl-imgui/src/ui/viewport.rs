@@ -186,47 +186,59 @@ pub(crate) fn draw_object_toolbar(
     ui.same_line();
     let was_wireframe = vp.wireframe;
     let was_surface_wire = vp.surface_wire;
-    let flags = &mut vp.flags;
-    let view_toggles: [(&str, &mut bool); 9] = [
-        ("Grid", &mut flags.show_grid),
-        ("Axes", &mut flags.show_axes),
-        ("Gizmo", &mut flags.show_gizmos),
-        ("Stats", &mut flags.show_stats),
-        ("XRay", &mut flags.xray),
-        ("Wire", &mut flags.wireframe),
-        ("SurfW", &mut flags.surface_wire),
-        ("Names", &mut flags.names),
-        ("NLA", &mut flags.nla),
-    ];
-    for (label, value) in view_toggles {
-        styled_toggle(ui, label, value);
-        ui.same_line();
-    }
-    // Wireframe and surface-wire are different display modes; enabling one
-    // clears the other so leaving Wire always restores clean shading.
-    if flags.wireframe != was_wireframe && flags.wireframe {
-        flags.surface_wire = false;
-    }
-    if flags.surface_wire != was_surface_wire && flags.surface_wire {
-        flags.wireframe = false;
+    {
+        let flags = &mut vp.flags;
+        let view_toggles: [(&str, &mut bool); 9] = [
+            ("Grid", &mut flags.show_grid),
+            ("Axes", &mut flags.show_axes),
+            ("Gizmo", &mut flags.show_gizmos),
+            ("Stats", &mut flags.show_stats),
+            ("XRay", &mut flags.xray),
+            ("Wire", &mut flags.wireframe),
+            ("SurfW", &mut flags.surface_wire),
+            ("Names", &mut flags.names),
+            ("NLA", &mut flags.nla),
+        ];
+        for (label, value) in view_toggles {
+            styled_toggle(ui, label, value);
+            ui.same_line();
+        }
+        // Wireframe and surface-wire are different display modes; enabling one
+        // clears the other so leaving Wire always restores clean shading.
+        if flags.wireframe != was_wireframe && flags.wireframe {
+            flags.surface_wire = false;
+        }
+        if flags.surface_wire != was_surface_wire && flags.surface_wire {
+            flags.wireframe = false;
+        }
     }
     ui.same_line();
     if wide_button(ui, "Clean View") {
-        flags.show_grid = false;
-        flags.show_axes = false;
-        flags.show_gizmos = false;
-        flags.show_stats = false;
-        flags.xray = false;
-        flags.wireframe = false;
-        flags.surface_wire = false;
-        flags.names = false;
-        flags.vertex_labels = false;
+        vp.flags.show_grid = false;
+        vp.flags.show_axes = false;
+        vp.flags.show_gizmos = false;
+        vp.flags.show_stats = false;
+        vp.flags.xray = false;
+        vp.flags.wireframe = false;
+        vp.flags.surface_wire = false;
+        vp.flags.names = false;
+        vp.flags.vertex_labels = false;
         vp.ssr_strength = 0.0;
     }
     ui.same_line();
     // Frustum culling on/off: with it off every part is drawn, which tells a
     // culling problem from a data one.
     styled_toggle(ui, "Cull", &mut vp.cull_level);
+    ui.same_line();
+    // Opaque textured geometry through the ID + material resolve path.
+    styled_toggle(ui, "VBuf", &mut vp.visibility_buffer);
+    ui.same_line();
+    if wide_button(ui, "Overlays") {
+        ui.open_popup("Viewport Overlays");
+    }
+    if let Some(_popup) = ui.begin_popup("Viewport Overlays") {
+        draw_overlays_popup(ui, vp);
+    }
     ui.text("FOV");
     ui.same_line();
     ui.set_next_item_width(70.0);
@@ -249,13 +261,13 @@ pub(crate) fn draw_object_toolbar(
     ui.text_colored(theme::accent::GOLD, "SKIN");
     ui.same_line();
     let skin_toggles: [(&str, &mut bool); 7] = [
-        ("Skin", &mut flags.skinning),
-        ("Root", &mut flags.root_motion),
-        ("Mesh", &mut flags.show_mesh),
-        ("Skel", &mut flags.show_skeleton),
-        ("VL", &mut flags.vertex_labels),
-        ("SkinDbg", &mut flags.skin_debug),
-        ("SmoothW", &mut flags.smooth_weights),
+        ("Skin", &mut vp.flags.skinning),
+        ("Root", &mut vp.flags.root_motion),
+        ("Mesh", &mut vp.flags.show_mesh),
+        ("Skel", &mut vp.flags.show_skeleton),
+        ("VL", &mut vp.flags.vertex_labels),
+        ("SkinDbg", &mut vp.flags.skin_debug),
+        ("SmoothW", &mut vp.flags.smooth_weights),
     ];
     for (label, value) in skin_toggles {
         styled_toggle(ui, label, value);
@@ -514,35 +526,15 @@ pub(crate) fn draw_object_toolbar(
     }
 }
 pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
-    ui.text("Viewport Overlays");
+    ui.text("Viewport Extras");
     ui.separator();
-    ui.text("Guides");
-    ui.separator();
+    // Less common overlays live here; the frequent toggles are in the VIEW row.
     ascii_toggle(ui, "Floor", &mut v.show_floor);
     ui.same_line();
-    ascii_toggle(ui, "Axes", &mut v.show_axes);
-    ascii_toggle(ui, "Grid", &mut v.show_grid);
+    ascii_toggle(ui, "Bones", &mut v.show_bones);
     ui.text("Grid scale");
     ui.same_line();
     ui.input_int("##gridsub", &mut v.grid_subdiv);
-    ui.separator();
-    ui.text("Text");
-    ui.separator();
-    ascii_toggle(ui, "Stats", &mut v.show_stats);
-    ui.same_line();
-    ascii_toggle(ui, "Bones", &mut v.show_bones);
-    ui.separator();
-    ui.text("Geometry");
-    ui.separator();
-    ascii_toggle(ui, "Wireframe", &mut v.wireframe);
-    ui.same_line();
-    // Turning culling off shows every level part: a quick way to tell a
-    // frustum problem from a data one.
-    ascii_toggle(ui, "Cull", &mut v.cull_level);
-    ui.same_line();
-    // Experimental: opaque textured geometry through the ID + material
-    // resolve path instead of the forward mesh pipeline.
-    ascii_toggle(ui, "VBuf", &mut v.visibility_buffer);
 }
 
 /// Blender-style Viewport Shading popup (studio lights, color, x-ray).

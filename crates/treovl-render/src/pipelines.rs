@@ -13,6 +13,8 @@ const WATER_SHADER_SRC: &str = include_str!("../shaders/water.wgsl");
 const VB_ID_SRC: &str = include_str!("../shaders/vb_id.wgsl");
 const VB_RESOLVE_SRC: &str = include_str!("../shaders/vb_resolve.wgsl");
 const VB_TERRAIN_SRC: &str = include_str!("../shaders/vb_terrain.wgsl");
+const OIT_COMPOSITE_SRC: &str = include_str!("../shaders/oit_composite.wgsl");
+const VB_RASTER_SRC: &str = include_str!("../shaders/vb_raster.wgsl");
 const COMPACTION_SRC: &str = include_str!("../shaders/compaction.wgsl");
 
 #[repr(C)]
@@ -106,6 +108,12 @@ pub struct Pipelines {
     pub sky_pipeline: wgpu::RenderPipeline,
     /// Animated, alpha-blended water surface.
     pub water_pipeline: wgpu::RenderPipeline,
+    /// OIT variants of the two transparent pipelines.
+    pub mesh_blend_oit_pipeline: wgpu::RenderPipeline,
+    pub water_oit_pipeline: wgpu::RenderPipeline,
+    /// Fullscreen composite of the OIT accumulation targets.
+    pub oit_composite_pipeline: wgpu::RenderPipeline,
+    pub oit_composite_layout: wgpu::BindGroupLayout,
     /// Heightfield splat: two atlas tiles blended per pixel.
     pub terrain_pipeline: wgpu::RenderPipeline,
     /// GPU tile bake from vertex colours + atlas into a diffuse texture.
@@ -190,6 +198,9 @@ pub struct Pipelines {
     pub vb_resolve_layout: wgpu::BindGroupLayout,
     /// Terrain resolve: second fullscreen pass with the terrain bindings.
     pub vb_terrain_pipeline: wgpu::RenderPipeline,
+    /// Compute rasterizer that fills the ID buffer.
+    pub vb_raster_pipeline: wgpu::ComputePipeline,
+    pub vb_raster_layout: wgpu::BindGroupLayout,
 }
 
 /// The mesh pipeline, once opaque and once alpha-blended.
@@ -274,6 +285,93 @@ fn create_mesh_pipeline(
     })
 }
 
+/// Colour targets of the weighted blended OIT pass: accumulation (premultiplied
+/// colour and total weight) and revealage (product of 1 - alpha). The third
+/// attachment is the mesh shader's SSR colour output, disabled here.
+fn oit_targets() -> [Option<wgpu::ColorTargetState>; 3] {
+    [
+        Some(wgpu::ColorTargetState {
+            format: wgpu::TextureFormat::Rgba16Float,
+            blend: Some(wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::SrcAlpha,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                },
+                alpha: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::One,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                },
+            }),
+            write_mask: wgpu::ColorWrites::ALL,
+        }),
+        Some(wgpu::ColorTargetState {
+            format: wgpu::TextureFormat::R16Float,
+            blend: Some(wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::Zero,
+                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                    operation: wgpu::BlendOperation::Add,
+                },
+                alpha: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::Zero,
+                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                    operation: wgpu::BlendOperation::Add,
+                },
+            }),
+            write_mask: wgpu::ColorWrites::ALL,
+        }),
+        Some(wgpu::ColorTargetState {
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            blend: None,
+            write_mask: wgpu::ColorWrites::empty(),
+        }),
+    ]
+}
+
+/// Transparent pipeline that writes into the OIT accumulation targets.
+fn create_oit_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    entry: (&str, &str),
+    label: &str,
+    buffers: &[Option<wgpu::VertexBufferLayout>],
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some(entry.0),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(entry.1),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &oit_targets(),
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pipelines> {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("TREOVL Unified WGSL Shader"),
@@ -286,7 +384,9 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                    visibility: wgpu::ShaderStages::VERTEX
+                        | wgpu::ShaderStages::FRAGMENT
+                        | wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -1159,6 +1259,127 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         cache: None,
     });
 
+    // Weighted blended OIT variants of the transparent pipelines: same
+    // shaders and geometry, different colour targets.
+    let mesh_blend_oit_pipeline = create_oit_pipeline(
+        device,
+        &mesh_pipeline_layout,
+        &shader,
+        ("vs_main", "fs_main"),
+        "TREOVL Mesh OIT Pipeline",
+        &[
+            Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x3,
+                    1 => Float32x3,
+                    2 => Float32x4,
+                    3 => Float32x2,
+                    4 => Uint32x4,
+                    5 => Float32x4,
+                    6 => Float32x4,
+                ],
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: 64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &wgpu::vertex_attr_array![
+                    7 => Float32x4,
+                    8 => Float32x4,
+                    9 => Float32x4,
+                    10 => Float32x4,
+                ],
+            }),
+        ],
+    );
+    let water_oit_pipeline = create_oit_pipeline(
+        device,
+        &water_pipeline_layout,
+        &water_shader,
+        ("vs_water", "fs_water"),
+        "TREOVL Water OIT Pipeline",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &wgpu::vertex_attr_array![
+                0 => Float32x3,
+                1 => Float32x3,
+                2 => Float32x4,
+                3 => Float32x2,
+                4 => Uint32x4,
+                5 => Float32x4,
+            ],
+        })],
+    );
+
+    let oit_composite_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL OIT Composite Shader"),
+        source: wgpu::ShaderSource::Wgsl(OIT_COMPOSITE_SRC.into()),
+    });
+    let oit_composite_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("OIT Composite Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let oit_composite_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("OIT Composite Pipeline Layout"),
+            bind_group_layouts: &[Some(&oit_composite_layout)],
+            immediate_size: 0,
+        });
+    let oit_composite_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL OIT Composite Pipeline"),
+        layout: Some(&oit_composite_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &oit_composite_shader,
+            entry_point: Some("vs_fullscreen"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &oit_composite_shader,
+            entry_point: Some("fs_composite"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+
     let sky_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("TREOVL Sky Shader"),
         source: wgpu::ShaderSource::Wgsl(SKY_SHADER_SRC.into()),
@@ -1524,6 +1745,102 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         layout: Some(&occlusion_pipeline_layout),
         module: &occlusion_shader,
         entry_point: Some("cull"),
+        compilation_options: wgpu::PipelineCompilationOptions::default(),
+        cache: None,
+    });
+
+    // Compute rasterizer of the visibility ID pass: one workgroup per
+    // triangle, no graphics pipeline, no helper lanes.
+    let vb_raster_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Visibility Raster Shader"),
+        source: wgpu::ShaderSource::Wgsl(VB_RASTER_SRC.into()),
+    });
+    let vb_raster_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Visibility Raster Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Depth,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: wgpu::TextureFormat::Rg32Uint,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 5,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 6,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+        ],
+    });
+    let vb_raster_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Visibility Raster Pipeline Layout"),
+            bind_group_layouts: &[Some(&scene_bind_group_layout), Some(&vb_raster_layout)],
+            immediate_size: 0,
+        });
+    let vb_raster_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("TREOVL Visibility Raster Pipeline"),
+        layout: Some(&vb_raster_pipeline_layout),
+        module: &vb_raster_shader,
+        entry_point: Some("raster"),
         compilation_options: wgpu::PipelineCompilationOptions::default(),
         cache: None,
     });
@@ -2339,6 +2656,10 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         mesh_blend_pipeline,
         sky_pipeline,
         water_pipeline,
+        mesh_blend_oit_pipeline,
+        water_oit_pipeline,
+        oit_composite_pipeline,
+        oit_composite_layout,
         terrain_pipeline,
         terrain_bake_pipeline,
         terrain_bake_layout,
@@ -2407,6 +2728,8 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         vb_resolve_pipeline,
         vb_resolve_layout,
         vb_terrain_pipeline,
+        vb_raster_pipeline,
+        vb_raster_layout,
     })
 }
 

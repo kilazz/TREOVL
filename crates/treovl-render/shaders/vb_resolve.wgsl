@@ -311,7 +311,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> MeshFragOut {
 
     let draw = draws[instance];
     let slot = draw.x;
-    let cutout = draw.y != 0u;
+    let cutout = (draw.y & 1u) != 0u;
 
     let tex_color = textureSample(t_diffuse[slot], s_diffuse, uv) * color;
     if (cutout && tex_color.a < 0.5) {

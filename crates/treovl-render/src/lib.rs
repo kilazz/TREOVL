@@ -920,6 +920,29 @@ mod geometry_palette_tests {
             rest != moved,
             "the skin palette did not move the visibility-buffer frame"
         );
+        // The hardware and compute rasterizers must agree: force each side of
+        // the hybrid split and compare the shaded result of the same triangle.
+        renderer.set_hybrid_threshold(0.0);
+        let hardware = read(&mut renderer, true, &[GeometryMatrix::identity()]);
+        renderer.set_hybrid_threshold(f32::MAX);
+        let computed = read(&mut renderer, true, &[GeometryMatrix::identity()]);
+        let red_count = |frame: &[u8]| {
+            frame
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60)
+                .count()
+        };
+        let hardware_red = red_count(&hardware);
+        let compute_red = red_count(&computed);
+        assert!(hardware_red > 0, "the hardware ID pass drew nothing");
+        assert!(compute_red > 0, "the compute rasterizer drew nothing");
+        let difference = hardware_red.abs_diff(compute_red);
+        assert!(
+            difference * 10 < hardware_red,
+            "the rasterizers disagree: hardware {hardware_red}, compute {compute_red}"
+        );
         if renderer.pipelines.texture_compression {
             let format = renderer
                 .texture_cache
@@ -1151,6 +1174,155 @@ mod geometry_palette_tests {
             let flat = u32::from_le_bytes(counts[8..12].try_into().unwrap());
             assert_eq!(flat, 1, "the occluded draw was not compacted away");
         }
+    }
+
+    /// Copies a rendered colour target back to the CPU.
+    fn read_target(
+        renderer: &crate::WgpuRenderer,
+        target: &wgpu::Texture,
+        size: (u32, u32),
+    ) -> Vec<u8> {
+        let stride = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Test Target Readback"),
+            size: (stride * size.1) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = renderer
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Test Target Readback Encoder"),
+            });
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: Some(size.1),
+                },
+            },
+            wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+        );
+        let submission = renderer.queue.submit(std::iter::once(encoder.finish()));
+        let slice = buffer.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
+        renderer
+            .device
+            .poll(wgpu::PollType::Wait {
+                submission_index: Some(submission),
+                timeout: None,
+            })
+            .expect("poll");
+        rx.recv().expect("map channel").expect("map");
+        let data = slice.get_mapped_range().expect("mapped range").to_vec();
+        buffer.unmap();
+        data
+    }
+
+    /// Blended geometry goes through the OIT accumulation + composite and
+    /// still reaches the target.
+    #[test]
+    fn oit_composites_blended_geometry() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+
+        let positions = [
+            Vector3 {
+                x: -1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
+        ];
+        let normals = [Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        }; 3];
+        let tangents = [Vector4::default(); 3];
+        let uvs = [Vector2 { x: 0.5, y: 0.5 }; 3];
+        let joints = [[0u16; 4]; 3];
+        let weights = [Vector4::default(); 3];
+        let indices = [0u32, 1, 2];
+        let red = [255u8, 0, 0, 255].repeat(64);
+        let submeshes = [crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: false,
+            is_terrain: false,
+            joint_remap: None,
+            texture: Some(crate::TextureData {
+                width: 8,
+                height: 8,
+                rgba: &red,
+            }),
+            normal_texture: None,
+            mask_texture: None,
+            blend: true,
+            water: false,
+            visible: true,
+            cutout: false,
+            colors: &[],
+            transform: glam::Mat4::IDENTITY,
+        }];
+        let camera = crate::ViewportCamera {
+            lighting_mode: 2,
+            ..Default::default()
+        };
+        let size = (64, 64);
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("OIT Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        renderer.render_to_view(&submeshes, &[], &[], options(size), &camera, &view);
+        let pixels = read_target(&renderer, &target, size);
+        let is_red = |p: &[u8]| p[0] > 200 && p[1] < 60 && p[2] < 60;
+        assert!(
+            pixels.as_chunks::<4>().0.iter().any(|p| is_red(p)),
+            "the OIT composite lost the blended geometry"
+        );
     }
 
     #[test]
@@ -1561,6 +1733,8 @@ struct RenderStateKey {
     matrix_hash: u64,
     /// Texture identity and pipeline flags of the submeshes.
     material_hash: u64,
+    /// Hybrid rasterizer split threshold.
+    hybrid_threshold_bits: u32,
     bounds_min_bits: [u32; 3],
     bounds_max_bits: [u32; 3],
 }
@@ -1649,6 +1823,11 @@ pub struct WgpuRenderer {
     occlusion_boxes_capacity: usize,
     /// View-projection matrix and Hi-Z dimensions of the occlusion test.
     occlusion_params: Option<wgpu::Buffer>,
+    /// Dimensions uniform of the compute rasterizer.
+    vb_raster_dims: Option<wgpu::Buffer>,
+    /// Average triangle size (pixels) up to which the compute rasterizer is
+    /// used; larger draws go through the hardware rasterizer.
+    hybrid_threshold: f32,
     /// Expanded position stream (one vec3 per batch index) for the ID pass.
     id_position_buffer: Option<wgpu::Buffer>,
     id_position_capacity: usize,
@@ -1659,6 +1838,17 @@ pub struct WgpuRenderer {
     /// Per-instance draw table read by the resolve.
     id_draw_buffer: Option<wgpu::Buffer>,
     id_draw_capacity: usize,
+    /// Sorted (first triangle, instance) for the compute rasterizer.
+    id_starts_buffer: Option<wgpu::Buffer>,
+    id_starts_capacity: usize,
+    /// Weighted blended OIT: accumulation, revealage, and the disabled third
+    /// colour attachment of the transparent pipelines.
+    oit_accum: Option<wgpu::Texture>,
+    oit_accum_view: Option<wgpu::TextureView>,
+    oit_reveal: Option<wgpu::Texture>,
+    oit_reveal_view: Option<wgpu::TextureView>,
+    oit_dummy_view: Option<wgpu::TextureView>,
+    oit_size: (u32, u32),
     /// Compacted indirect args: one region per pipeline kind.
     compacted_args: Option<wgpu::Buffer>,
     /// Atomic draw counters per region, zeroed every frame.
@@ -1707,6 +1897,23 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
+    /// The wgpu device this renderer draws with. Callers that create their own
+    /// targets or readback buffers (the GUI, benchmarks) need it.
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    /// The queue of this renderer's device.
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
+    /// Average triangle size (in pixels) up to which the compute rasterizer
+    /// is used; larger draws go through the hardware rasterizer.
+    pub fn set_hybrid_threshold(&mut self, pixels: f32) {
+        self.hybrid_threshold = pixels;
+    }
+
     /// Bake the terrain tile atlas into a diffuse texture on the GPU.
     /// `tiles` packs main index in bits 0..3, soil blend in bits 8..11,
     /// legacy cliff index in bits 16..19, B1..B4 side index in bits 24..25,
@@ -2208,6 +2415,8 @@ impl WgpuRenderer {
             occlusion_boxes: None,
             occlusion_boxes_capacity: 0,
             occlusion_params: None,
+            vb_raster_dims: None,
+            hybrid_threshold: 4.0,
             id_position_buffer: None,
             id_position_capacity: 0,
             id_texture: None,
@@ -2215,6 +2424,14 @@ impl WgpuRenderer {
             id_size: (0, 0),
             id_draw_buffer: None,
             id_draw_capacity: 0,
+            id_starts_buffer: None,
+            id_starts_capacity: 0,
+            oit_accum: None,
+            oit_accum_view: None,
+            oit_reveal: None,
+            oit_reveal_view: None,
+            oit_dummy_view: None,
+            oit_size: (0, 0),
             compacted_args: None,
             compaction_counts: None,
             compaction_params: None,
@@ -2425,6 +2642,8 @@ impl WgpuRenderer {
             occlusion_boxes: None,
             occlusion_boxes_capacity: 0,
             occlusion_params: None,
+            vb_raster_dims: None,
+            hybrid_threshold: 4.0,
             id_position_buffer: None,
             id_position_capacity: 0,
             id_texture: None,
@@ -2432,6 +2651,14 @@ impl WgpuRenderer {
             id_size: (0, 0),
             id_draw_buffer: None,
             id_draw_capacity: 0,
+            id_starts_buffer: None,
+            id_starts_capacity: 0,
+            oit_accum: None,
+            oit_accum_view: None,
+            oit_reveal: None,
+            oit_reveal_view: None,
+            oit_dummy_view: None,
+            oit_size: (0, 0),
             compacted_args: None,
             compaction_counts: None,
             compaction_params: None,

@@ -659,7 +659,9 @@ impl WgpuRenderer {
                     Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("Expanded ID Position Buffer"),
                         size: (cap * std::mem::size_of::<[f32; 3]>()) as u64,
-                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        usage: wgpu::BufferUsages::VERTEX
+                            | wgpu::BufferUsages::STORAGE
+                            | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     }));
                 self.id_position_capacity = cap;

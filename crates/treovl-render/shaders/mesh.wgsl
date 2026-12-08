@@ -294,7 +294,9 @@ fn mesh_out(c: vec4<f32>, n: vec3<f32>) -> MeshFragOut {
 fn mesh_out_src(c: vec4<f32>, n: vec3<f32>, src: vec4<f32>) -> MeshFragOut {
     var o: MeshFragOut;
     o.color = c;
-    o.normal = vec4<f32>(normalize(n) * 0.5 + vec3<f32>(0.5), 1.0);
+    // Alpha carries the surface transparency: the weighted-OIT pass remaps
+    // this attachment to the revealage target (see pass.rs).
+    o.normal = vec4<f32>(normalize(n) * 0.5 + vec3<f32>(0.5), clamp(c.a, 0.0, 1.0));
     o.ssr_color = src;
     return o;
 }
