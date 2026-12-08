@@ -1,3 +1,7 @@
+// Bindless materials: the diffuse/normal/mask maps are texture arrays
+// indexed by the per-instance material slot (see the MaterialBindings below).
+enable wgpu_binding_array;
+
 struct SceneUniform {
     view_proj: mat4x4<f32>,
     params: vec4<f32>, // x: lighting_mode, y: is_skinned, z: up_axis, w: skin debug
@@ -92,6 +96,9 @@ struct VertexOutput {
     @location(6) light_pos: vec4<f32>,
     @location(7) view_depth: f32,
     @location(8) color: vec4<f32>,
+    // Bindless material slot, flat so every fragment of a triangle reads the
+    // same texture array element.
+    @location(9) @interpolate(flat) material: u32,
 };
 
 @vertex
@@ -174,19 +181,22 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     out.light_pos = scene.light_view_proj * vec4<f32>(world_pos, 1.0);
     out.view_depth = out.clip_position.w;
     out.color = model.color;
+    // The material slot rides in i3.w, which the affine transform only scales
+    // into the discarded clip-space w.
+    out.material = bitcast<u32>(model.i3.w);
     return out;
 }
 
 @group(1) @binding(0)
-var t_diffuse: texture_2d<f32>;
+var t_diffuse: binding_array<texture_2d<f32>>;
 @group(1) @binding(1)
 var s_diffuse: sampler;
 @group(1) @binding(2)
-var t_normal: texture_2d<f32>;
+var t_normal: binding_array<texture_2d<f32>>;
 @group(1) @binding(3)
 var s_normal: sampler;
 @group(1) @binding(4)
-var t_mask: texture_2d<f32>;
+var t_mask: binding_array<texture_2d<f32>>;
 
 @group(2) @binding(0)
 var shadow_map: texture_depth_2d;
@@ -328,7 +338,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
         let rgb = (c0 * w.x + c1 * w.y + c2 * w.z + c3 * w.w) / sum;
         return mesh_out(vec4<f32>(rgb, 1.0), normalize(in.world_normal));
     }
-    let tex_color = textureSample(t_diffuse, s_diffuse, in.tex_coords) * in.color;
+    let tex_color = textureSample(t_diffuse[in.material], s_diffuse, in.tex_coords) * in.color;
     // Cutout parts (foliage, fences) discard their transparent texels; the
     // flag rides in the first joint slot with zero weights.
     let cutout = in.joints.x == 1u
@@ -351,7 +361,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let TBN = mat3x3<f32>(T, B, N);
 
     // Unpack Tangent Space Normal Vector
-    let norm_map_raw = textureSample(t_normal, s_normal, in.tex_coords).rgb;
+    let norm_map_raw = textureSample(t_normal[in.material], s_normal, in.tex_coords).rgb;
     let local_normal = normalize(norm_map_raw * 2.0 - vec3<f32>(1.0));
     let norm = normalize(TBN * local_normal);
 
@@ -365,7 +375,7 @@ fn fs_main(in: VertexOutput) -> MeshFragOut {
     let back_diff = max(dot(norm, back_dir), 0.0) * 0.15;
 
     // Specular: Overlord mask texture stores gloss in R.
-    let gloss = textureSample(t_mask, s_diffuse, in.tex_coords).r;
+    let gloss = textureSample(t_mask[in.material], s_diffuse, in.tex_coords).r;
     let roughness = clamp(1.0 - gloss * 0.5, 0.25, 1.0);
     let view_dir = normalize(scene.camera_pos.xyz - in.world_pos);
     let half_vec = normalize(key_dir + view_dir);

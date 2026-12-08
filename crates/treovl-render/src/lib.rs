@@ -134,6 +134,7 @@ mod geometry_palette_tests {
             show_grid: false,
             show_axes: false,
             show_wire: false,
+            visibility_buffer: false,
             show_xray: false,
             skin_debug: false,
             smooth_weights: false,
@@ -197,14 +198,25 @@ mod geometry_palette_tests {
         {
             return None;
         }
+        // Bindless materials need texture binding arrays; skip the GPU tests
+        // on adapters without them (the app itself requires them).
+        let bindless = wgpu::Features::TEXTURE_BINDING_ARRAY
+            | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+            | wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY;
+        if !adapter.features().contains(bindless) {
+            return None;
+        }
         // Request the multi-draw prototype feature too when the adapter has
         // it, so the indirect path is exercised by the render test.
         let required_features = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+            | bindless
             | (adapter.features() & wgpu::Features::INDIRECT_FIRST_INSTANCE);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             required_features,
             required_limits: wgpu::Limits {
                 max_storage_textures_per_shader_stage: 8,
+                max_binding_array_elements_per_shader_stage:
+                    adapter.limits().max_binding_array_elements_per_shader_stage,
                 ..wgpu::Limits::default()
             },
             ..Default::default()
@@ -551,18 +563,496 @@ mod geometry_palette_tests {
                     .map(|c| f32::from_le_bytes(*c))
                     .collect()
             };
-            assert_eq!(
-                column3(0),
-                vec![-3.0, 0.0, 0.0, 1.0],
-                "first instance matrix"
-            );
-            assert_eq!(
-                column3(1),
-                vec![3.0, 0.0, 0.0, 1.0],
-                "second instance matrix"
-            );
+            // i3.w carries the bindless material slot; these submeshes have no
+            // texture, so they use the fallback slot 0.
+            assert_eq!(&column3(0)[..3], &[-3.0, 0.0, 0.0], "first instance matrix");
+            assert_eq!(column3(0)[3].to_bits(), 0, "first material slot");
+            assert_eq!(&column3(1)[..3], &[3.0, 0.0, 0.0], "second instance matrix");
+            assert_eq!(column3(1)[3].to_bits(), 0, "second material slot");
         }
     }
+
+    /// Two draws of the same geometry with different textures must sample
+    /// different array elements: the material slot travels in the instance
+    /// data, not in a per-draw bind group.
+    #[test]
+    fn different_materials_sample_different_textures() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+
+        let positions = [
+            Vector3 {
+                x: -1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
+        ];
+        let normals = [Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        }; 3];
+        let tangents = [Vector4::default(); 3];
+        let uvs = [Vector2 { x: 0.5, y: 0.5 }; 3];
+        let joints = [[0u16; 4]; 3];
+        let weights = [Vector4 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+            w: 0.0,
+        }; 3];
+        let indices = [0u32, 1, 2];
+
+        static RED: [u8; 4] = [255, 0, 0, 255];
+        static GREEN: [u8; 4] = [0, 255, 0, 255];
+        let submesh = |rgba: &'static [u8]| crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: false,
+            is_terrain: false,
+            joint_remap: None,
+            texture: Some(crate::TextureData {
+                width: 1,
+                height: 1,
+                rgba,
+            }),
+            normal_texture: None,
+            mask_texture: None,
+            blend: false,
+            water: false,
+            visible: true,
+            cutout: false,
+            colors: &[],
+            transform: glam::Mat4::IDENTITY,
+        };
+
+        let camera = crate::ViewportCamera {
+            lighting_mode: 2, // Unlit: the texel reaches the target unchanged.
+            ..Default::default()
+        };
+        let size = (64, 64);
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Bindless Material Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let read = |renderer: &mut crate::WgpuRenderer, rgba: &'static [u8]| -> Vec<u8> {
+            let submeshes = [submesh(rgba)];
+            renderer.render_to_view(&submeshes, &[], &[], options(size), &camera, &view);
+            let stride = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+                * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Bindless Material Readback"),
+                size: (stride * size.1) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder =
+                renderer
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("Bindless Material Readback Encoder"),
+                    });
+            encoder.copy_texture_to_buffer(
+                target.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: Some(size.1),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let submission = renderer.queue.submit(std::iter::once(encoder.finish()));
+            let slice = buffer.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            renderer
+                .device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: Some(submission),
+                    timeout: None,
+                })
+                .expect("poll");
+            rx.recv().expect("map channel").expect("map");
+            let data = slice.get_mapped_range().expect("mapped range").to_vec();
+            buffer.unmap();
+            data
+        };
+        let red_frame = read(&mut renderer, &RED);
+        let green_frame = read(&mut renderer, &GREEN);
+        // The triangle covers the centre of the target; sRGB red is
+        // (255, 0, 0) and green (0, 255, 0) in the readback.
+        let is_red = |p: &[u8]| p[0] > 200 && p[1] < 60 && p[2] < 60;
+        let is_green = |p: &[u8]| p[1] > 200 && p[0] < 60 && p[2] < 60;
+        let red_pixels = red_frame.as_chunks::<4>().0;
+        let green_pixels = green_frame.as_chunks::<4>().0;
+        assert!(
+            red_pixels.iter().any(|p| is_red(p)),
+            "the red material never reached the target"
+        );
+        assert!(
+            green_pixels.iter().any(|p| is_green(p)),
+            "the green material never reached the target"
+        );
+        assert!(
+            !red_pixels.iter().any(|p| is_green(p)),
+            "the red draw sampled the green texture"
+        );
+        assert!(
+            !green_pixels.iter().any(|p| is_red(p)),
+            "the green draw sampled the red texture"
+        );
+    }
+
+    /// A draw fully behind a bigger one must get a zero index count from the
+    /// Hi-Z test, while the occluder keeps its args.
+    #[test]
+    fn hiz_occlusion_zeroes_hidden_draw_args() {
+        use treovl_core::engine::math::Vector3;
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+        if !renderer.supports_multi_draw() {
+            return;
+        }
+
+        fn make<'a>(
+            positions: &'a [Vector3],
+            indices: &'a [u32],
+            transform: glam::Mat4,
+        ) -> crate::SubmeshDrawData<'a> {
+            crate::SubmeshDrawData {
+                positions,
+                indices,
+                normals: &[],
+                tangents: &[],
+                uvs: &[],
+                joints: &[],
+                weights: &[],
+                has_skin_data: false,
+                is_terrain: false,
+                joint_remap: None,
+                texture: None,
+                normal_texture: None,
+                mask_texture: None,
+                blend: false,
+                water: false,
+                visible: true,
+                cutout: false,
+                colors: &[],
+                transform,
+            }
+        }
+
+        // A huge vertical quad at z = 0 fills the view, and a small one sits
+        // two units behind it: the second is entirely hidden from the camera.
+        let big = [
+            Vector3 {
+                x: -8.0,
+                y: 0.0,
+                z: -8.0,
+            },
+            Vector3 {
+                x: 8.0,
+                y: 0.0,
+                z: -8.0,
+            },
+            Vector3 {
+                x: 8.0,
+                y: 0.0,
+                z: 8.0,
+            },
+            Vector3 {
+                x: -8.0,
+                y: 0.0,
+                z: 8.0,
+            },
+        ];
+        let small = [
+            Vector3 {
+                x: -0.5,
+                y: 0.0,
+                z: -0.5,
+            },
+            Vector3 {
+                x: 0.5,
+                y: 0.0,
+                z: -0.5,
+            },
+            Vector3 {
+                x: 0.5,
+                y: 0.0,
+                z: 0.5,
+            },
+            Vector3 {
+                x: -0.5,
+                y: 0.0,
+                z: 0.5,
+            },
+        ];
+        let indices = [0u32, 1, 2, 0, 2, 3];
+        let submeshes = [
+            make(&big, &indices, glam::Mat4::IDENTITY),
+            make(
+                &small,
+                &indices,
+                glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.0, -2.0)),
+            ),
+        ];
+        let camera = crate::ViewportCamera::default();
+        let size = (128, 128);
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Hi-Z Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        renderer.render_to_view(&submeshes, &[], &[], options(size), &camera, &view);
+
+        let args = renderer.indirect_buffer.as_ref().expect("indirect args");
+        let readback = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Indirect Args Readback"),
+            size: 40,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = renderer
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Indirect Args Readback Encoder"),
+            });
+        encoder.copy_buffer_to_buffer(args, 0, &readback, 0, 40);
+        renderer.queue.submit(std::iter::once(encoder.finish()));
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
+        renderer
+            .device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: None,
+            })
+            .expect("poll");
+        rx.recv().expect("map channel").expect("map");
+        let data = slice.get_mapped_range().expect("mapped range").to_vec();
+        readback.unmap();
+        let word = |i: usize| u32::from_le_bytes(data[i * 4..i * 4 + 4].try_into().unwrap());
+
+        assert!(word(0) > 0, "the occluder lost its index count");
+        assert_eq!(word(5), 0, "the hidden draw was not occluded");
+    }
+
+    /// The visibility buffer path must rasterize IDs and resolve the texture:
+    /// the same triangle that is red in forward rendering is red here too.
+    #[test]
+    fn visibility_buffer_resolves_textured_geometry() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+
+        let positions = [
+            Vector3 {
+                x: -1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 1.0,
+                y: -1.0,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            },
+        ];
+        let normals = [Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        }; 3];
+        let tangents = [Vector4::default(); 3];
+        let uvs = [Vector2 { x: 0.5, y: 0.5 }; 3];
+        let joints = [[0u16; 4]; 3];
+        let weights = [Vector4 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+            w: 0.0,
+        }; 3];
+        let indices = [0u32, 1, 2];
+        static RED: [u8; 4] = [255, 0, 0, 255];
+        let submeshes = [crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: false,
+            is_terrain: false,
+            joint_remap: None,
+            texture: Some(crate::TextureData {
+                width: 1,
+                height: 1,
+                rgba: &RED,
+            }),
+            normal_texture: None,
+            mask_texture: None,
+            blend: false,
+            water: false,
+            visible: true,
+            cutout: false,
+            colors: &[],
+            transform: glam::Mat4::IDENTITY,
+        }];
+        let camera = crate::ViewportCamera {
+            lighting_mode: 2,
+            ..Default::default()
+        };
+        let size = (64, 64);
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Visibility Buffer Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let read = |renderer: &mut crate::WgpuRenderer, visibility_buffer: bool| -> Vec<u8> {
+            let mut opts = options(size);
+            opts.visibility_buffer = visibility_buffer;
+            renderer.render_to_view(&submeshes, &[], &[], opts, &camera, &view);
+            let stride = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+                * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Visibility Buffer Readback"),
+                size: (stride * size.1) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder =
+                renderer
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("Visibility Buffer Readback Encoder"),
+                    });
+            encoder.copy_texture_to_buffer(
+                target.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: Some(size.1),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let submission = renderer.queue.submit(std::iter::once(encoder.finish()));
+            let slice = buffer.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            renderer
+                .device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: Some(submission),
+                    timeout: None,
+                })
+                .expect("poll");
+            rx.recv().expect("map channel").expect("map");
+            let data = slice.get_mapped_range().expect("mapped range").to_vec();
+            buffer.unmap();
+            data
+        };
+        let is_red = |p: &[u8]| p[0] > 200 && p[1] < 60 && p[2] < 60;
+        let forward = read(&mut renderer, false);
+        let visibility = read(&mut renderer, true);
+        assert!(
+            forward.as_chunks::<4>().0.iter().any(|p| is_red(p)),
+            "forward reference did not draw the triangle"
+        );
+        assert!(
+            visibility.as_chunks::<4>().0.iter().any(|p| is_red(p)),
+            "the visibility buffer path did not resolve the material"
+        );
+    }
+
     #[test]
     fn cached_draw_calls_refresh_visibility() {
         use treovl_core::engine::math::{Vector2, Vector3, Vector4};
@@ -598,10 +1088,12 @@ mod geometry_palette_tests {
             transform: glam::Mat4::IDENTITY,
         };
         let cam = crate::ViewportCamera::default();
-        let first = renderer.prepared_draw_calls(&[make(true)], &[], &cam, false, 1.0, false);
+        let first =
+            renderer.prepared_draw_calls(&[make(true)], &[], &cam, false, 1.0, false, false);
         assert!(first[0].visible);
         // Same geometry, new camera result: the cached call must follow.
-        let second = renderer.prepared_draw_calls(&[make(false)], &[], &cam, false, 1.0, false);
+        let second =
+            renderer.prepared_draw_calls(&[make(false)], &[], &cam, false, 1.0, false, false);
         assert!(
             !second[0].visible,
             "cached draw call kept a stale visibility flag"
@@ -645,6 +1137,9 @@ pub struct RenderOptions {
     /// Show the 3D coordinate axis gizmo.
     pub show_axes: bool,
     pub show_wire: bool,
+    /// Opaque textured geometry goes through the visibility buffer (ID pass +
+    /// fullscreen material resolve) instead of the forward mesh pipeline.
+    pub visibility_buffer: bool,
     pub show_xray: bool,
     /// Color the mesh by vertex joint weights (skin-binding debug view).
     pub skin_debug: bool,
@@ -897,6 +1392,23 @@ struct CachedTextureResource {
     bind_group: wgpu::BindGroup,
 }
 
+/// Shared texture arrays of the mesh pipeline's bindless material group.
+///
+/// Slot 0 is the neutral fallback material; every new texture combination is
+/// appended. The group is rebuilt lazily, once per upload, with one entry per
+/// live slot, so a frame with a thousand materials still binds one group.
+struct BindlessTextures {
+    /// Maximum number of material slots the bind group layout declares.
+    capacity: u32,
+    slot_of: HashMap<TextureKey, u32>,
+    diffuse: Vec<wgpu::TextureView>,
+    normal: Vec<wgpu::TextureView>,
+    mask: Vec<wgpu::TextureView>,
+    bind_group: Option<wgpu::BindGroup>,
+    dirty: bool,
+    overflow_warned: bool,
+}
+
 /// Cached inputs of the last terrain bake, used when LM controls change.
 pub struct TerrainBakeInput<'a> {
     pub grid_w: u32,
@@ -947,6 +1459,8 @@ struct RenderStateKey {
     /// Changes whenever `set_particles` uploads a new animation frame.
     particle_epoch: u64,
     matrix_hash: u64,
+    /// Texture identity and pipeline flags of the submeshes.
+    material_hash: u64,
     bounds_min_bits: [u32; 3],
     bounds_max_bits: [u32; 3],
 }
@@ -969,6 +1483,15 @@ struct PreparedDrawCall {
     group_kind: u8,
     /// Material identity: draws with the same value share their bind group.
     material: u64,
+    /// Bindless material slot carried by this draw's instance data.
+    material_slot: u32,
+    /// World AABB of the instance, for the Hi-Z occlusion test.
+    bounds_min: [f32; 3],
+    bounds_max: [f32; 3],
+    /// False for bounds that may not cover the drawn geometry (skinned).
+    cullable: bool,
+    /// Discard transparent texels (foliage): the resolve needs the flag.
+    cutout: bool,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,
@@ -1017,9 +1540,30 @@ pub struct WgpuRenderer {
     /// Indirect draw arguments of the multi-draw prototype (5 u32 per draw).
     indirect_buffer: Option<wgpu::Buffer>,
     indirect_capacity: usize,
+    /// Hi-Z pyramid built from the depth prepass, one view per level.
+    hiz_texture: Option<wgpu::Texture>,
+    hiz_views: Vec<wgpu::TextureView>,
+    hiz_size: (u32, u32),
+    /// World AABBs of the opaque draws, in indirect-arguments order.
+    occlusion_boxes: Option<wgpu::Buffer>,
+    occlusion_boxes_capacity: usize,
+    /// View-projection matrix and Hi-Z dimensions of the occlusion test.
+    occlusion_params: Option<wgpu::Buffer>,
+    /// Expanded position stream (one vec3 per batch index) for the ID pass.
+    id_position_buffer: Option<wgpu::Buffer>,
+    id_position_capacity: usize,
+    /// Per-pixel (instance, triangle) of the ID pass, zero when empty.
+    id_texture: Option<wgpu::Texture>,
+    id_view: Option<wgpu::TextureView>,
+    id_size: (u32, u32),
+    /// Per-instance draw table read by the resolve.
+    id_draw_buffer: Option<wgpu::Buffer>,
+    id_draw_capacity: usize,
     /// The device supports multi-draw indirect with a per-draw first instance.
     multi_draw: bool,
     texture_cache: HashMap<TextureKey, CachedTextureResource>,
+    /// Bindless material arrays shared by every textured mesh draw.
+    bindless: BindlessTextures,
     /// GPU-baked terrain diffuse and its texture bind group.
     terrain_output: Option<wgpu::Texture>,
     terrain_bind_group: Option<wgpu::BindGroup>,
@@ -1355,6 +1899,7 @@ impl WgpuRenderer {
     /// scene replaces them, and keeping them would accumulate memory.
     pub fn reset_upload_cache(&mut self) {
         self.texture_cache.clear();
+        self.bindless.reset();
         self.draw_call_cache.clear();
         self.submesh_upload_key = None;
     }
@@ -1506,6 +2051,12 @@ impl WgpuRenderer {
         let point_shadow =
             point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
+        let bindless = BindlessTextures::new(
+            pipelines.bindless_capacity,
+            &pipelines.fallback_diffuse_view,
+            &pipelines.fallback_normal_view,
+            &pipelines.fallback_mask_view,
+        );
         let multi_draw = device
             .features()
             .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
@@ -1541,8 +2092,22 @@ impl WgpuRenderer {
             instance_capacity: 0,
             indirect_buffer: None,
             indirect_capacity: 0,
+            hiz_texture: None,
+            hiz_views: Vec::new(),
+            hiz_size: (0, 0),
+            occlusion_boxes: None,
+            occlusion_boxes_capacity: 0,
+            occlusion_params: None,
+            id_position_buffer: None,
+            id_position_capacity: 0,
+            id_texture: None,
+            id_view: None,
+            id_size: (0, 0),
+            id_draw_buffer: None,
+            id_draw_capacity: 0,
             multi_draw,
             texture_cache: HashMap::new(),
+            bindless,
             terrain_output: None,
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,
@@ -1663,8 +2228,26 @@ impl WgpuRenderer {
             .await
             .context("TREOVL: No GPU adapter found on this system.")?;
 
+        let bindless = wgpu::Features::TEXTURE_BINDING_ARRAY
+            | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+            | wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY;
+        anyhow::ensure!(
+            adapter.features().contains(bindless),
+            "TREOVL: the GPU does not support texture binding arrays (needed for bindless materials)."
+        );
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
+            .request_device(&wgpu::DeviceDescriptor {
+                required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+                    | bindless
+                    | (adapter.features() & wgpu::Features::INDIRECT_FIRST_INSTANCE),
+                required_limits: wgpu::Limits {
+                    max_binding_array_elements_per_shader_stage: adapter
+                        .limits()
+                        .max_binding_array_elements_per_shader_stage,
+                    ..wgpu::Limits::default()
+                },
+                ..Default::default()
+            })
             .await
             .context("TREOVL: Failed to create WGPU logical device and queue.")?;
 
@@ -1675,6 +2258,12 @@ impl WgpuRenderer {
         let point_shadow =
             point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
+        let bindless = BindlessTextures::new(
+            pipelines.bindless_capacity,
+            &pipelines.fallback_diffuse_view,
+            &pipelines.fallback_normal_view,
+            &pipelines.fallback_mask_view,
+        );
         let multi_draw = device
             .features()
             .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
@@ -1710,8 +2299,22 @@ impl WgpuRenderer {
             instance_capacity: 0,
             indirect_buffer: None,
             indirect_capacity: 0,
+            hiz_texture: None,
+            hiz_views: Vec::new(),
+            hiz_size: (0, 0),
+            occlusion_boxes: None,
+            occlusion_boxes_capacity: 0,
+            occlusion_params: None,
+            id_position_buffer: None,
+            id_position_capacity: 0,
+            id_texture: None,
+            id_view: None,
+            id_size: (0, 0),
+            id_draw_buffer: None,
+            id_draw_capacity: 0,
             multi_draw,
             texture_cache: HashMap::new(),
+            bindless,
             terrain_output: None,
             terrain_bind_group: None,
             terrain_lightmap_bind_group: None,

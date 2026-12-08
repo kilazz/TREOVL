@@ -5,7 +5,8 @@ use glam::Mat4;
 use super::camera::ViewportCamera;
 use super::pipelines::Vertex;
 use super::{
-    CachedSubmeshBuffers, CachedTextureResource, GridVertex, SubmeshDrawData, WgpuRenderer,
+    BindlessTextures, CachedSubmeshBuffers, CachedTextureResource, GridVertex, SubmeshDrawData,
+    WgpuRenderer,
 };
 use treovl_core::engine::math::{
     MAX_SKIN_BONES, Vector2, Vector3, Vector4, apply_up_axis, dx9_to_world,
@@ -13,6 +14,7 @@ use treovl_core::engine::math::{
 
 impl WgpuRenderer {
     /// Uploads every submesh and returns the draw calls for the render pass.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn upload_submeshes(
         &mut self,
         submeshes: &[SubmeshDrawData],
@@ -21,6 +23,7 @@ impl WgpuRenderer {
         show_wire: bool,
         wire_opacity: f32,
         is_skinning_enabled: bool,
+        visibility_buffer: bool,
     ) -> Vec<super::PreparedDrawCall> {
         while self.submesh_buffers.len() < submeshes.len() {
             self.submesh_buffers.push(CachedSubmeshBuffers {
@@ -30,6 +33,7 @@ impl WgpuRenderer {
         }
 
         let mut draw_calls = Vec::with_capacity(submeshes.len());
+        let mut material_slots = vec![0u32; submeshes.len()];
         let mut all_vertices: Vec<Vertex> = Vec::new();
         let mut all_indices: Vec<u32> = Vec::new();
 
@@ -301,6 +305,7 @@ impl WgpuRenderer {
                 }
             };
 
+            let mut material_slot = 0u32;
             let bind_group = if let Some(ref t) = sm.texture {
                 let norm_ptr = sm
                     .normal_texture
@@ -486,29 +491,69 @@ impl WgpuRenderer {
                         },
                     );
                 }
-                self.texture_cache.get(&tex_key).unwrap().bind_group.clone()
+                let cached = self.texture_cache.get(&tex_key).unwrap();
+                material_slot = self.bindless.slot(
+                    tex_key,
+                    &cached._view,
+                    cached._normal_view.as_ref(),
+                    cached._mask_view.as_ref(),
+                    &self.pipelines.fallback_normal_view,
+                    &self.pipelines.fallback_mask_view,
+                );
+                cached.bind_group.clone()
             } else {
                 self.pipelines.default_texture_bind_group.clone()
             };
-            // Material identity: draws with the same key share the bind group.
-            let material = if sm.texture.is_some() {
-                use std::hash::{Hash, Hasher};
-                let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                sm.texture
-                    .as_ref()
-                    .map(|t| t.rgba.as_ptr() as usize)
-                    .hash(&mut hasher);
-                sm.normal_texture
-                    .as_ref()
-                    .map(|t| t.rgba.as_ptr() as usize)
-                    .hash(&mut hasher);
-                sm.mask_texture
-                    .as_ref()
-                    .map(|t| t.rgba.as_ptr() as usize)
-                    .hash(&mut hasher);
-                hasher.finish()
+            // With bindless materials the texture is picked per instance, so
+            // every textured mesh draw shares one state and batches together.
+            // Skinned draws keep a distinct value: the visibility buffer path
+            // cannot rasterize them (its ID pass has no skinning) and the main
+            // pass has to keep drawing them forward.
+            let material = if visibility_buffer
+                && sm.texture.is_some()
+                && !sm.is_terrain
+                && !sm.water
+                && sm.has_skin_data
+                && is_skinning_enabled
+            {
+                1
             } else {
                 0
+            };
+            material_slots[sm_idx] = material_slot;
+
+            // World AABB for the Hi-Z test. Skinned geometry moves with the
+            // animation, so its rest-pose box is not trusted.
+            let (bounds_min, bounds_max, cullable) = {
+                let mut local_min = glam::Vec3::splat(f32::INFINITY);
+                let mut local_max = glam::Vec3::splat(f32::NEG_INFINITY);
+                for p in sm.positions {
+                    let v =
+                        apply_up_axis(dx9_to_world(glam::Vec3::new(p.x, p.y, p.z)), cam.up_axis);
+                    local_min = local_min.min(v);
+                    local_max = local_max.max(v);
+                }
+                if local_min.is_finite() {
+                    let mut world_min = glam::Vec3::splat(f32::INFINITY);
+                    let mut world_max = glam::Vec3::splat(f32::NEG_INFINITY);
+                    for x in [local_min.x, local_max.x] {
+                        for y in [local_min.y, local_max.y] {
+                            for z in [local_min.z, local_max.z] {
+                                let w = sm.transform.transform_point3(glam::Vec3::new(x, y, z));
+                                world_min = world_min.min(w);
+                                world_max = world_max.max(w);
+                            }
+                        }
+                    }
+                    let skinned = sm.has_skin_data && is_skinning_enabled;
+                    (
+                        world_min.to_array(),
+                        world_max.to_array(),
+                        !skinned && world_min.is_finite(),
+                    )
+                } else {
+                    ([0.0; 3], [0.0; 3], false)
+                }
             };
 
             draw_calls.push(super::PreparedDrawCall {
@@ -527,6 +572,11 @@ impl WgpuRenderer {
                     2
                 },
                 material,
+                material_slot,
+                bounds_min,
+                bounds_max,
+                cullable,
+                cutout: sm.cutout,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,
@@ -543,6 +593,7 @@ impl WgpuRenderer {
                         label: Some("Batched Vertex Buffer"),
                         size: (cap * std::mem::size_of::<Vertex>()) as u64,
                         usage: wgpu::BufferUsages::VERTEX
+                            | wgpu::BufferUsages::STORAGE
                             | wgpu::BufferUsages::COPY_DST
                             | wgpu::BufferUsages::COPY_SRC,
                         mapped_at_creation: false,
@@ -562,7 +613,9 @@ impl WgpuRenderer {
                     Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("Batched Index Buffer"),
                         size: (cap * std::mem::size_of::<u32>()) as u64,
-                        usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                        usage: wgpu::BufferUsages::INDEX
+                            | wgpu::BufferUsages::STORAGE
+                            | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     }));
                 self.batch_index_capacity = cap;
@@ -573,7 +626,47 @@ impl WgpuRenderer {
                 bytemuck::cast_slice(&all_indices),
             );
         }
-        self.write_instance_matrices(submeshes);
+        if visibility_buffer && !all_indices.is_empty() {
+            // Expanded position stream for the ID pass: one vec3 per index,
+            // in index order, so `vertex_index / 3` is the triangle.
+            let id_positions: Vec<[f32; 3]> = all_indices
+                .iter()
+                .map(|&index| all_vertices[index as usize].position)
+                .collect();
+            if id_positions.len() > self.id_position_capacity {
+                let cap = id_positions.len().next_power_of_two();
+                self.id_position_buffer =
+                    Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("Expanded ID Position Buffer"),
+                        size: (cap * std::mem::size_of::<[f32; 3]>()) as u64,
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    }));
+                self.id_position_capacity = cap;
+            }
+            self.queue.write_buffer(
+                self.id_position_buffer
+                    .as_ref()
+                    .expect("ID position buffer"),
+                0,
+                bytemuck::cast_slice(&id_positions),
+            );
+        }
+        // Every textured mesh draw now shares one bindless material group;
+        // water keeps its classic per-material group (its shader has no
+        // per-instance material slot).
+        {
+            let device = &self.device;
+            let layout = &self.pipelines.bindless_texture_bind_group_layout;
+            let sampler = &self.pipelines.default_sampler;
+            let group = self.bindless.bind_group(device, layout, sampler).clone();
+            for dc in &mut draw_calls {
+                if dc.textured && !dc.terrain && !dc.water {
+                    dc.bind_group = group.clone();
+                }
+            }
+        }
+        self.write_instance_matrices(submeshes, &material_slots);
         draw_calls
     }
 
@@ -581,6 +674,7 @@ impl WgpuRenderer {
     /// camera moved. The identity key covers the geometry pointers, their
     /// lengths, the textures and the upload flags, so any content change
     /// forces a full re-upload.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn prepared_draw_calls(
         &mut self,
         submeshes: &[SubmeshDrawData],
@@ -589,6 +683,7 @@ impl WgpuRenderer {
         show_wire: bool,
         wire_opacity: f32,
         is_skinning_enabled: bool,
+        visibility_buffer: bool,
     ) -> Vec<super::PreparedDrawCall> {
         // CPU skinning rewrites the vertices from the matrices every frame, so
         // those frames are never cached.
@@ -596,7 +691,14 @@ impl WgpuRenderer {
             && !skin_matrices.is_empty()
             && submeshes.iter().any(|sm| sm.has_skin_data);
         let key = (!cpu_skinning).then(|| {
-            submesh_upload_key(submeshes, cam, show_wire, wire_opacity, is_skinning_enabled)
+            submesh_upload_key(
+                submeshes,
+                cam,
+                show_wire,
+                wire_opacity,
+                is_skinning_enabled,
+                visibility_buffer,
+            )
         });
         if let Some(key) = key
             && self.submesh_upload_key == Some(key)
@@ -609,7 +711,11 @@ impl WgpuRenderer {
             }
             // Matrices are cheap (64 bytes per draw) and change without
             // touching the geometry: refresh them on every cached frame.
-            self.write_instance_matrices(submeshes);
+            let mut material_slots = vec![0u32; submeshes.len()];
+            for call in &calls {
+                material_slots[call.instance as usize] = call.material_slot;
+            }
+            self.write_instance_matrices(submeshes, &material_slots);
             return calls;
         }
         let draw_calls = self.upload_submeshes(
@@ -619,6 +725,7 @@ impl WgpuRenderer {
             show_wire,
             wire_opacity,
             is_skinning_enabled,
+            visibility_buffer,
         );
         if let Some(key) = key {
             self.submesh_upload_key = Some(key);
@@ -627,12 +734,15 @@ impl WgpuRenderer {
         draw_calls
     }
     /// Writes one matrix per submesh into the instance buffer (64 bytes per
-    /// draw), growing it when needed.
-    fn write_instance_matrices(&mut self, submeshes: &[SubmeshDrawData]) {
-        let columns: Vec<[f32; 4]> = submeshes
-            .iter()
-            .flat_map(|submesh| submesh.transform.to_cols_array_2d())
-            .collect();
+    /// draw), growing it when needed. The material slot rides in `i3.w`:
+    /// the affine transform only scales the discarded clip-space w with it.
+    fn write_instance_matrices(&mut self, submeshes: &[SubmeshDrawData], material_slots: &[u32]) {
+        let mut columns: Vec<[f32; 4]> = Vec::with_capacity(submeshes.len() * 4);
+        for (index, submesh) in submeshes.iter().enumerate() {
+            let mut cols = submesh.transform.to_cols_array_2d();
+            cols[3][3] = f32::from_bits(material_slots.get(index).copied().unwrap_or(0));
+            columns.extend_from_slice(&cols);
+        }
         if columns.is_empty() {
             return;
         }
@@ -643,6 +753,7 @@ impl WgpuRenderer {
                 label: Some("Instance Matrix Buffer"),
                 size: (cap * 4 * std::mem::size_of::<[f32; 4]>()) as u64,
                 usage: wgpu::BufferUsages::VERTEX
+                    | wgpu::BufferUsages::STORAGE
                     | wgpu::BufferUsages::COPY_DST
                     | wgpu::BufferUsages::COPY_SRC,
                 mapped_at_creation: false,
@@ -664,6 +775,7 @@ fn submesh_upload_key(
     show_wire: bool,
     wire_opacity: f32,
     is_skinning_enabled: bool,
+    visibility_buffer: bool,
 ) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -671,6 +783,7 @@ fn submesh_upload_key(
     show_wire.hash(&mut hasher);
     wire_opacity.to_bits().hash(&mut hasher);
     is_skinning_enabled.hash(&mut hasher);
+    visibility_buffer.hash(&mut hasher);
     submeshes.len().hash(&mut hasher);
     for sm in submeshes {
         (sm.positions.as_ptr() as usize).hash(&mut hasher);
@@ -754,6 +867,7 @@ mod tests {
                 &cam,
                 false,
                 1.0,
+                false,
                 false
             ),
             submesh_upload_key(
@@ -761,6 +875,7 @@ mod tests {
                 &cam,
                 false,
                 1.0,
+                false,
                 false
             )
         );
@@ -808,4 +923,110 @@ fn unmatched_joint_uses_identity_slot() {
 fn no_remap_maps_local_directly() {
     assert_eq!(map_palette_slot(7, None), 7);
     assert_eq!(map_palette_slot(65535, None), MAX_SKIN_BONES as u32 - 1);
+}
+
+impl BindlessTextures {
+    /// A registry whose slot 0 is the neutral fallback material.
+    pub(super) fn new(
+        capacity: u32,
+        diffuse: &wgpu::TextureView,
+        normal: &wgpu::TextureView,
+        mask: &wgpu::TextureView,
+    ) -> Self {
+        Self {
+            capacity,
+            slot_of: std::collections::HashMap::new(),
+            diffuse: vec![diffuse.clone()],
+            normal: vec![normal.clone()],
+            mask: vec![mask.clone()],
+            bind_group: None,
+            dirty: true,
+            overflow_warned: false,
+        }
+    }
+
+    /// Slot of a material, appending its textures on first use. Slot 0 (the
+    /// fallback material) is returned when the arrays are full.
+    fn slot(
+        &mut self,
+        key: super::TextureKey,
+        diffuse: &wgpu::TextureView,
+        normal: Option<&wgpu::TextureView>,
+        mask: Option<&wgpu::TextureView>,
+        fallback_normal: &wgpu::TextureView,
+        fallback_mask: &wgpu::TextureView,
+    ) -> u32 {
+        if let Some(&slot) = self.slot_of.get(&key) {
+            return slot;
+        }
+        if self.diffuse.len() as u32 >= self.capacity {
+            if !self.overflow_warned {
+                self.overflow_warned = true;
+                eprintln!(
+                    "TREOVL: bindless material array full ({} slots), reusing the fallback material",
+                    self.capacity
+                );
+            }
+            return 0;
+        }
+        let slot = self.diffuse.len() as u32;
+        self.slot_of.insert(key, slot);
+        self.diffuse.push(diffuse.clone());
+        self.normal.push(normal.unwrap_or(fallback_normal).clone());
+        self.mask.push(mask.unwrap_or(fallback_mask).clone());
+        self.dirty = true;
+        slot
+    }
+
+    /// The material bind group, rebuilt after new slots were appended.
+    fn bind_group(
+        &mut self,
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        sampler: &wgpu::Sampler,
+    ) -> &wgpu::BindGroup {
+        if self.dirty || self.bind_group.is_none() {
+            let diffuse: Vec<&wgpu::TextureView> = self.diffuse.iter().collect();
+            let normal: Vec<&wgpu::TextureView> = self.normal.iter().collect();
+            let mask: Vec<&wgpu::TextureView> = self.mask.iter().collect();
+            self.bind_group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Bindless Material Bind Group"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureViewArray(&diffuse),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureViewArray(&normal),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::Sampler(sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureViewArray(&mask),
+                    },
+                ],
+            }));
+            self.dirty = false;
+        }
+        self.bind_group.as_ref().unwrap()
+    }
+
+    /// Drops every material except the fallback slot.
+    pub(super) fn reset(&mut self) {
+        self.slot_of.clear();
+        self.diffuse.truncate(1);
+        self.normal.truncate(1);
+        self.mask.truncate(1);
+        self.bind_group = None;
+        self.dirty = true;
+    }
 }

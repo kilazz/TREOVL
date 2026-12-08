@@ -517,11 +517,19 @@ mod tests {
         {
             return;
         }
+        let bindless = wgpu::Features::TEXTURE_BINDING_ARRAY
+            | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+            | wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY;
+        if !adapter.features().contains(bindless) {
+            return;
+        }
         let Ok((device, queue)) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+                required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM | bindless,
                 required_limits: wgpu::Limits {
                     max_storage_textures_per_shader_stage: 8,
+                    max_binding_array_elements_per_shader_stage:
+                        adapter.limits().max_binding_array_elements_per_shader_stage,
                     ..wgpu::Limits::default()
                 },
                 ..Default::default()

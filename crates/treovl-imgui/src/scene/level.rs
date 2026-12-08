@@ -383,6 +383,14 @@ impl SceneRenderer {
         }
     }
 
+    /// Routes opaque textured geometry through the visibility buffer path.
+    pub fn set_visibility_buffer(&mut self, enabled: bool) {
+        if self.visibility_buffer != enabled {
+            self.visibility_buffer = enabled;
+            self.dirty = true;
+        }
+    }
+
     /// The view-projection matrix of the current camera, built like the
     /// renderer's (`treovl-render::frame`).
     pub(crate) fn view_projection(&self) -> glam::Mat4 {

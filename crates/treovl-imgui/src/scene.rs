@@ -409,6 +409,8 @@ pub struct SceneRenderer {
     stage_pieces: std::collections::HashMap<u32, i32>,
     /// Frustum-cull level parts (off shows every part, for diagnosing).
     cull_level: bool,
+    /// Opaque textured geometry through the visibility buffer path.
+    visibility_buffer: bool,
     /// (entity, state) pairs a loaded state part exists for.
     stage_available: std::collections::HashSet<(u32, i32)>,
     show_collision: bool,
@@ -525,6 +527,7 @@ impl SceneRenderer {
             water_time: 0.0,
             stage_pieces: std::collections::HashMap::new(),
             cull_level: true,
+            visibility_buffer: false,
             stage_available: std::collections::HashSet::new(),
             show_collision: false,
             selected: false,

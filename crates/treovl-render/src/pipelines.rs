@@ -10,6 +10,8 @@ const PARTICLE_SHADER_SRC: &str = include_str!("../shaders/particles.wgsl");
 const FLAT_SHADER_SRC: &str = include_str!("../shaders/mesh_flat.wgsl");
 const SKY_SHADER_SRC: &str = include_str!("../shaders/sky.wgsl");
 const WATER_SHADER_SRC: &str = include_str!("../shaders/water.wgsl");
+const VB_ID_SRC: &str = include_str!("../shaders/vb_id.wgsl");
+const VB_RESOLVE_SRC: &str = include_str!("../shaders/vb_resolve.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -126,10 +128,16 @@ pub struct Pipelines {
     pub bones_buffer: wgpu::Buffer,
     pub scene_bind_group: wgpu::BindGroup,
     pub texture_bind_group_layout: wgpu::BindGroupLayout,
+    /// Bindless variant for the mesh pipeline: diffuse, normal and mask maps
+    /// are arrays indexed by the per-instance material slot.
+    pub bindless_texture_bind_group_layout: wgpu::BindGroupLayout,
+    /// Number of material slots in the bindless arrays.
+    pub bindless_capacity: u32,
     pub default_sampler: wgpu::Sampler,
     pub default_texture_bind_group: wgpu::BindGroup,
     pub fallback_normal_view: wgpu::TextureView,
     pub fallback_mask_view: wgpu::TextureView,
+    pub fallback_diffuse_view: wgpu::TextureView,
     pub env_placeholder: wgpu::Texture,
     pub env_placeholder_view: wgpu::TextureView,
     pub env_view: Option<wgpu::TextureView>,
@@ -161,6 +169,18 @@ pub struct Pipelines {
     pub reflection_view: Option<wgpu::TextureView>,
     pub shadow_bind_group_layout: wgpu::BindGroupLayout,
     pub shadow_pipeline: wgpu::RenderPipeline,
+    /// Hi-Z pyramid build: depth -> level 0, then level -> next level.
+    pub hiz_build0_pipeline: wgpu::ComputePipeline,
+    pub hiz_build0_layout: wgpu::BindGroupLayout,
+    pub hiz_downsample_pipeline: wgpu::ComputePipeline,
+    pub hiz_downsample_layout: wgpu::BindGroupLayout,
+    /// Occlusion test of the draw AABBs against the Hi-Z pyramid.
+    pub occlusion_pipeline: wgpu::ComputePipeline,
+    pub occlusion_layout: wgpu::BindGroupLayout,
+    /// Visibility buffer: ID pass and the fullscreen material resolve.
+    pub id_pipeline: wgpu::RenderPipeline,
+    pub vb_resolve_pipeline: wgpu::RenderPipeline,
+    pub vb_resolve_layout: wgpu::BindGroupLayout,
 }
 
 /// The mesh pipeline, once opaque and once alpha-blended.
@@ -354,6 +374,49 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
                     },
                     count: None,
                 },
+            ],
+        });
+
+    // Bindless layout for the mesh pipeline: the same five bindings, but the
+    // three textures are arrays shared by every material of the frame. A draw
+    // selects its material with the slot carried in the instance data, so the
+    // whole opaque pass runs with one bind group instead of one per material.
+    let bindless_capacity = {
+        // The three arrays share the per-stage binding-array budget. The
+        // adapter limit is huge on Vulkan (u32::MAX) and descriptor-heap sized
+        // on D3D12; 16k material slots is far beyond any level.
+        let limit = device.limits().max_binding_array_elements_per_shader_stage;
+        (limit / 3).clamp(1, 16_384)
+    };
+    let texture_array_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            multisampled: false,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+        },
+        count: std::num::NonZeroU32::new(bindless_capacity),
+    };
+    let bindless_texture_bind_group_layout =
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Bindless Texture Bind Group Layout"),
+            entries: &[
+                texture_array_entry(0),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                texture_array_entry(2),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                texture_array_entry(4),
             ],
         });
 
@@ -914,6 +977,17 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         label: Some("Mesh Pipeline Layout"),
         bind_group_layouts: &[
             Some(&scene_bind_group_layout),
+            Some(&bindless_texture_bind_group_layout),
+            Some(&shadow_bind_group_layout),
+        ],
+        immediate_size: 0,
+    });
+    // Water keeps the classic one-texture-per-draw layout: its shader has no
+    // per-instance material slot to index a bindless array with.
+    let water_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Water Pipeline Layout"),
+        bind_group_layouts: &[
+            Some(&scene_bind_group_layout),
             Some(&texture_bind_group_layout),
             Some(&shadow_bind_group_layout),
         ],
@@ -1017,7 +1091,7 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
     });
     let water_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("TREOVL Water Pipeline"),
-        layout: Some(&mesh_pipeline_layout),
+        layout: Some(&water_pipeline_layout),
         vertex: wgpu::VertexState {
             module: &water_shader,
             entry_point: Some("vs_water"),
@@ -1283,6 +1357,344 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         module: &terrain_bake_shader,
         entry_point: Some("bake"),
         compilation_options: wgpu::PipelineCompilationOptions::default(),
+        cache: None,
+    });
+
+    // ---- Hi-Z occlusion culling -----------------------------------------
+    // Depth pyramid: level 0 is the max of 2x2 depth texels, each next level
+    // halves the previous one. The test pass reads it to hide fully occluded
+    // indirect draws.
+    let hiz_build0_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Hi-Z Build Shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/hiz_build0.wgsl").into()),
+    });
+    let hiz_build0_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Hi-Z Build Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Depth,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: wgpu::TextureFormat::R32Float,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            },
+        ],
+    });
+    let hiz_build0_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Hi-Z Build Pipeline Layout"),
+            bind_group_layouts: &[Some(&hiz_build0_layout)],
+            immediate_size: 0,
+        });
+    let hiz_build0_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("TREOVL Hi-Z Build Pipeline"),
+        layout: Some(&hiz_build0_pipeline_layout),
+        module: &hiz_build0_shader,
+        entry_point: Some("build"),
+        compilation_options: wgpu::PipelineCompilationOptions::default(),
+        cache: None,
+    });
+
+    let hiz_downsample_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Hi-Z Downsample Shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/hiz_downsample.wgsl").into()),
+    });
+    let hiz_downsample_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Hi-Z Downsample Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: wgpu::TextureFormat::R32Float,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            },
+        ],
+    });
+    let hiz_downsample_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Hi-Z Downsample Pipeline Layout"),
+            bind_group_layouts: &[Some(&hiz_downsample_layout)],
+            immediate_size: 0,
+        });
+    let hiz_downsample_pipeline =
+        device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("TREOVL Hi-Z Downsample Pipeline"),
+            layout: Some(&hiz_downsample_pipeline_layout),
+            module: &hiz_downsample_shader,
+            entry_point: Some("downsample"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+
+    let occlusion_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Occlusion Test Shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/occlusion.wgsl").into()),
+    });
+    let occlusion_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Occlusion Test Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                },
+                count: None,
+            },
+        ],
+    });
+    let occlusion_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Occlusion Test Pipeline Layout"),
+            bind_group_layouts: &[Some(&occlusion_layout)],
+            immediate_size: 0,
+        });
+    let occlusion_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("TREOVL Occlusion Test Pipeline"),
+        layout: Some(&occlusion_pipeline_layout),
+        module: &occlusion_shader,
+        entry_point: Some("cull"),
+        compilation_options: wgpu::PipelineCompilationOptions::default(),
+        cache: None,
+    });
+
+    // ---- Visibility buffer ----------------------------------------------
+    // The ID pass rasterizes the expanded position stream (WGSL has no
+    // primitive index) and the resolve shades every pixel exactly once.
+    let vb_id_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Visibility ID Shader"),
+        source: wgpu::ShaderSource::Wgsl(VB_ID_SRC.into()),
+    });
+    let id_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Visibility ID Pipeline Layout"),
+        bind_group_layouts: &[Some(&scene_bind_group_layout)],
+        immediate_size: 0,
+    });
+    let id_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Visibility ID Pipeline"),
+        layout: Some(&id_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &vb_id_shader,
+            entry_point: Some("vs_id"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: 12,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x3],
+                }),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: 64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![
+                        7 => Float32x4,
+                        8 => Float32x4,
+                        9 => Float32x4,
+                        10 => Float32x4,
+                    ],
+                }),
+            ],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &vb_id_shader,
+            entry_point: Some("fs_id"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rg32Uint,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+
+    let vb_resolve_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("TREOVL Visibility Resolve Shader"),
+        source: wgpu::ShaderSource::Wgsl(VB_RESOLVE_SRC.into()),
+    });
+    let vb_resolve_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Visibility Resolve Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Uint,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+        ],
+    });
+    let vb_resolve_pipeline_layout =
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Visibility Resolve Pipeline Layout"),
+            bind_group_layouts: &[
+                Some(&scene_bind_group_layout),
+                Some(&bindless_texture_bind_group_layout),
+                Some(&vb_resolve_layout),
+            ],
+            immediate_size: 0,
+        });
+    let vb_resolve_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("TREOVL Visibility Resolve Pipeline"),
+        layout: Some(&vb_resolve_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &vb_resolve_shader,
+            entry_point: Some("vs_fullscreen"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &vb_resolve_shader,
+            entry_point: Some("fs_resolve"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+                Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                }),
+            ],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
         cache: None,
     });
 
@@ -1792,10 +2204,13 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         bones_buffer,
         scene_bind_group,
         texture_bind_group_layout,
+        bindless_texture_bind_group_layout,
+        bindless_capacity,
         default_sampler,
         default_texture_bind_group,
         fallback_normal_view,
         fallback_mask_view,
+        fallback_diffuse_view: fallback_view,
         env_placeholder,
         env_placeholder_view,
         env_view: None,
@@ -1824,6 +2239,15 @@ pub fn create_pipelines(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Pi
         shadow_scene_bind_group,
         shadow_bind_group,
         shadow_pipeline,
+        hiz_build0_pipeline,
+        hiz_build0_layout,
+        hiz_downsample_pipeline,
+        hiz_downsample_layout,
+        occlusion_pipeline,
+        occlusion_layout,
+        id_pipeline,
+        vb_resolve_pipeline,
+        vb_resolve_layout,
     })
 }
 

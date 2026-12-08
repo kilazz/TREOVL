@@ -23,6 +23,8 @@ impl WgpuRenderer {
         mesh_color_view: Option<&wgpu::TextureView>,
         setup: &FrameSetup,
         draw_calls: &[PreparedDrawCall],
+        width: u32,
+        height: u32,
     ) {
         let show_wire = setup.show_wire;
         let total_line_count = setup.total_line_count;
@@ -36,6 +38,17 @@ impl WgpuRenderer {
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("Shadow Map Encoder"),
                 });
+        // Every visible opaque draw uses the same shadow pipeline, so the
+        // whole cascade is one multi-draw when the device supports it.
+        let shadow_draws: Vec<&super::PreparedDrawCall> = draw_calls
+            .iter()
+            .filter(|dc| dc.visible && !dc.blend)
+            .collect();
+        let shadow_indirect = if self.multi_draw && !shadow_draws.is_empty() {
+            Some(self.write_indirect_args(&shadow_draws))
+        } else {
+            None
+        };
         let cascades = [
             (
                 &self.pipelines.shadow_view,
@@ -84,15 +97,23 @@ impl WgpuRenderer {
             if let Some(instances) = self.instance_buffer.as_ref() {
                 shadow_pass.set_vertex_buffer(1, instances.slice(..));
             }
-            for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
-                shadow_pass.draw_indexed(
-                    dc.index_offset..(dc.index_offset + dc.index_count),
-                    // Indices already carry the batch vertex offset in
-                    // upload_submeshes; passing it as baseVertex too would
-                    // shift every part after the first twice.
+            if let Some(count) = shadow_indirect {
+                shadow_pass.multi_draw_indexed_indirect(
+                    self.indirect_buffer.as_ref().expect("indirect args"),
                     0,
-                    dc.instance..dc.instance + 1,
+                    count,
                 );
+            } else {
+                for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
+                    shadow_pass.draw_indexed(
+                        dc.index_offset..(dc.index_offset + dc.index_count),
+                        // Indices already carry the batch vertex offset in
+                        // upload_submeshes; passing it as baseVertex too would
+                        // shift every part after the first twice.
+                        0,
+                        dc.instance..dc.instance + 1,
+                    );
+                }
             }
         }
         self.queue.submit(iter::once(shadow_encoder.finish()));
@@ -106,25 +127,78 @@ impl WgpuRenderer {
         opaque.sort_by_key(|dc| (dc.group_kind, dc.material, dc.instance));
         let surface_wire = setup.surface_wire;
         if self.multi_draw && !opaque.is_empty() && (!show_wire || surface_wire) {
-            let args: Vec<u32> = opaque
-                .iter()
-                .flat_map(|dc| [dc.index_count, 1, dc.index_offset, 0, dc.instance])
-                .collect();
-            if args.len() > self.indirect_capacity {
-                let capacity = args.len().next_power_of_two();
-                self.indirect_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Indirect Draw Args"),
-                    size: (capacity * std::mem::size_of::<u32>()) as u64,
-                    usage: wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
-                self.indirect_capacity = capacity;
+            self.write_indirect_args(&opaque);
+        }
+
+        // Depth prepass of the opaque geometry: the main pass then shades
+        // only the nearest fragment of every pixel (early-Z), and the Hi-Z
+        // occlusion test reads this depth. The indirect args just written
+        // hold the same opaque set as the shadow pass (only reordered), and
+        // depth does not depend on draw order.
+        let prepass_done = (!show_wire || surface_wire) && !draw_calls.is_empty();
+        if prepass_done {
+            let mut prepass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Depth Prepass"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            // vs_shadow is the same world-space transform as the mesh
+            // vertex shader, depth-only, so the shadow pipeline fits.
+            prepass.set_pipeline(&self.pipelines.shadow_pipeline);
+            prepass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            let vb = self
+                .batch_vertex_buffer
+                .as_ref()
+                .expect("batched vertex buffer");
+            let ib = self
+                .batch_index_buffer
+                .as_ref()
+                .expect("batched index buffer");
+            prepass.set_vertex_buffer(0, vb.slice(..));
+            prepass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+            if let Some(instances) = self.instance_buffer.as_ref() {
+                prepass.set_vertex_buffer(1, instances.slice(..));
             }
-            self.queue.write_buffer(
-                self.indirect_buffer.as_ref().expect("indirect args"),
-                0,
-                bytemuck::cast_slice(&args),
-            );
+            if self.multi_draw && !opaque.is_empty() {
+                prepass.multi_draw_indexed_indirect(
+                    self.indirect_buffer.as_ref().expect("indirect args"),
+                    0,
+                    opaque.len() as u32,
+                );
+            } else {
+                for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
+                    prepass.draw_indexed(
+                        dc.index_offset..(dc.index_offset + dc.index_count),
+                        0,
+                        dc.instance..dc.instance + 1,
+                    );
+                }
+            }
+        }
+
+        // Visibility buffer: the ID pass rasterizes (instance, triangle) over
+        // the same depth, the resolve below shades it once per pixel.
+        let resolve_bind = if setup.visibility_buffer {
+            self.record_visibility_id(encoder, depth_view, draw_calls, width, height)
+        } else {
+            None
+        };
+
+        // Hi-Z occlusion: the pyramid of the prepass depth hides draws whose
+        // whole AABB lies behind already rendered geometry. It rewrites the
+        // same indirect args the main pass reads next.
+        if self.multi_draw && prepass_done && !opaque.is_empty() {
+            self.occlude_indirect(encoder, depth_view, &opaque, width, height);
         }
 
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -171,7 +245,11 @@ impl WgpuRenderer {
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_view,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: if prepass_done {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(1.0)
+                    },
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,
@@ -185,6 +263,19 @@ impl WgpuRenderer {
         if setup.sky_enabled {
             render_pass.set_pipeline(&self.pipelines.sky_pipeline);
             render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            render_pass.draw(0..3, 0..1);
+        }
+
+        // Material resolve of the visibility buffer: one fragment per pixel,
+        // no overdraw and no helper lanes. Textured forward draws are skipped
+        // below; flat and terrain still go through their own pipelines.
+        if let Some(resolve) = &resolve_bind {
+            render_pass.set_pipeline(&self.pipelines.vb_resolve_pipeline);
+            render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            if let Some(dc) = draw_calls.iter().find(|dc| dc.textured && !dc.terrain) {
+                render_pass.set_bind_group(1, &dc.bind_group, &[]);
+            }
+            render_pass.set_bind_group(2, resolve, &[]);
             render_pass.draw(0..3, 0..1);
         }
 
@@ -214,6 +305,11 @@ impl WgpuRenderer {
                         && opaque[end].material == first.material
                     {
                         end += 1;
+                    }
+                    if setup.visibility_buffer && first.group_kind == 1 && first.material == 0 {
+                        // Already shaded by the material resolve.
+                        start = end;
+                        continue;
                     }
                     self.bind_opaque_state(&mut render_pass, first);
                     render_pass.multi_draw_indexed_indirect(
@@ -378,6 +474,8 @@ impl WgpuRenderer {
             None,
             setup,
             draw_calls,
+            width,
+            height,
         );
         // Keep the just-rendered depth for the next frame's screen-space AO.
         encoder.copy_texture_to_texture(
@@ -488,6 +586,387 @@ impl WgpuRenderer {
         }
     }
 
+    /// Writes one indirect argument per draw into the shared args buffer and
+    /// returns the number of draws. Args are 5 u32: index count, instance
+    /// count, first index, base vertex, first instance.
+    fn write_indirect_args(&mut self, draws: &[&super::PreparedDrawCall]) -> u32 {
+        let args: Vec<u32> = draws
+            .iter()
+            .flat_map(|dc| [dc.index_count, 1, dc.index_offset, 0, dc.instance])
+            .collect();
+        if args.len() > self.indirect_capacity {
+            let capacity = args.len().next_power_of_two();
+            self.indirect_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Indirect Draw Args"),
+                size: (capacity * std::mem::size_of::<u32>()) as u64,
+                usage: wgpu::BufferUsages::INDIRECT
+                    | wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_DST
+                    | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            }));
+            self.indirect_capacity = capacity;
+        }
+        self.queue.write_buffer(
+            self.indirect_buffer.as_ref().expect("indirect args"),
+            0,
+            bytemuck::cast_slice(&args),
+        );
+        draws.len() as u32
+    }
+
+    /// Builds the Hi-Z pyramid of `depth_view` and zeroes the indirect args of
+    /// the draws in `opaque` that lie fully behind it.
+    fn occlude_indirect(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        depth_view: &wgpu::TextureView,
+        opaque: &[&super::PreparedDrawCall],
+        width: u32,
+        height: u32,
+    ) {
+        // Level 0 is half resolution: each texel covers 2x2 pixels.
+        let base = (width.div_ceil(2).max(1), height.div_ceil(2).max(1));
+        let levels = ((base.0.max(base.1) as f32).log2().floor() as u32 + 1).min(12);
+
+        if self.hiz_size != base {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Hi-Z Pyramid"),
+                size: wgpu::Extent3d {
+                    width: base.0,
+                    height: base.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: levels,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::R32Float,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
+                view_formats: &[],
+            });
+            self.hiz_views = (0..levels)
+                .map(|level| {
+                    texture.create_view(&wgpu::TextureViewDescriptor {
+                        base_mip_level: level,
+                        mip_level_count: Some(1),
+                        ..Default::default()
+                    })
+                })
+                .collect();
+            self.hiz_texture = Some(texture);
+            self.hiz_size = base;
+        }
+
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Hi-Z Build"),
+                timestamp_writes: None,
+            });
+            let build0 = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Hi-Z Build Bind Group"),
+                layout: &self.pipelines.hiz_build0_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(depth_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&self.hiz_views[0]),
+                    },
+                ],
+            });
+            pass.set_pipeline(&self.pipelines.hiz_build0_pipeline);
+            pass.set_bind_group(0, &build0, &[]);
+            pass.dispatch_workgroups(base.0.div_ceil(8), base.1.div_ceil(8), 1);
+            pass.set_pipeline(&self.pipelines.hiz_downsample_pipeline);
+            for level in 1..levels as usize {
+                let size = ((base.0 >> level).max(1), (base.1 >> level).max(1));
+                let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("Hi-Z Downsample Bind Group"),
+                    layout: &self.pipelines.hiz_downsample_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(
+                                &self.hiz_views[level - 1],
+                            ),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(&self.hiz_views[level]),
+                        },
+                    ],
+                });
+                pass.set_bind_group(0, &bind, &[]);
+                pass.dispatch_workgroups(size.0.div_ceil(8), size.1.div_ceil(8), 1);
+            }
+        }
+
+        // One AABB per draw, in the same order as the indirect arguments.
+        let boxes: Vec<[f32; 8]> = opaque
+            .iter()
+            .map(|dc| {
+                [
+                    dc.bounds_min[0],
+                    dc.bounds_min[1],
+                    dc.bounds_min[2],
+                    if dc.cullable { 1.0 } else { 0.0 },
+                    dc.bounds_max[0],
+                    dc.bounds_max[1],
+                    dc.bounds_max[2],
+                    0.0,
+                ]
+            })
+            .collect();
+        let draws = boxes.len();
+        if self.occlusion_boxes_capacity < draws {
+            let capacity = draws.next_power_of_two();
+            self.occlusion_boxes = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Occlusion AABB Buffer"),
+                size: (capacity * 8 * std::mem::size_of::<f32>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.occlusion_boxes_capacity = capacity;
+        }
+        self.queue.write_buffer(
+            self.occlusion_boxes.as_ref().expect("occlusion boxes"),
+            0,
+            bytemuck::cast_slice(&boxes),
+        );
+
+        // 64 bytes of view-projection + the Hi-Z metadata.
+        let mut params = [0u8; 80];
+        params[..64].copy_from_slice(bytemuck::cast_slice(&self.view_proj.to_cols_array()));
+        params[64..68].copy_from_slice(&(draws as u32).to_le_bytes());
+        params[68..72].copy_from_slice(&base.0.to_le_bytes());
+        params[72..76].copy_from_slice(&base.1.to_le_bytes());
+        params[76..80].copy_from_slice(&levels.to_le_bytes());
+        if self.occlusion_params.is_none() {
+            self.occlusion_params = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Occlusion Params"),
+                size: 80,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        self.queue.write_buffer(
+            self.occlusion_params.as_ref().expect("occlusion params"),
+            0,
+            &params,
+        );
+
+        let full_hiz_view = self
+            .hiz_texture
+            .as_ref()
+            .expect("Hi-Z texture")
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Occlusion Test Bind Group"),
+            layout: &self.pipelines.occlusion_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self
+                        .occlusion_params
+                        .as_ref()
+                        .expect("occlusion params")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self
+                        .occlusion_boxes
+                        .as_ref()
+                        .expect("occlusion boxes")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self
+                        .indirect_buffer
+                        .as_ref()
+                        .expect("indirect args")
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&full_hiz_view),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("Occlusion Test"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipelines.occlusion_pipeline);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.dispatch_workgroups((draws as u32).div_ceil(64), 1, 1);
+    }
+
+    /// Rasterizes the (instance, triangle) ID buffer for the textured opaque
+    /// draws and returns the bind group of the material resolve. The expanded
+    /// position stream makes `vertex_index / 3` the triangle, since WGSL has
+    /// no primitive index.
+    fn record_visibility_id(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        depth_view: &wgpu::TextureView,
+        draw_calls: &[PreparedDrawCall],
+        width: u32,
+        height: u32,
+    ) -> Option<wgpu::BindGroup> {
+        let positions = self.id_position_buffer.as_ref()?;
+        let candidates: Vec<&PreparedDrawCall> = draw_calls
+            .iter()
+            .filter(|dc| {
+                dc.visible
+                    && !dc.blend
+                    && dc.textured
+                    && !dc.terrain
+                    && !dc.water
+                    && dc.material == 0
+            })
+            .collect();
+        if candidates.is_empty() {
+            return None;
+        }
+        if self.id_size != (width, height) {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Visibility ID Buffer"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rg32Uint,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            self.id_view = Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
+            self.id_texture = Some(texture);
+            self.id_size = (width, height);
+        }
+
+        // Per-instance material table: x material slot, y cutout flag.
+        let entries = candidates
+            .iter()
+            .map(|dc| dc.instance as usize)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        if entries > self.id_draw_capacity {
+            let capacity = entries.next_power_of_two();
+            self.id_draw_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Visibility Draw Table"),
+                size: (capacity * std::mem::size_of::<[u32; 4]>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.id_draw_capacity = capacity;
+        }
+        let mut table = vec![[0u32; 4]; entries];
+        for dc in &candidates {
+            table[dc.instance as usize] = [dc.material_slot, u32::from(dc.cutout), 0, 0];
+        }
+        self.queue.write_buffer(
+            self.id_draw_buffer.as_ref().expect("draw table"),
+            0,
+            bytemuck::cast_slice(&table),
+        );
+
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Visibility ID Pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: self.id_view.as_ref().expect("ID view"),
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        // Zero is "empty": IDs are stored biased by one.
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.id_pipeline);
+            pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+            pass.set_vertex_buffer(0, positions.slice(..));
+            if let Some(instances) = self.instance_buffer.as_ref() {
+                pass.set_vertex_buffer(1, instances.slice(..));
+            }
+            for dc in &candidates {
+                pass.draw(
+                    dc.index_offset..(dc.index_offset + dc.index_count),
+                    dc.instance..dc.instance + 1,
+                );
+            }
+        }
+
+        Some(
+            self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Visibility Resolve Bind Group"),
+                layout: &self.pipelines.vb_resolve_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.id_view.as_ref().expect("ID view"),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: self
+                            .batch_vertex_buffer
+                            .as_ref()
+                            .expect("batched vertex buffer")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self
+                            .batch_index_buffer
+                            .as_ref()
+                            .expect("batched index buffer")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: self
+                            .id_draw_buffer
+                            .as_ref()
+                            .expect("draw table")
+                            .as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: self
+                            .instance_buffer
+                            .as_ref()
+                            .expect("instance buffer")
+                            .as_entire_binding(),
+                    },
+                ],
+            }),
+        )
+    }
+
     pub(super) fn record_to_view(
         &mut self,
         setup: &FrameSetup,
@@ -593,6 +1072,8 @@ impl WgpuRenderer {
             Some(&mesh_color_view),
             setup,
             draw_calls,
+            width,
+            height,
         );
         // Point cube-shadow dispatch is temporarily disabled: rendering the
         // shadow cube after the main render pass but before submitting it

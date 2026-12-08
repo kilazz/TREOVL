@@ -288,6 +288,7 @@ impl SceneRenderer {
             show_grid: self.show_grid,
             show_axes: self.show_axes,
             show_wire: self.wireframe,
+            visibility_buffer: self.visibility_buffer,
             show_xray: self.xray,
             skin_debug: self.skin_debug,
             smooth_weights: self.smooth_weights,

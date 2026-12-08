@@ -145,6 +145,8 @@ pub struct ViewportSettings {
     pub level_drag_angle: Option<f32>,
     /// Frustum-cull level parts (off shows every part, for diagnosing).
     pub cull_level: bool,
+    /// Opaque textured geometry through the visibility buffer path.
+    pub visibility_buffer: bool,
     /// Read the asset library from the game's pack archives instead of an
     /// unpacked `Extract` folder.
     pub asset_source_packs: bool,
@@ -195,6 +197,7 @@ impl Default for ViewportSettings {
             level_drag_axis: None,
             level_drag_angle: None,
             cull_level: true,
+            visibility_buffer: false,
             asset_source_packs: false,
         }
     }

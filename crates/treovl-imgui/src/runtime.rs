@@ -126,6 +126,7 @@ fn update_material_sphere(
         show_grid: false,
         show_axes: false,
         show_wire: false,
+        visibility_buffer: false,
         show_xray: false,
         skin_debug: false,
         smooth_weights: false,
@@ -194,13 +195,21 @@ impl ApplicationHandler for AppHandler {
         // GPU-driven prototype: per-draw first instance when the adapter has
         // it (plain multi-draw is core in this wgpu version).
         let optional = wgpu::Features::INDIRECT_FIRST_INSTANCE;
-        let required_features =
-            wgpu::Features::TEXTURE_FORMAT_16BIT_NORM | (adapter.features() & optional);
+        // Bindless materials index texture arrays from the shader; both
+        // features exist on D3D12, Vulkan and Metal.
+        let required_features = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+            | wgpu::Features::TEXTURE_BINDING_ARRAY
+            | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+            | wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY
+            | (adapter.features() & optional);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("treovl-imgui"),
             required_features,
             required_limits: wgpu::Limits {
                 max_storage_textures_per_shader_stage: 8,
+                // Three bindless texture arrays share this budget.
+                max_binding_array_elements_per_shader_stage:
+                    adapter.limits().max_binding_array_elements_per_shader_stage,
                 ..Default::default()
             },
             memory_hints: wgpu::MemoryHints::default(),
@@ -660,6 +669,7 @@ impl AppHandler {
                 s.set_hidden_marker_categories(&vp.hidden_marker_categories);
                 s.set_hidden_groups(&vp.hidden_groups);
                 s.set_level_culling(vp.cull_level);
+                s.set_visibility_buffer(vp.visibility_buffer);
                 s.set_lightmap_params(
                     [
                         vp.lightmap_scale[0],

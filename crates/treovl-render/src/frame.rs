@@ -21,6 +21,8 @@ pub(super) struct FrameSetup {
     pub skeleton_count: u32,
     pub total_line_count: u32,
     pub show_wire: bool,
+    /// Opaque textured geometry goes through the visibility buffer.
+    pub visibility_buffer: bool,
     pub show_grid: bool,
     pub show_xray: bool,
     pub surface_wire: bool,
@@ -76,6 +78,7 @@ impl WgpuRenderer {
             options.show_wire || options.surface_wire,
             options.wire_opacity,
             options.is_skinning_enabled,
+            options.visibility_buffer,
         );
         let upload_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
 
@@ -120,6 +123,7 @@ impl WgpuRenderer {
             options.show_wire || options.surface_wire,
             options.wire_opacity,
             options.is_skinning_enabled,
+            options.visibility_buffer,
         );
         let upload_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
         self.record_to_view(&setup, &draw_calls, width, height, target_view);
@@ -172,6 +176,40 @@ impl WgpuRenderer {
                 matrix_hash = matrix_hash.wrapping_mul(0x100000001b3) ^ (val.to_bits() as u64);
             }
         }
+        // Material identity too: the same geometry with another texture or
+        // pipeline flag is a different frame, and the bindless slot lives in
+        // the instance data written during the upload.
+        let mut material_hash: u64 = 0xcbf29ce484222325;
+        let mut mix = |value: u64| {
+            material_hash = material_hash.wrapping_mul(0x100000001b3) ^ value;
+        };
+        for sm in submeshes {
+            mix(sm.cutout as u64);
+            mix(sm.blend as u64);
+            mix(sm.water as u64);
+            mix(sm.colors.as_ptr() as usize as u64);
+            mix(sm.colors.len() as u64);
+            for texture in [
+                sm.texture.as_ref(),
+                sm.normal_texture.as_ref(),
+                sm.mask_texture.as_ref(),
+            ] {
+                let (ptr, len, width, height) = texture
+                    .map(|t| {
+                        (
+                            t.rgba.as_ptr() as usize as u64,
+                            t.rgba.len() as u64,
+                            t.width as u64,
+                            t.height as u64,
+                        )
+                    })
+                    .unwrap_or_default();
+                mix(ptr);
+                mix(len);
+                mix(width);
+                mix(height);
+            }
+        }
 
         RenderStateKey {
             width,
@@ -220,6 +258,7 @@ impl WgpuRenderer {
                 .fold(0u64, |acc, (i, _)| acc | (1u64 << (i.min(63)))),
             particle_epoch: self.particle_epoch,
             matrix_hash,
+            material_hash,
             bounds_min_bits: [
                 options.bounds_min[0].to_bits(),
                 options.bounds_min[1].to_bits(),
@@ -662,6 +701,7 @@ impl WgpuRenderer {
             skeleton_count,
             total_line_count,
             show_wire: options.show_wire,
+            visibility_buffer: options.visibility_buffer,
             show_grid: options.show_grid,
             show_xray: options.show_xray,
             surface_wire: options.surface_wire,

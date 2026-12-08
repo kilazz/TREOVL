@@ -227,6 +227,9 @@ pub(crate) fn draw_object_toolbar(
     // Frustum culling on/off: with it off every part is drawn, which tells a
     // culling problem from a data one.
     styled_toggle(ui, "Cull", &mut vp.cull_level);
+    ui.same_line();
+    // Opaque textured geometry through the ID + material resolve path.
+    styled_toggle(ui, "VBuf", &mut vp.visibility_buffer);
     ui.text("FOV");
     ui.same_line();
     ui.set_next_item_width(70.0);
