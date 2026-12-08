@@ -2,6 +2,36 @@
 use crate::state::*;
 use std::path::{Path, PathBuf};
 
+/// The world matrix of an OMP instance for *local* mesh vertices: the shader
+/// converts the Z-up vertex with `(x, -z, y)` first, so the game transform is
+/// composed with that conversion's inverse.
+pub(crate) fn instance_world(
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+    scale: f32,
+) -> glam::Mat4 {
+    instance_column(inst, scale) * glam::Mat4::from_rotation_x((-90.0f32).to_radians())
+}
+
+/// Column-vector form of the game's row-vector `T * R * S`.
+fn instance_column(
+    inst: &treovl_core::engine::assets::world::map::MapInstance,
+    scale: f32,
+) -> glam::Mat4 {
+    let m = treovl_core::engine::assets::world::map::placement::instance_matrix(
+        inst.position,
+        inst.rotation,
+        scale,
+    );
+    glam::Mat4::from_cols_array_2d(&[
+        // Columns of the transpose: row j of the row-vector matrix.
+        [m[0][0], m[0][1], m[0][2], 0.0],
+        [m[1][0], m[1][1], m[1][2], 0.0],
+        [m[2][0], m[2][1], m[2][2], 0.0],
+        // Translation moves from the last row to the last column.
+        [m[3][0], m[3][1], m[3][2], 1.0],
+    ])
+}
+
 /// The world matrix of an OMP instance in the editor's column-vector
 /// convention, including the fixed -90 degree X display correction.
 ///
@@ -11,23 +41,10 @@ pub(crate) fn instance_glam(
     inst: &treovl_core::engine::assets::world::map::MapInstance,
     scale: f32,
 ) -> glam::Mat4 {
-    let m = treovl_core::engine::assets::world::map::placement::instance_matrix(
-        inst.position,
-        inst.rotation,
-        scale,
-    );
-    // Row-vector affine `[R 0; t 1]` to column-vector `[R^T t; 0 1]`: only the
-    // 3x3 is transposed, the translation moves to the fourth column.
-    let instance = glam::Mat4::from_cols_array_2d(&[
-        [m[0][0], m[1][0], m[2][0], 0.0],
-        [m[0][1], m[1][1], m[2][1], 0.0],
-        [m[0][2], m[1][2], m[2][2], 0.0],
-        [m[3][0], m[3][1], m[3][2], 1.0],
-    ]);
     // Shipped OMP levels need a fixed -90 degree X correction. It is baked in
     // here (not exposed as UI) so every opened level starts correctly oriented.
     let correction = glam::Mat4::from_rotation_x((-90.0f32).to_radians());
-    correction * instance
+    correction * instance_column(inst, scale)
 }
 
 /// Loads (or reuses) one mesh of a level: the parsed mesh plus its textures,
@@ -36,13 +53,13 @@ fn load_level_mesh(
     library: &treovl_core::engine::project::AssetLibrary,
     cache: &mut std::collections::HashMap<
         String,
-        treovl_core::engine::project::types::RenderSubmesh,
+        std::sync::Arc<treovl_core::engine::project::types::RenderSubmesh>,
     >,
     stem: &str,
     bytes: &[u8],
     project: Option<&Path>,
     material_refs: &[String],
-) -> Option<treovl_core::engine::project::types::RenderSubmesh> {
+) -> Option<std::sync::Arc<treovl_core::engine::project::types::RenderSubmesh>> {
     use treovl_core::engine::project::{load_mesh_with_smart_texture, resolve_library_textures};
     if let Some(mesh) = cache.get(stem) {
         return Some(mesh.clone());
@@ -67,6 +84,7 @@ fn load_level_mesh(
         fill(&mut mesh.normal_texture, normal);
         fill(&mut mesh.mask_texture, mask);
     }
+    let mesh = std::sync::Arc::new(mesh);
     cache.insert(stem.to_string(), mesh.clone());
     Some(mesh)
 }
@@ -1063,6 +1081,39 @@ mod tests {
                 })
             })
         })
+    }
+
+    #[test]
+    fn instance_world_maps_local_vertices_into_game_space() {
+        use treovl_core::engine::assets::world::map::placement::instance_matrix;
+        let inst: treovl_core::engine::assets::world::map::MapInstance =
+            serde_json::from_str(
+                r#"{"id":1,"name":"x","category":"y","mesh_ref":"z","position":[10.0,20.0,30.0],"rotation":[0.0,0.7071068,0.0,0.7071068]}"#,
+            )
+            .expect("instance");
+        let matrix = super::instance_world(&inst, 1.0);
+        let m = instance_matrix(inst.position, inst.rotation, 1.0);
+        for v in [
+            [0.0f32, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [2.0, 3.0, 4.0],
+        ] {
+            // What the shader does: convert the Z-up vertex, then the instance.
+            let shader_input = glam::Vec3::new(v[0], -v[2], v[1]);
+            let got = matrix.transform_point3(shader_input);
+            // What the game does: row-vector p * M.
+            let want = glam::Vec3::new(
+                v[0] * m[0][0] + v[1] * m[1][0] + v[2] * m[2][0] + m[3][0],
+                v[0] * m[0][1] + v[1] * m[1][1] + v[2] * m[2][1] + m[3][1],
+                v[0] * m[0][2] + v[1] * m[1][2] + v[2] * m[2][2] + m[3][2],
+            );
+            assert!(
+                (got - want).length() < 1e-4,
+                "v={v:?} got={got:?} want={want:?}"
+            );
+        }
     }
 
     #[test]

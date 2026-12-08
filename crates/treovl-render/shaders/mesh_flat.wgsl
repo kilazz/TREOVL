@@ -36,6 +36,11 @@ struct VertexInput {
     @location(3) tex_coords: vec2<f32>,
     @location(4) @interpolate(flat) joints: vec4<u32>,
     @location(5) weights: vec4<f32>,
+    // Instance matrix, four columns.
+    @location(7) i0: vec4<f32>,
+    @location(8) i1: vec4<f32>,
+    @location(9) i2: vec4<f32>,
+    @location(10) i3: vec4<f32>,
 };
 
 struct VertexOutput {
@@ -64,6 +69,11 @@ fn vs_main(model: VertexInput) -> VertexOutput {
         world_norm = (bone_m * vec4<f32>(world_norm, 0.0)).xyz;
         world_tan = (bone_m * vec4<f32>(world_tan, 0.0)).xyz;
     }
+    // Per-instance transform of the editor, in final world space.
+    let instance = mat4x4<f32>(model.i0, model.i1, model.i2, model.i3);
+    world_pos = (instance * vec4<f32>(world_pos, 1.0)).xyz;
+    world_norm = (instance * vec4<f32>(world_norm, 0.0)).xyz;
+    world_tan = (instance * vec4<f32>(world_tan, 0.0)).xyz;
     out.clip_position = scene.view_proj * vec4<f32>(world_pos, 1.0);
     out.world_normal = normalize(world_norm + vec3<f32>(0.0001, 0.0, 0.0));
     out.world_tangent = vec4<f32>(

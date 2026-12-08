@@ -113,6 +113,7 @@ fn update_material_sphere(
         visible: true,
         cutout: false,
         colors: &[],
+        transform: glam::Mat4::IDENTITY,
     };
     let options = treovl_render::RenderOptions {
         lightmap_uv: [0.5, 1.0, 0.25, 0.0],
@@ -190,9 +191,14 @@ impl ApplicationHandler for AppHandler {
             apply_limit_buckets: false,
         }))
         .expect("adapter");
+        // GPU-driven prototype: per-draw first instance when the adapter has
+        // it (plain multi-draw is core in this wgpu version).
+        let optional = wgpu::Features::INDIRECT_FIRST_INSTANCE;
+        let required_features =
+            wgpu::Features::TEXTURE_FORMAT_16BIT_NORM | (adapter.features() & optional);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("treovl-imgui"),
-            required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+            required_features,
             required_limits: wgpu::Limits {
                 max_storage_textures_per_shader_stage: 8,
                 ..Default::default()
@@ -653,6 +659,7 @@ impl AppHandler {
                 s.set_selected_level_part(app.selected_level_part);
                 s.set_hidden_marker_categories(&vp.hidden_marker_categories);
                 s.set_hidden_groups(&vp.hidden_groups);
+                s.set_level_culling(vp.cull_level);
                 s.set_lightmap_params(
                     [
                         vp.lightmap_scale[0],

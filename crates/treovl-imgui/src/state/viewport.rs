@@ -143,6 +143,8 @@ pub struct ViewportSettings {
     pub level_drag_axis: Option<u8>,
     /// Last screen angle of the mouse around the gizmo centre (rotation).
     pub level_drag_angle: Option<f32>,
+    /// Frustum-cull level parts (off shows every part, for diagnosing).
+    pub cull_level: bool,
     /// Read the asset library from the game's pack archives instead of an
     /// unpacked `Extract` folder.
     pub asset_source_packs: bool,
@@ -192,6 +194,7 @@ impl Default for ViewportSettings {
             level_drag: None,
             level_drag_axis: None,
             level_drag_angle: None,
+            cull_level: true,
             asset_source_packs: false,
         }
     }

@@ -135,7 +135,7 @@ impl SceneRenderer {
     }
 
     /// Moves every part of one entity (compound model, state parts) by a
-    /// world-space delta: baked vertices, bounds and the stored position.
+    /// world-space delta. Only the instance matrices change.
     pub fn translate_entity(&mut self, entity_id: u32, delta: [f32; 3]) {
         let mut touched = false;
         for part in &mut self.level_parts {
@@ -143,19 +143,7 @@ impl SceneRenderer {
                 continue;
             }
             touched = true;
-            for p in &mut part.mesh.rest_positions {
-                p.x += delta[0];
-                p.y += delta[1];
-                p.z += delta[2];
-            }
-            for corner in &mut part.bounds {
-                for axis in 0..3 {
-                    corner[axis] += delta[axis];
-                }
-            }
-            for axis in 0..3 {
-                part.position[axis] += delta[axis];
-            }
+            part.translate(delta);
         }
         if touched {
             self.dirty = true;
@@ -171,44 +159,15 @@ impl SceneRenderer {
     }
 
     /// Turns every part of one entity around its position by `angle` radians
-    /// about a world axis (0 x, 1 y, 2 z).
+    /// about a world axis (0 x, 1 y, 2 z). Only the instance matrices change.
     pub fn rotate_entity(&mut self, entity_id: u32, axis: usize, angle: f32) {
-        let axis = match axis {
-            0 => glam::Vec3::X,
-            1 => glam::Vec3::Y,
-            _ => glam::Vec3::Z,
-        };
-        let rotation = glam::Quat::from_axis_angle(axis, angle);
         let mut touched = false;
         for part in &mut self.level_parts {
             if part.entity_id != Some(entity_id) {
                 continue;
             }
             touched = true;
-            let origin = glam::Vec3::from_array(part.position);
-            let mut min = glam::Vec3::splat(f32::INFINITY);
-            let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
-            for p in &mut part.mesh.rest_positions {
-                let world = origin + rotation * (glam::Vec3::new(p.x, p.y, p.z) - origin);
-                *p = treovl_core::engine::math::Vector3 {
-                    x: world.x,
-                    y: world.y,
-                    z: world.z,
-                };
-                min = min.min(world);
-                max = max.max(world);
-            }
-            for n in &mut part.mesh.rest_normals {
-                let v = rotation * glam::Vec3::new(n.x, n.y, n.z);
-                *n = treovl_core::engine::math::Vector3 {
-                    x: v.x,
-                    y: v.y,
-                    z: v.z,
-                };
-            }
-            if min.is_finite() {
-                part.bounds = [[min.x, min.y, min.z], [max.x, max.y, max.z]];
-            }
+            part.rotate(axis, angle);
         }
         if touched {
             self.dirty = true;
@@ -410,7 +369,18 @@ impl SceneRenderer {
         if !min.is_finite() || !max.is_finite() {
             return true;
         }
+        if !self.cull_level {
+            return true;
+        }
         frustum_contains_aabb(&self.view_projection(), min, max)
+    }
+
+    /// Enables or disables frustum culling of level parts.
+    pub fn set_level_culling(&mut self, enabled: bool) {
+        if self.cull_level != enabled {
+            self.cull_level = enabled;
+            self.dirty = true;
+        }
     }
 
     /// The view-projection matrix of the current camera, built like the
@@ -427,7 +397,7 @@ impl SceneRenderer {
         let fov = self.camera.fov_degrees.to_radians().clamp(0.4, 2.0);
         let far = self.far_plane.clamp(100.0, 500_000.0);
         let near = (self.camera.distance * 0.01)
-            .clamp(0.01, 10.0)
+            .clamp(0.01, 0.1)
             .min(far * 0.1);
         treovl_render::perspective_rh_zo(fov, aspect, near, far) * view
     }

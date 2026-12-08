@@ -177,7 +177,8 @@ pub struct LevelPart {
     pub detail: String,
     /// Instance position in the original OMP space, for inspection.
     pub position: [f32; 3],
-    pub mesh: RenderSubmesh,
+    /// Shared geometry: one GPU copy serves every placed instance.
+    pub mesh: std::sync::Arc<RenderSubmesh>,
     pub bounds: [[f32; 3]; 2],
     pub material_id: usize,
     /// Authored body clip sampled at the master NLA time.
@@ -199,6 +200,10 @@ pub struct LevelPart {
     pub entity_id: Option<u32>,
     /// Structure state this part shows; None is the template's default model.
     pub stage_state: Option<i32>,
+    /// Matrix the editor applies to this part (move / rotate / scale).
+    pub edit_transform: glam::Mat4,
+    /// Bounds in the part's own space, before `edit_transform`.
+    pub local_bounds: [[f32; 3]; 2],
     /// VFX emitters are animated by the renderer's particle pass.
     pub vfx: Option<VfxEmitterData>,
 }
@@ -206,7 +211,7 @@ pub struct LevelPart {
 impl LevelPart {
     pub fn new(
         name: String,
-        mesh: RenderSubmesh,
+        mesh: impl Into<std::sync::Arc<RenderSubmesh>>,
         bounds: [[f32; 3]; 2],
         material_id: usize,
     ) -> Self {
@@ -214,7 +219,7 @@ impl LevelPart {
             name,
             detail: String::new(),
             position: [0.0; 3],
-            mesh,
+            mesh: mesh.into(),
             bounds,
             material_id,
             clip: None,
@@ -227,6 +232,74 @@ impl LevelPart {
             water: false,
             entity_id: None,
             stage_state: None,
+            edit_transform: glam::Mat4::IDENTITY,
+            local_bounds: bounds,
+        }
+    }
+
+    /// Places the part with a world matrix applied to its local vertices and
+    /// derives the world bounds from it.
+    pub fn set_instance_matrix(&mut self, matrix: glam::Mat4) {
+        self.edit_transform = matrix;
+        self.refresh_bounds();
+    }
+
+    /// Moves the part by a world delta: only the instance matrix changes.
+    pub fn translate(&mut self, delta: [f32; 3]) {
+        self.edit_transform =
+            glam::Mat4::from_translation(glam::Vec3::from(delta)) * self.edit_transform;
+        for axis in 0..3 {
+            self.position[axis] += delta[axis];
+        }
+        self.refresh_bounds();
+    }
+
+    /// Turns the part around its own position: only the instance matrix
+    /// changes.
+    pub fn rotate(&mut self, axis: usize, angle: f32) {
+        let axis = match axis {
+            0 => glam::Vec3::X,
+            1 => glam::Vec3::Y,
+            _ => glam::Vec3::Z,
+        };
+        let origin = glam::Vec3::from(self.position);
+        let turn = glam::Mat4::from_translation(origin)
+            * glam::Mat4::from_axis_angle(axis, angle)
+            * glam::Mat4::from_translation(-origin);
+        self.edit_transform = turn * self.edit_transform;
+        self.refresh_bounds();
+    }
+
+    /// Derives the world AABB from the local bounds and the edit matrix.
+    ///
+    /// `local_bounds` are the baked Z-up bounds of the part while
+    /// `edit_transform` acts in the final Y-up world (the vertex shader
+    /// converts with `(x, -z, y)`). The result is converted back to the baked
+    /// space, which is what every consumer of `bounds` expects.
+    fn refresh_bounds(&mut self) {
+        let mut min = glam::Vec3::splat(f32::INFINITY);
+        let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
+        for x in [self.local_bounds[0][0], self.local_bounds[1][0]] {
+            for y in [self.local_bounds[0][1], self.local_bounds[1][1]] {
+                for z in [self.local_bounds[0][2], self.local_bounds[1][2]] {
+                    let corner = self
+                        .edit_transform
+                        .transform_point3(glam::Vec3::new(x, -z, y));
+                    min = min.min(corner);
+                    max = max.max(corner);
+                }
+            }
+        }
+        if min.is_finite() {
+            // Inverse of the shader's (x, -z, y) for both AABB corners.
+            let a = glam::Vec3::new(min.x, -min.z, min.y);
+            let b = glam::Vec3::new(max.x, -max.z, max.y);
+            let baked_min = a.min(b);
+            let baked_max = a.max(b);
+            self.bounds = [
+                [baked_min.x, baked_min.y, baked_min.z],
+                [baked_max.x, baked_max.y, baked_max.z],
+            ];
         }
     }
 }
@@ -334,6 +407,8 @@ pub struct SceneRenderer {
     water_time: f32,
     /// Stage state per entity id, switched live from the Map panel.
     stage_pieces: std::collections::HashMap<u32, i32>,
+    /// Frustum-cull level parts (off shows every part, for diagnosing).
+    cull_level: bool,
     /// (entity, state) pairs a loaded state part exists for.
     stage_available: std::collections::HashSet<(u32, i32)>,
     show_collision: bool,
@@ -449,6 +524,7 @@ impl SceneRenderer {
             level_cameras: Vec::new(),
             water_time: 0.0,
             stage_pieces: std::collections::HashMap::new(),
+            cull_level: true,
             stage_available: std::collections::HashSet::new(),
             show_collision: false,
             selected: false,
@@ -1580,5 +1656,62 @@ mod tests {
         assert_eq!(parsed.name, clip.name);
         assert!((parsed.duration_seconds - 1.5).abs() < 1e-6);
         assert!(parsed.offsets_to_rest_pose);
+    }
+}
+
+#[cfg(test)]
+mod bounds_tests {
+    use super::LevelPart;
+    use treovl_core::engine::project::types::RenderSubmesh;
+
+    fn empty_mesh() -> RenderSubmesh {
+        RenderSubmesh {
+            name: "test".into(),
+            rest_positions: Vec::new(),
+            rest_normals: Vec::new(),
+            rest_tangents: Vec::new(),
+            joints: Vec::new(),
+            weights: Vec::new(),
+            bones: Vec::new(),
+            indices: Vec::new(),
+            uvs: Vec::new(),
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+            colors: Vec::new(),
+            alpha_mode: Default::default(),
+            has_skin_data: false,
+            is_terrain: false,
+            stride: 32,
+            attribute_names: Vec::new(),
+            palette_names: Vec::new(),
+            aux_block_ids: Vec::new(),
+            auxiliary_matrix_count: 0,
+            deform_centers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn edit_transform_derives_bounds_in_final_space() {
+        // Baked Z-up box: x 0..1, y 0..2, z 0..4. The shader shows it as
+        // (x, -z, y), so its Y extent on screen is -4..0.
+        let mut part = LevelPart::new(
+            "test".into(),
+            empty_mesh(),
+            [[0.0, 0.0, 0.0], [1.0, 2.0, 4.0]],
+            0,
+        );
+        assert_eq!(part.bounds, [[0.0, 0.0, 0.0], [1.0, 2.0, 4.0]]);
+        part.translate([0.0, 5.0, 0.0]);
+        // The box is stored in baked Z-up space: a final-space Y move shows up
+        // in baked Z, and baked Y is the negated final Z (-4..0 -> -2..0).
+        let [min, max] = part.bounds;
+        assert!((min[2] - 1.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((max[2] - 5.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((min[1] + 2.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((max[1] - 0.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((min[0] - 0.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((max[0] - 1.0).abs() < 1e-5, "{:?}", part.bounds);
+        assert!((part.position[1] - 5.0).abs() < 1e-5);
     }
 }

@@ -45,6 +45,7 @@ impl SceneRenderer {
         let mut part_meshes: Vec<&RenderSubmesh> = Vec::new();
         let mut part_blends: Vec<bool> = Vec::new();
         let mut part_waters: Vec<bool> = Vec::new();
+        let mut part_transforms: Vec<glam::Mat4> = Vec::new();
         let mut part_visible: Vec<bool> = Vec::new();
         if has_parts
             && self.skinning
@@ -62,6 +63,7 @@ impl SceneRenderer {
                 .collect();
             part_blends = vec![false; part_meshes.len()];
             part_waters = vec![false; part_meshes.len()];
+            part_transforms = vec![glam::Mat4::IDENTITY; part_meshes.len()];
             part_visible = vec![true; part_meshes.len()];
         } else if has_parts && self.skinning && !anim_bones.is_empty() {
             let mut mats = Vec::new();
@@ -105,6 +107,7 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(false);
                 part_waters.push(false);
+                part_transforms.push(glam::Mat4::IDENTITY);
                 part_visible.push(true);
             }
             // Parts with no clip of their own (a face mesh while only the
@@ -149,6 +152,7 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(part.blend);
                 part_waters.push(part.water);
+                part_transforms.push(part.edit_transform);
                 part_visible.push(*visible);
             }
             part_mats = Some(mats);
@@ -158,6 +162,7 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(false);
                 part_waters.push(false);
+                part_transforms.push(glam::Mat4::IDENTITY);
                 part_visible.push(true);
                 part_visible.push(true);
             }
@@ -166,6 +171,7 @@ impl SceneRenderer {
                 part_meshes.push(&part.mesh);
                 part_blends.push(part.blend);
                 part_waters.push(part.water);
+                part_transforms.push(part.edit_transform);
                 part_visible.push(*visible);
             }
         }
@@ -208,6 +214,10 @@ impl SceneRenderer {
                     blend: part_blends.get(idx).copied().unwrap_or(false)
                         || m.alpha_mode == treovl_core::engine::project::types::AlphaMode::Blend,
                     water: part_waters.get(idx).copied().unwrap_or(false),
+                    transform: part_transforms
+                        .get(idx)
+                        .copied()
+                        .unwrap_or(glam::Mat4::IDENTITY),
                     visible: part_visible.get(idx).copied().unwrap_or(true),
                     cutout: m.alpha_mode == treovl_core::engine::project::types::AlphaMode::Cutout,
                     colors: &m.colors,
@@ -251,6 +261,7 @@ impl SceneRenderer {
                 visible: true,
                 cutout: false,
                 colors: &[],
+                transform: glam::Mat4::IDENTITY,
             }]
         } else {
             Vec::new()

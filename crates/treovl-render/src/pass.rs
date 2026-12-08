@@ -15,7 +15,7 @@ impl WgpuRenderer {
     /// Records the complete scene pass into arbitrary color/depth views.
     #[allow(clippy::too_many_arguments)]
     fn record_pass(
-        &self,
+        &mut self,
         encoder: &mut wgpu::CommandEncoder,
         color_view: &wgpu::TextureView,
         normal_view: &wgpu::TextureView,
@@ -81,6 +81,9 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             shadow_pass.set_vertex_buffer(0, vb.slice(..));
             shadow_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+            if let Some(instances) = self.instance_buffer.as_ref() {
+                shadow_pass.set_vertex_buffer(1, instances.slice(..));
+            }
             for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
                 shadow_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
@@ -88,11 +91,41 @@ impl WgpuRenderer {
                     // upload_submeshes; passing it as baseVertex too would
                     // shift every part after the first twice.
                     0,
-                    0..1,
+                    dc.instance..dc.instance + 1,
                 );
             }
         }
         self.queue.submit(iter::once(shadow_encoder.finish()));
+
+        // Multi-draw prototype: sort the visible opaque draws by pipeline and
+        // material and write their indirect arguments once.
+        let mut opaque: Vec<&super::PreparedDrawCall> = draw_calls
+            .iter()
+            .filter(|dc| dc.visible && !dc.blend)
+            .collect();
+        opaque.sort_by_key(|dc| (dc.group_kind, dc.material, dc.instance));
+        let surface_wire = setup.surface_wire;
+        if self.multi_draw && !opaque.is_empty() && (!show_wire || surface_wire) {
+            let args: Vec<u32> = opaque
+                .iter()
+                .flat_map(|dc| [dc.index_count, 1, dc.index_offset, 0, dc.instance])
+                .collect();
+            if args.len() > self.indirect_capacity {
+                let capacity = args.len().next_power_of_two();
+                self.indirect_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Indirect Draw Args"),
+                    size: (capacity * std::mem::size_of::<u32>()) as u64,
+                    usage: wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+                self.indirect_capacity = capacity;
+            }
+            self.queue.write_buffer(
+                self.indirect_buffer.as_ref().expect("indirect args"),
+                0,
+                bytemuck::cast_slice(&args),
+            );
+        }
 
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Main Render Pass"),
@@ -155,7 +188,6 @@ impl WgpuRenderer {
             render_pass.draw(0..3, 0..1);
         }
 
-        let surface_wire = setup.surface_wire;
         if (!show_wire || surface_wire) && !draw_calls.is_empty() {
             let vb = self
                 .batch_vertex_buffer
@@ -167,37 +199,39 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
-                render_pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
-                if dc.terrain && dc.textured {
-                    render_pass.set_pipeline(&self.pipelines.terrain_pipeline);
-                    render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
-                    render_pass.set_bind_group(
-                        3,
-                        self.terrain_lightmap_bind_group
-                            .as_ref()
-                            .unwrap_or(&self.pipelines.default_terrain_lightmap_bind_group),
-                        &[],
+            if let Some(instances) = self.instance_buffer.as_ref() {
+                render_pass.set_vertex_buffer(1, instances.slice(..));
+            }
+            if self.multi_draw && !opaque.is_empty() {
+                // One multi-draw per run of draws sharing pipeline and
+                // material: the state changes once per batch.
+                let mut start = 0usize;
+                while start < opaque.len() {
+                    let first = opaque[start];
+                    let mut end = start + 1;
+                    while end < opaque.len()
+                        && opaque[end].group_kind == first.group_kind
+                        && opaque[end].material == first.material
+                    {
+                        end += 1;
+                    }
+                    self.bind_opaque_state(&mut render_pass, first);
+                    render_pass.multi_draw_indexed_indirect(
+                        self.indirect_buffer.as_ref().expect("indirect args"),
+                        (start * 5 * std::mem::size_of::<u32>()) as u64,
+                        (end - start) as u32,
                     );
-                    render_pass.set_bind_group(
-                        1,
-                        self.terrain_bind_group.as_ref().unwrap_or(&dc.bind_group),
-                        &[],
-                    );
-                } else if dc.textured {
-                    render_pass.set_pipeline(&self.pipelines.mesh_pipeline);
-                    render_pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
-                    render_pass.set_bind_group(1, &dc.bind_group, &[]);
-                } else {
-                    // Flat pipeline declares only group(0); no neutral 1x1
-                    // textures are bound for untextured level parts.
-                    render_pass.set_pipeline(&self.pipelines.mesh_flat_pipeline);
+                    start = end;
                 }
-                render_pass.draw_indexed(
-                    dc.index_offset..(dc.index_offset + dc.index_count),
-                    0,
-                    0..1,
-                );
+            } else {
+                for dc in draw_calls.iter().filter(|dc| dc.visible && !dc.blend) {
+                    self.bind_opaque_state(&mut render_pass, dc);
+                    render_pass.draw_indexed(
+                        dc.index_offset..(dc.index_offset + dc.index_count),
+                        0,
+                        dc.instance..dc.instance + 1,
+                    );
+                }
             }
         }
         // Translucent level parts (water) after the opaque geometry: blended,
@@ -213,6 +247,9 @@ impl WgpuRenderer {
                 .expect("batched index buffer");
             render_pass.set_vertex_buffer(0, vb.slice(..));
             render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+            if let Some(instances) = self.instance_buffer.as_ref() {
+                render_pass.set_vertex_buffer(1, instances.slice(..));
+            }
             for dc in draw_calls
                 .iter()
                 .filter(|dc| dc.visible && dc.blend && dc.textured)
@@ -228,7 +265,7 @@ impl WgpuRenderer {
                 render_pass.draw_indexed(
                     dc.index_offset..(dc.index_offset + dc.index_count),
                     0,
-                    0..1,
+                    dc.instance..dc.instance + 1,
                 );
             }
         }
@@ -422,6 +459,35 @@ impl WgpuRenderer {
 
     /// Renders straight into a caller-owned texture view. No staging buffer,
     /// no `map_async`, no `device.poll` — this is the fast GUI viewport path.
+    /// Binds the pipeline and bind groups of one opaque draw.
+    fn bind_opaque_state(&self, pass: &mut wgpu::RenderPass<'_>, dc: &super::PreparedDrawCall) {
+        pass.set_bind_group(0, &self.pipelines.scene_bind_group, &[]);
+        if dc.terrain && dc.textured {
+            pass.set_pipeline(&self.pipelines.terrain_pipeline);
+            pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+            pass.set_bind_group(
+                3,
+                self.terrain_lightmap_bind_group
+                    .as_ref()
+                    .unwrap_or(&self.pipelines.default_terrain_lightmap_bind_group),
+                &[],
+            );
+            pass.set_bind_group(
+                1,
+                self.terrain_bind_group.as_ref().unwrap_or(&dc.bind_group),
+                &[],
+            );
+        } else if dc.textured {
+            pass.set_pipeline(&self.pipelines.mesh_pipeline);
+            pass.set_bind_group(2, &self.pipelines.shadow_bind_group, &[]);
+            pass.set_bind_group(1, &dc.bind_group, &[]);
+        } else {
+            // Flat pipeline declares only group(0); no neutral 1x1 textures
+            // are bound for untextured level parts.
+            pass.set_pipeline(&self.pipelines.mesh_flat_pipeline);
+        }
+    }
+
     pub(super) fn record_to_view(
         &mut self,
         setup: &FrameSetup,

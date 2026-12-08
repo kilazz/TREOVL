@@ -74,6 +74,11 @@ struct VertexInput {
     @location(4) @interpolate(flat) joints: vec4<u32>,
     @location(5) weights: vec4<f32>,
     @location(6) color: vec4<f32>,
+    // Instance matrix, four columns.
+    @location(7) i0: vec4<f32>,
+    @location(8) i1: vec4<f32>,
+    @location(9) i2: vec4<f32>,
+    @location(10) i3: vec4<f32>,
 };
 
 struct VertexOutput {
@@ -152,6 +157,13 @@ fn vs_main(model: VertexInput) -> VertexOutput {
         world_tan = vec4<f32>(base_world_tan.y, -base_world_tan.x, base_world_tan.z, base_world_tan.w);
     }
 
+    // Per-instance transform of the editor (move / rotate / scale). It acts on
+    // the final world space, after the basis conversion and the skinning.
+    let instance = mat4x4<f32>(model.i0, model.i1, model.i2, model.i3);
+    world_pos = (instance * vec4<f32>(world_pos, 1.0)).xyz;
+    world_norm = normalize((instance * vec4<f32>(world_norm, 0.0)).xyz);
+    world_tan = vec4<f32>((instance * vec4<f32>(world_tan.xyz, 0.0)).xyz, world_tan.w);
+
     out.clip_position = scene.view_proj * vec4<f32>(world_pos, 1.0);
     out.world_normal = world_norm;
     out.world_tangent = world_tan;
@@ -217,7 +229,9 @@ fn vs_shadow(model: VertexInput) -> @builtin(position) vec4<f32> {
                    + model.weights.w * bones.matrices[j_w];
         base_world_pos = (bone_m * vec4<f32>(base_world_pos, 1.0)).xyz;
     }
-    return scene.view_proj * vec4<f32>(base_world_pos, 1.0);
+    let instance = mat4x4<f32>(model.i0, model.i1, model.i2, model.i3);
+    let instance_pos = (instance * vec4<f32>(base_world_pos, 1.0)).xyz;
+    return scene.view_proj * vec4<f32>(instance_pos, 1.0);
 }
 
 fn bone_color(bone: u32) -> vec3<f32> {

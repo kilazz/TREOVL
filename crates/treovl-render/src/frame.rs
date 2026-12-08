@@ -136,6 +136,12 @@ impl WgpuRenderer {
         self.last_stats
     }
 
+    /// Whether the device supports multi-draw indirect with first instance,
+    /// the prerequisite of the GPU-driven draw prototype.
+    pub fn supports_multi_draw(&self) -> bool {
+        self.multi_draw
+    }
+
     /// Builds the cache key that decides whether the frame can be skipped.
     fn render_key(
         &self,
@@ -157,6 +163,12 @@ impl WgpuRenderer {
         let mut matrix_hash: u64 = 0xcbf29ce484222325;
         for m in skin_matrices {
             for val in m.to_cols_array() {
+                matrix_hash = matrix_hash.wrapping_mul(0x100000001b3) ^ (val.to_bits() as u64);
+            }
+        }
+        // Instance transforms change the frame without touching the geometry.
+        for sm in submeshes {
+            for val in sm.transform.to_cols_array() {
                 matrix_hash = matrix_hash.wrapping_mul(0x100000001b3) ^ (val.to_bits() as u64);
             }
         }
@@ -244,7 +256,10 @@ impl WgpuRenderer {
         let far = options.far_plane.clamp(100.0, 500_000.0);
         // Keep a sane near/far ratio: a huge far plane with a fixed 0.1 near
         // plane destroys depth precision and causes z-fighting on levels.
-        let near = (cam.distance * 0.01).clamp(0.01, 10.0).min(far * 0.1);
+        // A near plane that grows with the orbit distance clips geometry when the
+        // free camera flies up to it; keep it small, the 32-bit float depth
+        // still resolves the level.
+        let near = (cam.distance * 0.01).clamp(0.01, 0.1).min(far * 0.1);
         let proj = perspective_rh_zo(fov_rad, aspect, near, far);
 
         let eye = center
@@ -671,8 +686,16 @@ fn render_stats(
 ) -> RenderStats {
     let drawn: Vec<&super::PreparedDrawCall> =
         draw_calls.iter().filter(|call| call.visible).collect();
+    let mut keys: Vec<(u8, u64)> = drawn
+        .iter()
+        .filter(|call| !call.blend)
+        .map(|call| (call.group_kind, call.material))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
     RenderStats {
         draw_calls: drawn.len() as u32,
+        batches: keys.len() as u32,
         opaque_draws: drawn.iter().filter(|call| !call.blend).count() as u32,
         blended_draws: drawn.iter().filter(|call| call.blend).count() as u32,
         culled: (draw_calls.len() - drawn.len()) as u32,

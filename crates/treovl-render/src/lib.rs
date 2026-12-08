@@ -197,8 +197,12 @@ mod geometry_palette_tests {
         {
             return None;
         }
+        // Request the multi-draw prototype feature too when the adapter has
+        // it, so the indirect path is exercised by the render test.
+        let required_features = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+            | (adapter.features() & wgpu::Features::INDIRECT_FIRST_INSTANCE);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            required_features: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+            required_features,
             required_limits: wgpu::Limits {
                 max_storage_textures_per_shader_stage: 8,
                 ..wgpu::Limits::default()
@@ -219,6 +223,7 @@ mod geometry_palette_tests {
         let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
             return;
         };
+
         let positions = [
             Vector3 {
                 x: -1.0,
@@ -270,6 +275,7 @@ mod geometry_palette_tests {
             visible: true,
             cutout: false,
             colors: &[],
+            transform: glam::Mat4::IDENTITY,
         };
         let camera = crate::ViewportCamera {
             lighting_mode: 2, // Unlit: the palette result is visible directly.
@@ -361,6 +367,203 @@ mod geometry_palette_tests {
     }
 
     #[test]
+    fn instanced_parts_are_drawn_at_their_matrices() {
+        use treovl_core::engine::math::{Vector2, Vector3, Vector4};
+
+        let Some((device, queue)) = test_device() else {
+            return;
+        };
+        let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
+            return;
+        };
+        let size = (128u32, 64u32);
+        let positions = [
+            Vector3 {
+                x: -0.8,
+                y: -0.8,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 0.8,
+                y: -0.8,
+                z: 0.0,
+            },
+            Vector3 {
+                x: 0.0,
+                y: 0.8,
+                z: 0.0,
+            },
+        ];
+        let normals = [Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        }; 3];
+        let tangents = [Vector4::default(); 3];
+        let uvs = [Vector2::default(); 3];
+        let joints = [[0u16; 4]; 3];
+        let weights = [Vector4::default(); 3];
+        let indices = [0u32, 1, 2];
+        // The same shared geometry drawn at two places.
+        let part = |x: f32| crate::SubmeshDrawData {
+            positions: &positions,
+            indices: &indices,
+            normals: &normals,
+            tangents: &tangents,
+            uvs: &uvs,
+            joints: &joints,
+            weights: &weights,
+            has_skin_data: false,
+            is_terrain: false,
+            joint_remap: None,
+            texture: None,
+            normal_texture: None,
+            mask_texture: None,
+            blend: false,
+            water: false,
+            visible: true,
+            cutout: false,
+            colors: &[],
+            transform: glam::Mat4::from_translation(glam::Vec3::new(x, 0.0, 0.0)),
+        };
+        let camera = crate::ViewportCamera {
+            distance: 10.0,
+            lighting_mode: 2, // Unlit
+            ..Default::default()
+        };
+        let target = renderer.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Instancing Test Target"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let stride = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let (left, right, both) = {
+            let mut render = |submeshes: &[crate::SubmeshDrawData]| -> Vec<u8> {
+                renderer.render_to_view(submeshes, &[], &[], options(size), &camera, &view);
+                let buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Instancing Readback"),
+                    size: (stride * size.1) as u64,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                let mut encoder =
+                    renderer
+                        .device
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("Instancing Readback Encoder"),
+                        });
+                encoder.copy_texture_to_buffer(
+                    target.as_image_copy(),
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: &buffer,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(stride),
+                            rows_per_image: Some(size.1),
+                        },
+                    },
+                    wgpu::Extent3d {
+                        width: size.0,
+                        height: size.1,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                renderer.queue.submit(std::iter::once(encoder.finish()));
+                let slice = buffer.slice(..);
+                let (tx, rx) = std::sync::mpsc::channel();
+                slice.map_async(wgpu::MapMode::Read, move |result| {
+                    let _ = tx.send(result);
+                });
+                renderer
+                    .device
+                    .poll(wgpu::PollType::Wait {
+                        submission_index: None,
+                        timeout: None,
+                    })
+                    .expect("poll");
+                rx.recv().expect("map channel").expect("map");
+                let data = slice.get_mapped_range().expect("mapped range").to_vec();
+                buffer.unmap();
+                data
+            };
+            (
+                render(&[part(-3.0)]),
+                render(&[part(3.0)]),
+                render(&[part(-3.0), part(3.0)]),
+            )
+        };
+        // The instance translation must change the frame; the two placements
+        // are the only difference between the renders.
+        assert!(
+            left != right,
+            "the instance translation did not change the frame"
+        );
+        assert!(both != left, "a second instance did not change the frame");
+
+        // The uploaded matrices carry the translations in their last column.
+        {
+            let source = renderer.instance_buffer.as_ref().expect("instance buffer");
+            let readback = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Instance Matrix Readback"),
+                size: 128,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder =
+                renderer
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("Instance Matrix Readback Encoder"),
+                    });
+            encoder.copy_buffer_to_buffer(source, 0, &readback, 0, 128);
+            renderer.queue.submit(std::iter::once(encoder.finish()));
+            let slice = readback.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            renderer
+                .device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: None,
+                    timeout: None,
+                })
+                .expect("poll");
+            rx.recv().expect("map channel").expect("map");
+            let data = slice.get_mapped_range().expect("mapped range").to_vec();
+            readback.unmap();
+            let column3 = |slot: usize| -> Vec<f32> {
+                data[slot * 64 + 48..slot * 64 + 64]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| f32::from_le_bytes(*c))
+                    .collect()
+            };
+            assert_eq!(
+                column3(0),
+                vec![-3.0, 0.0, 0.0, 1.0],
+                "first instance matrix"
+            );
+            assert_eq!(
+                column3(1),
+                vec![3.0, 0.0, 0.0, 1.0],
+                "second instance matrix"
+            );
+        }
+    }
+    #[test]
     fn cached_draw_calls_refresh_visibility() {
         use treovl_core::engine::math::{Vector2, Vector3, Vector4};
 
@@ -370,6 +573,7 @@ mod geometry_palette_tests {
         let Ok(mut renderer) = crate::WgpuRenderer::new_with_device(device, queue) else {
             return;
         };
+
         let positions = [Vector3::default()];
         let indices = [0u32];
         let make = |visible: bool| crate::SubmeshDrawData {
@@ -391,6 +595,7 @@ mod geometry_palette_tests {
             visible,
             cutout: false,
             colors: &[],
+            transform: glam::Mat4::IDENTITY,
         };
         let cam = crate::ViewportCamera::default();
         let first = renderer.prepared_draw_calls(&[make(true)], &[], &cam, false, 1.0, false);
@@ -497,6 +702,8 @@ pub struct PointLight {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RenderStats {
     pub draw_calls: u32,
+    /// State batches the opaque draws collapse into (multi-draw groups).
+    pub batches: u32,
     pub opaque_draws: u32,
     pub blended_draws: u32,
     /// Calls skipped by the frustum / group / category filters this frame.
@@ -669,6 +876,8 @@ pub struct SubmeshDrawData<'a> {
     pub cutout: bool,
     /// Per-vertex colours (RGB multiplies the diffuse, A cuts out).
     pub colors: &'a [Vector4],
+    /// World transform of this instance (editor move / rotate / scale).
+    pub transform: glam::Mat4,
 }
 
 struct CachedSubmeshBuffers {
@@ -754,6 +963,12 @@ struct PreparedDrawCall {
     water: bool,
     /// False when the part is culled; the call is skipped but kept.
     visible: bool,
+    /// Slot of this draw in the instance buffer.
+    instance: u32,
+    /// Pipeline kind: 0 terrain, 1 textured mesh, 2 flat.
+    group_kind: u8,
+    /// Material identity: draws with the same value share their bind group.
+    material: u64,
     /// First index in the shared batch index buffer. Indices already contain
     /// the batch vertex offset, so no `baseVertex` is passed at draw time.
     index_offset: u32,
@@ -796,6 +1011,14 @@ pub struct WgpuRenderer {
     batch_index_buffer: Option<wgpu::Buffer>,
     batch_vertex_capacity: usize,
     batch_index_capacity: usize,
+    /// One 4x4 instance matrix per draw call.
+    instance_buffer: Option<wgpu::Buffer>,
+    instance_capacity: usize,
+    /// Indirect draw arguments of the multi-draw prototype (5 u32 per draw).
+    indirect_buffer: Option<wgpu::Buffer>,
+    indirect_capacity: usize,
+    /// The device supports multi-draw indirect with a per-draw first instance.
+    multi_draw: bool,
     texture_cache: HashMap<TextureKey, CachedTextureResource>,
     /// GPU-baked terrain diffuse and its texture bind group.
     terrain_output: Option<wgpu::Texture>,
@@ -1136,6 +1359,13 @@ impl WgpuRenderer {
         self.submesh_upload_key = None;
     }
 
+    /// Drops only the geometry batch: an edit that rewrites vertices in place
+    /// keeps the same pointers, so the identity key cannot see it.
+    pub fn invalidate_geometry_cache(&mut self) {
+        self.draw_call_cache.clear();
+        self.submesh_upload_key = None;
+    }
+
     /// Update the LM transform used by both debug and material bake, then
     /// re-run the bake so the visible soil/cliff blend follows the sliders.
     pub fn set_terrain_bake_params(&mut self, uv: [f32; 4], extra: [f32; 4]) {
@@ -1276,6 +1506,9 @@ impl WgpuRenderer {
         let point_shadow =
             point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
+        let multi_draw = device
+            .features()
+            .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
         Ok(Self {
             device,
             queue,
@@ -1304,6 +1537,11 @@ impl WgpuRenderer {
             batch_index_buffer: None,
             batch_vertex_capacity: 0,
             batch_index_capacity: 0,
+            instance_buffer: None,
+            instance_capacity: 0,
+            indirect_buffer: None,
+            indirect_capacity: 0,
+            multi_draw,
             texture_cache: HashMap::new(),
             terrain_output: None,
             terrain_bind_group: None,
@@ -1437,6 +1675,9 @@ impl WgpuRenderer {
         let point_shadow =
             point_shadow::PointShadow::new(&device, &pipelines).expect("point shadow pipeline");
         let ssr = ssr::Ssr::new(&device, &queue).expect("SSSR compute pipelines");
+        let multi_draw = device
+            .features()
+            .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
         Ok(Self {
             device,
             queue,
@@ -1465,6 +1706,11 @@ impl WgpuRenderer {
             batch_index_buffer: None,
             batch_vertex_capacity: 0,
             batch_index_capacity: 0,
+            instance_buffer: None,
+            instance_capacity: 0,
+            indirect_buffer: None,
+            indirect_capacity: 0,
+            multi_draw,
             texture_cache: HashMap::new(),
             terrain_output: None,
             terrain_bind_group: None,

@@ -223,6 +223,10 @@ pub(crate) fn draw_object_toolbar(
         flags.vertex_labels = false;
         vp.ssr_strength = 0.0;
     }
+    ui.same_line();
+    // Frustum culling on/off: with it off every part is drawn, which tells a
+    // culling problem from a data one.
+    styled_toggle(ui, "Cull", &mut vp.cull_level);
     ui.text("FOV");
     ui.same_line();
     ui.set_next_item_width(70.0);
@@ -531,6 +535,10 @@ pub(crate) fn draw_overlays_popup(ui: &Ui, v: &mut ViewportSettings) {
     ui.text("Geometry");
     ui.separator();
     ascii_toggle(ui, "Wireframe", &mut v.wireframe);
+    ui.same_line();
+    // Turning culling off shows every level part: a quick way to tell a
+    // frustum problem from a data one.
+    ascii_toggle(ui, "Cull", &mut v.cull_level);
 }
 
 /// Blender-style Viewport Shading popup (studio lights, color, x-ray).

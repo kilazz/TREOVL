@@ -1543,7 +1543,7 @@ impl App {
                 // their vertex data source and their GPU texture.
                 let mut mesh_cache: std::collections::HashMap<
                     String,
-                    treovl_core::engine::project::types::RenderSubmesh,
+                    std::sync::Arc<treovl_core::engine::project::types::RenderSubmesh>,
                 > = std::collections::HashMap::new();
                 for inst in &instances {
                     processed += 1;
@@ -1792,7 +1792,7 @@ impl App {
                     // Meshes are shared by asset key: the same wall placed
                     // hundreds of times reuses one parsed mesh and one GPU
                     // texture instead of a copy per instance.
-                    let Some(mut mesh) = load_level_mesh(
+                    let Some(mesh) = load_level_mesh(
                         &self.asset_library,
                         &mut mesh_cache,
                         &stem,
@@ -1814,7 +1814,6 @@ impl App {
                         untextured_details
                             .push(format!("{} [{}] stem={}", inst.name, inst.mesh_ref, stem));
                     }
-                    bake_level_transform(&mut mesh, &instance_glam(inst, scale));
                     let material_key =
                         treovl_core::engine::project::normalize_asset_tag(&inst.mesh_ref);
                     let material_id = self
@@ -1836,6 +1835,7 @@ impl App {
                     part.position = inst.position;
                     part.group = inst.group_name.clone().unwrap_or_default();
                     part.entity_id = Some(inst.id);
+                    part.set_instance_matrix(instance_world(inst, scale));
                     parts.push(part);
                     // A compound model (an OBJ names many mesh parts): draw
                     // every remaining part with the same instance transform.
@@ -1853,7 +1853,7 @@ impl App {
                                 .ancestors()
                                 .find(|dir| dir.join("edit").is_dir() && dir.join("data").is_dir())
                                 .map(|dir| dir.to_path_buf());
-                            let Some(mut extra_mesh) = load_level_mesh(
+                            let Some(extra_mesh) = load_level_mesh(
                                 &self.asset_library,
                                 &mut mesh_cache,
                                 &extra_stem,
@@ -1863,7 +1863,6 @@ impl App {
                             ) else {
                                 continue;
                             };
-                            bake_level_transform(&mut extra_mesh, &instance_glam(inst, scale));
                             let extra_bounds = submesh_bounds(&extra_mesh);
                             let mut extra_part = crate::scene::LevelPart::new(
                                 format!("{} [part {extra_index}]", inst.name),
@@ -1875,6 +1874,7 @@ impl App {
                             extra_part.position = inst.position;
                             extra_part.group = inst.group_name.clone().unwrap_or_default();
                             extra_part.entity_id = Some(inst.id);
+                            extra_part.set_instance_matrix(instance_world(inst, scale));
                             parts.push(extra_part);
                         }
                     }
@@ -1912,7 +1912,7 @@ impl App {
                                             .unwrap_or_default()
                                     })
                                     .unwrap_or_default();
-                                let Some(mut state_mesh) = load_level_mesh(
+                                let Some(state_mesh) = load_level_mesh(
                                     &self.asset_library,
                                     &mut mesh_cache,
                                     &state_stem,
@@ -1922,7 +1922,6 @@ impl App {
                                 ) else {
                                     continue;
                                 };
-                                bake_level_transform(&mut state_mesh, &instance_glam(inst, scale));
                                 let state_bounds = submesh_bounds(&state_mesh);
                                 let mut state_part = crate::scene::LevelPart::new(
                                     format!("{} [state {state}]", inst.name),
@@ -1935,6 +1934,7 @@ impl App {
                                 state_part.group = inst.group_name.clone().unwrap_or_default();
                                 state_part.entity_id = Some(inst.id);
                                 state_part.stage_state = Some(*state);
+                                state_part.set_instance_matrix(instance_world(inst, scale));
                                 stage_available.insert((inst.id, *state));
                                 parts.push(state_part);
                             }
@@ -1961,6 +1961,32 @@ impl App {
                     level_log(&format!(
                         "PARTS_POSITIONS min={min:?} max={max:?} sample={}",
                         sample.join(" ")
+                    ));
+                    // What the GPU actually receives: the instance translation.
+                    let mut tmin = [f32::INFINITY; 3];
+                    let mut tmax = [f32::NEG_INFINITY; 3];
+                    let mut tsample: Vec<String> = Vec::new();
+                    let mut near_zero = 0usize;
+                    for part in &parts {
+                        let translation = part.edit_transform.w_axis;
+                        for axis in 0..3 {
+                            tmin[axis] = tmin[axis].min(translation[axis]);
+                            tmax[axis] = tmax[axis].max(translation[axis]);
+                        }
+                        if translation.length() < 1.0 {
+                            near_zero += 1;
+                        }
+                        if tsample.len() < 5 {
+                            tsample.push(format!(
+                                "({:.1},{:.1},{:.1})",
+                                translation.x, translation.y, translation.z
+                            ));
+                        }
+                    }
+                    level_log(&format!(
+                        "PARTS_INSTANCE_MATRIX min={tmin:?} max={tmax:?} near_zero={near_zero}/{} sample={}",
+                        parts.len(),
+                        tsample.join(" ")
                     ));
                 }
                 level_log(&format!(

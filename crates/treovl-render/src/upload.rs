@@ -38,6 +38,25 @@ impl WgpuRenderer {
             [v.x, v.y, v.z]
         };
 
+        // Identical submeshes (one shared mesh drawn at several places) upload
+        // once; every draw keeps its own instance matrix. The key covers every
+        // input of the vertex/index build, so a real difference never shares.
+        type GeometryKey = (
+            usize,
+            usize,
+            usize,
+            usize,
+            usize,
+            usize,
+            usize,
+            usize,
+            usize,
+            bool,
+            bool,
+            (usize, u64),
+        );
+        let mut shared_geometry: std::collections::HashMap<GeometryKey, u32> =
+            std::collections::HashMap::new();
         for (sm_idx, sm) in submeshes.iter().enumerate() {
             if sm.indices.is_empty() {
                 continue;
@@ -151,10 +170,40 @@ impl WgpuRenderer {
                 }
             }
 
-            let vertex_offset = all_vertices.len() as u32;
-            let index_offset = all_indices.len() as u32;
-            all_vertices.extend_from_slice(&vertices);
-            all_indices.extend(sm.indices.iter().map(|&i| i + vertex_offset));
+            let geometry_key: GeometryKey = (
+                sm.positions.as_ptr() as usize,
+                sm.positions.len(),
+                sm.normals.as_ptr() as usize,
+                sm.tangents.as_ptr() as usize,
+                sm.uvs.as_ptr() as usize,
+                sm.indices.as_ptr() as usize,
+                sm.indices.len(),
+                sm.joints.as_ptr() as usize,
+                sm.weights.as_ptr() as usize,
+                sm.cutout,
+                sm.has_skin_data,
+                sm.joint_remap
+                    .map(|remap| {
+                        (
+                            remap.len(),
+                            remap.iter().fold(0u64, |acc, value| {
+                                acc.wrapping_mul(31).wrapping_add(*value as u64)
+                            }),
+                        )
+                    })
+                    .unwrap_or((0, 0)),
+            );
+            let index_offset = match shared_geometry.get(&geometry_key) {
+                Some(index_offset) => *index_offset,
+                None => {
+                    let vertex_offset = all_vertices.len() as u32;
+                    let index_offset = all_indices.len() as u32;
+                    all_vertices.extend_from_slice(&vertices);
+                    all_indices.extend(sm.indices.iter().map(|&i| i + vertex_offset));
+                    shared_geometry.insert(geometry_key, index_offset);
+                    index_offset
+                }
+            };
 
             let wire_count = {
                 let cached = &mut self.submesh_buffers[sm_idx];
@@ -192,10 +241,16 @@ impl WgpuRenderer {
                         };
                         Vector3::from(world + n * WIRE_SURFACE_OFFSET)
                     };
+                    // The wire pipeline has no instance matrix: place the
+                    // lines here, in the same final space the mesh uses.
+                    let place = |p: [f32; 3]| -> [f32; 3] {
+                        let v = sm.transform.transform_point3(glam::Vec3::from_array(p));
+                        [v.x, v.y, v.z]
+                    };
                     for tri in sm.indices.as_chunks::<3>().0 {
-                        let p0 = transform_pos_bounds(skinned_wire_pos(tri[0] as usize));
-                        let p1 = transform_pos_bounds(skinned_wire_pos(tri[1] as usize));
-                        let p2 = transform_pos_bounds(skinned_wire_pos(tri[2] as usize));
+                        let p0 = place(transform_pos_bounds(skinned_wire_pos(tri[0] as usize)));
+                        let p1 = place(transform_pos_bounds(skinned_wire_pos(tri[1] as usize)));
+                        let p2 = place(transform_pos_bounds(skinned_wire_pos(tri[2] as usize)));
                         let color = wire_color(wire_opacity);
                         wire_vertices.push(GridVertex {
                             position: p0,
@@ -229,7 +284,9 @@ impl WgpuRenderer {
                             Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                                 label: Some("Resized Persistent Wire Buffer"),
                                 size: (new_cap * std::mem::size_of::<GridVertex>()) as u64,
-                                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                                usage: wgpu::BufferUsages::VERTEX
+                                    | wgpu::BufferUsages::COPY_DST
+                                    | wgpu::BufferUsages::COPY_SRC,
                                 mapped_at_creation: false,
                             }));
                         cached.wire_capacity = new_cap;
@@ -433,6 +490,26 @@ impl WgpuRenderer {
             } else {
                 self.pipelines.default_texture_bind_group.clone()
             };
+            // Material identity: draws with the same key share the bind group.
+            let material = if sm.texture.is_some() {
+                use std::hash::{Hash, Hasher};
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                sm.texture
+                    .as_ref()
+                    .map(|t| t.rgba.as_ptr() as usize)
+                    .hash(&mut hasher);
+                sm.normal_texture
+                    .as_ref()
+                    .map(|t| t.rgba.as_ptr() as usize)
+                    .hash(&mut hasher);
+                sm.mask_texture
+                    .as_ref()
+                    .map(|t| t.rgba.as_ptr() as usize)
+                    .hash(&mut hasher);
+                hasher.finish()
+            } else {
+                0
+            };
 
             draw_calls.push(super::PreparedDrawCall {
                 submesh_idx: sm_idx,
@@ -441,6 +518,15 @@ impl WgpuRenderer {
                 blend: sm.blend,
                 water: sm.water,
                 visible: sm.visible,
+                instance: sm_idx as u32,
+                group_kind: if sm.is_terrain {
+                    0
+                } else if sm.texture.is_some() {
+                    1
+                } else {
+                    2
+                },
+                material,
                 index_offset,
                 index_count: sm.indices.len() as u32,
                 wire_count,
@@ -456,7 +542,9 @@ impl WgpuRenderer {
                     Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("Batched Vertex Buffer"),
                         size: (cap * std::mem::size_of::<Vertex>()) as u64,
-                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        usage: wgpu::BufferUsages::VERTEX
+                            | wgpu::BufferUsages::COPY_DST
+                            | wgpu::BufferUsages::COPY_SRC,
                         mapped_at_creation: false,
                     }));
                 self.batch_vertex_capacity = cap;
@@ -485,7 +573,7 @@ impl WgpuRenderer {
                 bytemuck::cast_slice(&all_indices),
             );
         }
-
+        self.write_instance_matrices(submeshes);
         draw_calls
     }
 
@@ -519,6 +607,9 @@ impl WgpuRenderer {
             for (call, submesh) in calls.iter_mut().zip(submeshes) {
                 call.visible = submesh.visible;
             }
+            // Matrices are cheap (64 bytes per draw) and change without
+            // touching the geometry: refresh them on every cached frame.
+            self.write_instance_matrices(submeshes);
             return calls;
         }
         let draw_calls = self.upload_submeshes(
@@ -534,6 +625,35 @@ impl WgpuRenderer {
             self.draw_call_cache = draw_calls.clone();
         }
         draw_calls
+    }
+    /// Writes one matrix per submesh into the instance buffer (64 bytes per
+    /// draw), growing it when needed.
+    fn write_instance_matrices(&mut self, submeshes: &[SubmeshDrawData]) {
+        let columns: Vec<[f32; 4]> = submeshes
+            .iter()
+            .flat_map(|submesh| submesh.transform.to_cols_array_2d())
+            .collect();
+        if columns.is_empty() {
+            return;
+        }
+        let entries = columns.len() / 4;
+        if entries > self.instance_capacity {
+            let cap = entries.next_power_of_two();
+            self.instance_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Instance Matrix Buffer"),
+                size: (cap * 4 * std::mem::size_of::<[f32; 4]>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX
+                    | wgpu::BufferUsages::COPY_DST
+                    | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            }));
+            self.instance_capacity = cap;
+        }
+        self.queue.write_buffer(
+            self.instance_buffer.as_ref().unwrap(),
+            0,
+            bytemuck::cast_slice(&columns),
+        );
     }
 }
 
@@ -622,6 +742,7 @@ mod tests {
                 visible: true,
                 cutout: false,
                 colors: &[],
+                transform: glam::Mat4::IDENTITY,
             }
         }
         let cam = ViewportCamera::default();
