@@ -141,6 +141,23 @@ fn model_link_of(field_data: &[u8]) -> (String, String) {
 /// The distance and scale fields (33/34/36/37) only carry those meanings for
 /// the Object and DestructibleProp families; other families keep unrelated
 /// numbers there, which used to shrink placed objects to nothing.
+/// A template text field: a 4-byte little-endian length followed by the
+/// bytes, or the plain bytes. Trailing NULs are dropped either way.
+fn field_text(data: &[u8]) -> String {
+    let mut end = data.len();
+    while end > 0 && data[end - 1] == 0 {
+        end -= 1;
+    }
+    let trimmed = &data[..end];
+    if trimmed.len() > 4 {
+        let len = u32::from_le_bytes(trimmed[..4].try_into().unwrap()) as usize;
+        if len + 4 == trimmed.len() && !trimmed[4..].contains(&0) {
+            return String::from_utf8_lossy(&trimmed[4..]).to_string();
+        }
+    }
+    String::from_utf8_lossy(trimmed).to_string()
+}
+
 pub fn parse_template_record(type_id: u32, fields: &[(u32, Vec<u8>)]) -> Option<TemplateRecord> {
     let family = ((type_id >> 8) & 0xFF) as u8;
     let carries_distances = family == 70 || family == 48;
@@ -149,11 +166,11 @@ pub fn parse_template_record(type_id: u32, fields: &[(u32, Vec<u8>)]) -> Option<
     for (id, data) in fields {
         match *id {
             template_field::CHUNK => {
-                tr.chunk = String::from_utf8_lossy(data).trim_matches('\0').to_string();
+                tr.chunk = field_text(data);
                 found = true;
             }
             template_field::NAME => {
-                tr.name = String::from_utf8_lossy(data).trim_matches('\0').to_string();
+                tr.name = field_text(data);
             }
             template_field::GLOBAL_ID => {
                 if data.len() >= 4 {
@@ -274,6 +291,24 @@ mod tests {
         assert_eq!(r.fade_distance, 200.0);
         assert_eq!(r.scale_min, 0.5);
         assert_eq!(r.scale_max, 2.0);
+    }
+
+    #[test]
+    fn strips_length_prefix_from_text_fields() {
+        let prefixed = |text: &str| {
+            let mut out = (text.len() as u32).to_le_bytes().to_vec();
+            out.extend_from_slice(text.as_bytes());
+            out.push(0);
+            out
+        };
+        let fields = vec![
+            (20u32, prefixed("MODELS\\GOAT")),
+            (21, prefixed("Goat_Pen_LOD_A")),
+            (22, 9u32.to_le_bytes().to_vec()),
+        ];
+        let r = parse_template_record(0x0000_4607, &fields).expect("record");
+        assert_eq!(r.chunk, "MODELS\\GOAT");
+        assert_eq!(r.name, "Goat_Pen_LOD_A");
     }
 
     #[test]
