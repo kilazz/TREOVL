@@ -40,13 +40,13 @@ enum Column {
     Italian,
 }
 
-fn attribute<'a>(event: &'a quick_xml::events::BytesStart<'a>, key: &[u8]) -> Option<String> {
+fn attribute<'a>(event: &'a quick_xml::events::BytesStart<'a>, key: &str) -> Option<String> {
     event
         .attributes()
         .flatten()
         .find(|attr| {
             let name = attr.key.as_ref();
-            name == key || name.rsplit(|b| *b == b':').next() == Some(key)
+            name == key || name.rsplit(':').next() == Some(key)
         })
         .map(|attr| {
             attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)
@@ -80,12 +80,12 @@ pub fn parse_localization_workbook(xml: &str, source: &str) -> Result<Vec<Locali
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref event)) => match event.name().as_ref() {
-                b"Row" => {
+                "Row" => {
                     cells.clear();
                     cell_index = 0;
                 }
-                b"Cell" => cell_index = parse_index(attribute(event, b"Index"), cell_index),
-                b"Data" => {
+                "Cell" => cell_index = parse_index(attribute(event, "Index"), cell_index),
+                "Data" => {
                     in_data = true;
                     data.clear();
                 }
@@ -93,21 +93,21 @@ pub fn parse_localization_workbook(xml: &str, source: &str) -> Result<Vec<Locali
             },
             Ok(Event::Text(text)) => {
                 if in_data {
-                    let raw = String::from_utf8_lossy(text.as_ref());
-                    match quick_xml::escape::unescape(&raw) {
+                    let raw = text.as_ref();
+                    match quick_xml::escape::unescape(raw) {
                         Ok(decoded) => data.push_str(&decoded),
-                        Err(_) => data.push_str(&raw),
+                        Err(_) => data.push_str(raw),
                     }
                 }
             }
             Ok(Event::End(ref event)) => match event.name().as_ref() {
-                b"Data" => {
+                "Data" => {
                     if in_data {
                         cells.insert(cell_index, data.trim().to_string());
                         in_data = false;
                     }
                 }
-                b"Row" => {
+                "Row" => {
                     if columns.is_empty() {
                         for (index, cell) in &cells {
                             let column = match cell.as_str() {

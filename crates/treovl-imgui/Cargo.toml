@@ -14,14 +14,14 @@ dear-imgui-rs = "0.23"
 dear-imgui-wgpu = { version = "0.23", features = ["wgpu-30"] }
 dear-imgui-winit = "0.23"
 winit = "0.30"
-pollster = "0.4"
+pollster = "1.0"
 parking_lot = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
 rfd = "0.18"
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = "0.34"
-wgpu = { version = "30.0.2", features = ["wgsl"] }
+wgpu = { version = "31.0.1", features = ["wgsl"] }
 treovl-base = { path = "../treovl-base" }
 treovl-core = { path = "../treovl-core" }
 treovl-lua = { path = "../treovl-lua" }

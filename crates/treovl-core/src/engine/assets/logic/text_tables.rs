@@ -174,13 +174,13 @@ impl StringTable {
     }
 }
 
-fn attribute<'a>(event: &'a quick_xml::events::BytesStart<'a>, key: &[u8]) -> Option<String> {
+fn attribute<'a>(event: &'a quick_xml::events::BytesStart<'a>, key: &str) -> Option<String> {
     event
         .attributes()
         .flatten()
         .find(|attr| {
             let name = attr.key.as_ref();
-            name == key || name.rsplit(|b| *b == b':').next() == Some(key)
+            name == key || name.rsplit(':').next() == Some(key)
         })
         .map(|attr| {
             attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)
@@ -203,18 +203,18 @@ fn sheet_rows(xml: &str) -> Result<Vec<Vec<String>>> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref event)) => match event.name().as_ref() {
-                b"Row" => {
+                "Row" => {
                     row.clear();
                     column = 0;
                 }
-                b"Cell" => {
-                    if let Some(index) = attribute(event, b"Index")
+                "Cell" => {
+                    if let Some(index) = attribute(event, "Index")
                         && let Ok(index) = index.trim().parse::<usize>()
                     {
                         column = index.saturating_sub(1);
                     }
                 }
-                b"Data" => {
+                "Data" => {
                     in_data = true;
                     text.clear();
                 }
@@ -222,15 +222,15 @@ fn sheet_rows(xml: &str) -> Result<Vec<Vec<String>>> {
             },
             Ok(Event::Text(chunk)) => {
                 if in_data {
-                    let raw = String::from_utf8_lossy(chunk.as_ref());
-                    match quick_xml::escape::unescape(&raw) {
+                    let raw = chunk.as_ref();
+                    match quick_xml::escape::unescape(raw) {
                         Ok(decoded) => text.push_str(&decoded),
-                        Err(_) => text.push_str(&raw),
+                        Err(_) => text.push_str(raw),
                     }
                 }
             }
             Ok(Event::End(ref event)) => match event.name().as_ref() {
-                b"Data" => {
+                "Data" => {
                     if in_data {
                         while row.len() < column {
                             row.push(String::new());
@@ -240,7 +240,7 @@ fn sheet_rows(xml: &str) -> Result<Vec<Vec<String>>> {
                         in_data = false;
                     }
                 }
-                b"Row" => rows.push(std::mem::take(&mut row)),
+                "Row" => rows.push(std::mem::take(&mut row)),
                 _ => {}
             },
             Ok(Event::Eof) => break,
