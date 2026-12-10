@@ -7,9 +7,9 @@ use dear_imgui_rs::{
 };
 
 pub(crate) fn request_test_device() -> Option<(Device, Queue)> {
-    #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+    #[cfg(any())]
     let instance = Instance::new(&InstanceDescriptor::default());
-    #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+    #[cfg(feature = "wgpu-31")]
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let request_adapter = |force_fallback_adapter| {
         pollster::block_on(instance.request_adapter(&RequestAdapterOptions {

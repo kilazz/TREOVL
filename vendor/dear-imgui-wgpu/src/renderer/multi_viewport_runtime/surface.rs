@@ -317,13 +317,13 @@ pub(super) enum SurfaceEvent {
     Outdated,
     Lost,
     Timeout,
-    #[cfg(any(feature = "wgpu-29", feature = "wgpu-31", test))]
+    #[cfg(any(feature = "wgpu-31", test))]
     Occluded,
-    #[cfg(any(feature = "wgpu-29", feature = "wgpu-31", test))]
+    #[cfg(any(feature = "wgpu-31", test))]
     Validation,
-    #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", test))]
+    #[cfg(any())]
     OutOfMemory,
-    #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", test))]
+    #[cfg(any())]
     Other,
 }
 
@@ -344,11 +344,11 @@ pub(super) const fn surface_action(event: SurfaceEvent) -> SurfaceAction {
         SurfaceEvent::Outdated => SurfaceAction::Reconfigure,
         SurfaceEvent::Lost => SurfaceAction::Recreate,
         SurfaceEvent::Timeout => SurfaceAction::Skip,
-        #[cfg(any(feature = "wgpu-29", feature = "wgpu-31", test))]
+        #[cfg(any(feature = "wgpu-31", test))]
         SurfaceEvent::Occluded => SurfaceAction::Skip,
-        #[cfg(any(feature = "wgpu-29", feature = "wgpu-31", test))]
+        #[cfg(any(feature = "wgpu-31", test))]
         SurfaceEvent::Validation => SurfaceAction::Reject,
-        #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", test))]
+        #[cfg(any())]
         SurfaceEvent::OutOfMemory | SurfaceEvent::Other => SurfaceAction::Reject,
     }
 }
@@ -361,13 +361,13 @@ impl SurfaceEvent {
             Self::Outdated => "outdated",
             Self::Lost => "lost",
             Self::Timeout => "timeout",
-            #[cfg(any(feature = "wgpu-29", feature = "wgpu-31", test))]
+            #[cfg(any(feature = "wgpu-31", test))]
             Self::Occluded => "occluded",
-            #[cfg(any(feature = "wgpu-29", feature = "wgpu-31", test))]
+            #[cfg(any(feature = "wgpu-31", test))]
             Self::Validation => "validation",
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", test))]
+            #[cfg(any())]
             Self::OutOfMemory => "out of memory",
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", test))]
+            #[cfg(any())]
             Self::Other => "other",
         }
     }

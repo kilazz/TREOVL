@@ -39,10 +39,10 @@ pub(super) unsafe fn create_surface(
     // The baseline surface is destroyed in the renderer-before-platform phase. Any escaping
     // recorded work retains its own NativeWindowLease until frame and surface release.
     let target = unsafe { Sdl3SurfaceTarget::new(lease.as_ptr()) };
-    #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+    #[cfg(feature = "wgpu-31")]
     let target_result =
         unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(&target, &target) };
-    #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+    #[cfg(any())]
     let target_result = unsafe { wgpu::SurfaceTargetUnsafe::from_window(&target) };
     let target = target_result.map_err(|_| WgpuViewportError::SurfaceOperationFailed {
         operation: "read SDL3 surface handles",

@@ -392,7 +392,7 @@ mod tests {
             })];
             let mut pass = ui_encoder.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &attachments,
-                #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                #[cfg(feature = "wgpu-31")]
                 multiview_mask: None,
                 ..Default::default()
             });
@@ -437,7 +437,7 @@ mod tests {
             })];
             let _pass = producer.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &attachments,
-                #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                #[cfg(feature = "wgpu-31")]
                 multiview_mask: None,
                 ..Default::default()
             });
@@ -578,14 +578,14 @@ mod tests {
             value => panic!("unsupported DEAR_IMGUI_TEST_WGPU_BACKEND for this fixture: {value}"),
         };
         eprintln!("[native-wgpu] requested backends {backends:?}");
-        #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+        #[cfg(any())]
         {
             wgpu::Instance::new(&wgpu::InstanceDescriptor {
                 backends,
                 ..Default::default()
             })
         }
-        #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+        #[cfg(feature = "wgpu-31")]
         {
             let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
             descriptor.backends = backends;
@@ -690,11 +690,11 @@ mod tests {
                 .get_default_config(&adapter, 64, 64)
                 .expect("native surface must support a default configuration");
             surface.configure(&device, &config);
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+            #[cfg(any())]
             let frame = surface
                 .get_current_texture()
                 .expect("native fixture must acquire its frame");
-            #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             let frame = match surface.get_current_texture() {
                 CurrentSurfaceTexture::Success(frame)
                 | CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -714,7 +714,7 @@ mod tests {
                 })];
                 let _pass = encoder.begin_render_pass(&RenderPassDescriptor {
                     color_attachments: &attachments,
-                    #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                    #[cfg(feature = "wgpu-31")]
                     multiview_mask: None,
                     ..Default::default()
                 });
@@ -848,9 +848,9 @@ mod tests {
             pollster::block_on(adapter.request_device(&DeviceDescriptor::default())).unwrap();
         let config = surface.get_default_config(&adapter, 64, 64).unwrap();
         surface.configure(&device, &config);
-        #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+        #[cfg(any())]
         let frame = surface.get_current_texture().unwrap();
-        #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+        #[cfg(feature = "wgpu-31")]
         let frame = match surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => {
                 frame
@@ -871,7 +871,7 @@ mod tests {
             })];
             let _pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &attachments,
-                #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                #[cfg(feature = "wgpu-31")]
                 multiview_mask: None,
                 ..Default::default()
             });

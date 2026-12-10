@@ -5,11 +5,7 @@
 //!
 //! # Features
 //!
-//! - **WGPU version selection**: choose exactly one of:
-//!   - `wgpu-31` (default)
-//!   - `wgpu-29`
-//!   - `wgpu-28`
-//!   - `wgpu-27` (for ecosystems pinned to wgpu 27.x, e.g. some Bevy version trains)
+//! - **WGPU version**: this vendored fork targets `wgpu-31` only
 //! - **Diagnostics**: `tracing` emits renderer debug and warning events and is off by default
 //! - **Managed textures**: pointer-free create/update/destroy requests owned by rendered frames
 //! - **External textures**: Register application-owned `wgpu::TextureView` handles for UI display

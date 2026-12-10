@@ -2109,7 +2109,7 @@ fn main_record_failure_preserves_successful_secondary_observations() {
         })];
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &attachments,
-            #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             multiview_mask: None,
             ..Default::default()
         });

@@ -39,19 +39,19 @@ impl RenderResources {
 
     /// Initialize render resources
     pub fn initialize(&mut self, device: &Device) -> RendererResult<()> {
-        #[cfg(feature = "wgpu-27")]
+        #[cfg(any())]
         fn linear_mipmap_filter() -> FilterMode {
             FilterMode::Linear
         }
-        #[cfg(feature = "wgpu-27")]
+        #[cfg(any())]
         fn nearest_mipmap_filter() -> FilterMode {
             FilterMode::Nearest
         }
-        #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+        #[cfg(feature = "wgpu-31")]
         fn linear_mipmap_filter() -> MipmapFilterMode {
             MipmapFilterMode::Linear
         }
-        #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+        #[cfg(feature = "wgpu-31")]
         fn nearest_mipmap_filter() -> MipmapFilterMode {
             MipmapFilterMode::Nearest
         }

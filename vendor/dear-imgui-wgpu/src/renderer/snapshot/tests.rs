@@ -81,7 +81,7 @@ fn record_texture_readback(
         })];
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             color_attachments: &attachments,
-            #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             multiview_mask: None,
             ..Default::default()
         });
@@ -126,7 +126,7 @@ fn read_texture_texels(device: &wgpu::Device, readback: &wgpu::Buffer) -> [[u8; 
     rx.recv_timeout(std::time::Duration::from_secs(10))
         .unwrap()
         .unwrap();
-    #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", feature = "wgpu-29"))]
+    #[cfg(any())]
     let bytes = readback.slice(..).get_mapped_range();
     #[cfg(feature = "wgpu-31")]
     let bytes = readback.slice(..).get_mapped_range().unwrap();
@@ -847,7 +847,7 @@ fn detached_executor_records_and_reads_back_on_a_worker_thread() -> RendererResu
                 })];
                 let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                     color_attachments: &attachments,
-                    #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                    #[cfg(feature = "wgpu-31")]
                     multiview_mask: None,
                     ..Default::default()
                 });
@@ -890,7 +890,7 @@ fn detached_executor_records_and_reads_back_on_a_worker_thread() -> RendererResu
                 })];
                 let _pass = producer.begin_render_pass(&RenderPassDescriptor {
                     color_attachments: &attachments,
-                    #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                    #[cfg(feature = "wgpu-31")]
                     multiview_mask: None,
                     ..Default::default()
                 });
@@ -924,7 +924,7 @@ fn detached_executor_records_and_reads_back_on_a_worker_thread() -> RendererResu
                 .recv_timeout(std::time::Duration::from_secs(10))
                 .map_err(|error| error.to_string())?
                 .map_err(|error| format!("map failed: {error:?}"))?;
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28", feature = "wgpu-29"))]
+            #[cfg(any())]
             let bytes = readback.slice(..).get_mapped_range();
             #[cfg(feature = "wgpu-31")]
             let bytes = readback

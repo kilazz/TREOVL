@@ -585,7 +585,7 @@ pub(super) unsafe fn renderer_render_window(control: &RuntimeControl, viewport: 
             }
             let draw_data = unsafe { dear_imgui_rs::render::DrawData::from_raw(&*raw_draw_data) };
 
-            #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             let acquisition = data
                 .surface
                 .as_ref()
@@ -593,7 +593,7 @@ pub(super) unsafe fn renderer_render_window(control: &RuntimeControl, viewport: 
                     operation: "acquire a released viewport surface",
                 })?
                 .get_current_texture();
-            #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             let (frame, reconfigure_after_present) = match acquisition {
                 wgpu::CurrentSurfaceTexture::Success(frame) => (
                     frame,
@@ -665,7 +665,7 @@ pub(super) unsafe fn renderer_render_window(control: &RuntimeControl, viewport: 
                 }
             };
 
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+            #[cfg(any())]
             let acquisition = data
                 .surface
                 .as_ref()
@@ -673,7 +673,7 @@ pub(super) unsafe fn renderer_render_window(control: &RuntimeControl, viewport: 
                     operation: "acquire a released viewport surface",
                 })?
                 .get_current_texture();
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+            #[cfg(any())]
             let (frame, reconfigure_after_present) = match acquisition {
                 Ok(frame) => {
                     let event = if frame.suboptimal {
@@ -807,7 +807,7 @@ pub(super) unsafe fn renderer_render_window(control: &RuntimeControl, viewport: 
                     })],
                     depth_stencil_attachment,
                     occlusion_query_set: None,
-                    #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+                    #[cfg(feature = "wgpu-31")]
                     multiview_mask: None,
                     timestamp_writes: None,
                 });

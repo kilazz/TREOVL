@@ -35,19 +35,19 @@ impl super::gpu::GpuState {
             })?;
 
         // Create pipeline layout
-        #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+        #[cfg(feature = "wgpu-31")]
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Dear ImGui Pipeline Layout"),
             bind_group_layouts: &[Some(common_layout), Some(image_layout)],
             immediate_size: 0,
         });
-        #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+        #[cfg(any())]
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Dear ImGui Pipeline Layout"),
             bind_group_layouts: &[common_layout, image_layout],
-            #[cfg(feature = "wgpu-28")]
+            #[cfg(any())]
             immediate_size: 0,
-            #[cfg(feature = "wgpu-27")]
+            #[cfg(any())]
             push_constant_ranges: &[],
         });
 
@@ -89,7 +89,7 @@ impl super::gpu::GpuState {
 
         // Create depth stencil state if needed (matches imgui_impl_wgpu.cpp depth-stencil setup)
         let depth_stencil = backend_data.depth_stencil_format.map(|format| {
-            #[cfg(any(feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             let state = DepthStencilState {
                 format,
                 depth_write_enabled: Some(false), // matches WGPUOptionalBool_False in C++
@@ -112,7 +112,7 @@ impl super::gpu::GpuState {
                 },
                 bias: DepthBiasState::default(),
             };
-            #[cfg(any(feature = "wgpu-27", feature = "wgpu-28"))]
+            #[cfg(any())]
             let state = DepthStencilState {
                 format,
                 depth_write_enabled: false, // matches WGPUOptionalBool_False in C++
@@ -155,9 +155,9 @@ impl super::gpu::GpuState {
             depth_stencil,
             multisample: backend_data.init_info.pipeline_multisample_state,
             fragment: Some(fragment_state),
-            #[cfg(any(feature = "wgpu-28", feature = "wgpu-29", feature = "wgpu-31"))]
+            #[cfg(feature = "wgpu-31")]
             multiview_mask: None,
-            #[cfg(feature = "wgpu-27")]
+            #[cfg(any())]
             multiview: None,
             cache: None,
         });

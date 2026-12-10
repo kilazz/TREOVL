@@ -40,7 +40,7 @@ repository = "https://github.com/Latias94/dear-imgui-rs"
 resolver = "2"
 
 [features]
-default = ["wgpu-30"]
+default = ["wgpu-31"]
 multi-viewport-sdl3 = [
     "dear-imgui-rs/multi-viewport",
     "dep:sdl3-sys",
@@ -60,44 +60,6 @@ wasm-font-atlas-experimental = [
     "wasm",
     "dear-imgui-rs/wasm-font-atlas-experimental",
 ]
-webgl = ["webgl-wgpu30"]
-webgl-wgpu27 = [
-    "wasm",
-    "wgpu27/webgl",
-]
-webgl-wgpu28 = [
-    "wasm",
-    "wgpu28/webgl",
-]
-webgl-wgpu29 = [
-    "wasm",
-    "wgpu29/webgl",
-]
-webgl-wgpu30 = [
-    "wasm",
-    "wgpu30/webgl",
-]
-webgpu = ["webgpu-wgpu30"]
-webgpu-wgpu27 = [
-    "wasm",
-    "wgpu27/webgpu",
-]
-webgpu-wgpu28 = [
-    "wasm",
-    "wgpu28/webgpu",
-]
-webgpu-wgpu29 = [
-    "wasm",
-    "wgpu29/webgpu",
-]
-webgpu-wgpu30 = [
-    "wasm",
-    "wgpu30/webgpu",
-]
-wgpu-27 = ["dep:wgpu27"]
-wgpu-28 = ["dep:wgpu28"]
-wgpu-29 = ["dep:wgpu29"]
-wgpu-30 = ["dep:wgpu30"]
 wgpu-31 = ["dep:wgpu31"]
 
 [lib]
@@ -140,26 +102,6 @@ version = "2.0"
 [dependencies.tracing]
 version = "0.1"
 optional = true
-
-[dependencies.wgpu27]
-version = "27.0"
-optional = true
-package = "wgpu"
-
-[dependencies.wgpu28]
-version = "28.0"
-optional = true
-package = "wgpu"
-
-[dependencies.wgpu29]
-version = "29.0"
-optional = true
-package = "wgpu"
-
-[dependencies.wgpu30]
-version = "30.0"
-optional = true
-package = "wgpu"
 
 [dependencies.wgpu31]
 version = "31.0.1"
