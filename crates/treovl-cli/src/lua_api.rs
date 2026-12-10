@@ -1,5 +1,5 @@
 //! Search the imported TowerHeart catalogue of Overlord I script functions.
-//! The pages are embedded so `thcli lua-api` works without the docs folder.
+//! The pages are embedded so `TREOVL lua-api` works without the docs folder.
 
 static PAGES: &[(&str, &str)] = &[
     (
@@ -92,7 +92,7 @@ static PAGES: &[(&str, &str)] = &[
     ),
 ];
 
-/// Return the matching `### Function` sections, with their source page name.
+/// Return the matching `### ` sections, with their source page name.
 pub fn search(query: &str, all: bool) -> Vec<(String, String)> {
     let needle = query.to_ascii_lowercase();
     let mut matches = Vec::new();

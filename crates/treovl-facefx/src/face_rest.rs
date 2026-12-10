@@ -5,8 +5,8 @@
 //! converted from the face rig's rest frame into the body rig's rest frame:
 //!
 //! ```text
-//! face_anim = face_rest ∘ face_delta
-//! body_delta = body_rest⁻¹ ∘ face_anim
+//! translation = face_rest.translation + delta - body_rest.translation
+//! rotation = body_rest⁻¹ * face_rest * delta * face_rest⁻¹ * body_rest
 //! ```
 //!
 //! For the shipped Overlord rigs the two rest frames coincide for every facial
@@ -54,8 +54,8 @@ pub fn parse_face_rig_bones(data: &[u8]) -> Vec<FaceRigBone> {
                     .all(|c| c.is_ascii_graphic() || c == '_' || c == ' ');
             let read_f32 =
                 |off: usize| f32::from_le_bytes(raw[off..off + 4].try_into().unwrap_or_default());
-            // Layout: name[32], matrix[16 f64? -> 16 f32], rotation[4], translation[3].
-            // The implementation below mirrors `RawObjectBone` (64 + 16 + 12...).
+            // Read name[32]; quaternion[4] at +96; translation[3] at +112.
+            // Other bytes in each 144-byte record are not used.
             let rotation = [read_f32(96), read_f32(100), read_f32(104), read_f32(108)];
             let translation = [read_f32(112), read_f32(116), read_f32(120)];
             let ok = rotation

@@ -312,6 +312,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         let read = |renderer: &mut crate::WgpuRenderer, matrices: &[GeometryMatrix]| {
@@ -362,7 +363,7 @@ mod geometry_palette_tests {
             renderer
                 .device
                 .poll(wgpu::PollType::Wait {
-                    submission_index: Some(submission),
+                    submission_index: submission,
                     timeout: None,
                 })
                 .expect("poll");
@@ -460,6 +461,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         let stride = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
@@ -669,6 +671,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         let read = |renderer: &mut crate::WgpuRenderer, rgba: &'static [u8]| -> Vec<u8> {
@@ -713,7 +716,7 @@ mod geometry_palette_tests {
             renderer
                 .device
                 .poll(wgpu::PollType::Wait {
-                    submission_index: Some(submission),
+                    submission_index: submission,
                     timeout: None,
                 })
                 .expect("poll");
@@ -836,6 +839,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         let read = |renderer: &mut crate::WgpuRenderer,
@@ -891,7 +895,7 @@ mod geometry_palette_tests {
             renderer
                 .device
                 .poll(wgpu::PollType::Wait {
-                    submission_index: Some(submission),
+                    submission_index: submission,
                     timeout: None,
                 })
                 .expect("poll");
@@ -1149,6 +1153,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         renderer.render_to_view(
@@ -1224,7 +1229,7 @@ mod geometry_palette_tests {
         renderer
             .device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: None,
             })
             .expect("poll");
@@ -1318,6 +1323,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         renderer.render_to_view(&submeshes, &[], &[], options(size), &camera, &view);
@@ -1531,6 +1537,7 @@ mod geometry_palette_tests {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
         let mut opts = options(size);
@@ -1758,9 +1765,9 @@ pub struct RenderStats {
     pub culled: u32,
     pub vertices: u32,
     pub triangles: u32,
-    /// Milliseconds spent uploading geometry and textures (0 on a cache hit).
+    /// Milliseconds spent preparing and uploading draws.
     pub upload_ms: f32,
-    /// Milliseconds of the whole render call.
+    /// Milliseconds spent rendering after scene setup, including upload.
     pub render_ms: f32,
     /// Raw visibility-buffer terrain probe: instance, triangle, three vertex
     /// indices, expanded position, first vertex words, clip w, material slot,
@@ -1998,7 +2005,7 @@ pub struct SubmeshDrawData<'a> {
     pub normal_texture: Option<TextureData<'a>>,
     /// Specular/mask texture (R = gloss).
     pub mask_texture: Option<TextureData<'a>>,
-    /// Draw with alpha blending after the opaque pass (water, decals).
+    /// Render in the transparent OIT pass after opaque geometry.
     pub blend: bool,
     /// Draw with the animated water shader instead of the mesh shader.
     pub water: bool,
@@ -2008,7 +2015,7 @@ pub struct SubmeshDrawData<'a> {
     pub visible: bool,
     /// Discard fragments whose diffuse alpha is below one half (foliage).
     pub cutout: bool,
-    /// Per-vertex colours (RGB multiplies the diffuse, A cuts out).
+    /// Per-vertex colours (RGB multiplies diffuse; A multiplies alpha and cutout coverage).
     pub colors: &'a [Vector4],
     /// World transform of this instance (editor move / rotate / scale).
     pub transform: glam::Mat4,
@@ -2112,7 +2119,7 @@ struct PreparedDrawCall {
     /// false selects the flat pipeline without a texture bind group.
     textured: bool,
     terrain: bool,
-    /// Draw after the opaque pass with alpha blending and no depth write.
+    /// Draw after the opaque pass in the transparent OIT pipeline, no depth write.
     blend: bool,
     /// Use the animated water shader for this call.
     water: bool,
@@ -2122,7 +2129,7 @@ struct PreparedDrawCall {
     instance: u32,
     /// Pipeline kind: 0 terrain, 1 textured mesh, 2 flat.
     group_kind: u8,
-    /// Material identity: draws with the same value share their bind group.
+    /// Legacy material grouping key; currently always 0 (materials are per-instance `material_slot`s).
     material: u64,
     /// Bindless material slot carried by this draw's instance data.
     material_slot: u32,
@@ -2192,7 +2199,7 @@ pub struct WgpuRenderer {
     occlusion_params: Option<wgpu::Buffer>,
     /// Dimensions uniform of the compute rasterizer.
     vb_raster_dims: Option<wgpu::Buffer>,
-    /// One-shot numeric debug of the terrain resolve (lm_uv, lm, albedo).
+    /// Terrain-resolve probe buffer (32 u32); reset each frame, read back periodically.
     vb_terrain_debug: Option<wgpu::Buffer>,
     vb_terrain_debug_logged: bool,
     /// Last probe values, copied into the stats for the HUD.
@@ -2330,6 +2337,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         for (level, (width, height, rgba)) in mips.iter().enumerate() {
             self.queue.write_texture(
@@ -2372,6 +2380,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -2441,7 +2450,7 @@ impl WgpuRenderer {
         self.terrain_lightmap_bind_group = Some(lightmap_group);
         let param_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Terrain Bake Params"),
-            // Params struct: 8 u32 (32B) + 2 vec4 (32B) + u32, padded to 16.
+            // 8 u32 + 2 vec4 + 2 u32 (use_mask, lod_bits); 80-byte uniform.
             size: 80,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -2480,6 +2489,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let atlas_view = atlas.create_view(&Default::default());
         self.terrain_atlas_view = Some(atlas_view.clone());
@@ -2620,8 +2630,8 @@ impl WgpuRenderer {
         }
     }
 
-    /// Upload the on-disk terrain lightmap (OMP field 0x25, unpacked to one
-    /// byte per grid vertex in `rgba`).
+    /// Upload the on-disk terrain lightmap (OMP field 0x25); `rgba` holds one
+    /// RGBA8 pixel per texel (`w * h * 4` bytes).
     pub fn set_terrain_lightmap(&mut self, w: u32, h: u32, rgba: &[u8]) {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Terrain Lightmap"),
@@ -2636,6 +2646,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -2895,6 +2906,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {

@@ -1,6 +1,6 @@
-//! 3D scene viewport â€” adapter around the original `treovl-render` WgpuRenderer.
+//! 3D scene viewport - adapter around `treovl-render::WgpuRenderer`.
 //! Keeps the ImGui-facing API (load_mesh, orbit, gizmo projection, color_view)
-//! while delegating real GPU rendering to the original renderer pipeline.
+//! while delegating real GPU rendering to the renderer pipeline.
 mod render_helpers;
 use render_helpers::remap_bones;
 mod animation;
@@ -170,7 +170,7 @@ impl LevelEnvironment {
 }
 
 /// A placed level instance with its geometry already baked into world space.
-#[allow(dead_code)] // name/material_id feed the future material table
+#[allow(dead_code)] // permit metadata consumed only by selected panels
 pub struct LevelPart {
     pub name: String,
     /// Source category / mesh reference, shown in the Level Explorer.
@@ -237,14 +237,13 @@ impl LevelPart {
         }
     }
 
-    /// Places the part with a world matrix applied to its local vertices and
-    /// derives the world bounds from it.
+    /// Sets the edit transform applied to local vertices and refreshes bounds.
     pub fn set_instance_matrix(&mut self, matrix: glam::Mat4) {
         self.edit_transform = matrix;
         self.refresh_bounds();
     }
 
-    /// Moves the part by a world delta: only the instance matrix changes.
+    /// Moves the part by a world delta without modifying baked mesh vertices.
     pub fn translate(&mut self, delta: [f32; 3]) {
         self.edit_transform =
             glam::Mat4::from_translation(glam::Vec3::from(delta)) * self.edit_transform;
@@ -462,6 +461,7 @@ impl SceneRenderer {
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let texture_view = texture.create_view(&Default::default());
         Self {
@@ -568,6 +568,7 @@ impl SceneRenderer {
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.texture_view = self.texture.create_view(&Default::default());
         self.dirty = true;

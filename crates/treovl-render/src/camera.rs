@@ -8,8 +8,8 @@ pub struct ViewportCamera {
     pub distance: f32,
     pub target: Vector3,
     pub fov_degrees: f32,
-    pub lighting_mode: u32, // 0 = Studio Lit, 1 = Bright Fill, 2 = Unlit
-    pub up_axis: u32, // 0 = Ground / Aligned, 1 = Pitch Up (+90°), 2 = Pitch Down (-90°), 3 = Invert (180°)
+    pub lighting_mode: u32, // 0 = Studio Lit, 1 = Bright Fill, 2 = Unlit, 3 = Scene
+    pub up_axis: u32, // 0 = Ground / Aligned, 1 = Pitch Up (+90°), 2 = Pitch Down (-90°), 3 = Invert (180°), 4 = Roll Left (+90°), 5 = Roll Right (-90°)
 }
 
 impl Default for ViewportCamera {

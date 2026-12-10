@@ -273,6 +273,7 @@ impl Cortao {
             format: wgpu::TextureFormat::R16Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -306,6 +307,7 @@ impl Cortao {
             format: wgpu::TextureFormat::Rg8Snorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -378,6 +380,7 @@ impl Cortao {
             format: wgpu::TextureFormat::R32Uint,
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         }));
         self.packed_views = (0..MIPS)
             .map(|mip| {
@@ -404,6 +407,7 @@ impl Cortao {
             format: wgpu::TextureFormat::R32Uint,
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         }));
         self.ssao_view = Some(self.ssao.as_ref().unwrap().create_view(&Default::default()));
         self.output = Some(device.create_texture(&wgpu::TextureDescriptor {
@@ -419,6 +423,7 @@ impl Cortao {
             format: wgpu::TextureFormat::Rgba8Snorm,
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         }));
         self.output_view = Some(
             self.output

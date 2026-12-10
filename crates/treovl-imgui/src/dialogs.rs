@@ -1,5 +1,5 @@
 //! Thin wrappers around native file dialogs.
-//! All dialogs are opened from the main thread before an ImGui frame starts.
+//! Callers must open dialogs on the main thread.
 use std::path::PathBuf;
 
 pub(crate) fn pick_folder() -> Option<PathBuf> {

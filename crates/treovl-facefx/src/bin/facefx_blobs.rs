@@ -5,8 +5,8 @@
 //!   facefx_blobs <input.prp> <out_dir>
 //!
 //! Finds each `FACE` magic followed by a valid version (1700 / 1720) and
-//! writes one `<stem>_blob_NNN.fxe` per archive. A signature scan of all 223
-//! O2 `.prp` files found 19 files with 57 blobs total (2-7 per file).
+//! writes one `<stem>_blob_NNN_vVER.fxe` per archive. A signature scan of all
+//! 223 O2 `.prp` files found 19 files with 57 blobs total (2-7 per file).
 use std::path::Path;
 
 fn main() {

@@ -1,6 +1,6 @@
 //! Static evaluator for the compiled FaceFX face graph.
 //!
-//! Reads the 156-node graph directly from a face-graph `.fxe`, then evaluates
+//! Reads a compiled graph directly from a face-graph `.fxe`, then evaluates
 //! link functions at a given time using curve weights sampled from the
 //! animation set. Reproduces the frame-state curve weights that FaceFXDLL
 //! computes in `FUN_1000B500`, without loading the runtime.
@@ -24,10 +24,10 @@ pub struct GraphLink {
 pub struct GraphNode {
     pub kind: u32,
     pub name_idx: u32,
-    /// Four floats from the record: a,b,c,d. Evaluator uses +0x08 (a) as max
-    /// clamp and +0x10 (c) as min clamp; b,d are animation metadata.
+    /// `[min, 1/min, max, 1/max]`; output clamps to `[min, max]`.
+    /// The reciprocal slots are checked by `validate_graph`.
     pub floats: [f32; 4],
-    /// Flags word at record +0x24. Zero in O1; occasionally nonzero in O2
+    /// Flags word at record +0x18. Zero in O1; occasionally nonzero in O2
     /// (e.g. borius node 85 = 1). Does not affect the layout.
     pub flags: u32,
     pub links: Vec<GraphLink>,
@@ -42,9 +42,9 @@ pub struct CompiledFaceGraph {
     pub names: Vec<String>,
     /// Runtime-computed output values, one per node.
     pub values: Vec<f32>,
-    /// Byte range of the node array in the source FXE: `[count_offset, end)`.
-    /// `start` points at the u32 nodeCount; `end` is where the following chunk
-    /// (usually the name table) begins. Kept for in-place roundtrip patching.
+    /// Byte range of the node array in the source FXE: `[array_offset, array_end)`.
+    /// `array_offset` points at the u32 nodeCount; `array_end` is where the
+    /// following chunk (usually the name table) begins. Used for roundtrip patching.
     pub array_offset: usize,
     pub array_end: usize,
 }
@@ -82,7 +82,7 @@ fn find_name_table(data: &[u8]) -> (usize, Vec<String>) {
     while o + 4 <= data.len() {
         let names = parse_names(data, o);
         if names.len() > best.0 {
-            let end = names.len(); // overwritten below; recompute length in bytes
+            let end = names.len(); // Discard; only the name count matters.
             let _ = end;
             best = (names.len(), o, names);
         }
@@ -92,7 +92,7 @@ fn find_name_table(data: &[u8]) -> (usize, Vec<String>) {
 }
 
 /// Finds the compiled-graph node array. The FXE stores it as
-/// `[u32 nodeCount][node records...]`; we accept a count in 1..=4096 whose
+/// `[u32 nodeCount][node records...]`; we accept a count in 2..=4096 whose
 /// following bytes parse as a complete run of nodes.
 fn find_node_array(data: &[u8]) -> Option<(usize, usize, Vec<GraphNode>)> {
     let limit = data.len().saturating_sub(36);
@@ -162,9 +162,8 @@ fn parse_nodes(data: &[u8], start: usize, count: usize) -> Option<(usize, Vec<Gr
         }
         let prop_count = u32_at(data, p) as usize;
         p += 4;
-        // `0x20` is the in-memory FxFaceGraphNodeUserProperty stride; the
-        // on-disk record is FxName (u32 count + count×u32) + one f32, so a
-        // one-hash property consumes 12 bytes. Observed files carry none.
+        // Read propCount verbatim 0x20-byte property records;
+        // observed files carry none.
         let props_bytes = prop_count * 32;
         if p + props_bytes > data.len() {
             return None;
@@ -326,8 +325,8 @@ pub fn retarget_node_links(
 // Graph mutation API (direct compiled-node editing, no editable graph needed)
 // ---------------------------------------------------------------------------
 
-/// Appends a new node at the end of the compiled node array. Because sources
-/// are appended, all existing indices stay valid — no retargeting needed.
+/// Appends a new node at the end of the compiled node array; existing source
+/// indices stay valid, so no retargeting of existing links is needed.
 /// `name_idx` indexes the FXE name table; pass an existing name's index.
 /// Returns the new node's index.
 pub fn add_node(
@@ -351,7 +350,7 @@ pub fn add_node(
 }
 
 /// Removes a node and shifts every link source index greater than `index`
-/// down by one, keeping all references valid. Returns the removed node.
+/// down by one. Links to it are marked `u32::MAX`. Returns the removed node.
 pub fn remove_node(graph: &mut CompiledFaceGraph, index: usize) -> Option<GraphNode> {
     if index >= graph.nodes.len() {
         return None;
@@ -364,8 +363,8 @@ pub fn remove_node(graph: &mut CompiledFaceGraph, index: usize) -> Option<GraphN
         for link in &mut node.links {
             let s = link.src as usize;
             if s == index {
-                // A link to the removed node becomes a self-loop sentinel;
-                // validation will report it. Callers should retarget first.
+                // Mark links to the removed node invalid; callers should retarget
+                // them. Validation will report `u32::MAX` if they don't.
                 link.src = u32::MAX;
             } else if s > index {
                 link.src -= 1;
@@ -608,11 +607,11 @@ pub struct AnimClip {
     pub curves: Vec<ClipCurve>,
 }
 
-/// Parses the animation-set FXE into clips. The file stores 390
-/// `FF FF FF FF`-delimited segments (389 clips + terminator). Clip 0 uses the
-/// palette's curve list; clips 1+ have an explicit `nameIdx` pair list.
-/// The caller supplies the name table (from `parse_facefx_name_table`) so the
-/// curve names can be resolved.
+/// Parses the animation-set FXE into clips.
+///
+/// Clip 0 uses the palette's curve list; clips 1+ have an explicit `nameIdx`
+/// pair list. The caller supplies the name table (from `parse_facefx_name_table`)
+/// so curve names can be resolved.
 pub fn parse_anim_clips(data: &[u8], names: &[String]) -> Vec<AnimClip> {
     // Robust scan: each clip starts with `[u32 clipNameIdx][u32 curveCount]`
     // followed by `curveCount × {u32 curveNameIdx; u32 0}` pairs and then
@@ -914,8 +913,7 @@ pub fn evaluate_graph(graph: &mut CompiledFaceGraph, curve_values: &HashMap<Stri
             let x = graph.values[link.src as usize];
             v = apply_link(link, x);
         } else {
-            // Combiner: sum/product/max/min of link outputs (op from node+0x24,
-            // which is 0 = sum in the observed files).
+            // Combiner: sum of link outputs.
             let mut acc = 0.0f32;
             for link in &node.links {
                 let x = graph.values[link.src as usize];

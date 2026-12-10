@@ -14,7 +14,7 @@
 //!     (records sorted by hashBucket ascending)
 //! u32 nameCount × [u32 len][ASCII]   (no NUL / padding)
 //! u64 0                               (8 trailing zeros)
-//! FxAnimSet: u32 setIdx=1 u32 groupIdx=0 u32 animCount
+//! FxAnimSet: u32 setIdx u32 groupIdx u32 animCount
 //!   × FxAnim: u32 nameIdx u32 curveCount
 //!       × [u32 curveNameIdx][u32 0]
 //!       u32 keyCount × [f32 time][f32 value][f32 inTan][f32 outTan]
@@ -94,7 +94,7 @@ pub fn write_facefx_container(
     out.extend_from_slice(&version.to_le_bytes());
     out.extend_from_slice(&0u32.to_le_bytes()); // endian flag: 0 = little-endian
 
-    // Strings: [u32 len = strlen+1][ASCII + NUL]
+    // Strings: [u32 len = byte_len + 1][bytes + NUL]
     for s in [app, project] {
         let bytes = s.as_bytes();
         out.extend_from_slice(&((bytes.len() + 1) as u32).to_le_bytes());
@@ -132,7 +132,7 @@ pub fn write_facefx_container(
     out
 }
 
-/// One 16-byte keyframe: `{time, value, in_tangent, out_tangent}`.
+/// One 16-byte keyframe: `{time, value, in_tan, out_tan}`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FxKeyframe {
     pub time: f32,

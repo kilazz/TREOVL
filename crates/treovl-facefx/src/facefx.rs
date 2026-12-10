@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use treovl_base::format::read_length_prefixed_string;
 use treovl_base::parse_typed_container;
 
-/// Marker of the object that lists the bones and the phonemes of the FaceFX rig.
+/// Marker of the object listing the actor name, face-rig bones and lip-sync phonemes.
 const LINK_FN_PARAMETERS: &[u8] = b"FxLinkFnParameters";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

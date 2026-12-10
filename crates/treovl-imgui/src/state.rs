@@ -208,7 +208,7 @@ pub struct CharacterPartRef {
     pub name: String,
     /// Path relative to the project directory when possible.
     pub mesh_path: String,
-    /// Empty means "use the character's default rig".
+    /// Empty means use the currently active rig.
     pub rig_name: String,
     #[serde(default)]
     pub enabled: bool,
@@ -270,8 +270,7 @@ pub(crate) struct LevelLogic {
     pub(crate) cameras: Vec<treovl_core::engine::assets::world::map::MapCamera>,
 }
 
-/// Editable fields of the in-level cutscene editor.
-/// The effects and sound actions of one pack, edited record by record.
+/// State for editing the effects and sound actions of one pack, record by record.
 #[derive(Default)]
 pub(crate) struct EffectsEditorState {
     /// Folder the packs were listed from (`Resources`).
@@ -391,7 +390,7 @@ pub(crate) struct MaterialSpherePreview {
     pub(crate) id: Option<dear_imgui_wgpu::ExternalTextureId>,
     pub(crate) camera: treovl_render::ViewportCamera,
     pub(crate) mesh: treovl_core::engine::project::types::RenderSubmesh,
-    /// Material path + stamp of the last decoded texture set.
+    /// Material document path + mtime/size used to invalidate texture uploads.
     pub(crate) stamp: (String, u128, u64),
     pub(crate) size: (u32, u32),
 }
@@ -474,7 +473,7 @@ pub(crate) struct MapEditorState {
 #[derive(Default)]
 pub(crate) struct MaterialEditorState {
     pub(crate) filter: String,
-    /// Discovered `edit/materials/*.json` files, cached until restart.
+    /// Discovered material documents, scanned on demand and rescanned manually.
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) selected: Option<usize>,
     /// Open document: material path plus its parsed JSON.
@@ -515,7 +514,7 @@ pub(crate) struct App {
     /// Raw keyboard/mouse state for the Free Camera (handled by winit, so it
     /// does not depend on ImGui focus or viewport hover).
     pub(crate) camera_input: crate::state::CameraInput,
-    /// Last opened OMP path, used by the orientation-slider reload.
+    /// Path of the currently loaded OMP level.
     pub(crate) loaded_level: Option<PathBuf>,
     pub(crate) map_editor: MapEditorState,
     pub(crate) viewport: ViewportSettings,
@@ -534,7 +533,7 @@ pub(crate) struct App {
     pub(crate) new_project_name: String,
     pub(crate) show_new_project: bool,
     pub(crate) active_toolbox_tab: usize,
-    // Slint async progress state
+    // Async progress state
     pub(crate) is_busy: bool,
     pub(crate) progress_value: f32,
     pub(crate) progress_label: String,

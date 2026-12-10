@@ -53,6 +53,7 @@ fn update_material_sphere(
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&Default::default());
         let id = imgui_renderer
@@ -215,6 +216,7 @@ impl ApplicationHandler for AppHandler {
                     adapter.limits().max_binding_array_elements_per_shader_stage,
                 ..Default::default()
             },
+            default_queue: wgpu::QueueDescriptor { label: None },
             memory_hints: wgpu::MemoryHints::default(),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             trace: wgpu::Trace::Off,
@@ -1040,6 +1042,7 @@ impl AppHandler {
                     format: wgpu::TextureFormat::Rgba8Unorm,
                     usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 });
                 queue.write_texture(
                     wgpu::TexelCopyTextureInfo {

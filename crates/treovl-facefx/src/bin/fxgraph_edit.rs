@@ -10,13 +10,13 @@
 //!   add-link <node> <src> <type> [params...]  add a link (type 0..10)
 //!   remove-link <node> <link_index>           remove a link from a node
 //!   add-node <kind> <name_idx> <a> <b> <c> <d> [flags]   append a node
-//!   remove-node <index>                       remove a node + fix references
+//!   remove-node <index>                       remove an unreferenced node; shift higher sources
 //!   clamp <node> <min|max> <value>            set clamp (preserves reciprocal)
 //!   list                                      list nodes and their links
 //!   validate                                  check invariants only
 //!   add-name <name>                           append a new name to the FXE name table
 //!
-//! The node array is patched in place; every other byte of the FXE is preserved.
+//! Graph edits patch node array; other bytes are preserved. `add-name` inserts a name.
 use treovl_facefx::facefx_graph_eval::{
     add_fxe_name, add_link, add_node, find_node_by_name, kind_name, parse_compiled_face_graph,
     patch_node_array, remove_link, remove_node, retarget_node_links, set_node_clamp,

@@ -47,6 +47,7 @@ impl SceneRenderer {
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             self.texture_view = self.texture.create_view(&Default::default());
         }

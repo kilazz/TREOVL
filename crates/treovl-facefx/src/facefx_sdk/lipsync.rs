@@ -5,7 +5,7 @@
 //! phoneme track or manual authoring) and drives named viseme curves. This
 //! module implements that second half: it maps phoneme labels to the
 //! `Visime_*` channels found in the shipped graphs and generates smooth
-//! attack/hold/release curves suitable for [`FxAnimSet`](super::runtime::FxAnimSet).
+//! attack/hold/release curves for `FxAnimSet` clips.
 //!
 //! Note: shipped O2 graphs contain up to 8 viseme channels (`Visime_T,S`,
 //! `Visime_R`, `Visime_IH`, `Visime_OO_Narrow`, `Visime_F_V`, `Visime_EE_WIDE`,

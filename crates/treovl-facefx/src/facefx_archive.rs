@@ -271,13 +271,13 @@ pub struct FaceFxBonePose {
     pub id: u32,
 }
 
-/// Scans a FaceFX archive for curve blocks.
-///
-/// A curve block is a `u32` count followed by that many little-endian `f32`
-/// values, where the count is a multiple of three and the first component of
-/// every triple is a non-decreasing time. This matches the `FxAnimCurve` data
-/// of an animation set.
 /// Tries to decode a curve block at `o`. Returns the block and the end offset.
+///
+/// A block is a `u32` count followed by that many little-endian `f32`
+/// values; `detect_stride` chooses stride/time slot. Counts, keys and values
+/// are checked for plausibility. Returns `None` when no block is detected.
+///
+/// On success, the returned end offset follows the last float.
 fn try_curve_block(data: &[u8], o: usize) -> Option<(FaceFxCurveBlock, usize)> {
     let n = u32_at(data, o) as usize;
     if !(6..=1_000_000).contains(&n) {
@@ -418,8 +418,8 @@ pub fn parse_facefx_curve_palette(
     if flags != 2 || curve_count == 0 || curve_count > 100_000 {
         return None;
     }
-    // Count the actual pairs: there are curve_count - 1 of them, each
-    // (0, first_name_index + 1 + i).
+    // Count consecutive (0, first_name_index + 1 + i) pairs,
+    // up to curve_count.
     let mut pair_count = 0usize;
     let mut expected = first_name_index + 1;
     while pair_count < curve_count as usize && offset + 32 + pair_count * 8 + 8 <= data.len() {
@@ -431,7 +431,7 @@ pub fn parse_facefx_curve_palette(
         pair_count += 1;
         expected += 1;
     }
-    // There is a single u32 (0) between the pairs and the first curve count.
+    // One u32 sits between the pairs and the curve data.
     let pairs_end = offset + 32 + pair_count * 8 + 4;
     Some((
         FaceFxCurvePalette {
@@ -605,7 +605,7 @@ pub fn parse_facefx_named_curves(
 /// Kind of a 24-byte record in the compiled face graph data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FaceFxGraphRecordKind {
-    /// A link-function contribution: `[node, bone_name_index, x, y, z, w]`.
+    /// A link-function contribution: `[type, bone_name_index, x, y, z, w]`.
     Contribution,
     /// `[0x80000000, 0, 0, 0, 0, 0]` separator.
     Sentinel,
@@ -626,11 +626,11 @@ pub struct FaceFxGraphRecord {
     pub values: [f32; 4],
 }
 
-/// Scans for 24-byte records in a compiled FaceFX face.
+/// Classifies one 24-byte record at `o`.
 ///
-/// `name_count` is used to recognize the integer name index in contribution
-/// records. The result includes low-confidence `Unknown` records so callers
-/// can inspect the raw stream while the format is still being researched.
+/// `name_count` bounds contribution `bone_name_index`. Known shapes return
+/// their kind; anything else returns `Unknown`, while `None` means the record
+/// does not fit in `data`. Callers can inspect raw `Unknown` records.
 fn classify_facefx_graph_record(
     data: &[u8],
     o: usize,
@@ -1019,7 +1019,7 @@ pub fn parse_facefx_bind_pose(data: &[u8]) -> Option<Vec<FaceFxBonePose>> {
 /// Byte layout of one clip segment in an animation-set FXE.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipSegmentInfo {
-    pub start: usize, // u32 clip name index
+    pub start: usize, // byte offset of clip start
     pub name_idx: u32,
     pub curve_count: usize,
     pub curve_name_indices: Vec<u32>,
@@ -1098,10 +1098,10 @@ pub fn parse_clip_segments(data: &[u8], name_count: usize) -> Vec<ClipSegmentInf
     out
 }
 
-/// Replaces the keyframe block of a clip with `new_keys`, writing a new FXE.
-/// When `new_keys.len() == old keyCount` this is a pure in-place byte replace;
-/// otherwise the file is spliced and the u32 keyCount + per-curve counts are
-/// updated. `per_curve_counts` must sum to `new_keys.len()`.
+/// Replaces the keyframe block of a clip with `new_keys`, returning a new FXE.
+/// When `new_keys.len() == old keyCount`, only keyframe bytes differ; otherwise
+/// `keyCount` + per-curve counts are updated. `new_counts` must contain
+/// `curve_count` entries summing to `new_keys.len()`.
 pub fn write_clip_keyframes(
     fxe: &[u8],
     clip: &ClipSegmentInfo,

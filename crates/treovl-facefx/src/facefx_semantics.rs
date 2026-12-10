@@ -21,7 +21,7 @@ use std::collections::HashMap;
 /// Semantic role of a compiled graph node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeSemantic {
-    /// FACS Action Unit / named morph target (`AU*`, `*-Jaw Drop`, ...).
+    /// FACS Action Unit / named morph target (`AU*`, `AU26-Jaw Drop`, ...).
     MorphTarget,
     /// Lip-sync viseme / phoneme (`Visime_*`).
     Phoneme,
@@ -123,8 +123,7 @@ impl SemanticGraph {
         out
     }
 
-    /// Evaluates the graph for one frame and returns the current value of
-    /// every semantic channel, keyed by node name.
+    /// Evaluates one frame and returns every node's current value, keyed by name.
     pub fn sample(
         &self,
         graph: &mut CompiledFaceGraph,
@@ -143,7 +142,7 @@ impl SemanticGraph {
             .collect()
     }
 
-    /// The phoneme/viseme bindings: `(phoneme label, node index, node name)`.
+    /// The phoneme/viseme bindings: `(node name, node index, node name)`.
     pub fn phoneme_bindings(&self) -> Vec<(String, usize, String)> {
         self.phonemes
             .iter()

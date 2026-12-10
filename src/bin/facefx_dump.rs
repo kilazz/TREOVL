@@ -210,7 +210,7 @@ fn pose_distance(a: &BonePose, b: &BonePose) -> f32 {
         + a.rotation.z * b.rotation.z
         + a.rotation.w * b.rotation.w)
         .abs();
-    // The angle between the two quaternions.
+    // The quaternion separation term, 2*sqrt(1 - clamped |dot|).
     let angle = 2.0 * (1.0 - dot.clamp(0.0, 1.0)).max(0.0).sqrt();
     let translation = ((a.translation.x - b.translation.x).powi(2)
         + (a.translation.y - b.translation.y).powi(2)

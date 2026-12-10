@@ -33,7 +33,7 @@ pub struct ViewportFlags {
     pub ao: bool,
     /// Show the full NLA track editor instead of the compact timeline.
     pub nla: bool,
-    /// Free-camera editor camera: hold RMB to fly/look with WASD+QE.
+    /// Free-camera editor camera: hold RMB to fly/look with WASD; Shift boosts.
     pub free_camera: bool,
     /// Opt-in Outliner filter by the selected character.
     pub character_filter: bool,

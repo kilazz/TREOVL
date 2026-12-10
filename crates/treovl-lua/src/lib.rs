@@ -70,7 +70,7 @@ fn lock() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Windows-1252 replacement for U+0080..U+009F. `None` is not representable.
+/// Windows-1252 replacements for code points above U+00FF; `None` is not representable.
 fn cp1252_high(code: u32) -> Option<u8> {
     Some(match code {
         0x20AC => 0x80,
@@ -161,8 +161,8 @@ pub fn compile(source: &str, numerals: Numerals) -> Result<Vec<u8>, CompileError
     let mut error = error;
     let mut out: *mut u8 = std::ptr::null_mut();
     let mut out_len = 0usize;
-    // The shim takes a length, so embedded NULs are kept; CString is only used
-    // to guarantee a terminator for Lua's own string handling.
+    // The shim takes a length; CString::new appends a terminator.
+    // Interior NULs are rejected.
     let c_source = CString::new(source).map_err(|_| CompileError {
         line: 0,
         message: "source contains a NUL byte".to_string(),

@@ -4,8 +4,8 @@
 //! fall back to the id itself.
 //!
 //! We keep a hand-written parser instead of a generic gettext crate: the
-//! catalog uses compact entries without blank-line separators and carries a
-//! minimal header, which third-party parsers reject or mis-parse.
+//! embedded catalog only needs simple `msgid`/`msgstr` entries, optional
+//! comments and blank separators, multi-line strings, and a minimal header.
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Default)]

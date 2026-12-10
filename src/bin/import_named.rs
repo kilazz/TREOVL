@@ -1,4 +1,4 @@
-//! Resolve a named/canonical path back to its chunk and edit path.
+//! Print canonical, chunk, key, category, and leaf-path details for a named/canonical path.
 //! Usage: import_named <project_dir> <canonical_path>
 use std::path::Path;
 fn main() {

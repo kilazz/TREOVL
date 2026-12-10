@@ -92,9 +92,7 @@ fn main() {
                 let r = records.add(i * 0x48);
                 let b = std::slice::from_raw_parts(r, 0x48);
                 let id = u32::from_le_bytes(b[0..4].try_into().unwrap());
-                // FxName at +4 is [ptr][count][cap]; count and cap are at +8/+12.
-                // FxName at +4 is a pointer to an FxRefString object whose
-                // layout is [vtable][refcount][inline string at +8].
+                // FxName at +4 is a list node whose first word points to FxRefString.
                 let np = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize;
                 let mut name = String::new();
                 if np > 0x10000 && np.is_multiple_of(4) {
@@ -239,7 +237,7 @@ fn main() {
         }
         // FUN_1000D8D0 builds a 2048-entry type-indexed table in the compiled
         // graph object: words [type*3+4] = FxName ptr, [type*3+6] = count.
-        // The 24-byte record's `type` indexes this table.
+        // The 0x48-byte record's type field at +0x28 indexes this table.
         println!("--- compiled-graph type table (FUN_1000D8D0 layout) ---");
         let tbase = graph.add(0x0C) as *const u32; // FUN_1000D8D0 gets piVar1+3
         // first find which type indices are non-empty
@@ -271,11 +269,11 @@ fn main() {
                     "  type {t:3}: namptr={np:#x} cnt={cnt} cells={:?}",
                     cells.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>()
                 );
-                // each cell may be an FxRefString* directly: [vtable][refcnt][data*][cap][len]
+                // Each cell points to a NUL-terminated string buffer.
                 for &cellu in cells {
                     let cell = cellu as usize;
                     if cell > 0x10000 && cell.is_multiple_of(4) {
-                        // Inline ASCII string (FxRefString's buffer).
+                        // Read a NUL-terminated string at `cell`.
                         let sb = std::slice::from_raw_parts(cell as *const u8, 128);
                         let end = sb.iter().position(|c| *c == 0).unwrap_or(64);
                         let s = String::from_utf8_lossy(&sb[..end]).into_owned();

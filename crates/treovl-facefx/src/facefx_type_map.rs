@@ -76,8 +76,8 @@ pub fn load_type_maps(facefx_dir: &Path) -> HashMap<String, DiscoveredTypeMap> {
 }
 
 /// Looks up a curve name for `type_id` in discovered `<rig>.types.json` maps.
-/// Shipped rigs without a map are resolved by static FXE reconstruction in
-/// `treovl-core`, so no embedded fallback table is kept here.
+/// Shipped rigs without a map are resolved by static FXE reconstruction;
+/// no type→curve fallback table is kept here.
 pub fn curve_for_type(
     rig: &str,
     type_id: u32,

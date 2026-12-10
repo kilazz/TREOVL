@@ -180,6 +180,7 @@ impl AoTemporal {
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         self.output = Some(make("Temporal AO Output", wgpu::TextureFormat::Rgba8Snorm));

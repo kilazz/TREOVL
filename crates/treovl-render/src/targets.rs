@@ -32,6 +32,7 @@ impl PersistentRenderTarget {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let render_view = render_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -50,6 +51,7 @@ impl PersistentRenderTarget {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let normal_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -65,6 +67,7 @@ impl PersistentRenderTarget {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let normal_view = normal_texture.create_view(&Default::default());
 

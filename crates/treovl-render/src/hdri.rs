@@ -1,4 +1,4 @@
-//! Minimal Radiance `.hdr` (RGBE, flat or new RLE) decoder for environment lighting.
+//! Minimal Radiance `.hdr` (RGBE, new-style RLE) decoder for environment lighting.
 use anyhow::{Result, bail};
 
 /// Returns (width, height, RGBA float pixels) in top-down order.

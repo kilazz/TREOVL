@@ -20,8 +20,8 @@ pub struct ListEntry {
     pub offset: usize,
     /// Absolute end (exclusive): the next entry by offset, or the span end.
     pub end: usize,
-    /// Section of the header the entry was read from: the byte pairs (false)
-    /// or the i32 pairs of a big list (true).
+    /// Section of the header the entry was read from: byte pairs (false)
+    /// or `(u32 id, i32 offset)` pairs of a big list (true).
     pub wide: bool,
 }
 

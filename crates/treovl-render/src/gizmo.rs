@@ -2,8 +2,8 @@ use super::camera::ViewportCamera;
 use super::grid::GridVertex;
 use glam::Vec3;
 
-/// Builds GPU line and triangle vertices for the 3D coordinate axis gizmo (X=Red, Y=Green, Z=Blue)
-/// and its circular background disc directly in NDC screen space for WGPU hardware rendering.
+/// Builds triangle vertices for the 3D coordinate axis gizmo (X=Red, Y=Green, Z=Blue)
+/// and its circular background disc directly in NDC screen space for WGPU rendering.
 pub fn build_gpu_gizmo_vertices(cam: &ViewportCamera, aspect: f32) -> Vec<GridVertex> {
     let mut vertices = Vec::with_capacity(160);
     // NDC aspect correction: X is stretched by `aspect` relative to Y, so to

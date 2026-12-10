@@ -707,7 +707,7 @@ impl WgpuRenderer {
         });
         self.device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission_index),
+                submission_index,
                 timeout: None,
             })
             .context("WGPU device poll failed during frame rendering")?;
@@ -821,6 +821,7 @@ impl WgpuRenderer {
                 format: wgpu::TextureFormat::R32Float,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             self.hiz_views = (0..levels)
                 .map(|level| {
@@ -1150,6 +1151,7 @@ impl WgpuRenderer {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::STORAGE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             self.id_view = Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
             self.id_texture = Some(texture);
@@ -1471,6 +1473,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let reveal = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("OIT Revealage"),
@@ -1481,6 +1484,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::R16Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         // The transparent shaders still write their SSR output; this
         // attachment is declared (same extent as the others) but never
@@ -1494,6 +1498,7 @@ impl WgpuRenderer {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.oit_accum_view = Some(accum.create_view(&Default::default()));
         self.oit_reveal_view = Some(reveal.create_view(&Default::default()));
@@ -1533,6 +1538,7 @@ impl WgpuRenderer {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
             self.direct_normal = Some(self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("Direct Path Normal"),
@@ -1548,6 +1554,7 @@ impl WgpuRenderer {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
             self.direct_ssr_color = Some(self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("Direct Path SSR Color"),
@@ -1564,6 +1571,7 @@ impl WgpuRenderer {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
             self.ssr_source_debug = Some(self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("SSR Source Debug Copy"),
@@ -1578,6 +1586,7 @@ impl WgpuRenderer {
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
         }
         let mesh_color_view = self

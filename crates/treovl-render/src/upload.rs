@@ -61,6 +61,7 @@ impl WgpuRenderer {
             format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         // BC7 and BC5 both use 16 bytes per 4x4 block (BC5 is two BC4
         // halves, one per channel).

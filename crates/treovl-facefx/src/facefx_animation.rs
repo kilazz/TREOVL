@@ -3,7 +3,7 @@
 //! The facial animation of the characters is driven by FaceFX: an animation set is a
 //! `.fxe` file that holds the curves of the face rig. The FaceFX runtime that ships
 //! with the game is a 32 bit library, so the curves cannot be evaluated inside the
-//! editor. They are extracted once with the helper (`examples/facefx_dump.rs`) and are
+//! editor. They are extracted once with the helper (repository `src/bin/facefx_dump.rs`) and are
 //! stored as JSON next to the `.fxe` file, which is what this module reads.
 
 use anyhow::{Context, Result, bail};

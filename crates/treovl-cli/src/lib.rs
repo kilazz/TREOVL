@@ -542,9 +542,9 @@ pub enum Commands {
         #[arg(long, default_value = "medium")]
         preset: String,
     },
-    /// Decode an IMA ADPCM wave file to 16-bit PCM
+    /// Decode a PCM16/IMA-ADPCM WAV or MP3 file to 16-bit PCM
     DecodeAudio {
-        /// Input WAV (possibly tag-17 IMA ADPCM)
+        /// Input PCM16 WAV, tag-17 IMA ADPCM WAV, or MP3
         input: PathBuf,
         /// Output PCM16 WAV
         output: PathBuf,
@@ -569,7 +569,7 @@ pub enum Commands {
         body: usize,
         track: usize,
         time: f32,
-        /// Field 22 override; defaults to 2 * the new event's index (shipped majority)
+        /// Field 22 override; defaults to 0x00FF_FFFF (the shipped end-point marker)
         #[arg(long)]
         order: Option<i32>,
         output: PathBuf,
@@ -1655,7 +1655,7 @@ pub fn handle_cli() -> Result<()> {
                     .and_then(|head| head.try_into().ok())
                     .map(u32::from_le_bytes)
                     .unwrap_or(0);
-                // The single-file path lists what parses, like the pack walk.
+                // The single-file path tracks parsed and unparsed records, like the pack walk.
                 if class == EFFECT_CLASS {
                     match parse_effect(&data, "") {
                         Ok(effect) => effects.push(effect),
@@ -2114,7 +2114,7 @@ pub fn handle_cli() -> Result<()> {
             source_file,
             output,
         } => {
-            // `--source-file` overrides the inline source; both are compiled.
+            // `--source-file`, when given, replaces the inline source; the chosen source is compiled.
             let source = match source_file {
                 Some(path) => fs::read_to_string(&path).map_err(|error| {
                     anyhow::anyhow!("read script source {}: {error}", path.display())

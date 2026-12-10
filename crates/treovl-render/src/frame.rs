@@ -33,7 +33,7 @@ pub(super) struct FrameSetup {
     pub camera_eye: [f32; 3],
     /// Draw the preset's sky dome before the geometry.
     pub sky_enabled: bool,
-    /// First point light position, used for the cube shadow pass.
+    /// First point light position; retained for the disabled cube shadow pass.
     #[allow(dead_code)]
     pub point_light: Option<[f32; 3]>,
 }
@@ -99,8 +99,9 @@ impl WgpuRenderer {
         Ok(pixels)
     }
 
-    /// Renders directly into a caller-owned texture view. This is the fast path
-    /// for ImGui: no staging buffer, no CPU readback, no device.poll stall.
+    /// Renders directly into a caller-owned texture view. Fast GUI path:
+    /// no full-frame readback; visibility-buffer frames periodically read back
+    /// a small diagnostic probe.
     pub fn render_to_view(
         &mut self,
         submeshes: &[SubmeshDrawData],
@@ -132,7 +133,7 @@ impl WgpuRenderer {
         self.dump_draw_calls(&draw_calls, submeshes);
         self.record_to_view(&setup, &draw_calls, width, height, target_view);
         if setup.visibility_buffer {
-            // The readback stalls the GPU, so probe a few times per second.
+            // Readback stalls the GPU; probe only every 20th frame.
             self.vb_probe_tick = self.vb_probe_tick.wrapping_add(1);
             if self.vb_probe_tick.is_multiple_of(20) {
                 self.log_vb_terrain_debug();

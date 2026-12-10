@@ -10,7 +10,7 @@
 //! 2. append leaf terminals first, registering each name → index,
 //! 3. walk each terminal's input links post-order, appending previously unseen
 //!    sources so every source gets a lower index than its consumer,
-//! 4. resolve source `FxName`s to those integer indices and emit the 0x14-byte
+//! 4. resolve source `FxName`s to those integer indices and emit
 //!    compiled links.
 //!
 //! `decompile()` is the inverse: compiled nodes become editable nodes (kind →
@@ -139,7 +139,7 @@ pub struct EditableLink {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EditableProperty {
     pub name: String,
-    /// Raw 0x20-byte on-disk record (hex serialized by serde as numbers).
+    /// Raw 0x20-byte on-disk record; serde serializes the bytes as numbers.
     #[serde(default)]
     pub raw: Vec<u8>,
 }

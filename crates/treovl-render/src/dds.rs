@@ -1,6 +1,6 @@
 //! Minimal legacy/DX10 DDS cubemap reader for environment lighting.
-//! Only uncompressed 24/32-bit faces are decoded. Block-compressed DDS
-//! cubemaps are rejected with a clear error rather than misparsed.
+//! Uncompressed 24/32-bit integer faces and DX10 half/float faces are decoded.
+//! Block-compressed DDS cubemaps are rejected with a clear error, not misparsed.
 
 use anyhow::{Result, bail};
 

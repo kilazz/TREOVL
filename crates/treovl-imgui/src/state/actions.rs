@@ -71,10 +71,10 @@ pub(crate) enum CutsceneOp {
     },
 }
 
-/// Real commands queued from menus/toolbox and executed at frame start.
-/// Every variant performs actual work (or opens a native file dialog), unlike
-/// the old log-only placeholders.
 /// A structural edit of one effect record.
+///
+/// Real `GuiAction::EditEffect` commands carrying these edits are queued from
+/// menus/toolbox and executed at frame start; no log-only placeholders remain.
 #[derive(Clone, Debug)]
 pub(crate) enum EffectOp {
     SetEmitterField {
@@ -250,7 +250,7 @@ pub(crate) enum GuiAction {
     },
     CharacterSetPartRig {
         index: usize,
-        /// `None` means the character's default rig.
+        /// `None` means use the currently active rig.
         rig_index: Option<usize>,
     },
     CharacterAutoAssemble,

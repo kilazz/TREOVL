@@ -243,6 +243,7 @@ impl Ssr {
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         }));
         self.pyramid_view = Some(
             self.pyramid
@@ -305,6 +306,7 @@ impl Ssr {
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         self.hit = Some(make_color("SSSR Hit Buffer"));

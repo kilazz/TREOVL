@@ -4,7 +4,7 @@ pub use treovl_core::engine::math::GridVertex;
 
 /// Blender-style global ground grid.
 ///
-/// The grid lives in world space at `y = 0`, is centred on the camera target
+/// The grid lives in world space at `floor_y`, is centred on the camera target
 /// snapped to the current step, and uses an adaptive step so it stays useful
 /// from close-up mesh editing to whole-level overviews.
 pub fn build_gpu_grid_vertices(

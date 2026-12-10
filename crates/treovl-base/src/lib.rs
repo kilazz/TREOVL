@@ -12,14 +12,14 @@ pub mod math;
 /// One element of a typed/chunk container: `(id, payload)`.
 pub type ChunkElement = (u32, Vec<u8>);
 
-/// Parses a chunk container: `(hasMagic, elements)`.
+/// Parses a chunk container: `(has_magic, elements)`.
 pub fn parse_chunk_elements(data: &[u8]) -> anyhow::Result<(bool, Vec<ChunkElement>)> {
     let table = format::parse_raw_container_table(data, 0, true)?;
     let elements = format::extract_elements_from_table(data, &table);
     Ok((table.has_magic, elements))
 }
 
-/// Parses a typed container: `(typeId, elements)`.
+/// Parses a typed container: `(type_id, elements)`.
 pub fn parse_typed_container(data: &[u8]) -> anyhow::Result<(u32, Vec<ChunkElement>)> {
     if data.len() < 5 {
         anyhow::bail!("Data is too short to be a typed container.");

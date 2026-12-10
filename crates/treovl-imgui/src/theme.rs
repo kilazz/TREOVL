@@ -1,6 +1,6 @@
 //! Slint-era theme ported to Dear ImGui, with small readability refinements.
 //!
-//! Color values come from the original `ui/app.slint` palette. Only contrast
+//! Color values come from the original Slint palette. Only contrast
 //! and spacing were tuned — the visual identity is unchanged.
 use dear_imgui_rs::{Context, FontId, StbTrueTypeFontData, StyleColor};
 

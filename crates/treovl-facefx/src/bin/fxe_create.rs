@@ -5,9 +5,9 @@
 //!   fxe_create <output.fxe> [app] [project]
 //!
 //! Writes a minimal v1720 FACE archive: header + 7-class registry + name table
-//! (a few built-in example names) + one FxAnimSet with one clip whose curve
-//! has three keyframes. Use the library API `write_animation_fxe` directly to
-//! supply your own names/keyframes.
+//! (four built-in example names) + one FxAnimSet with one clip containing two
+//! curves (three + two keyframes). Use library API `write_animation_fxe`
+//! directly to supply your own names/keyframes.
 use treovl_facefx::facefx_container::{FxAnim, FxKeyframe, write_animation_fxe};
 
 fn main() {

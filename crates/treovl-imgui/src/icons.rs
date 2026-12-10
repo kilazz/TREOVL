@@ -3,7 +3,7 @@
 //! All glyphs are ASCII so they are guaranteed to exist in the embedded
 //! Inter font — no missing-glyph `?` boxes and no external font dependency.
 
-// Toolbox category icons (Slint originals).
+// Toolbox category icons.
 pub const LOCALIZATION: &str = "[L]";
 pub const LIGHTING: &str = "[*]";
 pub const MAPS_3D: &str = "[#]";
