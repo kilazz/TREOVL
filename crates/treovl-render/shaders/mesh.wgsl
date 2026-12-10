@@ -614,8 +614,12 @@ fn vs_grid(model: GridVertexInput) -> GridVertexOutput {
 }
 
 @fragment
-fn fs_grid(in: GridVertexOutput) -> @location(0) vec4<f32> {
-    return in.color;
+fn fs_grid(in: GridVertexOutput) -> MeshFragOut {
+    var o: MeshFragOut;
+    o.color = in.color;
+    o.normal = vec4<f32>(0.5, 0.5, 1.0, in.color.a);
+    o.ssr_color = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    return o;
 }
 
 // =========================================================================
@@ -711,6 +715,10 @@ fn vs_gizmo(model: GridVertexInput) -> GridVertexOutput {
 }
 
 @fragment
-fn fs_gizmo(in: GridVertexOutput) -> @location(0) vec4<f32> {
-    return in.color;
+fn fs_gizmo(in: GridVertexOutput) -> MeshFragOut {
+    var o: MeshFragOut;
+    o.color = in.color;
+    o.normal = vec4<f32>(0.5, 0.5, 1.0, in.color.a);
+    o.ssr_color = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    return o;
 }
