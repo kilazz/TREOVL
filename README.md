@@ -17,7 +17,8 @@ Shipped-game integration tests are opt-in: `cargo test --workspace --features sh
 at your installation with `TREOVL_TEST_GAME`, or put the path in a gitignored
 `.treovl-test-game` file at the workspace root; without either, the game-data tests skip.
 `TREOVL_DATA_DIR` overrides embedded JSON tables for a run and reports each override once
-on stderr.
+on stderr. Five whole-library scans in `treovl-core` are `#[ignore]` (too slow for the
+default suite); run them explicitly with `cargo test -p treovl-core --lib -- --ignored`.
 
 CI: `.github/workflows/ci.yml` runs `fmt`, `clippy -D warnings`, the fast test suite and a
 release build on every push and pull request.

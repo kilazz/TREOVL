@@ -431,6 +431,7 @@ mod tests {
     use crate::engine::project::AssetLibrary;
 
     #[test]
+    #[ignore = "scans the whole game library; run with --ignored and TREOVL_TEST_GAME"]
     fn chunk_stem_resolves_the_same_texture_as_engine_key() {
         let root = treovl_base::data::test_game_root();
         if !AssetLibrary::extract_root(&root).is_dir() {

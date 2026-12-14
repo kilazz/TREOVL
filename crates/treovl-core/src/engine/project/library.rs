@@ -1363,6 +1363,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "scans the whole game library; run with --ignored and TREOVL_TEST_GAME"]
     fn shipped_characters_are_indexed() {
         let root = treovl_base::data::test_game_root();
         if !AssetLibrary::extract_root(&root).is_dir() {
@@ -1380,6 +1381,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "scans the whole game library; run with --ignored and TREOVL_TEST_GAME"]
     fn global_template_index_resolves_markers_without_dependency_slots() {
         let root = treovl_base::data::test_game_root();
         let level = root.join("Maps/domain_01/Sub 01 - Slave Camp/SlaveCamp.omp");
@@ -1426,6 +1428,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "scans the whole game library; run with --ignored and TREOVL_TEST_GAME"]
     fn actor_markers_resolve_to_characters() {
         let root = treovl_base::data::test_game_root();
         let level = root.join("Maps/PlayerMap.omp");
@@ -1494,6 +1497,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "scans the whole game library; run with --ignored and TREOVL_TEST_GAME"]
     fn shipped_level_meshes_resolve_through_library() {
         let root = treovl_base::data::test_game_root();
         let level = root.join("Maps/PlayerMap.omp");
