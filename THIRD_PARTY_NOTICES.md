@@ -22,7 +22,7 @@ Each crate keeps its own license headers in the registry source.
 | Lua game-format dump shim | `crates/treovl-lua/vendor/compile_shim.c`, `lua_game_config.h` | MIT | Ported from TowerHeart's `src/formats/script/src/compile.cpp`. |
 | minimp3 | `crates/treovl-core/vendor/minimp3/` | Public domain (Unlicense / CC0) | Two unmodified public-domain headers; see `LICENSE`. The `shim.c` wrapper is TREOVL code. |
 | CORTAO v1.0.3 WGSL port and LUTs | `crates/treovl-render/shaders/cortao/` | MIT | By Daniel Isheden, <https://github.com/theagentd/CORTAO>. Provenance of the original C headers is kept next to the extracted `.bin` tables; see `shaders/README.md`. |
-| dear-imgui-wgpu (local fork) | `vendor/dear-imgui-wgpu/` | `MIT OR Apache-2.0` | Patched fork adding a `wgpu-31` feature; upstream `dear-imgui-rs` by Mingzhen Zhuang, <https://github.com/Latias94/dear-imgui-rs>. The `Cargo.toml.orig` and upstream README are retained; the patch is TREOVL's. |
+| dear-imgui-wgpu (local fork) | `vendor/dear-imgui-wgpu/` | `MIT OR Apache-2.0` | Based on crates.io `dear-imgui-wgpu` 0.23.0, upstream git commit `a16c69dee0588b42b1fc7ee0398209e0cf842441` (recorded in `.cargo_vcs_info.json`), from `dear-imgui-rs` by Mingzhen Zhuang, <https://github.com/Latias94/dear-imgui-rs>. TREOVL's patch adds the `wgpu-31` feature and drops obsolete wgpu 27–30 support; keep this fork in sync by diffing it against that upstream commit before bumping. The generated `vendor/dear-imgui-wgpu/Cargo.lock` is gitignored. |
 
 ## Fonts
 
@@ -51,6 +51,29 @@ binaries. TREOVL remains functional without most of them.
 | `bin/HlslDecompiler/` | Third-party .NET HLSL decompiler | Optional shader decompilation. Check upstream terms before redistributing; only the executable and runtime config are tracked (`*.pdb` and `nunit*.dll` are gitignored). |
 | `bin/FaceFXDLL.dll` | Proprietary DLL from Overlord II | Used **only** by the 32-bit research probes in `src/bin/`; the static FaceFX SDK does not load it at runtime. It is game data, not MIT-licensed code — do not redistribute it separately. |
 | `bin/ffmpeg/` (`ffmpeg.exe`, `ffplay.exe`, `ffprobe.exe`) | FFmpeg, LGPL/GPL depending on build | Optional Bink 1 frame decode and MP4 encoding. **Not tracked** in this repository (`.gitignore`); users supply their own build and configure it via `TREOVL_FFMPEG`. |
+
+### Integrity record
+
+SHA-256 prefixes of the tracked sidecar files (full hashes via
+`git ls-files bin | xargs sha256sum`), useful for spotting accidental changes
+or supply-chain drift:
+
+| File | SHA-256 (first 16 hex) | Size |
+|---|---|---|
+| `bin/FaceFXDLL.dll` | `9ea22145d684ad27` | 147 456 |
+| `bin/Fxc/d3dcompiler_47.dll` | `5c9b1848cf5bf5c9` | 4 753 904 |
+| `bin/Fxc/fxc.exe` | `04edb987aa624569` | 182 768 |
+| `bin/HlslDecompiler/HlslDecompiler.deps.json` | `904e8613e30d53b1` | 1 243 |
+| `bin/HlslDecompiler/HlslDecompiler.dll` | `b842f718b05779e0` | 1 242 112 |
+| `bin/HlslDecompiler/HlslDecompiler.exe` | `8827bb7fa3e10d7f` | 73 728 |
+| `bin/HlslDecompiler/HlslDecompiler.runtimeconfig.json` | `7baaa10dc21f2a7c` | 342 |
+| `bin/lua/bin2c50.exe` | `c29dbd0f2884e67a` | 36 864 |
+| `bin/lua/lua50.dll` | `558d671e3501aec8` | 106 496 |
+| `bin/lua/lua50.exe` | `f66201e387e5c0d8` | 20 480 |
+| `bin/lua/luac50.exe` | `74a77a3df35c02a8` | 20 480 |
+
+Unknown upstream/license details (notably `HlslDecompiler` and `FaceFXDLL.dll`)
+must be resolved with their respective rights holders before redistribution.
 
 Game archives, maps, scripts and shader bytecode analysed by the tools remain
 the property of their respective rights holders. TREOVL parses and rewrites

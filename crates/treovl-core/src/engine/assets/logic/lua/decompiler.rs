@@ -14,6 +14,10 @@ use super::helpers::validate_lua_50_header;
 use super::model::{Instruction, LuaChunk, LuaFunction, MAX_STACK, OpCode, decode_instruction};
 use super::types::LuaConstant;
 use anyhow::{Result, bail};
+mod ast;
+mod writer;
+use self::ast::*;
+use self::writer::*;
 
 /// The last source line a statement may sit on.
 const K_MAX_LINE: i32 = 100_000;
@@ -30,114 +34,6 @@ const K_PRIORITY_UNARY: i32 = 8;
 const K_PRIORITY_ATOM: i32 = 100;
 
 const K_FIELDS_PER_FLUSH: u32 = 32; // SETLIST stores this many items per instruction
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ExprKind {
-    Nil,
-    True,
-    False,
-    Number,
-    String,
-    Global,
-    Local,
-    Index,
-    Call,
-    Method,  // `table:name` before a call
-    Binary,  // + - * /
-    Compare, // == ~= < <= > >=
-    Unary,   // - (arithmetic negation)
-    Not,
-    Concat,
-    Table,
-    Function,
-    And,
-    Or,
-    None, // no operand at all: the tail of a comparison used as a value
-}
-
-/// A node of an expression. `line` is the line of the instruction that
-/// materialised the node, which the compiler files under the token consumed
-/// right after the node: a leaf or an index carries the line its last token
-/// (or the delimiter behind it) is on, an operator node the line of the last
-/// token of its right operand. Zero when no instruction stands for the node.
-#[derive(Debug, Clone)]
-struct Expr {
-    kind: ExprKind,
-    text: String, // name, string value or operator
-    number: f64,
-    kids: Vec<Expr>, // operands, arguments or items
-    multret: bool,   // a call that hands on all of its results
-    line: i32,
-}
-
-impl Default for Expr {
-    fn default() -> Self {
-        Self::make(ExprKind::Nil, "")
-    }
-}
-
-impl Expr {
-    fn make(kind: ExprKind, text: impl Into<String>) -> Self {
-        Self {
-            kind,
-            text: text.into(),
-            number: 0.0,
-            kids: Vec::new(),
-            multret: false,
-            line: 0,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StmtKind {
-    Call,
-    Assign,
-    Local,
-    Return,
-    If,
-    While,
-    Repeat,
-    ForNum,
-    ForGen,
-    Break,
-}
-
-#[derive(Debug, Clone)]
-struct Stmt {
-    kind: StmtKind,
-    line: i32,              // line of the first instruction
-    last_line: i32,         // line of the instruction that ends it (its last token)
-    targets: Vec<Expr>,     // Assign
-    names: Vec<String>,     // Local, ForNum (the loop variable)
-    values: Vec<Expr>,      // Call, Assign, Local, Return, ForNum
-    conds: Vec<Expr>,       // If (one per branch), While, Repeat
-    cond_lines: Vec<i32>,   // If: line of each condition
-    blocks: Vec<Vec<Stmt>>, // If: one per branch plus the else part
-    /// If: for each branch, the line of the jump that closes it (the token
-    /// consumed last before `else` or `elseif` gave it that line); 0 for a
-    /// branch nothing jumps out of.
-    close_lines: Vec<i32>,
-    has_else: bool,
-}
-
-impl Stmt {
-    fn new(kind: StmtKind, line: i32) -> Self {
-        Self {
-            kind,
-            line,
-            last_line: line,
-            targets: Vec::new(),
-            names: Vec::new(),
-            values: Vec::new(),
-            conds: Vec::new(),
-            cond_lines: Vec::new(),
-            blocks: Vec::new(),
-            close_lines: Vec::new(),
-            has_else: false,
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // text of the leaves
@@ -231,88 +127,6 @@ fn priority_of(e: &Expr) -> i32 {
 // ---------------------------------------------------------------------------
 // text laid out on lines
 // ---------------------------------------------------------------------------
-
-/// Tokens placed on absolute lines. A token asked for a line beyond the
-/// current one starts that line; any other token continues the current line.
-/// Only the lines that hold text are kept, the blank ones between them come
-/// back in `text()`.
-#[derive(Debug)]
-struct Writer {
-    lines: Vec<(i32, String)>, // line number and text, ascending
-    current: i32,
-    fresh: bool,
-    glue: bool,
-}
-
-impl Default for Writer {
-    fn default() -> Self {
-        Self {
-            lines: Vec::new(),
-            current: 0,
-            fresh: true,
-            glue: false,
-        }
-    }
-}
-
-impl Writer {
-    /// Makes sure the next token starts no earlier than `line`.
-    fn advance(&mut self, line: i32) {
-        if self.lines.is_empty() {
-            self.current = line.max(1);
-            self.lines.push((self.current, String::new()));
-            self.fresh = true;
-        } else if line > self.current {
-            self.lines.push((line, String::new()));
-            self.current = line;
-            self.fresh = true;
-        }
-    }
-
-    fn put(&mut self, text: &str, line: i32, depth: i32) {
-        self.advance(line);
-        let target = &mut self.lines.last_mut().expect("advanced to a line").1;
-        if self.fresh {
-            target.push_str(&" ".repeat((depth * 4) as usize));
-        } else if !self.glue && !closes(text) {
-            target.push(' ');
-        }
-        target.push_str(text);
-        self.fresh = false;
-        self.glue = opens(text);
-    }
-
-    /// No space in front of the next token.
-    fn glue(&mut self) {
-        self.glue = true;
-    }
-
-    fn current(&self) -> i32 {
-        self.current
-    }
-
-    fn text(&self) -> String {
-        let mut out = String::new();
-        let mut next = 1;
-        for (number, line) in &self.lines {
-            for _ in 0..(number - next) {
-                out.push('\n');
-            }
-            out.push_str(line);
-            out.push('\n');
-            next = number + 1;
-        }
-        out
-    }
-}
-
-fn opens(t: &str) -> bool {
-    matches!(t, "(" | "[" | "{" | ".")
-}
-
-fn closes(t: &str) -> bool {
-    matches!(t, ")" | "]" | "}" | "," | "." | ";")
-}
 
 // ---------------------------------------------------------------------------
 // the decompiler

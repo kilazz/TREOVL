@@ -132,7 +132,7 @@ pub(crate) fn draw_menu_bar(
             }
             menu.end();
         }
-        // Right-aligned project summary, as in the Slint screenshot.
+        // Right-aligned project summary, as in the reference layout.
         let info = if let Some(p) = project {
             format!("Project: {}   items: {}", p.display(), item_count)
         } else {

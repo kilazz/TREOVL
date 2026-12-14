@@ -10,3 +10,5 @@ bin/HlslDecompiler/nunit*.dll
 bin/ffmpeg/
 # Generated when Cargo builds the patched vendored crate as a path dependency
 /vendor/dear-imgui-wgpu/Cargo.lock
+# Local path to the game installation used by optional integration tests
+/.treovl-test-game

@@ -13,8 +13,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Shipped-game integration tests are opt-in: `cargo test --workspace --features shipped-tests`
-(the default `cargo test --workspace` runs only the fast embedded-data checks). They read
-the installation from `TREOVL_TEST_GAME`, default `E:/Games/SteamLibrary/steamapps/common/Overlord`.
+(the default `cargo test --workspace` runs only the fast embedded-data checks). Point them
+at your installation with `TREOVL_TEST_GAME`, or put the path in a gitignored
+`.treovl-test-game` file at the workspace root; without either, the game-data tests skip.
+`TREOVL_DATA_DIR` overrides embedded JSON tables for a run and reports each override once
+on stderr.
 
 CI: `.github/workflows/ci.yml` runs `fmt`, `clippy -D warnings`, the fast test suite and a
 release build on every push and pull request.

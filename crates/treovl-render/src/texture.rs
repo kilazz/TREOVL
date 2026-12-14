@@ -1,4 +1,4 @@
-/// Owned RGBA framebuffer returned by the renderer (Slint-free).
+/// Owned RGBA framebuffer returned by the renderer (backend-agnostic).
 #[derive(Clone, Debug)]
 pub struct RgbaBuffer {
     pub width: u32,

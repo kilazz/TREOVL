@@ -59,7 +59,7 @@ pub use world::{dta, environment, map, terrain, terrain_palette};
 // 4. `processors/`  - add the processor that writes the asset into `edit/`.
 // 5. `gui/worker/inspectors.rs` - add the inspector that shows the edited JSON.
 //
-// The numeric kind id is what the Slint UI uses to pick an inspector, so it has to
+// The numeric kind id is what the UI uses to pick an inspector, so it has to
 // stay stable once shipped.
 
 // Chunk/typed container helpers live in `treovl-base` so `treovl-facefx` can

@@ -134,7 +134,7 @@ pub(crate) struct UiContext<'a> {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_ui<'a>(ui: &Ui, ctx: &mut UiContext<'a>) {
-    // Slint-style workspace: one full-window surface with a top menu bar,
+    // Dock-style workspace: one full-window surface with a top menu bar,
     // three workspace tabs, a colored Toolbox and a three-column editor area.
     draw_menu_bar(
         ui,
@@ -366,7 +366,7 @@ pub(crate) fn fix_mojibake(s: &str) -> String {
     }
 }
 
-/// Bold text helper using the Consolas Bold font from the Slint theme.
+/// Bold text helper using the Consolas Bold font from the theme.
 pub(crate) fn bold_text(ui: &Ui, font: Option<dear_imgui_rs::FontId>, color: [f32; 4], text: &str) {
     let _f = font.map(|f| ui.push_font(f));
     ui.text_colored(color, text);
@@ -512,7 +512,7 @@ pub(crate) fn wide_button<T: AsRef<str>>(ui: &Ui, label: T) -> bool {
     ui.button_with_size(label, [width, 22.0])
 }
 
-/// Colored button helper matching the Slint toolbox/action rows.
+/// Colored button helper matching the toolbox/action rows.
 pub(crate) fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     let _c = ui.push_style_color(dear_imgui_rs::StyleColor::Button, color);
     let _h = ui.push_style_color(
@@ -528,7 +528,7 @@ pub(crate) fn accent_button(ui: &Ui, label: &str, color: [f32; 4]) -> bool {
     ui.button_with_size(label, [w, 24.0])
 }
 
-/// Draggable splitter matching Slint's `SplitterBar` component:
+/// Draggable splitter matching a classic `SplitterBar` component:
 /// 8px wide strip with a 2x24px grip (#808080), hover #3e3e42.
 /// Uses an invisible button only for hit-testing; the visuals are drawn
 /// directly with the window draw list so it looks like a real divider.

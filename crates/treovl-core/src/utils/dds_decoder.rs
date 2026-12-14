@@ -54,7 +54,7 @@ pub fn decode_to_rgba(width: u32, height: u32, format: TextureFormat, data: &[u8
 
     if format == TextureFormat::UncompressedRGBA {
         // Direct3D 9 and TGA store 32-bit uncompressed pixels in BGRA order.
-        // Slint's Rgba8Pixel expects RGBA order. Swap Blue and Red.
+        // The viewport expects RGBA order. Swap Blue and Red.
         let mut rgba = vec![0u8; expected_len];
         let pixel_count = (width * height) as usize;
 
