@@ -1,0 +1,652 @@
+use super::*;
+
+impl App {
+    /// Unpack every RPK referenced by an OMP into `out_root` and index its
+    /// chunks by both chunk index and hex id for mesh resolution.
+    pub(crate) fn unpack_deps_into(
+        &mut self,
+        omp_path: &std::path::Path,
+        out_root: &std::path::Path,
+    ) {
+        use treovl_core::engine::assets::world::map::parse_omp_dependencies;
+        use treovl_core::engine::container::identity::IdentityMap;
+        use treovl_core::engine::container::project::unpack_archive_with_options;
+        let Ok(bytes) = std::fs::read(omp_path) else {
+            self.log("[!] Cannot read level file");
+            return;
+        };
+        let deps = parse_omp_dependencies(&bytes);
+        let parent = omp_path.parent().unwrap_or(std::path::Path::new("."));
+        let grandparent = parent.parent().unwrap_or(parent);
+        // The map sits under <game>/Maps/<domain>/..., so the game root is the
+        // first ancestor that holds the packed Resources or the unpacked
+        // Extract, not simply the grandparent of the map.
+        let game_root = omp_path
+            .ancestors()
+            .find(|dir| dir.join("Resources").is_dir() || dir.join("Extract").is_dir())
+            .map(|dir| dir.to_path_buf())
+            .unwrap_or_else(|| grandparent.to_path_buf());
+        let whole_game = game_root.join("Extract");
+        let _ = std::fs::create_dir_all(out_root);
+        crate::actions::level_ops::level_log(&format!("DEPS {}", deps.len()));
+        let mut unpacked = 0usize;
+        let mut reused = 0usize;
+        let mut index_roots: Vec<PathBuf> = Vec::new();
+        for dep in &deps {
+            // OMP dependency names carry an .rpk suffix, but the shipped
+            // archives are .prp (with .psp/.omp used in other packages).
+            let stem = std::path::Path::new(&dep.rpk_filename)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| dep.rpk_filename.clone());
+            let names = [
+                dep.rpk_filename.as_str(),
+                &format!("{stem}.prp"),
+                &format!("{stem}.psp"),
+                &format!("{stem}.omp"),
+            ];
+            let dirs = [
+                parent.to_path_buf(),
+                grandparent.to_path_buf(),
+                game_root.join("Resources"),
+                whole_game.clone(),
+                self.project_dir.clone().unwrap_or_default(),
+            ];
+            let source = names
+                .iter()
+                .flat_map(|name| dirs.iter().map(move |dir| dir.join(name)))
+                .find(|path| path.is_file());
+
+            let cached = out_root.join(&stem);
+            let shipped = whole_game.join(&stem);
+            if cached.join("named_map.json").is_file() {
+                index_roots.push(cached);
+                continue;
+            }
+            if shipped.join("named_map.json").is_file() {
+                index_roots.push(shipped);
+                reused += 1;
+                continue;
+            }
+            let Some(source) = source else {
+                self.log(format!("[!] Missing package: {}", dep.rpk_filename));
+                crate::actions::level_ops::level_log(&format!("MISSING {}", dep.rpk_filename));
+                continue;
+            };
+            match unpack_archive_with_options(&source, &cached, None, false) {
+                Ok(_) => {
+                    unpacked += 1;
+                    index_roots.push(cached);
+                }
+                Err(e) => self.log(format!("[!] Unpack {} failed: {e}", dep.rpk_filename)),
+            }
+        }
+        self.level_chunk_index.clear();
+        for dir in index_roots {
+            if let Ok(identity) = IdentityMap::load(&dir) {
+                for asset in identity.entries.values() {
+                    let Some(chunk) = asset.get("chunk").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+                    if let Some((index, id)) = chunk_numbers(chunk) {
+                        let leaf = asset
+                            .get("leaf_path")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default();
+                        let path =
+                            treovl_core::engine::container::baseline::chunk_path(&dir, chunk, leaf);
+                        self.level_chunk_index.insert(index, path.clone());
+                        self.level_chunk_index.insert(id, path);
+                    }
+                }
+            }
+        }
+        crate::actions::level_ops::level_log(&format!(
+            "DEP_INDEX unpacked={unpacked} reused={reused} chunks={}",
+            self.level_chunk_index.len()
+        ));
+        self.log(format!(
+            "[+] Level dependencies: {unpacked} unpacked, {reused} reused of {} packages, {} chunks indexed",
+            deps.len(),
+            self.level_chunk_index.len()
+        ));
+    }
+
+    fn apply_cutscene_op(&mut self, op: crate::state::CutsceneOp) {
+        use treovl_core::engine::assets::world::map as m;
+        let Some(path) = self.loaded_level.clone() else {
+            self.log("[!] Load an .omp first");
+            return;
+        };
+        let data = match std::fs::read(&path) {
+            Ok(data) => data,
+            Err(error) => {
+                self.log(format!("[!] read OMP failed: {error}"));
+                return;
+            }
+        };
+        let item120 = match m::extract_master_item(&data, 120) {
+            Ok(item) => item,
+            Err(error) => {
+                self.log(format!("[!] no cutscene item 120: {error}"));
+                return;
+            }
+        };
+        let mut bodies = m::raw_bodies_in_item120(&item120);
+        let result = (|| -> anyhow::Result<()> {
+            match op {
+                crate::state::CutsceneOp::AddBody { name } => {
+                    let name = treovl_core::engine::format::write_length_prefixed_string(&name);
+                    let body = treovl_core::engine::assets::build_typed_container(
+                        0x0046_0653,
+                        &[(12, name)],
+                    );
+                    bodies = m::add_body(&bodies, &body);
+                }
+                crate::state::CutsceneOp::RemoveBody { body } => {
+                    bodies = m::remove_body(&bodies, body)?
+                }
+                crate::state::CutsceneOp::RenameBody { body, name } => {
+                    let target = bodies
+                        .get_mut(body)
+                        .ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::rename_body(target, &name)?;
+                }
+                crate::state::CutsceneOp::SetCamera { body, camera_id } => {
+                    let target = bodies
+                        .get_mut(body)
+                        .ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::set_body_camera(target, camera_id)?;
+                }
+                crate::state::CutsceneOp::AddTrack { body, title } => {
+                    let title = treovl_core::engine::format::write_length_prefixed_string(&title);
+                    let track = treovl_core::engine::assets::build_typed_container(
+                        0x0046_0654,
+                        &[(20, title)],
+                    );
+                    let target = bodies
+                        .get_mut(body)
+                        .ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::add_track(target, &track)?;
+                }
+                crate::state::CutsceneOp::RemoveTrack { body, track } => {
+                    let target = bodies
+                        .get_mut(body)
+                        .ok_or_else(|| anyhow::anyhow!("no body"))?;
+                    *target = m::remove_track(target, track)?;
+                }
+                crate::state::CutsceneOp::AddEvent {
+                    body,
+                    track,
+                    time,
+                    order,
+                } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        let mut event = m::RawEvent::end_point(time);
+                        if let Some(order) = order {
+                            event = event.with_order(order)?;
+                        }
+                        m::add_raw_event(track_bytes, &event)
+                    })?;
+                }
+                crate::state::CutsceneOp::RemoveEvent { body, track, event } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        m::remove_raw_event(track_bytes, event)
+                    })?;
+                }
+                crate::state::CutsceneOp::SetEventTime {
+                    body,
+                    track,
+                    event,
+                    time,
+                } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        let mut events = m::raw_events_in_track(track_bytes);
+                        let raw = events
+                            .get_mut(event)
+                            .ok_or_else(|| anyhow::anyhow!("no event"))?
+                            .clone();
+                        let (class, mut fields) =
+                            treovl_core::engine::assets::parse_typed_container(&raw.bytes)?;
+                        fields.retain(|(id, _)| *id != 20);
+                        fields.push((20, time.to_le_bytes().to_vec()));
+                        events[event] = m::RawEvent {
+                            class,
+                            bytes: treovl_core::engine::assets::build_typed_container(
+                                class, &fields,
+                            ),
+                        };
+                        m::rebuild_track_events(track_bytes, &events)
+                    })?;
+                }
+                crate::state::CutsceneOp::SetEventOrder {
+                    body,
+                    track,
+                    event,
+                    order,
+                } => {
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        m::set_event_order(track_bytes, event, order)
+                    })?;
+                }
+                crate::state::CutsceneOp::SetScript {
+                    body,
+                    track,
+                    event,
+                    source,
+                } => {
+                    // Recompile Lua 5.0.3 source to bytecode with the built-in compiler.
+                    let bytecode = treovl_lua::compile(&source, treovl_lua::Numerals::Game)
+                        .map_err(|error| anyhow::anyhow!("Lua compile failed: {error}"))?;
+                    edit_omp_track(&mut bodies, body, track, |track_bytes| {
+                        m::set_cutscene_script(track_bytes, event, &source, &bytecode)
+                    })?;
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.log(format!("[!] cutscene edit failed: {error}"));
+            return;
+        }
+        let item120 = m::rebuild_item120_preserving(&item120, &bodies);
+        match m::pack_omp_with_item120(&data, &item120) {
+            Ok(patched) => match std::fs::write(&path, &patched) {
+                Ok(()) => {
+                    // Snapshot the pre-edit OMP bytes for Undo.
+                    self.cutscene_editor.undo_stack.push(data.clone());
+                    self.cutscene_editor.redo_stack.clear();
+                    // Refresh the displayed logic from the bytes just saved.
+                    self.level_logic = Some(crate::state::LevelLogic {
+                        cutscenes: m::extract_all_cutscenes(&patched),
+                        quests: m::extract_quest_logic(&patched),
+                        cameras: m::parse_map_cameras(&patched),
+                    });
+                    self.log(format!("[+] Cutscene saved: {}", path.display()));
+                }
+                Err(error) => self.log(format!("[!] write OMP failed: {error}")),
+            },
+            Err(error) => self.log(format!("[!] rebuild OMP failed: {error}")),
+        }
+    }
+
+    fn undo_cutscene(&mut self) {
+        use treovl_core::engine::assets::world::map as m;
+        let Some(path) = self.loaded_level.clone() else {
+            self.log("[!] Load an .omp first");
+            return;
+        };
+        if let Some(prev) = self.cutscene_editor.undo_stack.pop() {
+            if let Ok(current) = std::fs::read(&path) {
+                self.cutscene_editor.redo_stack.push(current);
+            }
+            match std::fs::write(&path, &prev) {
+                Ok(()) => {
+                    if let Ok(data) = std::fs::read(&path) {
+                        if let Ok(item120) = m::extract_master_item(&data, 120) {
+                            let _ = item120;
+                        }
+                        self.level_logic = Some(crate::state::LevelLogic {
+                            cutscenes: m::extract_all_cutscenes(&data),
+                            quests: m::extract_quest_logic(&data),
+                            cameras: m::parse_map_cameras(&data),
+                        });
+                    }
+                    self.log(format!("[+] Undo cutscene edit in {}", path.display()));
+                }
+                Err(e) => self.log(format!("[!] Undo failed: {e}")),
+            }
+        } else {
+            self.log("[!] Nothing to undo".to_string());
+        }
+    }
+
+    fn redo_cutscene(&mut self) {
+        use treovl_core::engine::assets::world::map as m;
+        let Some(path) = self.loaded_level.clone() else {
+            self.log("[!] Load an .omp first");
+            return;
+        };
+        if let Some(next) = self.cutscene_editor.redo_stack.pop() {
+            if let Ok(current) = std::fs::read(&path) {
+                self.cutscene_editor.undo_stack.push(current);
+            }
+            match std::fs::write(&path, &next) {
+                Ok(()) => {
+                    if let Ok(data) = std::fs::read(&path) {
+                        self.level_logic = Some(crate::state::LevelLogic {
+                            cutscenes: m::extract_all_cutscenes(&data),
+                            quests: m::extract_quest_logic(&data),
+                            cameras: m::parse_map_cameras(&data),
+                        });
+                    }
+                    self.log(format!("[+] Redo cutscene edit in {}", path.display()));
+                }
+                Err(e) => self.log(format!("[!] Redo failed: {e}")),
+            }
+        } else {
+            self.log("[!] Nothing to redo".to_string());
+        }
+    }
+
+    pub(crate) fn perform_action(&mut self, action: GuiAction) {
+        use treovl_core::engine::container::authoring::{add_container, add_leaf};
+        use treovl_core::engine::container::sync::clean_rebuild_project;
+
+        match action {
+            GuiAction::OpenAssetsFolder => {
+                if let Some(dir) = crate::dialogs::pick_folder() {
+                    self.open_project(dir);
+                }
+            }
+            GuiAction::CleanRebuild => {
+                let Some(dir) = self.project_dir.clone() else {
+                    self.log("[!] No project loaded");
+                    return;
+                };
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.worker_rx = Some(rx);
+                self.is_busy = true;
+                self.progress_value = 0.0;
+                self.progress_label = "Clean rebuild".into();
+                std::thread::spawn(move || {
+                    let _ = tx.send(WorkerMsg::Progress(0.25, "Restoring chunks".into()));
+                    match clean_rebuild_project(&dir) {
+                        Ok(n) => {
+                            let _ = tx.send(WorkerMsg::Done(format!(
+                                "[+] Clean rebuild: {n} chunks restored"
+                            )));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(WorkerMsg::Error(format!("Clean rebuild failed: {e}")));
+                        }
+                    }
+                });
+            }
+            GuiAction::MassUnpack => {
+                let Some(src) = crate::dialogs::pick_folder() else {
+                    return;
+                };
+                // The destination follows the installation layout: picking the
+                // game root or Resources unpacks into <game>/Extract.
+                let dst = treovl_core::engine::container::project::default_mass_unpack_dir(&src);
+                self.log(format!(
+                    "[*] Mass unpack {} -> {}",
+                    src.display(),
+                    dst.display()
+                ));
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.worker_rx = Some(rx);
+                self.is_busy = true;
+                self.progress_value = 0.0;
+                self.progress_label = "Mass unpack".into();
+                let log_path = crate::logs::mass_unpack_log_file();
+                if let Err(e) = std::thread::Builder::new()
+                    .name("treovl-mass-unpack".into())
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn(move || {
+                        let progress = |value: f32, label: &str| {
+                            let _ = tx.send(WorkerMsg::Progress(value, label.to_string()));
+                        };
+                        match treovl_core::engine::project::mass_unpack(
+                            &src, &dst, Some(&progress), Some(&log_path),
+                        ) {
+                            Ok(summary) => {
+                                let _ = tx.send(WorkerMsg::Done(format!(
+                                    "[+] Mass unpack: {} unpacked, {} skipped, {} failed, {} chunks; log {}",
+                                    summary.unpacked, summary.skipped, summary.failed, summary.chunks,
+                                    log_path.display()
+                                )));
+                            }
+                            Err(error) => {
+                                let _ = tx.send(WorkerMsg::Error(format!(
+                                    "[!] Mass unpack failed: {error:#}; log {}",
+                                    log_path.display()
+                                )));
+                                let _ = tx.send(WorkerMsg::Done("Mass unpack stopped".into()));
+                            }
+                        }
+                    })
+                {
+                    self.log(format!("[!] Cannot start mass unpack: {e}"));
+                    self.is_busy = false;
+                    self.worker_rx = None;
+                }
+            }
+            GuiAction::AddLeaf { parent, id } => {
+                let Some(dir) = self.project_dir.clone() else {
+                    self.log("[!] No project loaded");
+                    return;
+                };
+                let Some(src) = rfd::FileDialog::new()
+                    .add_filter("Raw chunk", &["bin"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                match add_leaf(&dir, &src, &parent, id) {
+                    Ok(node) => {
+                        self.log(format!("[+] Added leaf {node} from {}", src.display()));
+                        self.refresh_after_edit();
+                    }
+                    Err(e) => self.log(format!("[!] Add leaf failed: {e}")),
+                }
+            }
+            GuiAction::AddContainer { parent, id } => {
+                let Some(dir) = self.project_dir.clone() else {
+                    self.log("[!] No project loaded");
+                    return;
+                };
+                match add_container(&dir, &parent, id) {
+                    Ok(node) => {
+                        self.log(format!("[+] Added container {node}"));
+                        self.refresh_after_edit();
+                    }
+                    Err(e) => self.log(format!("[!] Add container failed: {e}")),
+                }
+            }
+            GuiAction::GenerateFaceFxDumps => self.generate_facefx_dumps(),
+            GuiAction::CreatePatch => self.create_patch(),
+            GuiAction::ApplyPatch => self.apply_patch(),
+            GuiAction::ApplyMod { id } => self.apply_mod(id),
+            GuiAction::ApplyProfile => self.apply_profile(),
+            GuiAction::RevertMod { id } => self.revert_mod(id),
+            GuiAction::PackageMod => self.package_mod(),
+            GuiAction::InstallModPackage => self.install_mod_package(),
+            GuiAction::Convert { tab, idx } => self.perform_convert(tab, idx),
+            GuiAction::ExportImage => self.export_texture_image(),
+            GuiAction::ReplaceImage => self.replace_texture_image(),
+            GuiAction::ValidateChunk => self.validate_selected_chunk(),
+            GuiAction::DumpTagTree => self.dump_selected_tag_tree(),
+            GuiAction::ResetVanilla => self.reset_selected_to_vanilla(),
+            GuiAction::LoadFaceFx { index, name, json } => {
+                self.viewport.facefx_anim = index;
+                match self.scene.as_mut() {
+                    Some(s) => match s.load_face_animation(json.as_bytes(), true) {
+                        Ok(_) => self.log(format!("[+] Playing FaceFX clip {index}: {name}")),
+                        Err(e) => self.log(format!("[!] FaceFX clip load failed: {e}")),
+                    },
+                    None => self.log(format!("[+] Selected FaceFX clip {index}: {name}")),
+                }
+            }
+            GuiAction::LoadHdri(path) => match std::fs::read(&path) {
+                Ok(bytes) => match self.scene.as_mut() {
+                    Some(s) => match s.load_hdri(&bytes) {
+                        Ok(info) => self.log(format!("[+] {info}: {}", path.display())),
+                        Err(e) => self.log(format!("[!] HDRI failed: {e}")),
+                    },
+                    None => self.log("[!] No scene"),
+                },
+                Err(e) => self.log(format!("[!] Cannot read HDRI: {e}")),
+            },
+            GuiAction::SelectEntity(index) => {
+                if index < self.entities.len() {
+                    self.active_entity = Some(index);
+                }
+            }
+            GuiAction::DisassembleShader { file } => {
+                let result = (|| -> anyhow::Result<()> {
+                    let tokens = std::fs::read(&file)?;
+                    let listing = treovl_core::engine::assets::shader::disassemble(&tokens)?;
+                    let out = file.with_extension("asm");
+                    std::fs::write(&out, listing.text())?;
+                    self.log(format!("[+] disassembled -> {}", out.display()));
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    self.log(format!("[!] disassemble failed: {error}"));
+                }
+            }
+            GuiAction::RewriteCell {
+                file,
+                row,
+                column,
+                text,
+            } => {
+                let saved = (|| -> anyhow::Result<()> {
+                    let xml = std::fs::read_to_string(&file)?;
+                    let rewritten =
+                        treovl_core::engine::assets::logic::spreadsheet_edit::rewrite_cell(
+                            &xml,
+                            treovl_core::engine::assets::logic::spreadsheet_edit::CellPosition {
+                                row,
+                                column,
+                            },
+                            &text,
+                        )?;
+                    std::fs::write(&file, rewritten.xml)?;
+                    Ok(())
+                })();
+                match saved {
+                    Ok(()) => self.log(format!(
+                        "[+] rewrote cell ({row},{column}) in {}",
+                        file.display()
+                    )),
+                    Err(error) => self.log(format!("[!] rewriteCell failed: {error}")),
+                }
+            }
+            GuiAction::CutsceneOp(op) => self.apply_cutscene_op(op),
+            GuiAction::UndoCutscene => self.undo_cutscene(),
+            GuiAction::RedoCutscene => self.redo_cutscene(),
+
+            GuiAction::LoadCubemap(path) => match std::fs::read(&path) {
+                Ok(bytes) => match self.scene.as_mut() {
+                    Some(s) => match s.load_cubemap(&bytes) {
+                        Ok(info) => self.log(format!("[+] {info}: {}", path.display())),
+                        Err(e) => self.log(format!("[!] Cubemap failed: {e}")),
+                    },
+                    None => self.log("[!] No scene"),
+                },
+                Err(e) => self.log(format!("[!] Cannot read cubemap: {e}")),
+            },
+            GuiAction::LoadDemoHdri => {
+                const DEMO: &[u8] =
+                    include_bytes!("../../../../crates/treovl-render/shaders/hdri/studio_sky.hdr");
+                if let Some(s) = self.scene.as_mut() {
+                    match s.load_hdri(DEMO) {
+                        Ok(info) => self.log(format!("[+] {info} (demo studio sky)")),
+                        Err(e) => self.log(format!("[!] Demo HDRI failed: {e}")),
+                    }
+                }
+            }
+            GuiAction::ClearHdri => {
+                if let Some(s) = self.scene.as_mut() {
+                    s.clear_hdri();
+                    self.log("[*] HDRI cleared");
+                }
+            }
+            GuiAction::SetFontScale(scale) => {
+                self.imgui.style_mut().set_font_scale_main(scale);
+            }
+            GuiAction::NlaLoadClip { .. }
+            | GuiAction::NlaSetWeight { .. }
+            | GuiAction::NlaSetBlend { .. }
+            | GuiAction::NlaToggleMute(..)
+            | GuiAction::NlaToggleSolo(..)
+            | GuiAction::NlaToggleLoop(..)
+            | GuiAction::NlaSetOffset { .. }
+            | GuiAction::NlaSetScale { .. }
+            | GuiAction::NlaSetFade { .. }
+            | GuiAction::NlaAddTrack
+            | GuiAction::NlaRemoveTrack(..)
+            | GuiAction::TogglePlay
+            | GuiAction::SetTime(..)
+            | GuiAction::NlaSetInfluenceKey { .. }
+            | GuiAction::NlaAddInfluenceKey { .. }
+            | GuiAction::NlaRemoveInfluenceKey { .. }
+            | GuiAction::NlaClearInfluenceKeys(..) => self.handle_nla_action(action),
+            GuiAction::CharacterAddPart
+            | GuiAction::CharacterRemovePart(..)
+            | GuiAction::CharacterMovePart { .. }
+            | GuiAction::CharacterSetPartEnabled { .. }
+            | GuiAction::CharacterSetPartRig { .. }
+            | GuiAction::CharacterAutoAssemble
+            | GuiAction::CharacterClear
+            | GuiAction::CharacterSavePreset { .. }
+            | GuiAction::CharacterLoadPreset { .. } => self.handle_character_action(action),
+            GuiAction::UpdateTransform => {
+                if let Some(i) = self.active_entity {
+                    let name = self
+                        .entities
+                        .get(i)
+                        .map(|e| e.name.clone())
+                        .unwrap_or_default();
+                    if let Some(e) = self.entities.get_mut(i) {
+                        e.transform = self.transform;
+                    }
+                    self.log(format!("[+] Transform applied to {name}"));
+                } else {
+                    self.log("[*] Transform stored as default scene transform");
+                }
+            }
+            GuiAction::ScanAssetLibrary { .. }
+            | GuiAction::ScanAssetPacks { .. }
+            | GuiAction::VerifyExtract { .. }
+            | GuiAction::ScanUnpackedFolder { .. }
+            | GuiAction::ScanEffects { .. }
+            | GuiAction::LoadEffects { .. }
+            | GuiAction::SaveEffect { .. }
+            | GuiAction::EditEffect { .. }
+            | GuiAction::EditAction { .. }
+            | GuiAction::EditActionOp { .. }
+            | GuiAction::UndoEffects
+            | GuiAction::RedoEffects
+            | GuiAction::SetQuestField { .. }
+            | GuiAction::SaveQuestSpf { .. }
+            | GuiAction::ExtractVoiceSamples { .. } => self.handle_library_action(action),
+            GuiAction::LoadLevel { .. }
+            | GuiAction::UnpackLevelDependencies { .. }
+            | GuiAction::ApplyMapState { .. }
+            | GuiAction::SetStagePieces { .. }
+            | GuiAction::LookThroughCamera { .. }
+            | GuiAction::MoveLevelPart { .. }
+            | GuiAction::RotateLevelPart { .. }
+            | GuiAction::ClearLevel => self.handle_level_action(action),
+            GuiAction::LoadCollision { .. }
+            | GuiAction::ToggleCollision
+            | GuiAction::ClearCollision => self.handle_collision_action(action),
+            GuiAction::SelectRig(index) => {
+                self.rig_cache.selected = index;
+                self.rig_dirty = true;
+                if let Some(rig) = self.rig_cache.rigs.get(index) {
+                    self.log(format!(
+                        "[+] Selected rig '{}' ({} bones)",
+                        rig.name,
+                        rig.bones.len()
+                    ));
+                }
+            }
+            GuiAction::LoadAnim(path) => {
+                let json = path.extension().and_then(|e| e.to_str()) == Some("json");
+                if let Ok(bytes) = std::fs::read(&path)
+                    && let Some(s) = self.scene.as_mut()
+                {
+                    match s.load_animation(&bytes, json) {
+                        Ok(name) => self.log(format!("[+] Loaded animation: {name}")),
+                        Err(e) => self.log(format!("[!] Animation load failed: {e}")),
+                    }
+                }
+            }
+        }
+    }
+}
