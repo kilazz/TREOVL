@@ -4,6 +4,7 @@
 //! see `vendor/lua50/COPYRIGHT`). The small shim and the game-format dump
 //! follow TowerHeart's MIT-licensed `src/formats/script/src/compile.cpp`.
 
+use std::cell::Cell;
 use std::ffi::{CString, c_char, c_int};
 use std::fmt;
 use std::sync::{Mutex, MutexGuard};
@@ -21,11 +22,26 @@ unsafe extern "C" {
     fn free(ptr: *mut core::ffi::c_void);
 }
 
-/// Read by `llex.c` on every numeral; set by `th_lua_compile`.
-///
-/// Ported from the C shim `th_lua_float_numerals`; symbol name unchanged.
+// Numeral mode for the C Lua compiler, stored per thread.
+// `th_lua_compile` sets it through `th_lua_set_float_numerals` and the Lua
+// lexer reads it through `th_lua_get_float_numerals` (see
+// `vendor/lua_game_config.h`). Thread-local state replaces the old exported
+// mutable global, so concurrent compiles cannot observe each other's mode.
+thread_local! {
+    static FLOAT_NUMERALS: Cell<c_int> = const { Cell::new(1) };
+}
+
+/// Called by `th_lua_compile` before Lua parsing starts.
 #[unsafe(no_mangle)]
-pub static mut th_lua_float_numerals: c_int = 1;
+pub extern "C" fn th_lua_set_float_numerals(value: c_int) {
+    FLOAT_NUMERALS.with(|cell| cell.set(value));
+}
+
+/// Called by `th_lua_str2number` for every numeral.
+#[unsafe(no_mangle)]
+pub extern "C" fn th_lua_get_float_numerals() -> c_int {
+    FLOAT_NUMERALS.with(|cell| cell.get())
+}
 
 /// Free a C-allocated output buffer returned by `th_lua_compile`.
 ///
@@ -232,5 +248,32 @@ mod tests {
         assert!(compile("local s = \"caf\u{e9}\"", Numerals::Game).is_ok());
         let err = compile("local s = \"\u{0400}\"", Numerals::Game).unwrap_err();
         assert_eq!(err.line, 1);
+    }
+
+    #[test]
+    fn concurrent_compiles_keep_their_own_numeral_mode() {
+        let source = "local x = 0.2 local id = 574619671";
+        let expected_game = compile(source, Numerals::Game).unwrap();
+        let expected_double = compile(source, Numerals::Double).unwrap();
+
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let mode = if i % 2 == 0 {
+                    Numerals::Game
+                } else {
+                    Numerals::Double
+                };
+                std::thread::spawn(move || compile(source, mode).unwrap())
+            })
+            .collect();
+        for (i, handle) in handles.into_iter().enumerate() {
+            let expected = if i % 2 == 0 {
+                &expected_game
+            } else {
+                &expected_double
+            };
+            let result = handle.join().unwrap();
+            assert_eq!(&result, expected, "numeral mode leaked between threads");
+        }
     }
 }

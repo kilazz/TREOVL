@@ -1,6 +1,5 @@
 /target
 /other
-Cargo.lock
 TREOVL.log
 imgui.ini
 __pycache__/
@@ -9,3 +8,5 @@ bin/HlslDecompiler/*.pdb
 bin/HlslDecompiler/nunit*.dll
 # Optional ffmpeg sidecar for Bink 1 decoding (~660 MB); install your own here
 bin/ffmpeg/
+# Generated when Cargo builds the patched vendored crate as a path dependency
+/vendor/dear-imgui-wgpu/Cargo.lock

@@ -2,8 +2,9 @@
 //!
 //! It speaks the classic JSON-RPC lines: initialize / ping / tools/list /
 //! tools/call. Every tool runs one of TREOVL's own commands as a child process
-//! and returns its stdout as text. Paths are fenced to the game root and the
-//! folders given on the command line.
+//! and returns its stdout as text. All tools are read-only: no MCP tool writes
+//! to disk. Paths are fenced to the game root and the folders given on the
+//! command line, and the canonical path is passed to the child process.
 
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
@@ -56,13 +57,6 @@ static TOOLS: &[Tool] = &[
         path_argument: true,
     },
     Tool {
-        name: "rewrite_cell",
-        description: "Rewrite one cell of a SpreadsheetML workbook, byte-exact for the rest.",
-        command: "rewrite-cell",
-        argument: None,
-        path_argument: false,
-    },
-    Tool {
         name: "list_commands",
         description: "List every TREOVL CLI command.",
         command: "--help",
@@ -95,51 +89,39 @@ impl Server {
         Ok(Self { roots })
     }
 
-    fn allows(&self, path: &str) -> bool {
-        if path.contains(';') {
-            return false;
+    /// Return the canonical path when it lies under one of the fenced roots.
+    ///
+    /// The canonical path — not the caller's spelling — is passed to the child
+    /// process, so `..` components and symlinks pointing outside the fence
+    /// cannot be re-resolved after the check.
+    fn canonical_under_root(&self, path: &str) -> Option<PathBuf> {
+        if path.is_empty() || path.contains(';') || path.chars().any(char::is_control) {
+            return None;
         }
         let candidate = Path::new(path);
         let absolute = if candidate.is_absolute() {
             candidate.to_path_buf()
         } else {
-            std::env::current_dir().unwrap_or_default().join(candidate)
+            std::env::current_dir().ok()?.join(candidate)
         };
-        let Ok(canonical) = absolute.canonicalize() else {
-            return false;
-        };
-        self.roots.iter().any(|root| canonical.starts_with(root))
+        let canonical = absolute.canonicalize().ok()?;
+        self.roots
+            .iter()
+            .any(|root| canonical.starts_with(root))
+            .then_some(canonical)
     }
 
     fn tools(&self) -> Value {
         let tools: Vec<Value> = TOOLS
             .iter()
             .map(|tool| {
-                let (properties, required) = if tool.name == "rewrite_cell" {
-                    (
-                        json!({
-                            "file": { "type": "string" },
-                            "row": { "type": "integer", "minimum": 0 },
-                            "column": { "type": "integer", "minimum": 0 },
-                            "text": { "type": "string" },
-                        }),
-                        vec![
-                            Value::String("file".into()),
-                            Value::String("row".into()),
-                            Value::String("column".into()),
-                            Value::String("text".into()),
-                        ],
-                    )
-                } else {
-                    let properties = match tool.argument {
-                        Some(name) => json!({ name: { "type": "string" } }),
-                        None => json!({}),
-                    };
-                    let required = match tool.argument {
-                        Some(name) => vec![Value::String(name.to_string())],
-                        None => vec![],
-                    };
-                    (properties, required)
+                let properties = match tool.argument {
+                    Some(name) => json!({ name: { "type": "string" } }),
+                    None => json!({}),
+                };
+                let required = match tool.argument {
+                    Some(name) => vec![Value::String(name.to_string())],
+                    None => vec![],
                 };
                 json!({
                     "name": tool.name,
@@ -161,40 +143,19 @@ impl Server {
             .find(|tool| tool.name == name)
             .ok_or_else(|| anyhow::anyhow!("unknown tool: {name}"))?;
         let mut args = vec![tool.command.to_string()];
-        if tool.name == "rewrite_cell" {
-            let file = arguments
-                .get("file")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow::anyhow!("missing argument: file"))?;
-            if !self.allows(file) {
-                bail!("path is outside the fenced folders: {file}");
-            }
-            args.push(file.to_string());
-            let row = arguments
-                .get("row")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| anyhow::anyhow!("missing argument: row"))?;
-            let column = arguments
-                .get("column")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| anyhow::anyhow!("missing argument: column"))?;
-            let text = arguments
-                .get("text")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow::anyhow!("missing argument: text"))?;
-            args.push(row.to_string());
-            args.push(column.to_string());
-            args.push(text.to_string());
-        }
         if let Some(argument) = tool.argument {
             let value = arguments
                 .get(argument)
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow::anyhow!("missing argument: {argument}"))?;
-            if tool.path_argument && !self.allows(value) {
-                bail!("path is outside the fenced folders: {value}");
+            if tool.path_argument {
+                let canonical = self.canonical_under_root(value).ok_or_else(|| {
+                    anyhow::anyhow!("path is outside the fenced folders: {value}")
+                })?;
+                args.push(canonical.to_string_lossy().into_owned());
+            } else {
+                args.push(value.to_string());
             }
-            args.push(value.to_string());
         }
         let exe = std::env::current_exe()?;
         let output = Command::new(exe).args(&args).output()?;
@@ -225,7 +186,7 @@ impl Server {
         let result = match method {
             "initialize" => Some(json!({
                 "protocolVersion": "2025-11-25",
-                "capabilities": { "tools": {}, "resources": {} },
+                "capabilities": { "tools": {} },
                 "serverInfo": { "name": "treovl", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": "Paths must lie under the game root or a folder given to serve. Results are command stdout."
             })),
@@ -308,6 +269,44 @@ mod tests {
                 .is_some_and(|tools| tools.len() >= 5)
         );
         assert_eq!(list["tools"][0]["name"], "inspect_map");
+        assert!(
+            list["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|tool| tool["name"] != "rewrite_cell"),
+            "MCP must not expose write tools"
+        );
+    }
+
+    #[test]
+    fn canonical_path_is_returned_for_an_allowed_file() {
+        let root = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let server = Server {
+            roots: vec![root.clone()],
+        };
+        let canonical = server.canonical_under_root("Cargo.toml").unwrap();
+        assert!(canonical.is_absolute());
+        assert!(canonical.starts_with(&root));
+    }
+
+    #[test]
+    fn dotdot_and_control_characters_are_refused() {
+        let server = Server {
+            roots: vec![std::env::current_dir().unwrap().canonicalize().unwrap()],
+        };
+        assert!(server.canonical_under_root("../outside").is_none());
+        assert!(
+            server
+                .canonical_under_root("tests\0data_files.rs")
+                .is_none()
+        );
+        assert!(
+            server
+                .canonical_under_root("tests/data_files.rs;other")
+                .is_none()
+        );
+        assert!(server.canonical_under_root("").is_none());
     }
 
     #[test]
@@ -326,6 +325,10 @@ mod tests {
         let server = Server {
             roots: vec![std::env::temp_dir().canonicalize().unwrap()],
         };
-        assert!(!server.allows("C:\\Windows\\System32\\nope"));
+        assert!(
+            server
+                .canonical_under_root("C:\\Windows\\System32\\nope")
+                .is_none()
+        );
     }
 }

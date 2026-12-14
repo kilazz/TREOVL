@@ -12,6 +12,13 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+Shipped-game integration tests are opt-in: `cargo test --workspace --features shipped-tests`
+(the default `cargo test --workspace` runs only the fast embedded-data checks). They read
+the installation from `TREOVL_TEST_GAME`, default `E:/Games/SteamLibrary/steamapps/common/Overlord`.
+
+CI: `.github/workflows/ci.yml` runs `fmt`, `clippy -D warnings`, the fast test suite and a
+release build on every push and pull request.
+
 Workspace: `treovl-base`, `treovl-facefx`, `treovl-lua`, `treovl-core`,
 `treovl-cli`, `treovl-render`, `treovl-imgui`, root `TREOVL` (CLI).
 No Slint feature flag.

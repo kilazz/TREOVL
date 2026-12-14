@@ -15,13 +15,16 @@
 #include <stdlib.h>
 
 /* Non zero while the numerals are to be read the way the game did; a few
- * chunks of the game were built by a tool that kept fractions as doubles. */
-extern int th_lua_float_numerals;
+ * chunks of the game were built by a tool that kept fractions as doubles.
+ * The mode lives in Rust thread-local storage, reached through these C
+ * functions, so concurrent compilations cannot observe each other's mode. */
+extern int  th_lua_get_float_numerals(void);
+extern void th_lua_set_float_numerals(int value);
 
 static double th_lua_str2number(const char* s, char** end)
 {
     const double value = strtod(s, end);
-    if (!th_lua_float_numerals || floor(value) == value) {
+    if (!th_lua_get_float_numerals() || floor(value) == value) {
         return value;
     }
     return (double)(float)value;

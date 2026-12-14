@@ -8,9 +8,16 @@
 > **Tooling shorthand:** **REA** = Reverse Engineering Agent, an MCP wrapper around
 > Ghidra used read-only for decompilation; first use in §3.5, full cookbook in §7.14.
 >
-> **Document revision:** 2026-11-21 · code state pinned to commit **`107e275`**.
-> Line-number references to source files are relative to that commit; function
-> names are stable across refactors, line numbers are not.
+> **Document revision:** 2026-12-14 · GUI sections updated for commit **`f09e674`**.
+> Line-number references to source files are relative to commit `107e275`
+> (2026-11-21); function names are stable across refactors, line numbers are not.
+>
+> **Frontend note:** the GUI was migrated from Slint to Dear ImGui after this
+> document was first written. Format, archive and research sections remain
+> valid; paragraphs that still describe `treovl-gui`, `app.slint`, Slint widgets
+> or wgpu 30 are historical. The current application is `TREOVL-ImGui.exe`
+> (`treovl-imgui`, Dear ImGui + wgpu 31); see `README.md` for the current build
+> and command surface.
 >
 > **Evidence markers** (used where provenance matters):
 > `✅ VERIFIED` — reproduced on real files/tests ·
@@ -29,10 +36,11 @@
 > §7 `🔬 DECOMPILED` ·
 > §9–10 `📖 CODE`.
 
-TREOVL is a Rust/Slint toolkit for inspecting, editing and repacking Overlord I and
-Overlord II archives (Triumph Engine). This document is the single source of truth
-for the archive format, the v2 JSON schema, the asset pipeline, FaceFX research, and
-the Ghidra findings that back the tag tables.
+TREOVL is a Rust toolkit for inspecting, editing and repacking Overlord I and
+Overlord II archives (Triumph Engine): a CLI (`TREOVL.exe`) and a Dear ImGui
+workbench (`TREOVL-ImGui.exe`) on top of a wgpu 31 3D viewport. This document is
+the reference for the archive format, the v2 JSON schema, the asset pipeline,
+FaceFX research, and the Ghidra findings that back the tag tables.
 
 ## Table of contents
 
@@ -53,7 +61,7 @@ the Ghidra findings that back the tag tables.
 
 ### 1.1 What TREOVL is
 
-- Rust/Slint toolkit for **Overlord I** and **Overlord II** (Triumph Engine).
+- Rust toolkit for **Overlord I** and **Overlord II** (Triumph Engine): CLI + Dear ImGui workbench.
 - Provides archive unpack/pack, smart JSON assets, a 3D viewport (meshes, skinning,
   textures, skeletons), FaceFX lip sync, a dependency graph, and a mod manager.
 - One codebase for both games; the game is **tagged**, not split into forks (§1.4).
@@ -98,22 +106,19 @@ leaf bytes SHA-256 identical.
 GUI exposes the same authoring via menus: **File → New Project…** creates a
 scratch project (browse folder; name defaults to `NewPackage`), and
 **Project → Add Leaf (raw .bin)…** / **Add Container…** grow the tree. Both
-refresh the workspace list and log to Terminal Log. The legacy `MenuRow`
-component was moved from `app.slint` into `ui/components/common.slint`.
+refresh the workspace list and log to Terminal Log. The docked panels live in
+`crates/treovl-imgui/src/ui/docks.rs`; their actions live in
+`crates/treovl-imgui/src/actions/`.
 
-The workspace follows a Blender-style layout: the top bar has three panel
-toggles (**Files**, **Tools**, **Inspector**) that collapse/expand the left
-explorer, the quick-actions toolbar and the right inspector. The toolbar is
-collapsed by default, giving the centred 3D viewport the maximum area. State
-lives in `left_panel_visible`, `quick_toolbar_visible` and
-`right_panel_visible` on `AppWindow`.
+The workspace follows a Blender-style layout: the top menu bar and the quick
+toolbar can collapse the left explorer and the right inspector. The centred 3D
+viewport keeps the maximum area by default; dock visibility is persisted in
+`imgui.ini` next to the executable.
 
-All user-visible GUI text and icons live in `i18n/en.po` (gettext-style).
-`ui/app.slint` declares `pure callback tr(string) -> string` and uses
-`root.tr("...")` for every label, toolbar icon and placeholder; the Rust side
-loads the catalog once in `run_gui()` via `gui::i18n::Catalog` and serves it
-through `on_tr`. Unknown keys fall back to the key itself. Adding a language
-means adding `i18n/<lang>.po` — no source edits.
+All user-visible GUI text lives in `i18n/en.po` (gettext-style). The catalog is
+embedded at compile time by `treovl-imgui/src/i18n.rs::Catalog::embedded()` and
+parsed at startup; unknown keys fall back to the key itself. Adding a language
+means adding `i18n/<lang>.po` and selecting it at startup — no parser changes.
 
 Name resolution is three-tier and covers all 1985 leaves (§3.6): direct tag20/21
 (1798), sibling container name (150), structural type/value (37). Verified:
@@ -125,27 +130,29 @@ chunks vs baseline). `ResourceGraph` replaced the legacy `DependencyGraph`:
 
 ### 1.2 Workspace layout
 
-The root `Cargo.toml` declares a six-member workspace plus a root package:
+The root `Cargo.toml` declares a seven-member workspace plus a root package:
 
 ```toml
 [workspace]
-members = ["crates/treovl-base", "crates/treovl-facefx", "crates/treovl-core",
-           "crates/treovl-render", "crates/treovl-cli", "crates/treovl-gui"]
+members = ["crates/treovl-base", "crates/treovl-facefx", "crates/treovl-lua",
+           "crates/treovl-core", "crates/treovl-cli", "crates/treovl-imgui",
+           "crates/treovl-render"]
 resolver = "2"
 ```
 
 | Crate | Role |
 |---|---|
 | `crates/treovl-base` | Shared foundation: binary format primitives, math types, chunk-container helpers, animation clip data model |
-| `crates/treovl-facefx` | Static FaceFX SDK: parser, runtime, compiler, editor, writer, lip sync (§6.15) + 8 FaceFX CLI tools |
+| `crates/treovl-facefx` | Static FaceFX SDK: parser, runtime, compiler, editor, writer, lip sync (§6.15) + research binaries |
+| `crates/treovl-lua` | Lua 5.0.3 game-format compiler (vendored C, built with `cc` + `bindgen`) |
 | `crates/treovl-core` | Engine and utilities (`engine` + `utils`): container, assets, media, codec, schemas, scanners |
-| `crates/treovl-cli` | Command-line front end (clap `Commands`, `handle_cli`) |
-| `crates/treovl-render` | WGPU/Slint rendering backend |
-| `crates/treovl-gui` | Slint GUI (depends on core + render) |
-| root crate `TREOVL` | Re-exports CLI and render; GUI is behind the optional `gui` feature (default on) |
+| `crates/treovl-cli` | Command-line front end (clap `Commands`, `handle_cli`) and the read-only MCP server |
+| `crates/treovl-render` | wgpu 31 rendering backend (pipelines, visibility buffer, texture upload) |
+| `crates/treovl-imgui` | Dear ImGui workbench (`TREOVL-ImGui.exe`, depends on base/core/lua/render/facefx) |
+| root crate `TREOVL` | CLI binary and a thin façade re-exporting `cli`, `engine`, `utils`; no `gui` feature flag |
 
 The dependency direction is strictly acyclic:
-`treovl-base ← treovl-facefx ← treovl-core ← {cli, render, gui} ← TREOVL`.
+`treovl-base ← treovl-facefx ← treovl-core ← {cli, render, imgui} ← TREOVL`.
 Core re-exports the FaceFX modules (`engine::assets::media::facefx*`) and the
 base types (`engine::math`, `engine::format`), so all pre-existing paths keep
 working unchanged. The FaceFX tools are built with
@@ -369,7 +376,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Both `cargo test --workspace` and `cargo clippy -D warnings` are green (exit 0).
-The GUI needs Slint/WGPU; the CLI works without the GUI via `cargo run -- <command>`.
+The GUI needs Dear ImGui/WGPU 31; the CLI works without the GUI via `target\release\TREOVL.exe <command>`.
 
 ### 2.2 CLI commands
 
@@ -2417,7 +2424,7 @@ targets, 160 phonemes, 0 material params**. The last number settles the
 renderer question: there are no kind-6 nodes in shipped data, so there is
 nothing to wire to shader params. A very thorough renderer exploration
 (background agent) established:
-- renderer is wgpu 30 + Slint, offscreen render-to-texture (`treovl-render`);
+- renderer is wgpu 31 + Dear ImGui, offscreen render-to-texture (`treovl-render`);
 - `ParsedMeshData`, `RenderSubmesh`, `SubmeshDrawData`, `Vertex` and WGSL
   `VertexInput` have **no morph/blend-shape fields** — the shipped meshes carry
   no morph deltas, so a GPU morph path would have zero visible effect;
@@ -3374,8 +3381,9 @@ IDs and `type_id >> 8` prefixes from that file.
 through `treovl_base::data::load_data()`, which prefers `TREOVL_DATA_DIR/<name>`
 and falls back to the embedded `include_str!` copy — no rebuild needed to
 override. `tests/data_files.rs` validates rig counts, field-schema confidence
-and type-ID labels. Optional game-data tests use `TREOVL_TEST_GAME` via
-`test_game_root()` instead of baked-in absolute paths.
+and type-ID labels; shipped-game checks live in `tests/shipped_data.rs` and are
+opt-in via `--features shipped-tests`. Optional game-data tests use
+`TREOVL_TEST_GAME` via `test_game_root()` instead of baked-in absolute paths.
 
 **2026-11-26 mass unpack hardening.** `engine/project/mass_unpack.rs` is the
 single implementation used by both `TREOVL.exe mass-unpack <src> <dst> [--log]` and
@@ -3636,10 +3644,12 @@ matched bones. The built-in FaceFX evaluator is byte-exact against
 the original graphs, so loading the native DLL would produce the same curves
 and would not fix this transform-space problem.
 
-Both flow through the standard path: `app.slint` property/callback/button →
-`assets.rs` → `ViewportCmd` → `viewport.rs` method → `ViewportState` →
-`render.rs` → `RenderOptions`. New flags are in `RenderStateKey` so the frame
-cache invalidates. `wire_color()` has a unit test; the existing
+In the historical Slint frontend both flowed through
+`app.slint` property/callback/button → `assets.rs` → `ViewportCmd` →
+`viewport.rs` → `ViewportState` → `render.rs` → `RenderOptions`. In the current
+Dear ImGui frontend the equivalent path is an action in
+`treovl-imgui/src/actions/` → `state`/`scene` → `RenderOptions`, with the frame
+cache driven by the ImGui redraw loop. `wire_color()` has a unit test; the existing
 `test_wgpu_renderer_creation_safe` verifies both new pipelines build (caught
 and fixed the WGSL integer-interpolation and depth-bias validation errors).
 

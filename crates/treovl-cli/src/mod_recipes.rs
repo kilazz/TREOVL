@@ -90,7 +90,10 @@ pub fn apply(original: &[u8], recipe: &Recipe) -> Result<Vec<u8>> {
     let mut out = original.to_vec();
     for patch in &recipe.patches {
         let bytes = hex_decode(&patch.hex)?;
-        let end = patch.offset + bytes.len();
+        let end = patch
+            .offset
+            .checked_add(bytes.len())
+            .ok_or_else(|| anyhow::anyhow!("patch offset overflows: {}", patch.offset))?;
         if end > out.len() {
             bail!("patch at {} runs past the file", patch.offset);
         }
@@ -167,6 +170,24 @@ mod tests {
         let mut other = original.clone();
         other[7] = 0;
         assert!(apply(&other, &recipe).is_err());
+    }
+
+    #[test]
+    fn rejects_an_overflowing_patch_offset() {
+        let original = vec![1u8, 2, 3, 4];
+        let (head, tail) = edges(&original);
+        let recipe = Recipe {
+            version: 1,
+            file: "test.bin".into(),
+            size: original.len(),
+            head,
+            tail,
+            patches: vec![Patch {
+                offset: usize::MAX,
+                hex: "AA".into(),
+            }],
+        };
+        assert!(apply(&original, &recipe).is_err());
     }
 
     #[test]

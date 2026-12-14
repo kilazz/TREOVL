@@ -12,7 +12,9 @@
 #include "lua.h"
 #include "lundump.h"
 
-/* `th_lua_float_numerals` is a Rust `#[no_mangle]` static read by llex.c. */
+/* Numeral mode lives in Rust thread-local storage: th_lua_compile sets it
+ * through th_lua_set_float_numerals and the Lua lexer reads it through
+ * th_lua_get_float_numerals (both declared in lua_game_config.h). */
 
 typedef struct {
     unsigned char* data;
@@ -128,7 +130,7 @@ int th_lua_compile(const char* source, size_t len, int float_numerals,
     if (out_len) *out_len = 0;
     copy_error(error, error_cap, "");
 
-    th_lua_float_numerals = float_numerals;
+    th_lua_set_float_numerals(float_numerals);
     lua_State* L = lua_open();
     if (!L) {
         copy_error(error, error_cap, "cannot open a Lua state");

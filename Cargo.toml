@@ -20,6 +20,8 @@ path = "src/main.rs"
 
 [features]
 default = []
+# Opt-in: integration tests that parse the real Overlord installation (~12 min).
+shipped-tests = []
 
 [dependencies]
 treovl-core = { path = "crates/treovl-core" }
