@@ -48,7 +48,7 @@ binaries. TREOVL remains functional without most of them.
 |---|---|---|
 | `bin/lua/lua50.exe`, `luac50.exe`, `bin2c50.exe`, `lua50.dll` | Built from the MIT-licensed Lua 5.0.3 sources vendored above | Legacy Lua helpers. The built-in compiler/decompiler is primary; external `luadec50.exe` is optional and is not bundled. |
 | `bin/Fxc/fxc.exe`, `d3dcompiler_47.dll` | Microsoft Windows SDK components | HLSL compilation for shader tools. Redistribution is governed by the Windows SDK license, not by this project's MIT license. |
-| `bin/HlslDecompiler/` | Third-party .NET HLSL decompiler | Optional shader decompilation. Check upstream terms before redistributing; only the executable and runtime config are tracked (`*.pdb` and `nunit*.dll` are gitignored). |
+| `bin/HlslDecompiler/` | [AndresTraks/HlslDecompiler](https://github.com/AndresTraks/HlslDecompiler), MIT (Copyright (c) 2016 Andres Traks) | Optional shader decompilation. The tracked `HlslDecompiler.deps.json` identifies a .NET app `HlslDecompiler/1.0.0` with an NUnit 5.0 test dependency, matching that upstream project. Only the executable and runtime config are tracked (`*.pdb` and `nunit*.dll` are gitignored). The MIT license requires the copyright notice to accompany redistribution. |
 | `bin/FaceFXDLL.dll` | Proprietary DLL from Overlord II | Used **only** by the 32-bit research probes in `src/bin/`; the static FaceFX SDK does not load it at runtime. It is game data, not MIT-licensed code — do not redistribute it separately. |
 | `bin/ffmpeg/` (`ffmpeg.exe`, `ffplay.exe`, `ffprobe.exe`) | FFmpeg, LGPL/GPL depending on build | Optional Bink 1 frame decode and MP4 encoding. **Not tracked** in this repository (`.gitignore`); users supply their own build and configure it via `TREOVL_FFMPEG`. |
 
@@ -72,8 +72,9 @@ or supply-chain drift:
 | `bin/lua/lua50.exe` | `f66201e387e5c0d8` | 20 480 |
 | `bin/lua/luac50.exe` | `74a77a3df35c02a8` | 20 480 |
 
-Unknown upstream/license details (notably `HlslDecompiler` and `FaceFXDLL.dll`)
-must be resolved with their respective rights holders before redistribution.
+`bin/FaceFXDLL.dll` is a proprietary game DLL and remains unresolved: its
+rights holder must be contacted before any redistribution outside research use.
+The other sidecars are licensed as listed above.
 
 Game archives, maps, scripts and shader bytecode analysed by the tools remain
 the property of their respective rights holders. TREOVL parses and rewrites
