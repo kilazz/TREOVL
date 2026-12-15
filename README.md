@@ -108,3 +108,9 @@ base from TowerHeart (MIT, with attribution) lives in `docs/towerheart/`.
   own: half as bright at the radius (linear) or a fifth (quadratic).
 - FaceFX graph-start heuristic is confidence-based for some FXE files; new
   rigs may need a runtime probe.
+- **GPU state assertions:** the render paths deliberately `expect(...)` on
+  optional resources (ID view, occlusion buffers, compaction counts, …) that
+  are only populated by the matching `set_*/bake_*` call. Running a pass before
+  its setup is a programmer error and panics by design; those `expect`s are not
+  data-dependent parser failures. Binary parsers, by contrast, return `Result`
+  and are covered by `tests/parser_robustness.rs`.
