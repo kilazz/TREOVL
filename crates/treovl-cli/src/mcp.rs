@@ -104,6 +104,17 @@ impl Server {
         } else {
             std::env::current_dir().ok()?.join(candidate)
         };
+        // A symlink could point inside the fence at check time and be swapped
+        // before the child opens the path. Refuse reparse points outright.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+            let attrs = absolute.symlink_metadata().ok()?.file_attributes();
+            if attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return None;
+            }
+        }
         let canonical = absolute.canonicalize().ok()?;
         self.roots
             .iter()
